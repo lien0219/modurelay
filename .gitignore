@@ -148,6 +148,8 @@ CLAUDE.md
 scripts
 !.agents/skills/ui-ux-pro-max/scripts/
 !.agents/skills/ui-ux-pro-max/scripts/*.py
+__pycache__/
+*.py[cod]
 .agents/skills/ui-ux-pro-max/scripts/__pycache__/
 .agents/skills/ui-ux-pro-max/scripts/tests/
 !backend/scripts/
