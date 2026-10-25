@@ -3,6 +3,8 @@
 .codex
 # 本地参考仓库副本（仅用于对照，不随 ModuRelay 发布）
 /.reference/
+# 本地学习资料
+learn/
 
 # ===================
 # Go 后端
@@ -146,6 +148,8 @@ CLAUDE.md
 scripts
 !.agents/skills/ui-ux-pro-max/scripts/
 !.agents/skills/ui-ux-pro-max/scripts/*.py
+__pycache__/
+*.py[cod]
 .agents/skills/ui-ux-pro-max/scripts/__pycache__/
 .agents/skills/ui-ux-pro-max/scripts/tests/
 !backend/scripts/
