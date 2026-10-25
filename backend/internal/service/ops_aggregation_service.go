@@ -57,12 +57,14 @@ type OpsAggregationService struct {
 	cfg         *config.Config
 
 	db          *sql.DB
-	redisClient *redis.Client
+	redisClient redis.UniversalClient
 	instanceID  string
 
-	stopCh    chan struct{}
-	startOnce sync.Once
-	stopOnce  sync.Once
+	stopCh      chan struct{}
+	startOnce   sync.Once
+	lifecycleMu sync.Mutex
+	stopped     bool
+	workers     sync.WaitGroup
 
 	hourlyMu sync.Mutex
 	dailyMu  sync.Mutex
@@ -75,7 +77,7 @@ func NewOpsAggregationService(
 	opsRepo OpsRepository,
 	settingRepo SettingRepository,
 	db *sql.DB,
-	redisClient *redis.Client,
+	redisClient redis.UniversalClient,
 	cfg *config.Config,
 ) *OpsAggregationService {
 	return &OpsAggregationService{
@@ -93,11 +95,17 @@ func (s *OpsAggregationService) Start() {
 		return
 	}
 	s.startOnce.Do(func() {
+		s.lifecycleMu.Lock()
+		defer s.lifecycleMu.Unlock()
+		if s.stopped {
+			return
+		}
 		if s.stopCh == nil {
 			s.stopCh = make(chan struct{})
 		}
-		go s.hourlyLoop()
-		go s.dailyLoop()
+		s.workers.Add(2)
+		go func() { defer s.workers.Done(); s.hourlyLoop() }()
+		go func() { defer s.workers.Done(); s.dailyLoop() }()
 	})
 }
 
@@ -105,11 +113,17 @@ func (s *OpsAggregationService) Stop() {
 	if s == nil {
 		return
 	}
-	s.stopOnce.Do(func() {
+	s.lifecycleMu.Lock()
+	if !s.stopped {
+		s.stopped = true
 		if s.stopCh != nil {
 			close(s.stopCh)
 		}
-	})
+	}
+	s.lifecycleMu.Unlock()
+	// Closing stopCh only stops future ticks; an in-progress aggregation still
+	// uses the database and must be included in the application's cleanup wait.
+	s.workers.Wait()
 }
 
 func (s *OpsAggregationService) hourlyLoop() {
@@ -388,8 +402,16 @@ func (s *OpsAggregationService) tryAcquireLeaderLock(ctx context.Context, key st
 		ctx = context.Background()
 	}
 
-	// Prefer Redis leader lock when available (multi-instance), but avoid stampeding
-	// the DB when Redis is flaky by falling back to a DB advisory lock.
+	// Always use the primary database when configured so partial Redis outages
+	// cannot elect a second leader in a different lock domain.
+	if s.db != nil {
+		release, ok := tryAcquireDBAdvisoryLock(ctx, s.db, hashAdvisoryLockID(key))
+		if !ok {
+			s.maybeLogSkip(logPrefix)
+		}
+		return release, ok
+	}
+	// Redis-only compatibility path for callers without a database.
 	if s.redisClient != nil {
 		ok, err := s.redisClient.SetNX(ctx, key, s.instanceID, ttl).Result()
 		if err == nil {
@@ -404,15 +426,11 @@ func (s *OpsAggregationService) tryAcquireLeaderLock(ctx context.Context, key st
 			}
 			return release, true
 		}
-		// Redis error: fall through to DB advisory lock.
+		// Skip the cycle when the configured coordination backend fails.
 	}
 
-	release, ok := tryAcquireDBAdvisoryLock(ctx, s.db, hashAdvisoryLockID(key))
-	if !ok {
-		s.maybeLogSkip(logPrefix)
-		return nil, false
-	}
-	return release, true
+	s.maybeLogSkip(logPrefix)
+	return nil, false
 }
 
 func (s *OpsAggregationService) maybeLogSkip(prefix string) {

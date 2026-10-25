@@ -3,6 +3,8 @@
 .codex
 # 本地参考仓库副本（仅用于对照，不随 ModuRelay 发布）
 /.reference/
+# 本地学习资料
+learn/
 
 # ===================
 # Go 后端
@@ -146,6 +148,8 @@ CLAUDE.md
 scripts
 !.agents/skills/ui-ux-pro-max/scripts/
 !.agents/skills/ui-ux-pro-max/scripts/*.py
+__pycache__/
+*.py[cod]
 .agents/skills/ui-ux-pro-max/scripts/__pycache__/
 .agents/skills/ui-ux-pro-max/scripts/tests/
 !backend/scripts/
@@ -161,6 +165,7 @@ deploy/docker-compose.override.yml
 vite.config.js
 docs/*
 !docs/UI_DESIGN_SYSTEM.md
+!docs/admin-api-keys.md
 !docs/PAYMENT.md
 !docs/PAYMENT_CN.md
 !docs/ADMIN_PAYMENT_INTEGRATION_API.md
@@ -196,3 +201,11 @@ issues/
 frontend/.cache-task4-*.json
 # 本地闭源插件开发目录及构建产物不进入 Sub2API 仓库
 /plugins/
+
+# Locally generated monitoring credentials and application targets.
+/deploy/monitoring/secrets/
+
+# Reviewed monitoring delivery documentation is part of the implementation.
+!docs/CLUSTER_MONITORING_REQUIREMENTS_AUDIT.md
+!docs/CLUSTER_MONITORING_CONFORMANCE_REVIEW.md
+!docs/CLUSTER_ALERT_SEMANTICS.md

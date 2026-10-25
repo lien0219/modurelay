@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net"
 	"net/textproto"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -32,7 +34,7 @@ const (
 
 // DefaultCSPPolicy is the default Content-Security-Policy with nonce support
 // __CSP_NONCE__ will be replaced with actual nonce at request time by the SecurityHeaders middleware
-const DefaultCSPPolicy = "default-src 'self'; worker-src 'self' blob:; script-src 'self' __CSP_NONCE__ https://challenges.cloudflare.com https://*.alicdn.com https://static.cloudflareinsights.com https://turing.captcha.qcloud.com https://turing.captcha.gtimg.com https://ca.turing.captcha.qcloud.com https://global.turing.captcha.gtimg.com https://www.tycaptcha.com https://cloudcache.tencentcs.com https://*.stripe.com https://static.airwallex.com https://checkout.airwallex.com https://static-demo.airwallex.com https://checkout-demo.airwallex.com; style-src 'self' 'unsafe-inline' https://*.captcha.gtimg.com https://fonts.googleapis.com https://*.alicdn.com https://static.airwallex.com https://checkout.airwallex.com https://static-demo.airwallex.com https://checkout-demo.airwallex.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://turing.captcha.qcloud.com https://www.tycaptcha.com https://rce.tencentrio.com https:; frame-src 'self' https://challenges.cloudflare.com https://turing.captcha.qcloud.com https://ca.turing.captcha.qcloud.com https://www.tycaptcha.com https://*.stripe.com https://checkout.airwallex.com https://checkout-demo.airwallex.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+const DefaultCSPPolicy = "default-src 'self'; worker-src 'self' blob:; script-src 'self' __CSP_NONCE__ https://challenges.cloudflare.com https://*.alicdn.com https://static.cloudflareinsights.com https://turing.captcha.qcloud.com https://turing.captcha.gtimg.com https://ca.turing.captcha.qcloud.com https://global.turing.captcha.gtimg.com https://www.tycaptcha.com https://cloudcache.tencentcs.com https://*.stripe.com https://static.airwallex.com https://checkout.airwallex.com https://static-demo.airwallex.com https://checkout-demo.airwallex.com; style-src 'self' 'unsafe-inline' https://*.captcha.gtimg.com https://fonts.googleapis.com https://*.alicdn.com https://static.airwallex.com https://checkout.airwallex.com https://static-demo.airwallex.com https://checkout-demo.airwallex.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://turing.captcha.qcloud.com https://www.tycaptcha.com https://rce.tencentrio.com https:; frame-src 'self' blob: https://challenges.cloudflare.com https://turing.captcha.qcloud.com https://ca.turing.captcha.qcloud.com https://www.tycaptcha.com https://*.stripe.com https://checkout.airwallex.com https://checkout-demo.airwallex.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 // UMQ（用户消息队列）模式常量
 const (
@@ -687,6 +689,12 @@ type PricingConfig struct {
 }
 
 type ServerConfig struct {
+	// Shutdown phases have separate budgets so request draining cannot consume
+	// the time reserved for cancellation and persistence/log cleanup.
+	ShutdownTimeoutSeconds   int       `mapstructure:"shutdown_timeout_seconds"`
+	DrainDelaySeconds        int       `mapstructure:"drain_delay_seconds"`
+	CleanupTimeoutSeconds    int       `mapstructure:"cleanup_timeout_seconds"`
+	ForceCloseTimeoutSeconds int       `mapstructure:"force_close_timeout_seconds"`
 	Host                     string    `mapstructure:"host"`
 	Port                     int       `mapstructure:"port"`
 	Mode                     string    `mapstructure:"mode"`                  // debug/release
@@ -980,6 +988,9 @@ const (
 
 // GatewayConfig API网关相关配置
 type GatewayConfig struct {
+	// MinOutputTokens is the minimum max_output_tokens used when
+	// converting Chat Completions or Anthropic requests to Responses.
+	MinOutputTokens int `mapstructure:"min_output_tokens"`
 	// 等待上游响应头的超时时间（秒），0表示无超时
 	// 注意：这不影响流式数据传输，只控制等待响应头的时间
 	ResponseHeaderTimeout int `mapstructure:"response_header_timeout"`
@@ -1571,6 +1582,9 @@ type DatabaseConfig struct {
 	Password string `mapstructure:"password"`
 	DBName   string `mapstructure:"dbname"`
 	SSLMode  string `mapstructure:"sslmode"`
+	// ReadReplica is opt-in and only serves explicitly selected reporting reads.
+	// Authentication, billing, quotas, transactions and all writes always use Host.
+	ReadReplica DatabaseReadReplicaConfig `mapstructure:"read_replica"`
 	// 连接池配置（性能优化：可配置化连接池参数）
 	// MaxOpenConns: 最大打开连接数，控制数据库连接上限，防止资源耗尽
 	MaxOpenConns int `mapstructure:"max_open_conns"`
@@ -1587,6 +1601,52 @@ type DatabaseConfig struct {
 	// UserPlatformQuotaFlushBatchSize: flusher 单批最大条数
 	// 建议 ≤ 6000（单条 UPSERT 原子上限）
 	UserPlatformQuotaFlushBatchSize int `mapstructure:"user_platform_quota_flush_batch_size"`
+}
+
+// DatabaseReadReplicaConfig configures one read endpoint (which may itself be a
+// load-balanced service). Empty credentials/database/SSL mode inherit the primary.
+type DatabaseReadReplicaConfig struct {
+	Enabled               bool   `mapstructure:"enabled"`
+	Host                  string `mapstructure:"host"`
+	Port                  int    `mapstructure:"port"`
+	User                  string `mapstructure:"user"`
+	Password              string `mapstructure:"password"`
+	DBName                string `mapstructure:"dbname"`
+	SSLMode               string `mapstructure:"sslmode"`
+	MaxOpenConns          int    `mapstructure:"max_open_conns"`
+	MaxIdleConns          int    `mapstructure:"max_idle_conns"`
+	ConnectTimeoutSeconds int    `mapstructure:"connect_timeout_seconds"`
+}
+
+// ReadReplicaDatabase returns a separate connection/pool configuration, leaving
+// the primary configuration unchanged. It must only be used for reporting reads.
+func (d *DatabaseConfig) ReadReplicaDatabase() DatabaseConfig {
+	replica := *d
+	r := d.ReadReplica
+	replica.Host = r.Host
+	if r.Port > 0 {
+		replica.Port = r.Port
+	}
+	if r.User != "" {
+		replica.User = r.User
+	}
+	if r.Password != "" {
+		replica.Password = r.Password
+	}
+	if r.DBName != "" {
+		replica.DBName = r.DBName
+	}
+	if r.SSLMode != "" {
+		replica.SSLMode = r.SSLMode
+	}
+	replica.MaxOpenConns = r.MaxOpenConns
+	replica.MaxIdleConns = r.MaxIdleConns
+	return replica
+}
+
+func (d *DatabaseConfig) ReadReplicaDSNWithTimezone(tz string) string {
+	replica := d.ReadReplicaDatabase()
+	return fmt.Sprintf("%s default_transaction_read_only=on connect_timeout=%d", replica.DSNWithTimezone(tz), d.ReadReplica.ConnectTimeoutSeconds)
 }
 
 func (d *DatabaseConfig) DSN() string {
@@ -1624,11 +1684,15 @@ func (d *DatabaseConfig) DSNWithTimezone(tz string) string {
 // RedisConfig Redis 连接配置
 // 性能优化：新增连接池和超时参数，提升高并发场景下的吞吐量
 type RedisConfig struct {
-	Host     string `mapstructure:"host"`
-	Port     int    `mapstructure:"port"`
-	Username string `mapstructure:"username"`
-	Password string `mapstructure:"password"`
-	DB       int    `mapstructure:"db"`
+	// Mode is standalone (default) or cluster. Cluster requires DB 0.
+	Mode string `mapstructure:"mode"`
+	// ClusterAddrs contains bootstrap host:port addresses; all discovered nodes must be reachable.
+	ClusterAddrs []string `mapstructure:"cluster_addrs"`
+	Host         string   `mapstructure:"host"`
+	Port         int      `mapstructure:"port"`
+	Username     string   `mapstructure:"username"`
+	Password     string   `mapstructure:"password"`
+	DB           int      `mapstructure:"db"`
 	// 连接池与超时配置（性能优化：可配置化连接池参数）
 	// DialTimeoutSeconds: 建立连接超时，防止慢连接阻塞
 	DialTimeoutSeconds int `mapstructure:"dial_timeout_seconds"`
@@ -1648,12 +1712,51 @@ func (r *RedisConfig) Address() string {
 	return fmt.Sprintf("%s:%d", r.Host, r.Port)
 }
 
+// IsCluster deliberately does not infer mode from address count: a cluster may
+// have one bootstrap address, while standalone deployments keep their old defaults.
+func (r *RedisConfig) IsCluster() bool {
+	return strings.EqualFold(strings.TrimSpace(r.Mode), "cluster")
+}
+
+func (r *RedisConfig) ValidateMode() error {
+	mode := strings.ToLower(strings.TrimSpace(r.Mode))
+	if mode != "" && mode != "standalone" && mode != "cluster" {
+		return fmt.Errorf("redis.mode must be standalone or cluster")
+	}
+	if !r.IsCluster() {
+		return nil
+	}
+	if r.DB != 0 {
+		return fmt.Errorf("redis.db must be 0 in cluster mode")
+	}
+	if len(r.ClusterAddrs) == 0 {
+		return fmt.Errorf("redis.cluster_addrs is required in cluster mode")
+	}
+	for _, address := range r.ClusterAddrs {
+		host, port, err := net.SplitHostPort(strings.TrimSpace(address))
+		if err != nil || strings.TrimSpace(host) == "" {
+			return fmt.Errorf("redis.cluster_addrs contains invalid host:port address %q", address)
+		}
+		portNumber, err := strconv.Atoi(port)
+		if err != nil || portNumber < 1 || portNumber > 65535 {
+			return fmt.Errorf("redis.cluster_addrs contains invalid port in %q", address)
+		}
+	}
+	return nil
+}
+
 type OpsConfig struct {
 	// Enabled controls whether ops features should run.
 	//
 	// NOTE: vNext still has a DB-backed feature flag (ops_monitoring_enabled) for runtime on/off.
 	// This config flag is the "hard switch" for deployments that want to disable ops completely.
 	Enabled bool `mapstructure:"enabled"`
+
+	// Metrics exposes cluster-wide Prometheus gauges on /metrics when enabled.
+	Metrics OpsMetricsConfig `mapstructure:"metrics"`
+
+	// Monitoring reads a deployment-configured Prometheus compatible data source.
+	Monitoring OpsMonitoringConfig `mapstructure:"monitoring"`
 
 	// UsePreaggregatedTables prefers ops_metrics_hourly/daily for long-window dashboard queries.
 	UsePreaggregatedTables bool `mapstructure:"use_preaggregated_tables"`
@@ -1666,6 +1769,11 @@ type OpsConfig struct {
 
 	// Pre-aggregation configuration.
 	Aggregation OpsAggregationConfig `mapstructure:"aggregation"`
+}
+
+type OpsMetricsConfig struct {
+	Enabled bool   `mapstructure:"enabled"`
+	Token   string `mapstructure:"token"`
 }
 
 type OpsCleanupConfig struct {
@@ -2058,6 +2166,7 @@ func configureConfigSource(setConfigFile, addConfigPath func(string)) {
 
 func setDefaults() {
 	viper.SetDefault("run_mode", RunModeStandard)
+	viper.SetDefault("gateway.min_output_tokens", 128)
 	viper.SetDefault("simple_mode.auto_create_default_groups", true)
 	viper.SetDefault("simple_mode_key_rate_limit_enabled", false)
 
@@ -2070,6 +2179,10 @@ func setDefaults() {
 	viper.SetDefault("server.read_header_timeout", 10) // 10秒读取请求头
 	viper.SetDefault("server.max_header_bytes", 64*1024)
 	viper.SetDefault("server.idle_timeout", 120) // 120秒空闲超时
+	viper.SetDefault("server.shutdown_timeout_seconds", 900)
+	viper.SetDefault("server.drain_delay_seconds", 5)
+	viper.SetDefault("server.cleanup_timeout_seconds", 30)
+	viper.SetDefault("server.force_close_timeout_seconds", 10)
 	viper.SetDefault("server.max_request_body_size", int64(256*1024*1024))
 	// H2C 默认配置
 	viper.SetDefault("server.h2c.enabled", false)
@@ -2248,11 +2361,23 @@ func setDefaults() {
 	viper.SetDefault("database.max_idle_conns", 128)
 	viper.SetDefault("database.conn_max_lifetime_minutes", 30)
 	viper.SetDefault("database.conn_max_idle_time_minutes", 5)
+	viper.SetDefault("database.read_replica.enabled", false)
+	viper.SetDefault("database.read_replica.host", "")
+	viper.SetDefault("database.read_replica.port", 0)
+	viper.SetDefault("database.read_replica.user", "")
+	viper.SetDefault("database.read_replica.password", "")
+	viper.SetDefault("database.read_replica.dbname", "")
+	viper.SetDefault("database.read_replica.sslmode", "")
+	viper.SetDefault("database.read_replica.max_open_conns", 64)
+	viper.SetDefault("database.read_replica.max_idle_conns", 16)
+	viper.SetDefault("database.read_replica.connect_timeout_seconds", 3)
 	viper.SetDefault("database.user_platform_quota_flusher_enabled", false)
 	viper.SetDefault("database.user_platform_quota_flush_interval_ms", 2000)
 	viper.SetDefault("database.user_platform_quota_flush_batch_size", 1000)
 
 	// Redis
+	viper.SetDefault("redis.mode", "standalone")
+	viper.SetDefault("redis.cluster_addrs", []string{})
 	viper.SetDefault("redis.host", "localhost")
 	viper.SetDefault("redis.port", 6379)
 	viper.SetDefault("redis.username", "")
@@ -2332,6 +2457,20 @@ func setDefaults() {
 
 	// Ops (vNext)
 	viper.SetDefault("ops.enabled", true)
+	viper.SetDefault("ops.metrics.enabled", false)
+	viper.SetDefault("ops.metrics.token", "")
+	viper.SetDefault("ops.monitoring.mode", "auto")
+	viper.SetDefault("ops.monitoring.prometheus_url", "")
+	viper.SetDefault("ops.monitoring.bearer_token", "")
+	viper.SetDefault("ops.monitoring.timeout_seconds", 8)
+	viper.SetDefault("ops.monitoring.max_query_range_hours", 744)
+	viper.SetDefault("ops.monitoring.cluster_name", "modurelay")
+	viper.SetDefault("ops.monitoring.kubernetes_events_enabled", false)
+	viper.SetDefault("ops.monitoring.kubernetes_resources_enabled", false)
+	viper.SetDefault("ops.monitoring.external_ingress_adapter", "")
+	viper.SetDefault("ops.monitoring.external_ingress_job", "ingress-nginx")
+	viper.SetDefault("ops.monitoring.events_namespace", "")
+	viper.SetDefault("ops.monitoring.events_retention_days", 30)
 	viper.SetDefault("ops.use_preaggregated_tables", true)
 	viper.SetDefault("ops.cleanup.enabled", true)
 	viper.SetDefault("ops.cleanup.schedule", "0 2 * * *")
@@ -2746,6 +2885,9 @@ func setEnvReachableDefaults() {
 }
 
 func (c *Config) Validate() error {
+	if c.Gateway.MinOutputTokens < 16 {
+		return fmt.Errorf("gateway.min_output_tokens must be at least 16")
+	}
 	forwardedClientIPHeaders, err := NormalizeForwardedClientIPHeaders(c.Security.ForwardedClientIPHeaders)
 	if err != nil {
 		return fmt.Errorf("security.forwarded_client_ip_headers: %w", err)
@@ -2765,6 +2907,18 @@ func (c *Config) Validate() error {
 	}
 	if c.Plugins.StartTimeoutSeconds < 1 || c.Plugins.StartTimeoutSeconds > 120 {
 		return fmt.Errorf("plugins.start_timeout_seconds must be between 1 and 120")
+	}
+	if c.Server.ShutdownTimeoutSeconds < 1 || c.Server.ShutdownTimeoutSeconds > 86400 {
+		return fmt.Errorf("server.shutdown_timeout_seconds must be between 1 and 86400 seconds")
+	}
+	if c.Server.DrainDelaySeconds < 0 || c.Server.DrainDelaySeconds > 300 {
+		return fmt.Errorf("server.drain_delay_seconds must be between 0 and 300 seconds")
+	}
+	if c.Server.CleanupTimeoutSeconds < 1 || c.Server.CleanupTimeoutSeconds > 300 {
+		return fmt.Errorf("server.cleanup_timeout_seconds must be between 1 and 300 seconds")
+	}
+	if c.Server.ForceCloseTimeoutSeconds < 1 || c.Server.ForceCloseTimeoutSeconds > 300 {
+		return fmt.Errorf("server.force_close_timeout_seconds must be between 1 and 300 seconds")
 	}
 	if c.Server.ReadHeaderTimeout < 1 || c.Server.ReadHeaderTimeout > 60 {
 		return fmt.Errorf("server.read_header_timeout must be between 1 and 60 seconds")
@@ -3171,6 +3325,24 @@ func (c *Config) Validate() error {
 	}
 	if c.Database.ConnMaxIdleTimeMinutes < 0 {
 		return fmt.Errorf("database.conn_max_idle_time_minutes must be non-negative")
+	}
+	if c.Database.ReadReplica.Enabled {
+		r := c.Database.ReadReplica
+		if strings.TrimSpace(r.Host) == "" {
+			return fmt.Errorf("database.read_replica.host must be set when read replica is enabled")
+		}
+		if r.Port < 0 || r.Port > 65535 {
+			return fmt.Errorf("database.read_replica.port must be between 0 (inherit primary) and 65535")
+		}
+		if r.MaxOpenConns <= 0 || r.MaxIdleConns < 0 || r.MaxIdleConns > r.MaxOpenConns {
+			return fmt.Errorf("database.read_replica pool requires positive max_open_conns and max_idle_conns between 0 and max_open_conns")
+		}
+		if r.ConnectTimeoutSeconds <= 0 {
+			return fmt.Errorf("database.read_replica.connect_timeout_seconds must be positive")
+		}
+	}
+	if err := c.Redis.ValidateMode(); err != nil {
+		return err
 	}
 	if c.Redis.DialTimeoutSeconds <= 0 {
 		return fmt.Errorf("redis.dial_timeout_seconds must be positive")
@@ -3779,6 +3951,12 @@ func (c *Config) Validate() error {
 		c.Gateway.Scheduling.OutboxLagRebuildSeconds > 0 &&
 		c.Gateway.Scheduling.OutboxLagRebuildSeconds < c.Gateway.Scheduling.OutboxLagWarnSeconds {
 		return fmt.Errorf("gateway.scheduling.outbox_lag_rebuild_seconds must be >= outbox_lag_warn_seconds")
+	}
+	if c.Ops.Metrics.Enabled && strings.TrimSpace(c.Ops.Metrics.Token) == "" {
+		return fmt.Errorf("ops.metrics.token is required when ops.metrics.enabled is true")
+	}
+	if err := c.Ops.Monitoring.Validate(); err != nil {
+		return err
 	}
 	if c.Ops.MetricsCollectorCache.TTL < 0 {
 		return fmt.Errorf("ops.metrics_collector_cache.ttl must be non-negative")

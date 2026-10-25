@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -9,9 +10,11 @@ import (
 	"math"
 	"os"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -30,7 +33,6 @@ const (
 	opsMetricsCollectorTimeout = 10 * time.Second
 
 	opsMetricsCollectorLeaderLockKey = "ops:metrics:collector:leader"
-	opsMetricsCollectorLeaderLockTTL = 90 * time.Second
 
 	opsMetricsCollectorHeartbeatTimeout = 2 * time.Second
 
@@ -52,15 +54,21 @@ type OpsMetricsCollector struct {
 	concurrencyService *ConcurrencyService
 
 	db          *sql.DB
-	redisClient *redis.Client
+	redisClient redis.UniversalClient
 	instanceID  string
 
 	lastCgroupCPUUsageNanos uint64
 	lastCgroupCPUSampleAt   time.Time
+	systemStatsMu           sync.Mutex
+	runtimeSnapshotMu       sync.RWMutex
+	runtimeSnapshot         *OpsSystemMetricsSnapshot
+	runtimeDone             chan struct{}
 
-	stopCh    chan struct{}
-	startOnce sync.Once
-	stopOnce  sync.Once
+	stopCh      chan struct{}
+	startOnce   sync.Once
+	lifecycleMu sync.Mutex
+	stopped     bool
+	workers     sync.WaitGroup
 
 	skipLogMu sync.Mutex
 	skipLogAt time.Time
@@ -72,7 +80,7 @@ func NewOpsMetricsCollector(
 	accountRepo AccountRepository,
 	concurrencyService *ConcurrencyService,
 	db *sql.DB,
-	redisClient *redis.Client,
+	redisClient redis.UniversalClient,
 	cfg *config.Config,
 ) *OpsMetricsCollector {
 	return &OpsMetricsCollector{
@@ -92,10 +100,18 @@ func (c *OpsMetricsCollector) Start() {
 		return
 	}
 	c.startOnce.Do(func() {
+		c.lifecycleMu.Lock()
+		defer c.lifecycleMu.Unlock()
+		if c.stopped {
+			return
+		}
 		if c.stopCh == nil {
 			c.stopCh = make(chan struct{})
 		}
-		go c.run()
+		c.runtimeDone = make(chan struct{})
+		c.workers.Add(2)
+		go func() { defer c.workers.Done(); c.run() }()
+		go func() { defer c.workers.Done(); c.runtimeLoop() }()
 	})
 }
 
@@ -103,11 +119,17 @@ func (c *OpsMetricsCollector) Stop() {
 	if c == nil {
 		return
 	}
-	c.stopOnce.Do(func() {
+	c.lifecycleMu.Lock()
+	if !c.stopped {
+		c.stopped = true
 		if c.stopCh != nil {
 			close(c.stopCh)
 		}
-	})
+	}
+	c.lifecycleMu.Unlock()
+	// Both the DB collector and runtime publisher must finish before their
+	// Redis/database dependencies can close. Start cannot add work after Stop.
+	c.workers.Wait()
 }
 
 func (c *OpsMetricsCollector) run() {
@@ -187,9 +209,22 @@ func (c *OpsMetricsCollector) collectOnce() {
 	if release != nil {
 		defer release()
 	}
+	// A lock alone does not deduplicate staggered replicas: another pod can run
+	// immediately after release. Check the completed bucket while holding it.
+	windowEnd := time.Now().UTC().Truncate(time.Minute)
+	latest, err := c.opsRepo.GetLatestSystemMetrics(ctx, 1)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	if latest != nil && !latest.CreatedAt.Before(windowEnd) {
+		return
+	}
 
 	startedAt := time.Now().UTC()
-	err := c.collectAndPersist(ctx)
+	err = c.collectAndPersist(ctx)
+	c.reconcileBillingUsage()
+	c.collectMonitoringEvents()
+	c.collectMonitoringPodLimits()
 	finishedAt := time.Now().UTC()
 
 	durationMs := finishedAt.Sub(startedAt).Milliseconds()
@@ -364,6 +399,27 @@ func (c *OpsMetricsCollector) collectAndPersist(ctx context.Context) error {
 		ConcurrencyQueueDepth: concurrencyQueueDepth,
 	}
 
+	input.Capacity = c.collectDatabaseCapacity(ctx)
+	if live, err := c.ClusterRuntimeSnapshot(ctx); err == nil {
+		input.CPUUsagePercent = live.CPUUsagePercent
+		input.MemoryUsedMB = live.MemoryUsedMB
+		input.MemoryTotalMB = live.MemoryTotalMB
+		input.MemoryUsagePercent = live.MemoryUsagePercent
+		input.Capacity.PostgreSQLPoolLimit, input.Capacity.RedisPoolLimit = live.DBMaxOpenConns, live.RedisPoolSize
+		input.Capacity.DatabasePools = live.DatabasePools
+		input.DBConnActive, input.DBConnIdle = live.DBConnActive, live.DBConnIdle
+		input.RedisConnTotal, input.RedisConnIdle = live.RedisConnTotal, live.RedisConnIdle
+		input.GoroutineCount = live.GoroutineCount
+		input.DBOK, input.RedisOK = live.DBOK, live.RedisOK
+	} else if c.redisClient != nil {
+		// Never persist one pod's resources in the global row when aggregation
+		// is unavailable. Shared traffic counts remain valid independently.
+		input.CPUUsagePercent, input.MemoryUsagePercent = nil, nil
+		input.MemoryUsedMB, input.MemoryTotalMB = nil, nil
+		input.DBConnActive, input.DBConnIdle = nil, nil
+		input.RedisConnTotal, input.RedisConnIdle = nil, nil
+		input.GoroutineCount = nil
+	}
 	return c.opsRepo.InsertSystemMetrics(ctx, input)
 }
 
@@ -588,12 +644,16 @@ WHERE o.created_at >= $1 AND o.created_at < $2
 
 type opsCollectedSystemStats struct {
 	cpuUsagePercent    *float64
+	cpuResourceID      string
 	memoryUsedMB       *int64
 	memoryTotalMB      *int64
 	memoryUsagePercent *float64
+	memoryResourceID   string
 }
 
 func (c *OpsMetricsCollector) collectSystemStats(ctx context.Context) (*opsCollectedSystemStats, error) {
+	c.systemStatsMu.Lock()
+	defer c.systemStatsMu.Unlock()
 	out := &opsCollectedSystemStats{}
 	if ctx == nil {
 		ctx = context.Background()
@@ -605,11 +665,13 @@ func (c *OpsMetricsCollector) collectSystemStats(ctx context.Context) (*opsColle
 	// cgroup CPU accounting is unavailable.
 	if cpuPct := c.tryCgroupCPUPercent(sampleAt); cpuPct != nil {
 		out.cpuUsagePercent = cpuPct
+		out.cpuResourceID = "instance:" + c.instanceID
 	}
 	if out.cpuUsagePercent == nil {
 		if cpuPercents, err := cpu.PercentWithContext(ctx, 0, false); err == nil && len(cpuPercents) > 0 {
 			v := roundTo1DP(cpuPercents[0])
 			out.cpuUsagePercent = &v
+			out.cpuResourceID = opsHostResourceID()
 		}
 	}
 
@@ -626,6 +688,10 @@ func (c *OpsMetricsCollector) collectSystemStats(ctx context.Context) (*opsColle
 		}
 	}
 	out.memoryUsedMB, out.memoryTotalMB, out.memoryUsagePercent = resolveMemoryStats(cgroupUsed, cgroupTotal, cgroupOK, host)
+	out.memoryResourceID = opsHostResourceID()
+	if cgroupOK && cgroupTotal > 0 {
+		out.memoryResourceID = "instance:" + c.instanceID
+	}
 
 	return out, nil
 }
@@ -869,6 +935,75 @@ func (c *OpsMetricsCollector) redisPoolStats() (total int, idle int, ok bool) {
 	return int(stats.TotalConns), int(stats.IdleConns), true
 }
 
+func (c *OpsMetricsCollector) collectRedisInstanceCapacity(ctx context.Context) OpsDatabaseInstanceCapacity {
+	out := OpsDatabaseInstanceCapacity{State: "Unknown", Source: "Redis INFO clients"}
+	if c == nil || c.redisClient == nil {
+		return out
+	}
+	queryCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if cluster, ok := c.redisClient.(*redis.ClusterClient); ok {
+		return collectRedisShardCapacity(queryCtx, cluster.ForEachShard)
+	}
+	raw, err := c.redisClient.Info(queryCtx, "clients").Result()
+	if err != nil {
+		return out
+	}
+	return parseRedisInstanceCapacity(raw)
+}
+
+func collectRedisShardCapacity(ctx context.Context, each func(context.Context, func(context.Context, *redis.Client) error) error) OpsDatabaseInstanceCapacity {
+	out := OpsDatabaseInstanceCapacity{State: "Unknown", Source: "Redis Cluster INFO clients; usage is busiest node, nodes include primaries and replicas"}
+	var mu sync.Mutex
+	err := each(ctx, func(ctx context.Context, client *redis.Client) error {
+		raw, err := client.Info(ctx, "clients").Result()
+		node := parseRedisInstanceCapacity(raw)
+		// A stable opaque node ID keeps topology available without publishing endpoints.
+		node.Node = fmt.Sprintf("redis-%x", sha256.Sum256([]byte(client.Options().Addr)))[:18]
+		mu.Lock()
+		out.Nodes = append(out.Nodes, node)
+		mu.Unlock()
+		return err
+	})
+	sort.Slice(out.Nodes, func(i, j int) bool { return out.Nodes[i].Node < out.Nodes[j].Node })
+	if err != nil || len(out.Nodes) == 0 {
+		return out
+	}
+	for _, node := range out.Nodes {
+		if node.State != "Available" {
+			return out
+		}
+	}
+	for _, node := range out.Nodes {
+		if out.Used == nil || float64(*node.Used)/float64(*node.Limit) > float64(*out.Used)/float64(*out.Limit) {
+			out.Used, out.Limit, out.Node = node.Used, node.Limit, node.Node
+		}
+	}
+	out.State = "Available"
+	return out
+}
+
+func (c *OpsMetricsCollector) appendRedisPoolCounters(out map[string]float64) {
+	if c == nil || c.redisClient == nil {
+		return
+	}
+	if stats := c.redisClient.PoolStats(); stats != nil {
+		out["modurelay_redis_pool_timeout_total"] = float64(stats.Timeouts)
+		out["modurelay_redis_pool_connections"] = float64(stats.TotalConns)
+	}
+	if client, ok := c.redisClient.(*redis.Client); ok {
+		if n := client.Options().PoolSize; n > 0 {
+			out["modurelay_redis_pool_max_connections"] = float64(n)
+		}
+	} else {
+		c.runtimeSnapshotMu.RLock()
+		defer c.runtimeSnapshotMu.RUnlock()
+		if c.runtimeSnapshot != nil && time.Since(c.runtimeSnapshot.CreatedAt) < opsRuntimeTTL && c.runtimeSnapshot.RedisPoolSize != nil {
+			out["modurelay_redis_pool_max_connections"] = float64(*c.runtimeSnapshot.RedisPoolSize)
+		}
+	}
+}
+
 func (c *OpsMetricsCollector) dbPoolStats() (active int, idle int) {
 	if c == nil || c.db == nil {
 		return 0, 0
@@ -877,43 +1012,17 @@ func (c *OpsMetricsCollector) dbPoolStats() (active int, idle int) {
 	return stats.InUse, stats.Idle
 }
 
-var opsMetricsCollectorReleaseScript = redis.NewScript(`
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-  return redis.call("DEL", KEYS[1])
-end
-return 0
-`)
-
+// Use one lock authority even during a partial Redis outage. Switching between
+// Redis and PostgreSQL locks lets healthy and degraded pods both become leader.
 func (c *OpsMetricsCollector) tryAcquireLeaderLock(ctx context.Context) (func(), bool) {
-	if c == nil || c.redisClient == nil {
-		return nil, true
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	ok, err := c.redisClient.SetNX(ctx, opsMetricsCollectorLeaderLockKey, c.instanceID, opsMetricsCollectorLeaderLockTTL).Result()
-	if err != nil {
-		// Prefer fail-closed to avoid stampeding the database when Redis is flaky.
-		// Fallback to a DB advisory lock when Redis is present but unavailable.
-		release, ok := tryAcquireDBAdvisoryLock(ctx, c.db, opsMetricsCollectorAdvisoryLockID)
-		if !ok {
-			c.maybeLogSkip()
-			return nil, false
-		}
-		return release, true
-	}
-	if !ok {
-		c.maybeLogSkip()
+	if c == nil {
 		return nil, false
 	}
-
-	release := func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_, _ = opsMetricsCollectorReleaseScript.Run(ctx, c.redisClient, []string{opsMetricsCollectorLeaderLockKey}, c.instanceID).Result()
+	release, ok := tryAcquireDBAdvisoryLock(ctx, c.db, opsMetricsCollectorAdvisoryLockID)
+	if !ok {
+		c.maybeLogSkip()
 	}
-	return release, true
+	return release, ok
 }
 
 func (c *OpsMetricsCollector) maybeLogSkip() {
@@ -967,4 +1076,50 @@ func intPtr(v int) *int {
 func float64Ptr(v float64) *float64 {
 	out := v
 	return &out
+}
+
+// Redis server time avoids clock skew between pods expiring healthy peers.
+var opsRuntimePublishScript = redis.NewScript(`
+local now = tonumber(redis.call('TIME')[1])
+local expired = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now - tonumber(ARGV[3]))
+for _, id in ipairs(expired) do redis.call('HDEL', KEYS[2], id) end
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - tonumber(ARGV[3]))
+redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
+redis.call('ZADD', KEYS[1], now, ARGV[1])
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+redis.call('EXPIRE', KEYS[2], ARGV[3])
+return 1
+`)
+
+var opsRuntimeReadScript = redis.NewScript(`
+local now = tonumber(redis.call('TIME')[1])
+local members = redis.call('ZRANGEBYSCORE', KEYS[1], '(' .. (now - tonumber(ARGV[1])), '+inf')
+local result = {}
+for _, id in ipairs(members) do
+  local sample = redis.call('HGET', KEYS[2], id)
+  if sample then table.insert(result, sample) end
+end
+return result
+`)
+
+var opsRuntimeRemoveScript = redis.NewScript(`
+redis.call('ZREM', KEYS[1], ARGV[1])
+redis.call('HDEL', KEYS[2], ARGV[1])
+return 1
+`)
+
+func (c *OpsMetricsCollector) redisPoolCapacity(ctx context.Context) *int {
+	switch client := c.redisClient.(type) {
+	case *redis.Client:
+		return intPtr(client.Options().PoolSize)
+	case *redis.ClusterClient:
+		var total atomic.Int64
+		if err := client.ForEachShard(ctx, func(_ context.Context, shard *redis.Client) error {
+			total.Add(int64(shard.Options().PoolSize))
+			return nil
+		}); err == nil {
+			return intPtr(int(total.Load()))
+		}
+	}
+	return nil
 }

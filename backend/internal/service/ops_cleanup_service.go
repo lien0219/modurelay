@@ -36,7 +36,7 @@ return 0
 // OpsCleanupService periodically deletes old ops data to prevent unbounded DB growth.
 //
 // - Scheduling: 5-field cron spec (minute hour dom month dow).
-// - Multi-instance: best-effort Redis leader lock so only one node runs cleanup.
+// - Multi-instance: a primary-database session lock coordinates cleanup.
 // - Safety: deletes in batches to avoid long transactions.
 //
 // 附带：在 runCleanupOnce 末尾调用 ChannelMonitorService.RunDailyMaintenance，
@@ -44,7 +44,7 @@ return 0
 type OpsCleanupService struct {
 	opsRepo           OpsRepository
 	db                *sql.DB
-	redisClient       *redis.Client
+	redisClient       redis.UniversalClient
 	cfg               *config.Config
 	channelMonitorSvc *ChannelMonitorService
 	settingRepo       SettingRepository
@@ -52,13 +52,17 @@ type OpsCleanupService struct {
 	instanceID string
 
 	// mu 守护 cron 实例切换 + effective 配置切换。
-	// 这里不再用 startOnce/stopOnce，是因为 Reload 需要"停旧 cron 重启新 cron"，
-	// 而 Once 一旦触发就无法再次执行；改为 started/stopped 布尔配合 mu。
+	// Reload 通过 started/stopped 状态重建 cron；stopOnce 只用于最终退出，
+	// 让并发 Stop 都等待同一批已运行的任务结束。
 	mu        sync.Mutex
 	cron      *cron.Cron
 	started   bool
 	stopped   bool
 	effective opsCleanupEffectiveConfig
+	// Reload may stop a cron before its current job finishes. Keep that job's
+	// completion context so final shutdown cannot lose track of it.
+	retiredCrons []context.Context
+	stopOnce     sync.Once
 
 	warnNoRedisOnce sync.Once
 }
@@ -71,7 +75,7 @@ type opsCleanupEffectiveConfig struct {
 func NewOpsCleanupService(
 	opsRepo OpsRepository,
 	db *sql.DB,
-	redisClient *redis.Client,
+	redisClient redis.UniversalClient,
 	cfg *config.Config,
 	channelMonitorSvc *ChannelMonitorService,
 	settingRepo SettingRepository,
@@ -117,17 +121,36 @@ func (s *OpsCleanupService) Stop() {
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.stopped {
-		return
-	}
-	s.stopped = true
-	s.stopCronLocked()
+	s.stopOnce.Do(func() {
+		s.mu.Lock()
+		s.stopped = true
+		pending := s.retiredCrons
+		s.retiredCrons = nil
+		if s.cron != nil {
+			pending = append(pending, s.cron.Stop())
+			s.cron = nil
+		}
+		s.mu.Unlock()
+		// Jobs read effective configuration under mu. Never hold that lock
+		// while waiting; the caller owns the overall shutdown deadline.
+		for _, stopped := range pending {
+			<-stopped.Done()
+		}
+	})
 }
 
-// stopCronLocked 停掉当前 cron 实例（带 3s 超时）。调用方持锁。
+// stopCronLocked bounds administrative Reload latency. Final Stop also waits
+// for any jobs still running after this timeout. The caller holds mu.
 func (s *OpsCleanupService) stopCronLocked() {
+	pending := s.retiredCrons[:0]
+	for _, stopped := range s.retiredCrons {
+		select {
+		case <-stopped.Done():
+		default:
+			pending = append(pending, stopped)
+		}
+	}
+	s.retiredCrons = pending
 	if s.cron == nil {
 		return
 	}
@@ -135,7 +158,8 @@ func (s *OpsCleanupService) stopCronLocked() {
 	select {
 	case <-ctx.Done():
 	case <-time.After(opsCleanupCronStopTimeout):
-		logger.LegacyPrintf("service.ops_cleanup", "[OpsCleanup] cron stop timed out")
+		s.retiredCrons = append(s.retiredCrons, ctx)
+		logger.LegacyPrintf("service.ops_cleanup", "[OpsCleanup] cron stop timed out; shutdown will wait for the active job")
 	}
 	s.cron = nil
 }
@@ -364,16 +388,14 @@ func (s *OpsCleanupService) tryAcquireLeaderLock(ctx context.Context) (func(), b
 	if s == nil {
 		return nil, false
 	}
-	// In simple run mode, assume single instance.
-	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
-		return nil, true
-	}
-
 	key := opsCleanupLeaderLockKeyDefault
 	ttl := opsCleanupLeaderLockTTLDefault
 
-	// Prefer Redis leader lock when available, but avoid stampeding the DB when Redis is flaky by
-	// falling back to a DB advisory lock.
+	// Simple mode may also run multiple pods. Keep every instance in the same
+	// lock domain regardless of its Redis connectivity or business mode.
+	if s.db != nil {
+		return tryAcquireDBAdvisoryLock(ctx, s.db, hashAdvisoryLockID(key))
+	}
 	if s.redisClient != nil {
 		ok, err := s.redisClient.SetNX(ctx, key, s.instanceID, ttl).Result()
 		if err == nil {
@@ -381,24 +403,21 @@ func (s *OpsCleanupService) tryAcquireLeaderLock(ctx context.Context) (func(), b
 				return nil, false
 			}
 			return func() {
-				_, _ = opsCleanupReleaseScript.Run(ctx, s.redisClient, []string{key}, s.instanceID).Result()
+				releaseCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+				_, _ = opsCleanupReleaseScript.Run(releaseCtx, s.redisClient, []string{key}, s.instanceID).Result()
 			}, true
 		}
-		// Redis error: fall back to DB advisory lock.
 		s.warnNoRedisOnce.Do(func() {
-			logger.LegacyPrintf("service.ops_cleanup", "[OpsCleanup] leader lock SetNX failed; falling back to DB advisory lock: %v", err)
+			logger.LegacyPrintf("service.ops_cleanup", "[OpsCleanup] leader lock SetNX failed; skipping this cycle: %v", err)
 		})
 	} else {
 		s.warnNoRedisOnce.Do(func() {
-			logger.LegacyPrintf("service.ops_cleanup", "[OpsCleanup] redis not configured; using DB advisory lock")
+			logger.LegacyPrintf("service.ops_cleanup", "[OpsCleanup] coordination backend not configured; skipping this cycle")
 		})
 	}
 
-	release, ok := tryAcquireDBAdvisoryLock(ctx, s.db, hashAdvisoryLockID(key))
-	if !ok {
-		return nil, false
-	}
-	return release, true
+	return nil, false
 }
 
 func (s *OpsCleanupService) recordHeartbeatSuccess(runAt time.Time, duration time.Duration, counts opsCleanupDeletedCounts) {

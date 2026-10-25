@@ -1,3 +1,4 @@
+import adminAccessKeys from './adminAccessKeys'
 import landing from './landing'
 import common from './common'
 import dashboard from './dashboard'
@@ -9,8 +10,10 @@ import activity from './activity'
 import distribution from './distribution'
 import canvas from './canvas'
 import tools from './tools'
+import invoices from './invoices'
 
 export default {
+  adminAccessKeys,
   ...landing,
   ...common,
   ...dashboard,
@@ -22,6 +25,7 @@ export default {
   ...distribution,
   ...canvas,
   ...tools,
+  invoices,
   nav: {
     ...common.nav,
     ...tools.nav,

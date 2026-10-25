@@ -36,7 +36,7 @@ func SetupRouter(
 	imageStorageSettingService *service.ImageStorageSettingService,
 	compositeResolver *service.CompositeRouteResolver,
 	cfg *config.Config,
-	redisClient *redis.Client,
+	redisClient redis.UniversalClient,
 ) *gin.Engine {
 	middleware2.SetIngressRejectRecorder(opsService)
 	// 缓存 iframe 页面的 origin 列表，用于动态注入 CSP frame-src
@@ -77,6 +77,9 @@ func SetupRouter(
 		}
 		if handlers != nil && handlers.ResourceCenter != nil {
 			handlers.ResourceCenter.SetOnUpdateCallback(callback)
+		}
+		if handlers != nil && handlers.Invoice != nil {
+			handlers.Invoice.SetOnUpdateCallback(callback)
 		}
 		if handlers != nil && handlers.Admin != nil && handlers.Admin.Payment != nil {
 			handlers.Admin.Payment.SetOnUpdateCallback(callback)
@@ -130,10 +133,11 @@ func registerRoutes(
 	settingService *service.SettingService,
 	compositeResolver *service.CompositeRouteResolver,
 	cfg *config.Config,
-	redisClient *redis.Client,
+	redisClient redis.UniversalClient,
 ) {
 	// 通用路由（健康检查、状态等）
 	routes.RegisterCommonRoutes(r)
+	routes.RegisterMetricsRoutes(r, cfg, opsService)
 
 	// API v1
 	v1 := r.Group("/api/v1")
@@ -148,6 +152,7 @@ func registerRoutes(
 	routes.RegisterModelPlazaRoutes(v1, h, optionalJWTAuth, settingService, panelRateLimiter)
 	routes.RegisterAdminRoutes(v1, h, adminAuth, auditLog, stepUpAuth, settingService, panelRateLimiter)
 	routes.RegisterGatewayRoutes(r, h, apiKeyAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg)
+	routes.RegisterInvoiceRoutes(v1, h.Invoice, jwtAuth, adminAuth, auditLog, settingService, panelRateLimiter)
 	routes.RegisterPaymentRoutes(v1, h.Payment, h.PaymentWebhook, h.Admin.Payment, jwtAuth, adminAuth, auditLog, settingService, panelRateLimiter, redisClient)
 
 	handler.RegisterPageRoutes(v1, cfg.Pricing.DataDir, gin.HandlerFunc(jwtAuth), gin.HandlerFunc(adminAuth), settingService)
