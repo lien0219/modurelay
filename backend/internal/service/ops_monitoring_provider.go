@@ -98,7 +98,7 @@ func (s *OpsService) GetMonitoringCapabilities(ctx context.Context) (*OpsMonitor
 	if c.ExternalIngressAdapter != "" {
 		sources = append(sources, "external_ingress")
 	}
-	return &OpsMonitoringCapabilities{Sources: sources, ExternalIngressAdapter: c.ExternalIngressAdapter, KubernetesResources: c.Mode == "kubernetes" && c.KubernetesResourcesEnabled, Mode: c.Mode, PrometheusConfigured: configured, Kubernetes: c.Mode == "kubernetes", History: configured, MaxRangeSeconds: int64(c.MaxQueryRangeHours) * 3600, MaxPointsPerSeries: monitoringMaxPoints, Metrics: append([]OpsMonitoringMetric{}, opsMonitoringMetrics...), KubernetesEvents: c.Mode == "kubernetes" && c.KubernetesEventsEnabled, ClusterName: c.ClusterName}, nil
+	return &OpsMonitoringCapabilities{Sources: sources, ExternalIngressAdapter: c.ExternalIngressAdapter, KubernetesResources: c.Mode == "kubernetes" && c.KubernetesResourcesEnabled, Mode: c.Mode, PrometheusConfigured: configured, Kubernetes: c.Mode == "kubernetes", History: configured, MaxRangeSeconds: int64(c.MaxQueryRangeHours) * 3600, MaxPointsPerSeries: monitoringMaxPoints, Metrics: append([]OpsMonitoringMetric{}, opsMonitoringMetrics...), KubernetesEvents: c.Mode == "kubernetes" && c.KubernetesEventsEnabled, ClusterName: c.ClusterName, ResourceScope: monitoringResourceScope(c)}, nil
 }
 
 func monitoringWindowSeconds(window string) (int, error) {
@@ -322,6 +322,9 @@ func (s *OpsService) QueryMonitoring(ctx context.Context, q OpsMonitoringQuery) 
 	}
 	if out.State == OpsMonitoringUnknown {
 		out.Reason = "samples_unavailable"
+		if def.KubernetesOnly {
+			out.Reason = "kubernetes_metrics_unavailable"
+		}
 	}
 	if out.State == OpsMonitoringInsufficientData {
 		out.Reason = "minimum_requests_not_met"

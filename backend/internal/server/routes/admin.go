@@ -285,6 +285,7 @@ func registerOpsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		// Restricted Prometheus compatible queries (inherits admin authentication).
 		ops.GET("/monitoring/capabilities", h.Admin.Ops.GetMonitoringCapabilities)
 		ops.GET("/monitoring/query", h.Admin.Ops.QueryMonitoring)
+		ops.GET("/monitoring/resources", h.Admin.Ops.ListMonitoringResources)
 		ops.GET("/monitoring/events", h.Admin.Ops.ListMonitoringEvents)
 		ops.GET("/monitoring/billing", h.Admin.Ops.GetBillingReconciliation)
 		ops.POST("/monitoring/billing/operations/:id/recheck", h.Admin.Ops.RecheckBillingOperation)

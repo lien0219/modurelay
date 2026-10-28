@@ -8,21 +8,23 @@ const data = ref<OpsKubernetesEventsResult | null>(null)
 const loading = ref(false)
 const failed = ref(false)
 const unsupported = computed(() => !!props.query.service && !props.query.deployment && !props.query.pod && !props.query.uid)
+const resourceScope = computed(() => [props.query.cluster ?? '', props.query.namespace ?? '', props.query.deployment ?? '', props.query.service ?? '', props.query.pod ?? '', props.query.uid ?? ''].join('\0'))
+let loadedScope = ''
 let controller: AbortController | null = null
 async function load() {
   controller?.abort()
   const active = new AbortController()
   controller = active
-  data.value = null
   failed.value = false
-  if (!props.enabled || unsupported.value) { loading.value = false; return }
+  if (!props.enabled || unsupported.value) { data.value = null; loadedScope = ''; loading.value = false; return }
+  if (loadedScope !== resourceScope.value) data.value = null
   loading.value = true
   const { cluster, namespace, pod, uid, start, end, deployment } = props.query
   const object = deployment && !pod && !uid ? { object_kind: 'Deployment', object_name: deployment } : {}
   try {
     const response = await opsAPI.getKubernetesEvents({ cluster, namespace, pod, uid, start, end, ...object, limit: 100 }, { signal: active.signal })
-    if (!active.signal.aborted) data.value = response
-  } catch { if (!active.signal.aborted) failed.value = true }
+    if (!active.signal.aborted) { data.value = response; loadedScope = resourceScope.value }
+  } catch { if (!active.signal.aborted) { data.value = null; failed.value = true } }
   finally { if (!active.signal.aborted) loading.value = false }
 }
 watch(() => [props.query, props.enabled], load, { immediate: true, deep: true })

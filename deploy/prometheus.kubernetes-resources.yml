@@ -1,0 +1,33 @@
+# Merge these jobs into Prometheus scrape_configs only if they are not already
+# supplied by kube-prometheus-stack / your platform. See KUBERNETES_MONITORING.md.
+scrape_configs:
+  - job_name: kube-state-metrics
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    # Preserve the monitored object's namespace/pod, not exporter metadata.
+    honor_labels: true
+    static_configs:
+      - targets: [kube-state-metrics.monitoring.svc.cluster.local:8080]
+        labels:
+          cluster: modurelay
+
+  - job_name: kubelet-cadvisor
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    scheme: https
+    metrics_path: /metrics/cadvisor
+    honor_labels: true
+    authorization:
+      type: Bearer
+      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+    tls_config:
+      # Use your kubelet serving CA if it differs from the API server CA.
+      # The certificate must include the discovered node IP/DNS in its SANs.
+      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    kubernetes_sd_configs:
+      - role: node
+    relabel_configs:
+      - target_label: cluster
+        replacement: modurelay
+      - source_labels: [__meta_kubernetes_node_name]
+        target_label: node

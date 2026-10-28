@@ -1,0 +1,33 @@
+# Optional dedicated kube-state-metrics, restricted to the application namespace.
+# Its Deployment must use --namespaces=default and
+# --resources=pods,replicasets,deployments,horizontalpodautoscalers.
+# Reuse existing cluster-wide KSM instead when available; do not narrow its RBAC.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: modurelay-kube-state-metrics
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: modurelay-kube-state-metrics
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: kube-state-metrics
+    namespace: monitoring
+roleRef:
+  kind: Role
+  name: modurelay-kube-state-metrics
+  apiGroup: rbac.authorization.k8s.io

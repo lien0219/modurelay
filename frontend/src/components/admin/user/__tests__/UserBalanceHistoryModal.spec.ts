@@ -78,5 +78,25 @@ describe('UserBalanceHistoryModal request ordering', () => {
     await flushPromises()
     expect(console.error).toHaveBeenCalledWith('Failed to load balance history:', error)
     expect(wrapper.find('svg.animate-spin').exists()).toBe(false)
+    expect(wrapper.get('[role="alert"]').text()).toContain('admin.users.failedToLoadBalanceHistory')
+    mocks.getUserBalanceHistory.mockResolvedValueOnce(result(30))
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('History 30')
+  })
+
+  it('loads initially open read-only history with minimal account fields', async () => {
+    mocks.getUserBalanceHistory.mockResolvedValueOnce(result(30))
+    const wrapper = mount(UserBalanceHistoryModal, {
+      props: { show: true, user: { id: 9, email: 'review@example.com', username: 'Review', balance: 30 }, hideActions: true, zIndex: 60 },
+      global: { stubs: { BaseDialog: { name: 'BaseDialog', props: ['show', 'zIndex'], template: '<div v-if="show"><slot /></div>' }, Icon: true, Select: true } }
+    })
+    await flushPromises()
+    expect(mocks.getUserBalanceHistory).toHaveBeenCalledWith(9, 1, 15, undefined)
+    expect(wrapper.text()).toContain('History 30')
+    expect(wrapper.text()).not.toContain('admin.users.createdAt')
+    expect(wrapper.text()).not.toContain('admin.users.deposit')
+    expect(wrapper.findComponent({ name: 'BaseDialog' }).props('zIndex')).toBe(60)
   })
 })

@@ -18,18 +18,39 @@ type OpsMonitoringMetric struct {
 }
 
 type OpsMonitoringCapabilities struct {
-	Sources                []string              `json:"sources"`
-	ExternalIngressAdapter string                `json:"external_ingress_adapter,omitempty"`
-	KubernetesResources    bool                  `json:"kubernetes_resources"`
-	Mode                   string                `json:"mode"`
-	PrometheusConfigured   bool                  `json:"prometheus_configured"`
-	Kubernetes             bool                  `json:"kubernetes"`
-	History                bool                  `json:"history"`
-	MaxRangeSeconds        int64                 `json:"max_range_seconds"`
-	MaxPointsPerSeries     int                   `json:"max_points_per_series"`
-	Metrics                []OpsMonitoringMetric `json:"metrics"`
-	KubernetesEvents       bool                  `json:"kubernetes_events"`
-	ClusterName            string                `json:"cluster_name"`
+	Sources                []string                    `json:"sources"`
+	ExternalIngressAdapter string                      `json:"external_ingress_adapter,omitempty"`
+	KubernetesResources    bool                        `json:"kubernetes_resources"`
+	Mode                   string                      `json:"mode"`
+	PrometheusConfigured   bool                        `json:"prometheus_configured"`
+	Kubernetes             bool                        `json:"kubernetes"`
+	History                bool                        `json:"history"`
+	MaxRangeSeconds        int64                       `json:"max_range_seconds"`
+	MaxPointsPerSeries     int                         `json:"max_points_per_series"`
+	Metrics                []OpsMonitoringMetric       `json:"metrics"`
+	KubernetesEvents       bool                        `json:"kubernetes_events"`
+	ClusterName            string                      `json:"cluster_name"`
+	ResourceScope          *OpsMonitoringResourceScope `json:"resource_scope,omitempty"`
+}
+
+type OpsMonitoringResourceScope struct {
+	Cluster    string `json:"cluster,omitempty"`
+	Namespace  string `json:"namespace,omitempty"`
+	Service    string `json:"service,omitempty"`
+	Deployment string `json:"deployment,omitempty"`
+}
+
+type OpsMonitoringPodResource struct {
+	OpsMonitoringResourceScope
+	Pod string `json:"pod"`
+	UID string `json:"uid"`
+}
+
+type OpsMonitoringResources struct {
+	State  OpsMonitoringState         `json:"state"`
+	Reason string                     `json:"reason,omitempty"`
+	Scope  OpsMonitoringResourceScope `json:"scope"`
+	Pods   []OpsMonitoringPodResource `json:"pods"`
 }
 
 type OpsMonitoringQuery struct {

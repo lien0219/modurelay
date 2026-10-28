@@ -434,7 +434,7 @@
             </table>
           </div>
 
-          <div v-if="tabLoading" class="empty-state py-10 text-sm text-gray-400">{{ t('common.loading') }}</div>
+          <div v-if="tabLoading && activeRowsEmpty" class="empty-state py-10 text-sm text-gray-400">{{ t('common.loading') }}</div>
           <div v-else-if="activeRowsEmpty" class="empty-state py-10">
             <p class="empty-state-title text-base">
               {{
@@ -690,17 +690,27 @@ function parseTrendView(value: unknown): TrendView {
   return value === 'line' ? 'line' : 'pulse'
 }
 function syncQuery() {
+  const nextQuery: Record<string, string | undefined> = {
+    range: filter.value.range,
+    platform: filter.value.platforms.join(',') || undefined,
+    group: filter.value.groupIds.join(',') || undefined,
+    model: filter.value.models.join(',') || undefined,
+    group_by: matrixGroupBy.value,
+    health_mode: healthMode.value,
+    trend_view: trendView.value === 'line' ? 'line' : undefined,
+    tab: activeTab.value,
+  }
+  const current = route.query as Record<string, unknown>
+  const definedEntries = Object.entries(nextQuery).filter(([, value]) => value !== undefined)
+  const currentKeys = Object.keys(current).filter((key) => current[key] !== undefined)
+  if (
+    definedEntries.length === currentKeys.length &&
+    definedEntries.every(([key, value]) => String(current[key] ?? '') === String(value ?? ''))
+  ) {
+    return
+  }
   void router.replace({
-    query: {
-      range: filter.value.range,
-      platform: filter.value.platforms.join(',') || undefined,
-      group: filter.value.groupIds.join(',') || undefined,
-      model: filter.value.models.join(',') || undefined,
-      group_by: matrixGroupBy.value,
-      health_mode: healthMode.value,
-      trend_view: trendView.value === 'line' ? 'line' : undefined,
-      tab: activeTab.value,
-    },
+    query: nextQuery,
   })
 }
 /** Dimensions catalog: range only — never re-filtered by platform/group/model selection. */

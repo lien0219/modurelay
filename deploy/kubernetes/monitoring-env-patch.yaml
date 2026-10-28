@@ -1,4 +1,7 @@
 # Strategic merge patch for an EXISTING Deployment; adjust both names first.
+# Pod discovery uses the Downward API identity and stable app labels on the Pod.
+# Grant the actual application ServiceAccount monitoring-pods-rbac.yaml permissions.
+# Full scrape / ServiceMonitor setup: ../KUBERNETES_MONITORING.md.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

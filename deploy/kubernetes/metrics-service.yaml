@@ -4,6 +4,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: modurelay-metrics
+  labels:
+    app.kubernetes.io/name: modurelay-metrics
 spec:
   type: ClusterIP
   selector:

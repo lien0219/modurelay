@@ -1,4 +1,4 @@
-/** Parse decimal yuan without introducing fractional-cent floating point rounding. */
+/** Parse the platform amount into cents; CNY invoicing uses the same numeric amount. */
 export function parseInvoiceAmount(value: string): number | null {
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim())
   if (!match) return null
@@ -7,5 +7,5 @@ export function parseInvoiceAmount(value: string): number | null {
 }
 
 export function formatInvoiceAmount(cents: number): string {
-  return new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' }).format(cents / 100)
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
 }

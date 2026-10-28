@@ -10,11 +10,14 @@
         <p class="text-sm">{{ t('invoices.walletBalance') }} <strong class="tabular-nums">{{ formatPaymentAmount(account.user.balance, 'USD') }} USD</strong></p>
       </div>
       <p class="text-xs text-[var(--color-text-muted)]">{{ t('invoices.accountHelp') }}</p>
+      <button v-if="account" class="btn btn-secondary" type="button" data-testid="invoice-balance-history" @click="showBalanceHistory = true">{{ t('invoices.viewBalanceHistory') }}</button>
       <p v-if="error" class="text-sm text-[var(--color-danger)]" role="alert">{{ error }} <button class="btn btn-secondary btn-sm" :disabled="loading" @click="loadAccount">{{ t('invoices.retry') }}</button></p>
+      <h5 class="text-sm font-semibold">{{ t('invoices.paymentOrders') }}</h5>
       <OrderTable :orders="account?.orders.items || []" :loading="loading" />
       <Pagination v-if="account && account.orders.total > 0" :page="page" :total="account.orders.total" :page-size="pageSize" @update:page="changePage" @update:page-size="changePageSize" />
     </div>
   </section>
+  <UserBalanceHistoryModal :show="showBalanceHistory" :user="account?.user ?? null" hide-actions :z-index="60" @close="showBalanceHistory = false" />
 </template>
 
 <script setup lang="ts">
@@ -22,6 +25,7 @@ import { onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { InvoiceAccount } from '@/types/invoice'
 import OrderTable from '@/components/payment/OrderTable.vue'
+import UserBalanceHistoryModal from '@/components/admin/user/UserBalanceHistoryModal.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import { formatPaymentAmount } from '@/components/payment/currency'
 import { extractI18nErrorMessage } from '@/utils/apiError'
@@ -29,6 +33,7 @@ import { extractI18nErrorMessage } from '@/utils/apiError'
 const props = defineProps<{ load: (params: { page: number; page_size: number }) => Promise<{ data: InvoiceAccount }> }>()
 const { t } = useI18n()
 const expanded = ref(false)
+const showBalanceHistory = ref(false)
 const account = ref<InvoiceAccount | null>(null)
 const loading = ref(false)
 const error = ref('')

@@ -42,3 +42,16 @@ func TestOpsMonitoringHandlerStandaloneUnavailableIsExplicit(t *testing.T) {
 	require.Contains(t, w.Body.String(), `"state":"Unknown"`)
 	require.Contains(t, w.Body.String(), `"series":[]`)
 }
+
+func TestOpsMonitoringHandlerResourcesStandaloneIsExplicit(t *testing.T) {
+	h := newIngressRejectHandlerForTest()
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/monitoring/resources", nil)
+	h.ListMonitoringResources(c)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+	require.Contains(t, w.Body.String(), `"state":"NotApplicable"`)
+	require.Contains(t, w.Body.String(), `"reason":"kubernetes_unavailable"`)
+	require.Contains(t, w.Body.String(), `"pods":[]`)
+}

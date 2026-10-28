@@ -113,7 +113,7 @@
           </div>
           <div class="grid gap-x-5 sm:grid-cols-2">
             <label v-for="column in INVOICE_EXPORT_COLUMNS" :key="column" class="flex min-h-11 min-w-0 items-center gap-2 text-sm">
-              <input v-model="exportColumns" :value="column" type="checkbox" class="h-4 w-4 accent-[var(--color-primary)]" :data-testid="`export-column-${column}`" />{{ t(`invoices.fields.${column}`) }}
+              <input v-model="exportColumns" :value="column" type="checkbox" class="h-4 w-4 accent-[var(--color-primary)]" :data-testid="`export-column-${column}`" />{{ t(column === 'amount' ? 'invoices.exportAmount' : `invoices.fields.${column}`) }}
             </label>
           </div>
         </fieldset>

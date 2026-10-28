@@ -33,24 +33,37 @@ func lockInvoiceUser(ctx context.Context, q invoiceQuerier, userID int64) error 
 	return rows.Close()
 }
 
-// pay_amount is cash paid (including fees); amount and refund_amount are wallet
-// units including bonuses. Match calculateGatewayRefundAmount's rounding to cents.
-// Historical orders without a verifiable currency snapshot are deliberately not
-// converted at today's exchange rate or inferred from the current provider config.
+// Invoice eligibility uses credited platform units, including bonuses, at the
+// business's fixed 1:1 mapping to CNY invoice amounts. Both amount and
+// refund_amount are wallet units; pay_amount and gateway currency are irrelevant.
+// Successful historical orders do not need a payment/currency snapshot.
 const invoiceOrderNetSQL = `CASE
- WHEN order_type = 'balance' AND (UPPER(TRIM(provider_snapshot->>'currency')) = 'CNY' OR (COALESCE(TRIM(provider_snapshot->>'currency'), '') = '' AND COALESCE(NULLIF(TRIM(provider_snapshot->>'provider_key'), ''), provider_key) IN ('alipay','wxpay','easypay'))) AND paid_at IS NOT NULL AND amount > 0 AND pay_amount > 0 THEN
+ WHEN order_type = 'balance' AND amount > 0 THEN
  CASE
-  WHEN status IN ('COMPLETED', 'REFUND_FAILED') THEN ROUND(pay_amount * 100)
+  WHEN status IN ('COMPLETED', 'REFUND_FAILED') THEN ROUND(amount * 100)
   WHEN status IN ('PARTIALLY_REFUNDED', 'REFUND_REQUESTED', 'REFUNDING', 'REFUND_PENDING') THEN
-   CASE WHEN refund_amount <= 0 OR amount - refund_amount <= 0.01 THEN 0 ELSE GREATEST(0, ROUND(pay_amount * 100) - ROUND(pay_amount * refund_amount / amount * 100)) END
+   CASE WHEN refund_amount <= 0 THEN 0 ELSE GREATEST(0, ROUND((amount - refund_amount) * 100)) END
   ELSE 0 END
  ELSE 0 END`
 
+// A redeemed balance code remains a credit even if an administrator later marks
+// it expired. Include signed adjustments, and round each source to invoice cents.
+// Exclude codes linked to ANY payment order, including failed/refunded orders:
+// their eligibility is governed solely by the payment lifecycle above.
+const invoiceRedeemNetSQL = `SELECT COALESCE(SUM(ROUND(r.value * 100)), 0)
+ FROM redeem_codes r
+ WHERE r.used_by = $1 AND r.type = 'balance'
+ AND (r.status = 'used' OR r.used_at IS NOT NULL)
+ AND NOT EXISTS (SELECT 1 FROM payment_orders p WHERE p.recharge_code <> '' AND p.recharge_code = r.code)`
+
 const invoiceReservedSQL = `SELECT COALESCE(SUM(amount_cents), 0) FROM invoice_applications WHERE user_id = $1 AND status IN ('pending', 'processing', 'issued')`
 
+// Keep the signed total internally: excluding an order during refund validation
+// must not discard negative redemption adjustments before adding its remainder.
 func invoiceFunds(ctx context.Context, q invoiceQuerier, userID int64, excludeOrderID int64) (*service.InvoiceEligibility, error) {
 	rows, err := q.QueryContext(ctx, `SELECT
- (SELECT COALESCE(SUM(`+invoiceOrderNetSQL+`),0)::bigint FROM payment_orders WHERE user_id = $1 AND id <> $2),
+ ((SELECT COALESCE(SUM(`+invoiceOrderNetSQL+`),0) FROM payment_orders WHERE user_id = $1 AND id <> $2)
+ + (`+invoiceRedeemNetSQL+`))::bigint,
  (`+invoiceReservedSQL+`)::bigint`, userID, excludeOrderID)
 	if err != nil {
 		return nil, err
@@ -71,7 +84,11 @@ func invoiceFunds(ctx context.Context, q invoiceQuerier, userID int64, excludeOr
 }
 
 func (r *invoiceRepository) Eligibility(ctx context.Context, userID int64) (*service.InvoiceEligibility, error) {
-	return invoiceFunds(ctx, r.db, userID, 0)
+	funds, err := invoiceFunds(ctx, r.db, userID, 0)
+	if err == nil {
+		funds.TotalRechargedCents = max(int64(0), funds.TotalRechargedCents)
+	}
+	return funds, err
 }
 
 func (r *invoiceRepository) Create(ctx context.Context, userID int64, input service.InvoiceInput) (*service.Invoice, error) {

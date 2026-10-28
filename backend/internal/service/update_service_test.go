@@ -320,6 +320,85 @@ func TestUpdateServiceDockerCheckUsesGHCRAndNormalizesEmbeddedVersion(t *testing
 	require.Equal(t, "./deploy-main.sh ghcr.io/lien0219/modurelay:main-v0.3.2", info.DeployCommand)
 }
 
+func TestUpdateServiceDockerCheckAuthenticationFailureWithoutCache(t *testing.T) {
+	for _, message := range []string{
+		"GHCR token endpoint returned 401",
+		"GHCR tags endpoint returned 403",
+	} {
+		t.Run(message, func(t *testing.T) {
+			cache := &updateServiceCacheStub{}
+			svc := NewUpdateService(
+				cache,
+				&updateServiceGitHubClientStub{containerErr: errors.New(message)},
+				"0.4.4", "release", DeploymentModeDocker,
+			)
+
+			info, err := svc.CheckUpdate(context.Background(), true)
+
+			require.NoError(t, err)
+			require.Equal(t, "0.4.4", info.CurrentVersion)
+			require.False(t, info.HasUpdate)
+			// A false HasUpdate must be accompanied by the warning so the UI
+			// does not present a failed check as confirmation of the latest version.
+			require.Equal(t, message, info.Warning)
+			require.False(t, info.Cached)
+			require.Equal(t, DeploymentModeDocker, info.DeploymentMode)
+			require.Empty(t, info.TargetImage)
+			require.Empty(t, info.DeployCommand)
+			require.Empty(t, cache.data, "failed checks must not become successful cache entries")
+		})
+	}
+}
+
+func TestUpdateServiceDockerForceCheckMarksCachedFailureAndRecovers(t *testing.T) {
+	for _, message := range []string{
+		"GHCR token endpoint returned 401",
+		"GHCR tags endpoint returned 403",
+	} {
+		t.Run(message, func(t *testing.T) {
+			cache := &updateServiceCacheStub{}
+			client := &updateServiceGitHubClientStub{containerTags: []string{"main-v0.4.4"}}
+			svc := NewUpdateService(cache, client, "0.4.4", "release", DeploymentModeDocker)
+			ctx := context.Background()
+
+			initial, err := svc.CheckUpdate(ctx, true)
+			require.NoError(t, err)
+			require.False(t, initial.HasUpdate)
+			require.Empty(t, initial.Warning)
+			cachedData := cache.data
+			require.NotEmpty(t, cachedData)
+
+			client.containerErr = errors.New(message)
+			failed, err := svc.CheckUpdate(ctx, true)
+
+			require.NoError(t, err)
+			require.True(t, failed.Cached)
+			require.False(t, failed.HasUpdate)
+			require.Equal(t, "0.4.4", failed.LatestVersion)
+			require.Equal(t, "Using cached data: "+message, failed.Warning)
+			require.Equal(t, cachedData, cache.data, "failed refresh must preserve the last successful cache")
+
+			client.containerErr = nil
+			client.containerTags = []string{"main-v0.4.4", "main-v0.4.5"}
+			recovered, err := svc.CheckUpdate(ctx, true)
+
+			require.NoError(t, err)
+			require.False(t, recovered.Cached)
+			require.Empty(t, recovered.Warning)
+			require.True(t, recovered.HasUpdate)
+			require.Equal(t, "0.4.5", recovered.LatestVersion)
+			require.Equal(t, "ghcr.io/lien0219/modurelay:main-v0.4.5", recovered.TargetImage)
+
+			cached, err := svc.CheckUpdate(ctx, false)
+			require.NoError(t, err)
+			require.True(t, cached.Cached)
+			require.Empty(t, cached.Warning)
+			require.Equal(t, recovered.LatestVersion, cached.LatestVersion)
+			require.Equal(t, recovered.TargetImage, cached.TargetImage)
+		})
+	}
+}
+
 func TestUpdateServiceDockerRejectsInContainerRollback(t *testing.T) {
 	svc := NewUpdateService(
 		&updateServiceCacheStub{},

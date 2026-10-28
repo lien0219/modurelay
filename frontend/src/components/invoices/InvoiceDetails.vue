@@ -7,6 +7,7 @@
       </div>
       <InvoiceStatusBadge :status="invoice.status" />
     </div>
+    <p class="text-xs leading-relaxed text-[var(--color-text-secondary)]">{{ t('invoices.currencyNote') }}</p>
     <dl class="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
       <div v-for="field in details" :key="field.key" class="min-w-0" :class="field.wide ? 'sm:col-span-2' : ''">
         <dt class="text-xs text-[var(--color-text-muted)]">{{ t(`invoices.fields.${field.key}`) }}</dt>

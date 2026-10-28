@@ -24,6 +24,20 @@ func (h *OpsHandler) GetMonitoringCapabilities(c *gin.Context) {
 	response.Success(c, result)
 }
 
+func (h *OpsHandler) ListMonitoringResources(c *gin.Context) {
+	if h.opsService == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Ops service not available")
+		return
+	}
+	result, err := h.opsService.ListMonitoringResources(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	response.Success(c, result)
+}
+
 func (h *OpsHandler) QueryMonitoring(c *gin.Context) {
 	if h.opsService == nil {
 		response.Error(c, http.StatusServiceUnavailable, "Ops service not available")

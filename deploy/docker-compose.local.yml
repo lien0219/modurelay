@@ -64,6 +64,8 @@ services:
       - SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS=${SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS:-}
       - SIMPLE_MODE_KEY_RATE_LIMIT_ENABLED=${SIMPLE_MODE_KEY_RATE_LIMIT_ENABLED:-false}
       - UPDATE_GITHUB_TOKEN=${UPDATE_GITHUB_TOKEN:-}
+      - UPDATE_GHCR_USERNAME=${UPDATE_GHCR_USERNAME:-}
+      - UPDATE_GHCR_TOKEN=${UPDATE_GHCR_TOKEN:-}
 
       # =======================================================================
       # Database Configuration (PostgreSQL)

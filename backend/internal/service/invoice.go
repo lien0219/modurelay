@@ -34,7 +34,7 @@ var (
 	ErrInvoiceDisabled         = infraerrors.Forbidden("INVOICE_DISABLED", "发票申请功能暂未开放")
 	ErrInvoiceNotFound         = infraerrors.NotFound("INVOICE_NOT_FOUND", "发票申请不存在")
 	ErrInvoiceAmount           = infraerrors.BadRequest("INVOICE_AMOUNT_INVALID", "单次开票金额最低为人民币 300 元")
-	ErrInvoiceFunds            = infraerrors.BadRequest("INVOICE_INSUFFICIENT_AMOUNT", "累计净实付人民币充值或剩余可开票金额不足（最低 300 元）")
+	ErrInvoiceFunds            = infraerrors.BadRequest("INVOICE_INSUFFICIENT_AMOUNT", "累计有效充值、余额兑换或剩余可开票额度不足（最低 300，按 1:1 对应人民币开票金额）")
 	ErrInvoiceStatus           = infraerrors.Conflict("INVOICE_STATUS_CONFLICT", "申请状态已变化或不允许此操作，请刷新后重试")
 	ErrInvoiceRefund           = infraerrors.Conflict("INVOICE_REFUND_CONFLICT", "退款后充值金额不足以覆盖发票申请，请先取消待处理申请；已开票记录请联系财务处理")
 )
@@ -442,28 +442,18 @@ func (s *InvoiceService) GetDocument(ctx context.Context, id, userID int64) (*In
 	return s.repo.GetDocument(ctx, id, userID)
 }
 
-// InvoicePaymentRemainderCents converts refund wallet units back into historical
-// cash units using the same rounding as the gateway refund calculation.
+// InvoicePaymentRemainderCents uses credited wallet units (including bonuses),
+// less the wallet refund, at the fixed 1:1 mapping to CNY invoice amounts.
+// Gateway currency and cash fees do not affect invoice eligibility. The caller
+// validates the payment lifecycle before entering a refund transaction.
 func InvoicePaymentRemainderCents(order *dbent.PaymentOrder, refundAmount float64) int64 {
-	if order == nil || order.OrderType != "balance" || order.PaidAt == nil || order.Amount <= 0 || order.PayAmount <= 0 {
+	if order == nil || order.OrderType != "balance" || order.Amount <= 0 {
 		return 0
 	}
-	currency := psSnapshotStringValue(order.ProviderSnapshot["currency"])
-	if currency == "" {
-		providerKey := psSnapshotStringValue(order.ProviderSnapshot["provider_key"])
-		if providerKey == "" {
-			providerKey = psStringValue(order.ProviderKey)
-		}
-		switch providerKey {
-		case "alipay", "wxpay", "easypay":
-			currency = "CNY"
-		}
+	if refundAmount < 0 {
+		refundAmount = 0
 	}
-	if !strings.EqualFold(currency, "CNY") {
-		return 0
-	}
-	refund := calculateGatewayRefundAmount(order.Amount, order.PayAmount, refundAmount, "CNY")
-	remaining := decimal.NewFromFloat(order.PayAmount).Sub(decimal.NewFromFloat(refund)).Mul(decimal.NewFromInt(100)).Round(0).IntPart()
+	remaining := decimal.NewFromFloat(order.Amount).Sub(decimal.NewFromFloat(refundAmount)).Mul(decimal.NewFromInt(100)).Round(0).IntPart()
 	if remaining < 0 {
 		return 0
 	}

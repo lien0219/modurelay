@@ -20,6 +20,7 @@
           </div>
         </dl>
         <p class="mt-4 text-xs leading-relaxed text-[var(--color-text-muted)]">{{ t('invoices.quotaNote') }}</p>
+        <p class="mt-2 text-xs leading-relaxed text-[var(--color-text-secondary)]">{{ t('invoices.currencyNote') }}</p>
         <div v-if="eligibilityError" class="mt-4 flex flex-wrap items-center gap-3 text-sm text-[var(--color-danger)]" role="alert">
           <span>{{ eligibilityError }}</span>
           <button class="btn btn-secondary" :disabled="eligibilityLoading" @click="loadEligibility">{{ t('invoices.retry') }}</button>

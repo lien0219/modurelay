@@ -127,9 +127,10 @@
 
               <div v-if="versionWarning" class="space-y-2">
                 <p
+                  role="alert"
                   class="rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
                 >
-                  {{ versionWarning }}
+                  {{ versionWarningMessage }}
                 </p>
                 <button
                   @click="refreshVersion(true)"
@@ -786,6 +787,20 @@ const hasUpdate = computed(() => appStore.hasUpdate)
 const releaseInfo = computed(() => appStore.releaseInfo)
 const deploymentMode = computed(() => appStore.deploymentMode)
 const versionWarning = computed(() => appStore.versionWarning)
+const versionWarningMessage = computed(() => {
+  // Keep the existing warning payload compatible, including cached results and older servers.
+  const warning = versionWarning.value.replace(/^Using cached data: /, '')
+  if (warning.startsWith('GHCR credentials incomplete:')) {
+    return t('version.credentialsIncomplete')
+  }
+  if (/^GHCR (token|tags) endpoint returned 401$/.test(warning)) {
+    return t('version.sourceAuthFailed')
+  }
+  if (/^GHCR (token|tags) endpoint returned 403$/.test(warning)) {
+    return t('version.sourceAccessDenied')
+  }
+  return t('version.checkUnavailable')
+})
 const updateDeployCommand = computed(() => appStore.deployCommand)
 const isSourceDeployment = computed(() => deploymentMode.value === 'source')
 const isBinaryDeployment = computed(() => deploymentMode.value === 'binary')

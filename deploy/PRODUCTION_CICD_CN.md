@@ -240,7 +240,7 @@ chmod 700 deploy-main.sh
 
 ### 生产版本回退
 
-管理后台仅从公开 GHCR Package 读取严格匹配 `main-vX.Y.Z` 的标签，并展示
+管理后台从 GHCR Package 读取严格匹配 `main-vX.Y.Z` 的标签，并展示
 最近三个低于当前版本的候选项。选择候选版本后，在生产宿主机的 `deploy`
 目录执行后台给出的完整命令，例如：
 
@@ -277,7 +277,30 @@ Release 工作流会校验：Tag 必须是 `vMAJOR.MINOR.PATCH`、版本必须�
 发布提交完全一致。自动流程随后在该提交创建 Tag 并生成 Release；同版本 Tag 或
 镜像已指向其他提交时直接失败。仓库为私有时，独立二进制部署若要使用
 后台在线更新/回退，运行环境必须配置可读取该私有仓库 Release 的
-`UPDATE_GITHUB_TOKEN`；Docker 回退候选来自公开 GHCR，不依赖源码仓库公开性。
+`UPDATE_GITHUB_TOKEN`。Docker 版本检查和回退候选来自 GHCR；源码仓库与镜像包的
+可见性可以分别设置，私有镜像包需按下文配置独立的 GHCR 凭据。
+
+### 私有 GHCR 镜像的版本检查
+
+在服务器的 `deploy/.env` 同时配置：
+
+```dotenv
+UPDATE_GHCR_USERNAME=令牌所属的GitHub用户名
+UPDATE_GHCR_TOKEN=具有read:packages权限的PAT_classic
+```
+
+账号还必须拥有目标镜像包的读取权限；组织要求 SSO 时，需要为令牌授权 SSO。
+凭据只保存在服务器，不提交到 GitHub，也不写入前端或镜像。公开镜像可以将两项
+都留空，继续匿名检查；只配置其中一项会报告配置不完整。
+
+先部署包含 GHCR 凭据支持的新版镜像，再重建应用容器使环境变量生效。
+`docker-compose.prod.yml` 已通过 `env_file: ./.env` 加载这两项；仅编辑 `.env`
+或重启仍运行旧代码的容器不能补上鉴权能力。部署完成后，在后台版本菜单点刷新
+重新检查。其他 Compose 模板已显式透传这两个变量。
+
+应用使用上述凭据发送版本检查 HTTP 请求；宿主机执行 `docker login ghcr.io`
+是供 Docker 拉取镜像使用，两者独立，登录宿主机不会自动为应用提供凭据。
+令牌类型和权限见 [GitHub Container registry 文档](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-with-a-personal-access-token-classic)。
 
 也可以完全不用这些部署文件，只把 GHCR 当作镜像制品仓库。
 

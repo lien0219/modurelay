@@ -61,4 +61,40 @@ describe('router WeChat OAuth route', () => {
     expect(route?.meta.requiresAuth).toBe(false)
     expect(route?.meta.title).toBe('WeChat Payment Callback')
   })
+
+  it('preserves scroll position for query-only updates on the same route and scrolls to top on route change', async () => {
+    const { resolveRouterScrollBehavior } = await import('@/router')
+
+    expect(
+      resolveRouterScrollBehavior(
+        { path: '/admin/ops', hash: '' },
+        { path: '/admin/ops', hash: '', matched: [{}] },
+        null
+      )
+    ).toBe(false)
+
+    expect(
+      resolveRouterScrollBehavior(
+        { path: '/admin/ops', hash: '' },
+        { path: '/admin/dashboard', hash: '', matched: [{}] },
+        null
+      )
+    ).toEqual({ top: 0 })
+
+    expect(
+      resolveRouterScrollBehavior(
+        { path: '/admin/ops', hash: '' },
+        { path: '/', hash: '', matched: [] },
+        null
+      )
+    ).toEqual({ top: 0 })
+
+    expect(
+      resolveRouterScrollBehavior(
+        { path: '/admin/ops', hash: '' },
+        { path: '/admin/dashboard', hash: '', matched: [{}] },
+        { left: 0, top: 480 }
+      )
+    ).toEqual({ left: 0, top: 480 })
+  })
 })

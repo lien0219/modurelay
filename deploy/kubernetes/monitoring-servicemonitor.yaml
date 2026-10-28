@@ -1,0 +1,40 @@
+# Requires Prometheus Operator CRDs. Do not also enable the modurelay-instance
+# job in prometheus.cluster.yml. Keep its modurelay-cluster static job for /metrics.
+# Adapt namespaces, release selector, cluster name and Secret before applying.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: modurelay-instance
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    matchNames: [default]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: modurelay-metrics
+  endpoints:
+    - port: metrics
+      path: /metrics/instance
+      interval: 15s
+      scrapeTimeout: 10s
+      authorization:
+        type: Bearer
+        credentials:
+          # This Secret must exist in the ServiceMonitor's namespace.
+          name: modurelay-monitoring
+          key: metrics-token
+      relabelings:
+        - targetLabel: job
+          replacement: modurelay-instance
+        - targetLabel: cluster
+          replacement: modurelay
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace
+        - sourceLabels: [__meta_kubernetes_service_name]
+          targetLabel: service
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+        - sourceLabels: [__meta_kubernetes_pod_uid]
+          targetLabel: uid

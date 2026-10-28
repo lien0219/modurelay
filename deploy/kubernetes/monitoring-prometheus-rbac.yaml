@@ -1,0 +1,55 @@
+# For the Prometheus server ServiceAccount, NOT the ModuRelay application.
+# Replace default (application namespace), monitoring and prometheus with actual
+# values. Existing kube-prometheus-stack installations may already grant these.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: modurelay-prometheus-discovery
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources: [services, endpoints, pods]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: modurelay-prometheus-discovery
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: prometheus
+    namespace: monitoring
+roleRef:
+  kind: Role
+  name: modurelay-prometheus-discovery
+  apiGroup: rbac.authorization.k8s.io
+---
+# Only needed for the direct kubelet job in prometheus.kubernetes-resources.yml.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: modurelay-prometheus-kubelet
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes/metrics]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: modurelay-prometheus-kubelet
+subjects:
+  - kind: ServiceAccount
+    name: prometheus
+    namespace: monitoring
+roleRef:
+  kind: ClusterRole
+  name: modurelay-prometheus-kubelet
+  apiGroup: rbac.authorization.k8s.io
