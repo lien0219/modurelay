@@ -15,28 +15,23 @@
     @mouseup="pressed = false"
     @mouseleave="pressed = false"
   >
-    <AnimatePresence mode="wait">
-      <motion.span
+    <Transition name="copy-icon" mode="out-in">
+      <span
         :key="copied ? 'copied' : 'copy'"
         class="inline-flex items-center gap-1"
-        :initial="iconInitial"
-        :animate="iconAnimate"
-        :exit="iconExit"
-        :transition="iconTransition"
       >
         <Icon :name="copied ? 'check' : 'clipboard'" size="sm" :stroke-width="copied ? 2 : undefined" />
         <span v-if="showLabel" class="whitespace-nowrap text-xs font-medium">
           {{ copied ? copiedLabel : copyLabel }}
         </span>
-      </motion.span>
-    </AnimatePresence>
+      </span>
+    </Transition>
   </button>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AnimatePresence, motion } from 'motion-v'
 import Icon from '@/components/icons/Icon.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { usePrefersReducedMotion } from '@/composables/usePrefersReducedMotion'
@@ -68,20 +63,6 @@ let resetTimer: ReturnType<typeof setTimeout> | null = null
 
 const copyLabel = computed(() => props.label || t('keys.copyToClipboard'))
 const copiedLabel = computed(() => t('common.copied'))
-
-const iconInitial = computed(() =>
-  prefersReducedMotion.value ? { opacity: 0 } : { opacity: 0, scale: 0.9 }
-)
-const iconAnimate = computed(() =>
-  prefersReducedMotion.value ? { opacity: 1 } : { opacity: 1, scale: 1 }
-)
-const iconExit = computed(() =>
-  prefersReducedMotion.value ? { opacity: 0 } : { opacity: 0, scale: 0.9 }
-)
-const iconTransition = computed(() => ({
-  duration: prefersReducedMotion.value ? 0.01 : 0.15,
-  ease: 'easeOut'
-}))
 
 function clearResetTimer() {
   if (resetTimer != null) {
@@ -118,9 +99,31 @@ onBeforeUnmount(() => {
   transform: scale(0.96);
 }
 
+.copy-icon-enter-active,
+.copy-icon-leave-active {
+  transition: opacity 140ms ease-out, transform 140ms ease-out;
+}
+
+.copy-icon-enter-from,
+.copy-icon-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .copy-btn:active,
   .copy-btn-pressed {
+    transform: none;
+  }
+
+  .copy-icon-enter-active,
+  .copy-icon-leave-active {
+    transition: none;
+  }
+
+  .copy-icon-enter-from,
+  .copy-icon-leave-to {
+    opacity: 1;
     transform: none;
   }
 }
