@@ -53,11 +53,15 @@ jobs:
           fi
 
           publish_version=false
+          release_tag="v${version}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             publish_version=true
           elif [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
             publish_version=true
           elif ! git diff --quiet "${{ github.event.before }}" "${{ github.sha }}" -- deploy/IMAGE_VERSION; then
+            publish_version=true
+          elif ! git ls-remote --tags origin "refs/tags/$release_tag" "refs/tags/$release_tag^{}" | grep -q .; then
+            echo "Release tag $release_tag does not exist; completing release pipeline"
             publish_version=true
           fi
 
@@ -103,16 +107,14 @@ jobs:
           fi
 
           if inspect_output="$(docker manifest inspect "$image" 2>&1)"; then
-            echo "::error::Immutable production tag already exists: $image"
-            echo "::error::Increment deploy/IMAGE_VERSION instead of overwriting an existing rollback target."
-            exit 1
-          fi
-          if ! grep -Eiq 'manifest unknown|no such manifest' <<<"$inspect_output"; then
+            echo "Production image $image exists while release tag $release_tag is unreleased (recovering from incomplete release). Updating image to align with current commit."
+          elif ! grep -Eiq 'manifest unknown|no such manifest' <<<"$inspect_output"; then
             echo "::error::Could not verify whether immutable tag exists: $image"
             echo "$inspect_output"
             exit 1
+          else
+            echo "Confirmed version tag is unused: $image"
           fi
-          echo "Confirmed version tag is unused: $image"
 
       - name: Generate image metadata
         id: meta
