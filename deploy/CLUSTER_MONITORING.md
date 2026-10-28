@@ -6,6 +6,8 @@
 
 默认 `OPS_MONITORING_MODE=auto`，通过 `KUBERNETES_SERVICE_HOST` 识别 Kubernetes；也可明确设置 `standalone` 或 `kubernetes`。未配置 Prometheus 时原 Ops 数据库/Redis 监控继续工作，新增 HTTP 历史显示 Unknown，单实例的 Pod/HPA 数据显示 NotApplicable。
 
+**Kubernetes 首次接入或 Pod CPU/内存为空时，先看 [Pod 自动发现、ServiceMonitor 与最小 RBAC 配置](KUBERNETES_MONITORING.md)。** 仅创建应用 ServiceMonitor 不会补出 cAdvisor/KSM 指标；该指南区分已有 Operator 与普通 Prometheus，给出各身份的权限、抓取示例和逐层验收查询。
+
 ```dotenv
 OPS_METRICS_ENABLED=true
 # 从 Secret 注入，不写进仓库
@@ -53,7 +55,7 @@ CPU/内存显示用量、Limit 和百分比；不以宿主机容量冒充 Pod Li
 
 ## 事件、日志与容量
 
-开启 `OPS_MONITORING_KUBERNETES_EVENTS_ENABLED=true` 后，使用 Pod ServiceAccount token、CA 和标准 Kubernetes API，只读采集 Events，写入共享 PostgreSQL；按 event UID 去重并记录 involved object UID，保留 Pod 删除后的历史。默认只读当前 namespace。`OPS_MONITORING_EVENTS_NAMESPACE=*` 需要显式跨 namespace 授权，默认不授予。样例 [Role/RoleBinding](kubernetes/monitoring-events-rbac.yaml) 只允许当前 namespace 的 events get/list。默认保留 30 天，可用 `OPS_MONITORING_EVENTS_RETENTION_DAYS` 设置。
+开启 `OPS_MONITORING_KUBERNETES_EVENTS_ENABLED=true` 后，使用 Pod ServiceAccount token、CA 和标准 Kubernetes API，只读采集 Events，写入共享 PostgreSQL；按 event UID 去重并记录 involved object UID，保留 Pod 删除后的历史。默认只读当前 namespace。`OPS_MONITORING_EVENTS_NAMESPACE=*` 需要显式跨 namespace 授权，默认不授予。样例 [Role/RoleBinding](kubernetes/monitoring-events-rbac.yaml) 允许当前 namespace 的 events、pods get/list；只需 Pod 发现/资源采样时使用更小的 [Pods RBAC](kubernetes/monitoring-pods-rbac.yaml)。默认保留 30 天，可用 `OPS_MONITORING_EVENTS_RETENTION_DAYS` 设置。
 
 `pod_oom` 是最近终止原因为 OOMKilled 的容器数量状态，不是选定窗口内的 OOM 次数；Pod Events 用于历史溯源。HPA 目标利用率及 HPA/Deployment 对象扩缩容事件尚未接入归档。
 

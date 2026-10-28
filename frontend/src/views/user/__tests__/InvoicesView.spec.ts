@@ -74,9 +74,11 @@ describe('user invoice workflow', () => {
     expect(api.create).not.toHaveBeenCalled()
   })
 
-  it('accepts the exact 300 yuan recharge threshold', async () => {
+  it('accepts the exact 300 platform amount threshold without currency conversion', async () => {
     api.eligibility.mockResolvedValue({ data: { ...eligibility, total_recharged_cents: 30000, reserved_amount_cents: 0, available_amount_cents: 30000 } })
     const wrapper = await setup()
+    expect(wrapper.text()).toContain('$300.00')
+    expect(wrapper.text()).not.toMatch(/[¥￥]/)
     expect(wrapper.get('[data-testid="new-invoice"]').attributes('disabled')).toBeUndefined()
     await fillForm(wrapper, '300')
     await wrapper.get('#invoice-application').trigger('submit')

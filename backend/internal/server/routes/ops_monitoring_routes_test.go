@@ -31,6 +31,7 @@ func TestMonitoringRoutesRequireAdminAuthentication(t *testing.T) {
 	for _, endpoint := range []struct{ method, path string }{
 		{http.MethodGet, "/monitoring/capabilities"},
 		{http.MethodGet, "/monitoring/query"},
+		{http.MethodGet, "/monitoring/resources"},
 		{http.MethodGet, "/monitoring/events"},
 		{http.MethodGet, "/monitoring/billing"},
 		{http.MethodPost, "/monitoring/billing/operations/1/recheck"},

@@ -1022,19 +1022,31 @@ const routes: RouteRecordRaw[] = [
   }
 ]
 
+export function resolveRouterScrollBehavior(
+  to: { path: string; hash?: string },
+  from: { path: string; hash?: string; matched?: unknown[] },
+  savedPosition?: { left: number; top: number } | null
+) {
+  // Scroll to saved position when using browser back/forward
+  if (savedPosition) {
+    return savedPosition
+  }
+  // Keep current scroll position for query-only updates or duplicate navigations on the same route
+  if ((from.matched?.length ?? 0) > 0 && to.path === from.path && (to.hash ?? '') === (from.hash ?? '')) {
+    return false as const
+  }
+  // Scroll to top for new routes
+  return { top: 0 }
+}
+
 /**
  * Create router instance
  */
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior(_to, _from, savedPosition) {
-    // Scroll to saved position when using browser back/forward
-    if (savedPosition) {
-      return savedPosition
-    }
-    // Scroll to top for new routes
-    return { top: 0 }
+  scrollBehavior(to, from, savedPosition) {
+    return resolveRouterScrollBehavior(to, from, savedPosition)
   }
 })
 

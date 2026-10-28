@@ -1337,10 +1337,30 @@ export interface OpsMonitoringCapabilities {
   kubernetes: boolean
   kubernetes_events?: boolean
   cluster_name?: string
+  resource_scope?: OpsMonitoringResourceScope
   history: boolean
   max_range_seconds?: number
   max_points_per_series?: number
   metrics: OpsMonitoringMetric[]
+}
+
+export interface OpsMonitoringResourceScope {
+  cluster?: string
+  namespace?: string
+  service?: string
+  deployment?: string
+}
+
+export interface OpsMonitoringPod extends OpsMonitoringResourceScope {
+  pod: string
+  uid?: string
+}
+
+export interface OpsMonitoringResources {
+  state: OpsMonitoringState
+  reason?: string
+  scope: OpsMonitoringResourceScope
+  pods: OpsMonitoringPod[]
 }
 
 export interface OpsMonitoringQuery {
@@ -1409,6 +1429,11 @@ export interface OpsMonitoringResult {
 
 export async function getMonitoringCapabilities(options: OpsRequestOptions = {}): Promise<OpsMonitoringCapabilities> {
   const { data } = await apiClient.get<OpsMonitoringCapabilities>('/admin/ops/monitoring/capabilities', options)
+  return data
+}
+
+export async function getMonitoringResources(options: OpsRequestOptions = {}): Promise<OpsMonitoringResources> {
+  const { data } = await apiClient.get<OpsMonitoringResources>('/admin/ops/monitoring/resources', options)
   return data
 }
 
@@ -1587,6 +1612,7 @@ export const opsAPI = {
   recheckBillingOperation,
   acknowledgeBillingRecordingGap,
   getMonitoringCapabilities,
+  getMonitoringResources,
   queryMonitoring,
   getDashboardSnapshotV2,
   getDashboardOverview,

@@ -28,6 +28,9 @@ This directory contains files for deploying Sub2API on Linux servers and Apple-s
 | `DATAMANAGEMENTD_CN.md` | datamanagementd 部署与联动说明（中文） |
 | `config.example.yaml` | Example configuration file |
 | `EDGE_SECURITY.md` | Reverse proxy, CDN/WAF, trusted proxy, and ingress hardening guide |
+| [KUBERNETES_MONITORING.md](KUBERNETES_MONITORING.md) | Kubernetes Pod discovery, CPU/memory collection, ServiceMonitor setup and RBAC |
+| [CLUSTER_MONITORING.md](CLUSTER_MONITORING.md) | Monitoring semantics, alerts and deployment acceptance |
+| [RELEASE_HANDOFF_2026-10-28.md](RELEASE_HANDOFF_2026-10-28.md) | 产品与运维交付说明：发票、Kubernetes 监控、私有 GHCR、迁移及上线验收 |
 
 ---
 
@@ -277,6 +280,8 @@ docker compose down -v
 | `ADMIN_PASSWORD` | No | *(auto-generated)* | Admin password (8-72 bytes) |
 | `TZ` | No | `Asia/Shanghai` | Timezone |
 | `UPDATE_GITHUB_TOKEN` | For private binary releases | *(empty)* | GitHub token used for private Release metadata and Asset API downloads. Not needed for public GHCR Docker rollback discovery. |
+| `UPDATE_GHCR_USERNAME` | For private GHCR images | *(empty)* | GitHub username with read access to the container package; configure together with `UPDATE_GHCR_TOKEN`. |
+| `UPDATE_GHCR_TOKEN` | For private GHCR images | *(empty)* | PAT (classic) with `read:packages`, used only by the application's GHCR version checks and rollback discovery. Leave both GHCR values empty for anonymous public access. |
 | `GEMINI_OAUTH_CLIENT_ID` | No | *(builtin)* | Google OAuth client ID (Gemini OAuth). Leave empty to use the built-in Gemini CLI client. |
 | `GEMINI_OAUTH_CLIENT_SECRET` | No | *(builtin)* | Google OAuth client secret (Gemini OAuth). Leave empty to use the built-in Gemini CLI client. |
 | `GEMINI_OAUTH_SCOPES` | No | *(default)* | OAuth scopes (Gemini OAuth) |

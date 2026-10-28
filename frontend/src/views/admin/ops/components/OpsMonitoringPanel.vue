@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { Chart as ChartJS, CategoryScale, Legend, LineElement, LinearScale, PointElement, Tooltip, type Plugin } from 'chart.js'
 import { Line } from 'vue-chartjs'
-import { opsAPI, type OpsMonitoringCapabilities, type OpsMonitoringQuery, type OpsMonitoringResult } from '@/api/admin/ops'
+import { opsAPI, type OpsMonitoringCapabilities, type OpsMonitoringQuery, type OpsMonitoringResult, type OpsMonitoringResources, type OpsMonitoringResourceScope } from '@/api/admin/ops'
 import { getChartSeriesStyle, useChartThemeColors } from '@/utils/chartColors'
 import OpsKubernetesEvents from './OpsKubernetesEvents.vue'
 import OpsBillingHealth from './OpsBillingHealth.vue'
@@ -48,12 +48,24 @@ const filters = reactive(Object.fromEntries(resourceKeys.map(key => [key, routeT
 const httpFilters = reactive(Object.fromEntries(httpDimensionKeys.map(key => [key, routeText(key)])) as Record<typeof httpDimensionKeys[number], string>)
 const visibleHTTPDimensions = computed(() => httpDimensionsFor(metric.value, source.value, capabilities.value?.external_ingress_adapter))
 const sourceOptions = computed(() => (capabilities.value?.sources ?? ['app', 'ingress']).filter(item => item !== 'external_ingress' || (isHTTPMonitoringMetric(metric.value) && !metric.value.endsWith('_started') && !metric.value.startsWith('ttft_'))))
-const resourceOptions = ref<Record<string, string[]>>({})
+const resources = ref<OpsMonitoringResources | null>(null)
+const resourcesLoading = ref(false)
+const resourcesFailed = ref(false)
+let resourcesController: AbortController | null = null
 let controller: AbortController | null = null
 let sequence = 0
 let selectingFallback = false
+let discoveredService = ''
 const resourceKeysFor = (id: string) => source.value === 'external_ingress' ? resourceKeys.filter(key => ['cluster', 'namespace', 'service'].includes(key)) : id.startsWith('db_instance_') || id.startsWith('redis_instance_') ? resourceKeys.slice(0, 1) : id.startsWith('hpa_') ? resourceKeys.slice(0, 2) : id.startsWith('deployment_') ? resourceKeys.filter(key => ['cluster', 'namespace', 'deployment'].includes(key)) : resourceKeys
 const visibleResourceKeys = computed(() => resourceKeysFor(metric.value))
+const scopedPods = computed(() => (resources.value?.pods ?? []).filter(pod =>
+  (['cluster', 'namespace', 'service', 'deployment'] as const).every(key => !filters[key] || !pod[key] || pod[key] === filters[key])
+))
+const podOptions = computed(() => [...new Set(scopedPods.value.map(pod => pod.pod))].sort())
+const retainedPod = computed(() => filters.pod && (!podOptions.value.includes(filters.pod) || (filters.uid && !scopedPods.value.some(pod => pod.pod === filters.pod && pod.uid === filters.uid))))
+const scopeSummary = computed(() => resourceKeys.filter(key => filters[key] && visibleResourceKeys.value.includes(key)).map(key => `${t(`admin.ops.monitoring.filters.${key}`)}: ${filters[key]}`).join(' · '))
+const currentScope = computed(() => resources.value?.scope ?? capabilities.value?.resource_scope)
+const outsideCurrentScope = computed(() => (['cluster', 'namespace'] as const).some(key => filters[key] && currentScope.value?.[key] && filters[key] !== currentScope.value[key]))
 const appOnlyMetric = (id: string) => id.endsWith('_started') || id.startsWith('db_instance_') || id.startsWith('redis_instance_') || id.startsWith('db_pool_') || id.startsWith('redis_pool_')
 const secondaryOptions = computed(() => (capabilities.value?.metrics ?? []).filter(item => item.id !== metric.value && !(source.value !== 'app' && appOnlyMetric(item.id)) && !(source.value === 'external_ingress' && (!isHTTPMonitoringMetric(item.id) || item.id.startsWith('ttft_'))) && httpDimensionKeys.every(key => !httpFilters[key] || httpDimensionsFor(item.id, source.value, capabilities.value?.external_ingress_adapter).includes(key)) && resourceKeys.every(key => !filters[key] || !visibleResourceKeys.value.includes(key) || resourceKeysFor(item.id).includes(key))))
 const secondaryUnit = computed(() => secondaryResult.value?.unit === 'bytes' ? 'MiB' : secondaryResult.value?.unit ?? '')
@@ -91,21 +103,18 @@ function queryBounds() {
 }
 async function syncQuery(since: Date, until: Date) {
   const next = { ...route.query }
-  const values: Record<string, string> = { metric: metric.value, secondary: secondaryMetric.value, range: range.value, start: range.value === 'custom' ? since.toISOString() : '', end: range.value === 'custom' ? until.toISOString() : '', source: source.value, window: windowSize.value, ...filters, ...httpFilters }
+  const values: Record<string, string> = { metric: metric.value, secondary: secondaryMetric.value, range: range.value, start: range.value === 'custom' ? since.toISOString() : '', end: range.value === 'custom' ? until.toISOString() : '', source: source.value, window: windowSize.value, ...Object.fromEntries(resourceKeys.map(key => [key, key === 'service' && filters.service === discoveredService ? '' : appliedQuery.value?.[key] ?? ''])), ...httpFilters }
   for (const [key, value] of Object.entries(values)) {
     if (value) next[`mon_${key}`] = value
     else delete next[`mon_${key}`]
   }
+  const current = route.query as Record<string, unknown>
+  const nextKeys = Object.keys(next)
+  const currentKeys = Object.keys(current)
+  if (nextKeys.length === currentKeys.length && nextKeys.every(key => String(current[key] ?? '') === String(next[key] ?? ''))) return
   await router.replace({ query: next })
 }
-async function load() {
-  const request = ++sequence
-  controller?.abort()
-  controller = new AbortController()
-  const signal = controller.signal
-  loading.value = true
-  error.value = ''
-  // Never leave an earlier resource's values under newly selected filters.
+function clearResults() {
   result.value = null
   appliedQuery.value = null
   comparison.value = null
@@ -113,13 +122,32 @@ async function load() {
   cursorIndex.value = -1
   showSamples.value = false
   samplePage.value = 0
+}
+async function load(options?: { isRefresh?: boolean }) {
+  const isRefresh = options?.isRefresh === true
+  const request = ++sequence
+  controller?.abort()
+  controller = new AbortController()
+  const signal = controller.signal
+  loading.value = true
+  error.value = ''
   try {
-    if (!capabilities.value) capabilities.value = await opsAPI.getMonitoringCapabilities({ signal })
+    if (!capabilities.value) {
+      capabilities.value = await opsAPI.getMonitoringCapabilities({ signal })
+      if (signal.aborted) return
+      applyResourceScope(capabilities.value.resource_scope)
+      await discoverResources()
+      if (signal.aborted) return
+      applyResourceScope(resources.value?.scope)
+    } else if (isRefresh) {
+      void discoverResources()
+    }
     if (!capabilities.value.metrics.some(item => item.id === metric.value)) {
       selectingFallback = true
       metric.value = capabilities.value.metrics[0]?.id ?? 'qps'
       selectingFallback = false
     }
+    applyResourceScope(resources.value?.scope ?? capabilities.value.resource_scope)
     if (secondaryMetric.value && !secondaryOptions.value.some(item => item.id === secondaryMetric.value)) { selectingFallback = true; secondaryMetric.value = ''; selectingFallback = false }
     const { since, until, duration } = queryBounds()
     const params: OpsMonitoringQuery = {
@@ -127,7 +155,7 @@ async function load() {
       start: since.toISOString(), end: until.toISOString(), min_requests: minRequests.value,
       ...(step.value > 0 ? { step: step.value } : {}),
       ...Object.fromEntries(visibleHTTPDimensions.value.filter(key => httpFilters[key]).map(key => [key, httpFilters[key]])),
-      ...Object.fromEntries(Object.entries(filters).filter(([key, value]) => value.trim() && visibleResourceKeys.value.includes(key as typeof resourceKeys[number])).map(([key, value]) => [key, value.trim()]))
+      ...Object.fromEntries(Object.entries(filters).filter(([key, value]) => value.trim() && visibleResourceKeys.value.includes(key as typeof resourceKeys[number]) && !(key === 'service' && value === discoveredService && filters.pod && selectedMetric.value?.kubernetes_only)).map(([key, value]) => [key, value.trim()]))
     }
     const responses = await Promise.all([
       opsAPI.queryMonitoring(params, { signal }),
@@ -139,9 +167,12 @@ async function load() {
     result.value = responses[0]
     comparison.value = responses[1]
     secondaryResult.value = responses[2]
-    await syncQuery(since, until)
+    if (cursorIndex.value >= timestamps.value.length) cursorIndex.value = -1
+    if (samplePage.value >= samplePageCount.value) samplePage.value = Math.max(0, samplePageCount.value - 1)
+    if (!isRefresh) await syncQuery(since, until)
   } catch (err) {
     if (request !== sequence || signal.aborted) return
+    clearResults()
     error.value = err instanceof Error && err.message === t('admin.ops.monitoring.invalidRange') ? err.message : t('admin.ops.monitoring.queryFailed')
   } finally {
     if (request === sequence) loading.value = false
@@ -149,15 +180,54 @@ async function load() {
 }
 async function discoverResources() {
   if (!kubernetes.value) return
+  resourcesController?.abort()
+  const active = new AbortController()
+  resourcesController = active
+  resourcesLoading.value = true
+  resourcesFailed.value = false
   try {
-    const data = await opsAPI.queryMonitoring({ metric: 'pod_info' })
-    resourceOptions.value = Object.fromEntries(resourceKeys.map(key => [key, [...new Set(data.series.map(series => series.labels[key]).filter(Boolean))].sort()]))
-  } catch { resourceOptions.value = {} }
+    const data = await opsAPI.getMonitoringResources({ signal: active.signal })
+    if (active.signal.aborted) return
+    resources.value = data
+    resourcesFailed.value = data.state !== 'Available' && data.reason !== 'pod_discovery_empty'
+  } catch {
+    if (!active.signal.aborted) { resources.value = null; resourcesFailed.value = true }
+  } finally {
+    if (!active.signal.aborted) resourcesLoading.value = false
+  }
 }
-function clearChildren(key: string) {
-  const hierarchy = ['cluster', 'namespace', 'deployment', 'service', 'pod', 'uid']
-  const index = hierarchy.indexOf(key)
-  for (const child of hierarchy.slice(index + 1)) filters[child as typeof resourceKeys[number]] = ''
+function applyResourceScope(scope?: OpsMonitoringResourceScope) {
+  if (!kubernetes.value || !scope) return
+  // A historical link may refer to a different deployment. Never mix its
+  // identity with defaults from the currently running application's scope.
+  if ((['cluster', 'namespace'] as const).some(key => filters[key] && scope[key] && filters[key] !== scope[key])) return
+  selectingFallback = true
+  for (const key of ['cluster', 'namespace', 'service', 'deployment'] as const) {
+    // Ingress service labels identify its backend Service, not the metrics Service.
+    if (key === 'service' && source.value === 'external_ingress') continue
+    if (!filters[key] && visibleResourceKeys.value.includes(key)) {
+      filters[key] = scope[key] ?? ''
+      if (key === 'service') discoveredService = filters.service
+    }
+  }
+  selectingFallback = false
+}
+function selectPod() {
+  const pod = scopedPods.value.find(item => item.pod === filters.pod)
+  filters.uid = pod?.uid ?? ''
+  if (pod) {
+    for (const key of ['cluster', 'namespace', 'service', 'deployment'] as const) {
+      if (pod[key]) filters[key] = pod[key]!
+      if (key === 'service' && pod.service) discoveredService = pod.service
+    }
+  }
+  void load()
+}
+function useCurrentScope() {
+  for (const key of resourceKeys) filters[key] = ''
+  discoveredService = ''
+  applyResourceScope(currentScope.value)
+  void load()
 }
 function drillDown(labels: Record<string, string>) {
   for (const key of resourceKeys) filters[key] = labels[key] ?? ''
@@ -253,24 +323,21 @@ watch(metric, value => {
   if (appOnlyMetric(value)) source.value = 'app'
 }, { flush: 'sync' })
 watch([metric, source], () => {
+  if (source.value === 'external_ingress' && filters.service === discoveredService) filters.service = ''
   for (const key of httpDimensionKeys) if (!visibleHTTPDimensions.value.includes(key)) httpFilters[key] = ''
   for (const key of resourceKeys) if (!visibleResourceKeys.value.includes(key)) filters[key] = ''
   if (!sourceOptions.value.includes(source.value)) source.value = 'app'
 }, { flush: 'sync' })
-watch(() => props.refreshToken, () => { if (!loading.value) void load() })
+watch(() => props.refreshToken, () => { if (!loading.value) void load({ isRefresh: true }) })
 watch([metric, secondaryMetric, range, start, end, source, windowSize, minRequests, step, filters, httpFilters], () => {
   if (selectingFallback) return
   sequence++
   controller?.abort()
   loading.value = false
-  result.value = null
-  appliedQuery.value = null
-  comparison.value = null
-  secondaryResult.value = null
-  cursorIndex.value = -1
+  clearResults()
 }, { deep: true, flush: 'sync' })
-onMounted(async () => { await load(); void discoverResources() })
-onBeforeUnmount(() => { sequence++; controller?.abort() })
+onMounted(() => { void load() })
+onBeforeUnmount(() => { sequence++; controller?.abort(); resourcesController?.abort() })
 </script>
 
 <template>
@@ -283,7 +350,7 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
       <span class="rounded-lg bg-[var(--color-surface-soft)] px-3 py-2 text-sm">{{ capabilities ? t(`admin.ops.monitoring.modes.${capabilities.mode}`) : t('admin.ops.monitoring.states.Unknown') }}</span>
     </div>
 
-    <form class="mt-4 space-y-4" @submit.prevent="load">
+    <form class="mt-4 space-y-4" @submit.prevent="() => load()">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <label class="monitor-label">{{ t('admin.ops.monitoring.metric') }}
           <select v-model="metric" class="input" data-testid="monitor-metric">
@@ -308,12 +375,24 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
         <label class="monitor-label">{{ t('admin.ops.monitoring.start') }}<input v-model="start" class="input" type="datetime-local" required /></label>
         <label class="monitor-label">{{ t('admin.ops.monitoring.end') }}<input v-model="end" class="input" type="datetime-local" required /></label>
       </div>
-      <fieldset v-if="kubernetes" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <fieldset v-if="kubernetes" class="space-y-3">
         <legend class="mb-2 text-sm font-semibold">{{ t('admin.ops.monitoring.resourceFilters') }}</legend>
-        <label v-for="key in visibleResourceKeys" :key="key" class="monitor-label">{{ t(`admin.ops.monitoring.filters.${key}`) }}
-          <input v-model="filters[key]" :list="`monitor-resources-${key}`" class="input" :data-testid="`monitor-filter-${key}`" @change="clearChildren(key)" />
-          <datalist :id="`monitor-resources-${key}`"><option v-for="value in resourceOptions[key] ?? []" :key="value" :value="value" /></datalist>
-        </label>
+        <p class="text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.discoveredScope') }}</p>
+        <p v-if="scopeSummary" class="break-all text-sm text-[var(--color-text-secondary)]" data-testid="monitor-resource-scope">{{ scopeSummary }}</p>
+        <button v-if="outsideCurrentScope" type="button" class="btn btn-secondary" data-testid="monitor-current-scope" @click="useCurrentScope">{{ t('admin.ops.monitoring.useCurrentScope') }}</button>
+        <div v-if="visibleResourceKeys.includes('pod')" class="flex flex-wrap items-end gap-3">
+          <label class="monitor-label min-w-0 flex-1">{{ t('admin.ops.monitoring.filters.pod') }}
+            <select v-model="filters.pod" class="input w-full" data-testid="monitor-filter-pod" :disabled="resourcesLoading || (!podOptions.length && !filters.pod)" aria-describedby="monitor-discovery-status" @change="selectPod">
+              <option value="">{{ t('admin.ops.monitoring.allPods') }}</option>
+              <option v-if="retainedPod" :value="filters.pod">{{ filters.pod }} · {{ t('admin.ops.monitoring.retainedPod') }}</option>
+              <option v-for="pod in podOptions.filter(item => !retainedPod || item !== filters.pod)" :key="pod" :value="pod">{{ pod }}</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-secondary" :disabled="resourcesLoading" @click="discoverResources">{{ t('admin.ops.monitoring.refreshPods') }}</button>
+        </div>
+        <p v-if="visibleResourceKeys.includes('pod')" id="monitor-discovery-status" aria-live="polite" class="break-words text-sm text-[var(--color-text-secondary)]">
+          {{ resourcesLoading ? t('common.loading') : resourcesFailed ? t('admin.ops.monitoring.podDiscoveryFailed') : !podOptions.length ? t('admin.ops.monitoring.noPods') : t('admin.ops.monitoring.podsDiscovered', { count: podOptions.length }) }}
+        </p>
       </fieldset>
       <p v-else-if="capabilities" class="text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.standaloneHint') }}</p>
       <fieldset v-if="visibleHTTPDimensions.length" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -345,7 +424,7 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
       <span>· Prometheus{{ sourceSelectable ? ` / ${source}` : '' }}</span>
     </div>
     <p v-if="error" role="alert" class="mt-2 text-sm text-[var(--color-danger)]">{{ error }}</p>
-    <p v-if="result?.reason" class="mt-2 break-words text-sm text-[var(--color-text-secondary)]">{{ result.reason }}</p>
+    <p v-if="result?.reason && result.reason !== 'kubernetes_metrics_unavailable'" class="mt-2 break-words text-sm text-[var(--color-text-secondary)]">{{ result.reason }}</p>
     <p v-if="capabilities && !capabilities.prometheus_configured" class="mt-2 text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.noPrometheus') }}</p>
     <p v-if="selectedMetric?.kubernetes_only && !kubernetes" class="mt-2 text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.standaloneHint') }}</p>
     <p v-if="result?.series.some(series => series.labels.limit_source === 'regular_container_sum') || secondaryResult?.series.some(series => series.labels.limit_source === 'regular_container_sum')" class="mt-2 text-sm text-[var(--color-warning)]">{{ t('admin.ops.monitoring.limitFallback') }}</p>
@@ -363,6 +442,7 @@ onBeforeUnmount(() => { sequence++; controller?.abort() })
         <details class="mt-3 text-sm"><summary class="cursor-pointer py-2">{{ t('admin.ops.monitoring.latestValues') }}</summary><ul class="space-y-2"><li v-for="(series, index) in secondaryResult.series" :key="index" class="break-words font-mono text-xs">{{ index + 1 }}. {{ seriesName(series.labels) }} · {{ series.points.at(-1)?.value ?? t('admin.ops.monitoring.states.Unknown') }} {{ secondaryResult.unit }}</li></ul></details>
       </div>
     </div>
+    <p v-if="result?.reason === 'kubernetes_metrics_unavailable'" class="mt-3 text-sm text-[var(--color-warning)]" data-testid="monitor-kubernetes-metrics-hint">{{ t('admin.ops.monitoring.kubernetesMetricsUnavailable') }}</p>
     <p v-if="!loading && !hasValues" class="py-8 text-center text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.noValues') }}</p>
     <p v-if="(result?.series.length ?? 0) > 6" class="mt-2 text-xs text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.seriesLimit') }}</p>
     <p v-if="comparison && comparison.state !== 'Available'" class="mt-2 text-sm">{{ t('admin.ops.monitoring.previousPeriod') }}: {{ t(`admin.ops.monitoring.states.${comparison.state}`) }}</p>

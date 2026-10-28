@@ -8,6 +8,7 @@ import (
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
 	"github.com/Wei-Shaw/sub2api/ent/user"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
@@ -94,8 +95,28 @@ func (r *redeemCodeRepository) GetByCode(ctx context.Context, code string) (*ser
 }
 
 func (r *redeemCodeRepository) Delete(ctx context.Context, id int64) error {
-	_, err := r.client.RedeemCode.Delete().Where(redeemcode.IDEQ(id)).Exec(ctx)
-	return err
+	client := clientFromContext(ctx, r.client)
+	// A redeemed balance code is a financial source even if its status was later
+	// changed. Keep the condition on the DELETE itself so redemption cannot race it.
+	affected, err := client.RedeemCode.Delete().Where(
+		redeemcode.IDEQ(id),
+		redeemcode.Not(redeemcode.And(
+			redeemcode.TypeEQ(service.RedeemTypeBalance),
+			redeemcode.UsedByNotNil(),
+			redeemcode.Or(redeemcode.StatusEQ(service.StatusUsed), redeemcode.UsedAtNotNil()),
+		)),
+	).Exec(ctx)
+	if err != nil || affected > 0 {
+		return err
+	}
+	exists, err := client.RedeemCode.Query().Where(redeemcode.IDEQ(id)).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return infraerrors.Conflict("REDEEM_CODE_DELETE_USED", "cannot delete used balance redeem code")
+	}
+	return nil
 }
 
 func (r *redeemCodeRepository) List(ctx context.Context, params pagination.PaginationParams) ([]service.RedeemCode, *pagination.PaginationResult, error) {
@@ -196,13 +217,24 @@ func redeemCodeListOrder(params pagination.PaginationParams) []func(*entsql.Sele
 }
 
 func (r *redeemCodeRepository) Update(ctx context.Context, code *service.RedeemCode) error {
-	up := r.client.RedeemCode.UpdateOneID(code.ID).
+	client := clientFromContext(ctx, r.client)
+	up := client.RedeemCode.UpdateOneID(code.ID).
 		SetCode(code.Code).
 		SetType(code.Type).
 		SetValue(code.Value).
 		SetStatus(code.Status).
 		SetNotes(code.Notes).
 		SetValidityDays(code.ValidityDays)
+	protectRedemption := code.Type == service.RedeemTypeBalance && (code.UsedBy == nil || code.UsedAt == nil)
+	if protectRedemption {
+		// Expiry can read an unused code just before another transaction redeems it.
+		// Its stale snapshot must not clear the newly recorded financial source.
+		up.Where(redeemcode.And(
+			redeemcode.StatusNEQ(service.StatusUsed),
+			redeemcode.UsedByIsNil(),
+			redeemcode.UsedAtIsNil(),
+		))
+	}
 
 	if code.UsedBy != nil {
 		up.SetUsedBy(*code.UsedBy)
@@ -228,6 +260,15 @@ func (r *redeemCodeRepository) Update(ctx context.Context, code *service.RedeemC
 	updated, err := up.Save(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
+			if protectRedemption {
+				exists, lookupErr := client.RedeemCode.Query().Where(redeemcode.IDEQ(code.ID)).Exist(ctx)
+				if lookupErr != nil {
+					return lookupErr
+				}
+				if exists {
+					return service.ErrRedeemCodeUsed
+				}
+			}
 			return service.ErrRedeemCodeNotFound
 		}
 		return err
@@ -283,13 +324,20 @@ func (r *redeemCodeRepository) batchUpdate(ctx context.Context, client *dbent.Cl
 	}
 	if fields.TouchesUsedSensitiveFields() {
 		for _, code := range existing {
-			if code.Status == service.StatusUsed {
+			if code.Status == service.StatusUsed || (code.Type == service.RedeemTypeBalance && (code.UsedBy != nil || code.UsedAt != nil)) {
 				return 0, service.ErrRedeemCodeUsed
 			}
 		}
 	}
 
 	up := client.RedeemCode.Update().Where(redeemcode.IDIn(ids...))
+	if fields.TouchesUsedSensitiveFields() {
+		// Recheck atomically: the initial read may race a successful redemption.
+		up.Where(redeemcode.Not(redeemcode.Or(
+			redeemcode.StatusEQ(service.StatusUsed),
+			redeemcode.And(redeemcode.TypeEQ(service.RedeemTypeBalance), redeemcode.Or(redeemcode.UsedByNotNil(), redeemcode.UsedAtNotNil())),
+		)))
+	}
 	if fields.Status != nil {
 		up.SetStatus(*fields.Status)
 	}
@@ -316,25 +364,77 @@ func (r *redeemCodeRepository) batchUpdate(ctx context.Context, client *dbent.Cl
 		return 0, err
 	}
 	if affected != len(ids) {
+		if fields.TouchesUsedSensitiveFields() {
+			return 0, service.ErrRedeemCodeUsed
+		}
 		return 0, service.ErrRedeemCodeNotFound
 	}
 	return int64(affected), nil
 }
 
 func (r *redeemCodeRepository) Use(ctx context.Context, id, userID int64) error {
-	now := time.Now()
 	client := clientFromContext(ctx, r.client)
+	code, err := client.RedeemCode.Get(ctx, id)
+	if err != nil {
+		if dbent.IsNotFound(err) {
+			return service.ErrRedeemCodeUsed
+		}
+		return err
+	}
+	if code.Status != service.StatusUnused || (code.Type == service.RedeemTypeBalance && (code.UsedBy != nil || code.UsedAt != nil)) {
+		return service.ErrRedeemCodeUsed
+	}
+	negativeBalance := code.Type == service.RedeemTypeBalance && code.Value < 0
+	if !negativeBalance || dbent.TxFromContext(ctx) != nil {
+		return r.use(ctx, client, id, userID, negativeBalance)
+	}
+
+	// Real redemptions already supply a transaction spanning Use and the wallet
+	// update. Direct repository callers still need the quota check and state change
+	// to commit together while the invoice advisory lock remains held.
+	tx, err := client.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	txCtx := dbent.NewTxContext(ctx, tx)
+	if err := r.use(txCtx, tx.Client(), id, userID, true); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *redeemCodeRepository) use(ctx context.Context, client *dbent.Client, id, userID int64, negativeBalance bool) error {
+	if negativeBalance {
+		// Match refund/reservation lock order: invoice user, source row, then wallet.
+		if err := lockInvoiceUser(ctx, client, userID); err != nil {
+			return err
+		}
+	}
 	affected, err := client.RedeemCode.Update().
-		Where(redeemcode.IDEQ(id), redeemcode.StatusEQ(service.StatusUnused)).
+		Where(
+			redeemcode.IDEQ(id),
+			redeemcode.StatusEQ(service.StatusUnused),
+			redeemcode.Or(redeemcode.TypeNEQ(service.RedeemTypeBalance), redeemcode.And(redeemcode.UsedByIsNil(), redeemcode.UsedAtIsNil())),
+		).
 		SetStatus(service.StatusUsed).
 		SetUsedBy(userID).
-		SetUsedAt(now).
+		SetUsedAt(time.Now()).
 		Save(ctx)
 	if err != nil {
 		return err
 	}
 	if affected == 0 {
 		return service.ErrRedeemCodeUsed
+	}
+	if negativeBalance {
+		funds, err := invoiceFunds(ctx, client, userID, 0)
+		if err != nil {
+			return err
+		}
+		if funds.ReservedAmountCents > 0 && funds.TotalRechargedCents < funds.ReservedAmountCents {
+			return service.ErrInvoiceRefund
+		}
 	}
 	return nil
 }

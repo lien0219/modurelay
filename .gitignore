@@ -192,6 +192,8 @@ frontend/coverage/
 .tmp-activity-pg/
 aicodex
 output/
+outputs/*
+!outputs/cluster-monitoring-review-20261023/
 .codegraph/
 issues/
 

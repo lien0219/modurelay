@@ -3,12 +3,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import InvoicesView from '../InvoicesView.vue'
 import { INVOICE_EXPORT_COLUMNS, type InvoiceApplication } from '@/types/invoice'
 
-const { api, appStore, saveAs } = vi.hoisted(() => ({
+const { api, users, appStore, saveAs } = vi.hoisted(() => ({
   api: { config: vi.fn(), updateConfig: vi.fn(), list: vi.fn(), detail: vi.fn(), update: vi.fn(), export: vi.fn(), account: vi.fn(), uploadDocument: vi.fn(), document: vi.fn() },
+  users: { getUserBalanceHistory: vi.fn() },
   appStore: { showSuccess: vi.fn(), showError: vi.fn(), fetchPublicSettings: vi.fn(), cachedPublicSettings: { invoice_enabled: false } },
   saveAs: vi.fn(),
 }))
 vi.mock('@/api/invoices', () => ({ adminInvoicesAPI: api }))
+vi.mock('@/api/admin', () => ({ adminAPI: { users } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => appStore }))
 vi.mock('file-saver', () => ({ saveAs }))
 vi.mock('vue-i18n', async () => ({
@@ -55,6 +57,7 @@ describe('administrator invoice workflow', () => {
     api.export.mockResolvedValue({ data: new Blob(['\uFEFFApplication,Amount\nINV,300'], { type: 'text/csv' }) })
     api.uploadDocument.mockResolvedValue({ data: { ...application, document } })
     api.account.mockResolvedValue({ data: { user: { id: 9, email: 'user@example.test', username: 'Alice', balance: 42.5 }, orders: { items: [], total: 0, page: 1, page_size: 10, pages: 0 } } })
+    users.getUserBalanceHistory.mockResolvedValue({ items: [], total: 0, total_recharged: 0 })
   })
   afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()) })
 
@@ -262,6 +265,33 @@ describe('administrator invoice workflow', () => {
     expect(api.account).toHaveBeenCalledWith(5, { page: 1, page_size: 10 })
     expect(wrapper.text()).toContain('42.50')
     expect(wrapper.text()).toContain('USD')
+  })
+
+  it('opens read-only balance history for reconciliation without removing payment orders', async () => {
+    const notes = 'Free balance code supplied for an account review; preserve the full note for finance reconciliation.'
+    users.getUserBalanceHistory.mockResolvedValue({ items: [{ id: 12, code: 'redeem-source-800', type: 'balance', value: 800, notes, used_at: application.created_at }], total: 1, total_recharged: 800 })
+    const wrapper = await setup()
+    await button(wrapper, 'invoices.details').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="invoice-account-toggle"]').trigger('click')
+    await flushPromises()
+    expect(users.getUserBalanceHistory).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="invoice-balance-history"]').trigger('click')
+    await flushPromises()
+    expect(users.getUserBalanceHistory).toHaveBeenCalledWith(9, 1, 15, undefined)
+    expect(wrapper.text()).toContain('+$800.00')
+    expect(wrapper.text()).toContain('redeem-source-800')
+    expect(wrapper.text()).toContain(notes)
+    expect(wrapper.text()).toContain('invoices.paymentOrders')
+    expect(wrapper.text()).not.toContain('admin.users.deposit')
+    expect(wrapper.text()).not.toContain('admin.users.withdraw')
+  })
+
+  it('keeps the exported amount labelled CNY while application amounts use platform dollars', async () => {
+    const wrapper = await setup()
+    expect(wrapper.text()).toContain('$300.00')
+    await wrapper.get('[data-testid="export-invoices"]').trigger('click')
+    expect(wrapper.get('[data-testid="export-column-amount"]').element.parentElement?.textContent).toContain('invoices.exportAmount')
   })
 
   it('pages recharge history independently from the invoice application list', async () => {

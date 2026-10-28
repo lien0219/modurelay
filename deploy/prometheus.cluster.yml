@@ -1,5 +1,8 @@
 # Add this job to Prometheus. Adapt the namespace and mount the matching token Secret.
 # A single Service target is intentional: every pod returns cluster-wide gauges.
+# This file covers application metrics only. Pod CPU/memory also require
+# prometheus.kubernetes-resources.yml or equivalent existing infrastructure jobs.
+# Operator / RBAC setup: KUBERNETES_MONITORING.md.
 scrape_configs:
   - job_name: modurelay-cluster
     scrape_interval: 15s

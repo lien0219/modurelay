@@ -36,6 +36,8 @@ func invoiceFlowUser(t *testing.T) int64 {
 		require.NoError(t, err)
 		_, err = integrationDB.Exec(`DELETE FROM payment_orders WHERE user_id=$1`, id)
 		require.NoError(t, err)
+		_, err = integrationDB.Exec(`DELETE FROM redeem_codes WHERE used_by=$1`, id)
+		require.NoError(t, err)
 		_, err = integrationDB.Exec(`DELETE FROM users WHERE id=$1`, id)
 		require.NoError(t, err)
 	})
@@ -52,6 +54,15 @@ func invoiceFlowPayment(t *testing.T, userID int64, paid, wallet, refund, curren
 	return id
 }
 
+func invoiceFlowRedeem(t *testing.T, userID int64, value, codeType, status string) string {
+	t.Helper()
+	code := fmt.Sprintf("inv-%d", time.Now().UnixNano())
+	_, err := integrationDB.Exec(`INSERT INTO redeem_codes (code,type,value,status,used_by,used_at)
+		VALUES ($1,$2,$3,$4::text,$5,CASE WHEN $4::text='used' THEN NOW()-INTERVAL '5 years' END)`, code, codeType, value, status, userID)
+	require.NoError(t, err)
+	return code
+}
+
 func invoiceFlowInput(amount int64) service.InvoiceInput {
 	return service.InvoiceInput{AmountCents: amount, InvoiceType: "vat_normal", TitleType: "enterprise",
 		Title: "发票集成测试企业", TaxNumber: "913100001234567890", Email: "finance@example.test"}
@@ -63,13 +74,13 @@ func TestInvoiceFlowThresholdOwnershipAndDisabledHistory(t *testing.T) {
 	userID := invoiceFlowUser(t)
 	otherID := invoiceFlowUser(t)
 
-	// A large wallet/admin-adjusted total is not proof of CNY payment.
+	// A large current balance or cached total is not a recharge ledger.
 	_, err := svc.Create(ctx, userID, invoiceFlowInput(30000))
 	require.ErrorIs(t, err, service.ErrInvoiceFunds)
-	invoiceFlowPayment(t, userID, "299.99", "1000", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "299.99", "299.99", "0", "CNY", "COMPLETED", "balance")
 	_, err = svc.Create(ctx, userID, invoiceFlowInput(30000))
 	require.ErrorIs(t, err, service.ErrInvoiceFunds)
-	invoiceFlowPayment(t, userID, "0.01", "1", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "0.01", "0.01", "0", "CNY", "COMPLETED", "balance")
 	_, err = svc.Create(ctx, userID, invoiceFlowInput(29999))
 	require.ErrorIs(t, err, service.ErrInvoiceAmount)
 	inv, err := svc.Create(ctx, userID, invoiceFlowInput(30000))
@@ -101,10 +112,10 @@ func TestInvoiceFlowThresholdOwnershipAndDisabledHistory(t *testing.T) {
 	require.Equal(t, int64(30000), quota.AvailableAmountCents)
 }
 
-func TestInvoiceFlowConcurrentReservationsCannotExceedPaidAmount(t *testing.T) {
+func TestInvoiceFlowConcurrentReservationsCannotExceedRechargeAmount(t *testing.T) {
 	svc := invoiceFlowService(t)
 	userID := invoiceFlowUser(t)
-	invoiceFlowPayment(t, userID, "600", "6000", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "600", "600", "0", "CNY", "COMPLETED", "balance")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	start := make(chan struct{})
@@ -137,26 +148,26 @@ func TestInvoiceFlowConcurrentReservationsCannotExceedPaidAmount(t *testing.T) {
 	require.Zero(t, quota.AvailableAmountCents)
 }
 
-func TestInvoiceFlowCountsOnlyNetVerifiedCNYRecharge(t *testing.T) {
+func TestInvoiceFlowCountsNetWalletRechargeAcrossCurrencies(t *testing.T) {
 	svc := invoiceFlowService(t)
 	ctx := context.Background()
 	userID := invoiceFlowUser(t)
-	// Refunds are stored in wallet units; 10/60 of CNY 600 is CNY 100.
-	invoiceFlowPayment(t, userID, "600", "60", "10", "CNY", "PARTIALLY_REFUNDED", "balance")
-	invoiceFlowPayment(t, userID, "10000", "10000", "0", "USD", "COMPLETED", "balance")
+	// Amount is credited wallet value, including any bonus; refunds use the same units.
+	invoiceFlowPayment(t, userID, "600", "120", "20", "CNY", "PARTIALLY_REFUNDED", "balance")
+	invoiceFlowPayment(t, userID, "10", "100", "0", "USD", "COMPLETED", "balance")
 	invoiceFlowPayment(t, userID, "1000", "1000", "0", "CNY", "COMPLETED", "subscription")
 	invoiceFlowPayment(t, userID, "1000", "1000", "0", "CNY", "PENDING", "balance")
 	invoiceFlowPayment(t, userID, "1000", "1000", "1000", "CNY", "REFUNDED", "balance")
-	unknownID := invoiceFlowPayment(t, userID, "1000", "1000", "0", "", "COMPLETED", "balance")
-	_, err := integrationDB.Exec(`UPDATE payment_orders SET provider_snapshot=NULL WHERE id=$1`, unknownID)
+	unknownID := invoiceFlowPayment(t, userID, "0", "100", "0", "", "COMPLETED", "balance")
+	_, err := integrationDB.Exec(`UPDATE payment_orders SET provider_snapshot=NULL,paid_at=NULL,completed_at=NOW()-INTERVAL '5 years' WHERE id=$1`, unknownID)
 	require.NoError(t, err)
 	quota, err := svc.Eligibility(ctx, userID)
 	require.NoError(t, err)
-	require.Equal(t, int64(50000), quota.TotalRechargedCents)
-	require.Equal(t, int64(50000), quota.AvailableAmountCents)
-	_, err = svc.Create(ctx, userID, invoiceFlowInput(50001))
+	require.Equal(t, int64(30000), quota.TotalRechargedCents)
+	require.Equal(t, int64(30000), quota.AvailableAmountCents)
+	_, err = svc.Create(ctx, userID, invoiceFlowInput(30001))
 	require.ErrorIs(t, err, service.ErrInvoiceFunds)
-	_, err = svc.Create(ctx, userID, invoiceFlowInput(50000))
+	_, err = svc.Create(ctx, userID, invoiceFlowInput(30000))
 	require.NoError(t, err)
 }
 
@@ -164,7 +175,7 @@ func TestInvoiceFlowReviewReleasesRejectedAndPreservesIssuedQuota(t *testing.T) 
 	svc := invoiceFlowService(t)
 	ctx := context.Background()
 	userID := invoiceFlowUser(t)
-	invoiceFlowPayment(t, userID, "300", "30", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "300", "300", "0", "CNY", "COMPLETED", "balance")
 	inv, err := svc.Create(ctx, userID, invoiceFlowInput(30000))
 	require.NoError(t, err)
 	_, err = svc.Update(ctx, inv.ID, service.InvoiceUpdate{Status: "processing"})
@@ -186,14 +197,14 @@ func TestInvoiceFlowReviewReleasesRejectedAndPreservesIssuedQuota(t *testing.T) 
 	_, err = svc.Create(ctx, userID, invoiceFlowInput(30000))
 	require.ErrorIs(t, err, service.ErrInvoiceFunds)
 	_, err = integrationDB.Exec(`UPDATE invoice_applications SET amount_cents=29999 WHERE id=$1`, inv.ID)
-	require.Error(t, err, "database must independently reject an amount below 300 CNY")
+	require.Error(t, err, "database must independently reject an amount below the 300-unit minimum")
 }
 
 func TestInvoiceFlowDomesticProviderWithoutCurrencySnapshot(t *testing.T) {
 	svc := invoiceFlowService(t)
 	userID := invoiceFlowUser(t)
 	for _, provider := range []string{"alipay", "wxpay", "easypay"} {
-		id := invoiceFlowPayment(t, userID, "100", "10", "0", "", "COMPLETED", "balance")
+		id := invoiceFlowPayment(t, userID, "100", "100", "0", "", "COMPLETED", "balance")
 		_, err := integrationDB.Exec(`UPDATE payment_orders SET provider_snapshot=jsonb_build_object('provider_key',$2::text) WHERE id=$1`, id, provider)
 		require.NoError(t, err)
 	}
@@ -205,9 +216,9 @@ func TestInvoiceFlowDomesticProviderWithoutCurrencySnapshot(t *testing.T) {
 func TestInvoiceFlowFailedRefundRestoresEligibilityAndUnknownPendingStaysHeld(t *testing.T) {
 	svc := invoiceFlowService(t)
 	userID := invoiceFlowUser(t)
-	invoiceFlowPayment(t, userID, "300", "30", "30", "CNY", "REFUND_FAILED", "balance")
+	invoiceFlowPayment(t, userID, "300", "300", "300", "CNY", "REFUND_FAILED", "balance")
 	// Legacy pending refunds without a stored amount must remain fully reserved.
-	invoiceFlowPayment(t, userID, "600", "60", "0", "CNY", "REFUND_PENDING", "balance")
+	invoiceFlowPayment(t, userID, "600", "600", "0", "CNY", "REFUND_PENDING", "balance")
 	quota, err := svc.Eligibility(context.Background(), userID)
 	require.NoError(t, err)
 	require.Equal(t, int64(30000), quota.AvailableAmountCents)
@@ -215,11 +226,11 @@ func TestInvoiceFlowFailedRefundRestoresEligibilityAndUnknownPendingStaysHeld(t 
 	require.NoError(t, err)
 }
 
-func TestInvoiceFlowPartialRefundOnlyReservesItsCashAmount(t *testing.T) {
+func TestInvoiceFlowPartialRefundOnlyReservesItsWalletAmount(t *testing.T) {
 	svc := invoiceFlowService(t)
 	ctx := context.Background()
 	userID := invoiceFlowUser(t)
-	orderID := invoiceFlowPayment(t, userID, "600", "60", "0", "CNY", "COMPLETED", "balance")
+	orderID := invoiceFlowPayment(t, userID, "600", "600", "0", "CNY", "COMPLETED", "balance")
 	_, err := svc.Create(ctx, userID, invoiceFlowInput(30000))
 	require.NoError(t, err)
 	repo := NewInvoiceRepository(integrationDB)
@@ -228,11 +239,11 @@ func TestInvoiceFlowPartialRefundOnlyReservesItsCashAmount(t *testing.T) {
 	defer tx.Rollback()
 	order, err := tx.PaymentOrder.Get(ctx, orderID)
 	require.NoError(t, err)
-	// A CNY 400 refund would leave only CNY 200 behind an existing CNY 300 invoice.
-	require.ErrorIs(t, repo.BeforeRefund(ctx, tx.Client(), order, 40), service.ErrInvoiceRefund)
-	// CNY 100 can still be refunded; this must not block every refund on the account.
-	require.NoError(t, repo.BeforeRefund(ctx, tx.Client(), order, 10))
-	_, err = tx.PaymentOrder.UpdateOneID(orderID).SetRefundAmount(10).SetStatus("REFUNDING").Save(ctx)
+	// A 400-unit refund leaves only 200 units behind an existing 300-unit invoice.
+	require.ErrorIs(t, repo.BeforeRefund(ctx, tx.Client(), order, 400), service.ErrInvoiceRefund)
+	// A 100-unit refund is still possible; reservations do not block every refund.
+	require.NoError(t, repo.BeforeRefund(ctx, tx.Client(), order, 100))
+	_, err = tx.PaymentOrder.UpdateOneID(orderID).SetRefundAmount(100).SetStatus("REFUNDING").Save(ctx)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit())
 	quota, err := svc.Eligibility(ctx, userID)
@@ -243,10 +254,10 @@ func TestInvoiceFlowPartialRefundOnlyReservesItsCashAmount(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrInvoiceFunds)
 }
 
-func TestInvoiceFlowConcurrentRefundAndApplicationCannotSpendSameCash(t *testing.T) {
+func TestInvoiceFlowConcurrentRefundAndApplicationCannotSpendSameQuota(t *testing.T) {
 	svc := invoiceFlowService(t)
 	userID := invoiceFlowUser(t)
-	orderID := invoiceFlowPayment(t, userID, "300", "30", "0", "CNY", "COMPLETED", "balance")
+	orderID := invoiceFlowPayment(t, userID, "300", "300", "0", "CNY", "COMPLETED", "balance")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	start := make(chan struct{})
@@ -267,10 +278,10 @@ func TestInvoiceFlowConcurrentRefundAndApplicationCannotSpendSameCash(t *testing
 		defer tx.Rollback()
 		order, err := tx.PaymentOrder.Get(ctx, orderID)
 		if err == nil {
-			err = NewInvoiceRepository(integrationDB).BeforeRefund(ctx, tx.Client(), order, 30)
+			err = NewInvoiceRepository(integrationDB).BeforeRefund(ctx, tx.Client(), order, 300)
 		}
 		if err == nil {
-			_, err = tx.PaymentOrder.UpdateOneID(orderID).SetStatus("REFUNDING").SetRefundAmount(30).Save(ctx)
+			_, err = tx.PaymentOrder.UpdateOneID(orderID).SetStatus("REFUNDING").SetRefundAmount(300).Save(ctx)
 		}
 		if err == nil {
 			err = tx.Commit()
@@ -299,7 +310,7 @@ func TestInvoiceFlowPreviouslyIssuedQuotaCannotBeInvoicedAgain(t *testing.T) {
 	svc := invoiceFlowService(t)
 	ctx := context.Background()
 	userID := invoiceFlowUser(t)
-	invoiceFlowPayment(t, userID, "300", "30", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "300", "300", "0", "CNY", "COMPLETED", "balance")
 	input := invoiceFlowInput(30000)
 	input.Contact = "测试联系人13800000000"
 	input.RequestedIssueDate = "2026-10-23"
@@ -310,7 +321,7 @@ func TestInvoiceFlowPreviouslyIssuedQuotaCannotBeInvoicedAgain(t *testing.T) {
 	invoiceFlowDocument(t, svc, inv.ID)
 	_, err = svc.Update(ctx, inv.ID, service.InvoiceUpdate{Status: "issued", InvoiceNumber: "00001"})
 	require.NoError(t, err)
-	invoiceFlowPayment(t, userID, "200", "20", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "200", "200", "0", "CNY", "COMPLETED", "balance")
 	quota, err := svc.Eligibility(ctx, userID)
 	require.NoError(t, err)
 	require.Equal(t, int64(50000), quota.TotalRechargedCents)
@@ -320,7 +331,7 @@ func TestInvoiceFlowPreviouslyIssuedQuotaCannotBeInvoicedAgain(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrInvoiceFunds)
 	_, err = svc.Create(ctx, userID, invoiceFlowInput(20000))
 	require.ErrorIs(t, err, service.ErrInvoiceAmount)
-	invoiceFlowPayment(t, userID, "100", "10", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "100", "100", "0", "CNY", "COMPLETED", "balance")
 	next, err := svc.Create(ctx, userID, invoiceFlowInput(30000))
 	require.NoError(t, err)
 	require.Equal(t, int64(30000), next.AmountCents)
@@ -331,7 +342,7 @@ func TestInvoiceFlowDocumentOwnershipVisibilityAndIssuedImmutability(t *testing.
 	ctx := context.Background()
 	userID := invoiceFlowUser(t)
 	otherID := invoiceFlowUser(t)
-	invoiceFlowPayment(t, userID, "600", "60", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "600", "600", "0", "CNY", "COMPLETED", "balance")
 	inv, err := svc.Create(ctx, userID, invoiceFlowInput(30000))
 	require.NoError(t, err)
 	inv = invoiceFlowDocument(t, svc, inv.ID)
@@ -366,7 +377,7 @@ func TestInvoiceFlowLegacyIssuedPDFCanBeBackfilledWithoutReopening(t *testing.T)
 	svc := invoiceFlowService(t)
 	ctx := context.Background()
 	userID := invoiceFlowUser(t)
-	invoiceFlowPayment(t, userID, "300", "30", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "300", "300", "0", "CNY", "COMPLETED", "balance")
 	inv, err := svc.Create(ctx, userID, invoiceFlowInput(30000))
 	require.NoError(t, err)
 	// Simulate an invoice issued before the PDF feature was introduced.
@@ -386,7 +397,7 @@ func TestInvoiceFlowConcurrentPDFReplacementAndIssueAreConsistent(t *testing.T) 
 	svc := invoiceFlowService(t)
 	ctx := context.Background()
 	userID := invoiceFlowUser(t)
-	invoiceFlowPayment(t, userID, "1200", "120", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowPayment(t, userID, "1200", "1200", "0", "CNY", "COMPLETED", "balance")
 	for index := 0; index < 4; index++ {
 		inv, err := svc.Create(ctx, userID, invoiceFlowInput(30000))
 		require.NoError(t, err)
@@ -422,4 +433,160 @@ func TestInvoiceFlowConcurrentPDFReplacementAndIssueAreConsistent(t *testing.T) 
 		_, err = svc.UploadDocument(ctx, inv.ID, "too-late.pdf", "application/pdf", replacement)
 		require.ErrorIs(t, err, service.ErrInvoiceStatus)
 	}
+}
+
+func TestInvoiceFlowHistoricalAndFreeBalanceRedemptionsCount(t *testing.T) {
+	svc := invoiceFlowService(t)
+	ctx := context.Background()
+	userID := invoiceFlowUser(t)
+	invoiceFlowRedeem(t, userID, "800", "balance", "used")
+	quota, err := svc.Eligibility(ctx, userID)
+	require.NoError(t, err)
+	require.Equal(t, int64(80000), quota.TotalRechargedCents)
+	require.Equal(t, int64(80000), quota.AvailableAmountCents)
+	inv, err := svc.Create(ctx, userID, invoiceFlowInput(80000))
+	require.NoError(t, err)
+	require.Equal(t, int64(80000), inv.AmountCents, "platform $800 maps to CNY 800 without conversion")
+	quota, err = svc.Eligibility(ctx, userID)
+	require.NoError(t, err)
+	require.Equal(t, int64(80000), quota.ReservedAmountCents)
+	require.Zero(t, quota.AvailableAmountCents)
+}
+
+func TestInvoiceFlowRedemptionsExcludeOtherUsersUnusedAndNonBalanceCodes(t *testing.T) {
+	svc := invoiceFlowService(t)
+	userID := invoiceFlowUser(t)
+	otherID := invoiceFlowUser(t)
+	invoiceFlowRedeem(t, otherID, "800", "balance", "used")
+	invoiceFlowRedeem(t, userID, "800", "balance", "unused")
+	for _, codeType := range []string{"concurrency", "subscription", "admin_balance", "activity_reward", "affiliate_balance"} {
+		invoiceFlowRedeem(t, userID, "800", codeType, "used")
+	}
+	quota, err := svc.Eligibility(context.Background(), userID)
+	require.NoError(t, err)
+	require.Zero(t, quota.TotalRechargedCents)
+}
+
+func TestInvoiceFlowPaymentLinkedRedemptionsNeverCountTwice(t *testing.T) {
+	svc := invoiceFlowService(t)
+	for _, tc := range []struct {
+		status string
+		refund string
+		want   int64
+	}{
+		{"COMPLETED", "0", 10000},
+		{"REFUND_FAILED", "100", 10000},
+		{"PARTIALLY_REFUNDED", "25", 7500},
+		{"REFUND_REQUESTED", "25", 7500},
+		{"REFUNDING", "25", 7500},
+		{"REFUND_PENDING", "25", 7500},
+		{"REFUND_PENDING", "0", 0},
+		{"REFUNDED", "100", 0},
+		{"FAILED", "0", 0},
+		{"PENDING", "0", 0},
+	} {
+		t.Run(tc.status+"/"+tc.refund, func(t *testing.T) {
+			userID := invoiceFlowUser(t)
+			code := invoiceFlowRedeem(t, userID, "100", "balance", "used")
+			orderID := invoiceFlowPayment(t, userID, "80", "100", tc.refund, "USD", tc.status, "balance")
+			_, err := integrationDB.Exec(`UPDATE payment_orders SET recharge_code=$2 WHERE id=$1`, orderID, code)
+			require.NoError(t, err)
+			quota, err := svc.Eligibility(context.Background(), userID)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, quota.TotalRechargedCents)
+		})
+	}
+}
+
+func TestInvoiceFlowPaymentLinkedRedemptionCannotBypassOrderOwnership(t *testing.T) {
+	svc := invoiceFlowService(t)
+	userID := invoiceFlowUser(t)
+	otherID := invoiceFlowUser(t)
+	code := invoiceFlowRedeem(t, userID, "800", "balance", "used")
+	orderID := invoiceFlowPayment(t, otherID, "800", "800", "800", "CNY", "REFUNDED", "balance")
+	_, err := integrationDB.Exec(`UPDATE payment_orders SET recharge_code=$2 WHERE id=$1`, orderID, code)
+	require.NoError(t, err)
+	quota, err := svc.Eligibility(context.Background(), userID)
+	require.NoError(t, err)
+	require.Zero(t, quota.TotalRechargedCents)
+}
+
+func TestInvoiceFlowNegativeRedemptionsDeductFromCombinedQuotaAndClampAtZero(t *testing.T) {
+	svc := invoiceFlowService(t)
+	userID := invoiceFlowUser(t)
+	invoiceFlowPayment(t, userID, "100", "120", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowRedeem(t, userID, "200", "balance", "used")
+	invoiceFlowRedeem(t, userID, "-20", "balance", "used")
+	quota, err := svc.Eligibility(context.Background(), userID)
+	require.NoError(t, err)
+	require.Equal(t, int64(30000), quota.TotalRechargedCents)
+	invoiceFlowRedeem(t, userID, "-301", "balance", "used")
+	quota, err = svc.Eligibility(context.Background(), userID)
+	require.NoError(t, err)
+	require.Zero(t, quota.TotalRechargedCents)
+	require.Zero(t, quota.AvailableAmountCents)
+}
+
+func TestInvoiceFlowRefundAndRedemptionsShareReservedQuota(t *testing.T) {
+	svc := invoiceFlowService(t)
+	ctx := context.Background()
+	userID := invoiceFlowUser(t)
+	orderID := invoiceFlowPayment(t, userID, "100", "120", "0", "CNY", "COMPLETED", "balance")
+	code := invoiceFlowRedeem(t, userID, "120", "balance", "used")
+	_, err := integrationDB.Exec(`UPDATE payment_orders SET recharge_code=$2 WHERE id=$1`, orderID, code)
+	require.NoError(t, err)
+	invoiceFlowRedeem(t, userID, "200", "balance", "used")
+	_, err = svc.Create(ctx, userID, invoiceFlowInput(30000))
+	require.NoError(t, err)
+	tx, err := testEntClient(t).Tx(ctx)
+	require.NoError(t, err)
+	defer tx.Rollback()
+	order, err := tx.PaymentOrder.Get(ctx, orderID)
+	require.NoError(t, err)
+	repo := NewInvoiceRepository(integrationDB)
+	require.ErrorIs(t, repo.BeforeRefund(ctx, tx.Client(), order, 20.01), service.ErrInvoiceRefund)
+	require.NoError(t, repo.BeforeRefund(ctx, tx.Client(), order, 20))
+	_, err = tx.PaymentOrder.UpdateOneID(orderID).SetRefundAmount(20).SetStatus("REFUNDING").Save(ctx)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit())
+	quota, err := svc.Eligibility(ctx, userID)
+	require.NoError(t, err)
+	require.Equal(t, int64(30000), quota.TotalRechargedCents)
+	require.Equal(t, int64(30000), quota.ReservedAmountCents)
+	require.Zero(t, quota.AvailableAmountCents)
+}
+
+func TestInvoiceFlowHistoricalUsedCodesRetainQuotaAfterStatusChanges(t *testing.T) {
+	svc := invoiceFlowService(t)
+	userID := invoiceFlowUser(t)
+	code := invoiceFlowRedeem(t, userID, "100", "balance", "used")
+	_, err := integrationDB.Exec(`UPDATE redeem_codes SET status='expired' WHERE code=$1`, code)
+	require.NoError(t, err)
+	code = invoiceFlowRedeem(t, userID, "200", "balance", "used")
+	_, err = integrationDB.Exec(`UPDATE redeem_codes SET used_at=NULL WHERE code=$1`, code)
+	require.NoError(t, err)
+	quota, err := svc.Eligibility(context.Background(), userID)
+	require.NoError(t, err)
+	require.Equal(t, int64(30000), quota.TotalRechargedCents)
+}
+
+func TestInvoiceFlowRefundGuardPreservesNegativeOtherSourceNet(t *testing.T) {
+	svc := invoiceFlowService(t)
+	ctx := context.Background()
+	userID := invoiceFlowUser(t)
+	orderID := invoiceFlowPayment(t, userID, "300", "320", "0", "CNY", "COMPLETED", "balance")
+	invoiceFlowRedeem(t, userID, "-10", "balance", "used")
+	_, err := svc.Create(ctx, userID, invoiceFlowInput(30000))
+	require.NoError(t, err)
+	tx, err := testEntClient(t).Tx(ctx)
+	require.NoError(t, err)
+	defer tx.Rollback()
+	order, err := tx.PaymentOrder.Get(ctx, orderID)
+	require.NoError(t, err)
+	repo := NewInvoiceRepository(integrationDB)
+	// Excluding this order leaves a negative net; clamping that subtotal would
+	// incorrectly allow 20 units to be refunded behind a 300-unit reservation.
+	require.ErrorIs(t, repo.BeforeRefund(ctx, tx.Client(), order, 20), service.ErrInvoiceRefund)
+	require.ErrorIs(t, repo.BeforeRefund(ctx, tx.Client(), order, 10.01), service.ErrInvoiceRefund)
+	require.NoError(t, repo.BeforeRefund(ctx, tx.Client(), order, 10))
 }

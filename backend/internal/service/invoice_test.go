@@ -92,20 +92,30 @@ func TestInvoiceCSVNeutralizesFormulasAndPreservesFinancialIdentifiers(t *testin
 	require.Equal(t, "'00001234567890123456", rows[1][17])
 }
 
-func TestInvoiceRefundRemainderUsesCashCurrencyAndBonusRatio(t *testing.T) {
+func TestInvoiceRefundRemainderUsesWalletUnitsIncludingBonuses(t *testing.T) {
 	now := time.Now()
-	base := dbent.PaymentOrder{Amount: 60, PayAmount: 600, PaidAt: &now, OrderType: "balance", ProviderSnapshot: map[string]any{"currency": "CNY"}}
-	require.Equal(t, int64(50000), InvoicePaymentRemainderCents(&base, 10))
-	require.Zero(t, InvoicePaymentRemainderCents(&base, 60))
-	base.ProviderSnapshot = map[string]any{"currency": "USD"}
-	require.Zero(t, InvoicePaymentRemainderCents(&base, 10))
-	base.ProviderSnapshot = map[string]any{"provider_key": "alipay"}
-	require.Equal(t, int64(50000), InvoicePaymentRemainderCents(&base, 10))
-	base.ProviderSnapshot = map[string]any{"provider_key": "stripe"}
-	require.Zero(t, InvoicePaymentRemainderCents(&base, 10))
-	base.ProviderSnapshot = map[string]any{"currency": "CNY"}
-	base.OrderType = "subscription"
-	require.Zero(t, InvoicePaymentRemainderCents(&base, 10))
+	for _, tc := range []struct {
+		name     string
+		order    dbent.PaymentOrder
+		refund   float64
+		expected int64
+	}{
+		{"CNY payment counts credited bonus", dbent.PaymentOrder{Amount: 120, PayAmount: 100, PaidAt: &now, OrderType: "balance", ProviderSnapshot: map[string]any{"currency": "CNY"}}, 20, 10000},
+		{"USD payment uses wallet amount", dbent.PaymentOrder{Amount: 120, PayAmount: 10, PaidAt: &now, OrderType: "balance", ProviderSnapshot: map[string]any{"currency": "USD"}}, 20, 10000},
+		{"legacy order without currency", dbent.PaymentOrder{Amount: 800, PayAmount: 80, PaidAt: &now, OrderType: "balance"}, 100, 70000},
+		{"free credited amount", dbent.PaymentOrder{Amount: 100, PayAmount: 0, PaidAt: &now, OrderType: "balance"}, 0, 10000},
+		{"decimal subtraction", dbent.PaymentOrder{Amount: 300.01, PayAmount: 30, PaidAt: &now, OrderType: "balance"}, 0.01, 30000},
+		{"full refund", dbent.PaymentOrder{Amount: 120, PayAmount: 100, PaidAt: &now, OrderType: "balance"}, 120, 0},
+		{"excessive refund", dbent.PaymentOrder{Amount: 120, PayAmount: 100, PaidAt: &now, OrderType: "balance"}, 200, 0},
+		{"subscription excluded", dbent.PaymentOrder{Amount: 120, PayAmount: 100, PaidAt: &now, OrderType: "subscription"}, 0, 0},
+		{"legacy missing payment metadata", dbent.PaymentOrder{Amount: 120, OrderType: "balance"}, 0, 12000},
+		{"nonpositive amount excluded", dbent.PaymentOrder{Amount: -120, PayAmount: 100, PaidAt: &now, OrderType: "balance"}, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.expected, InvoicePaymentRemainderCents(&tc.order, tc.refund))
+		})
+	}
+	require.Zero(t, InvoicePaymentRemainderCents(nil, 0))
 }
 
 type invoiceSettingsStub struct {

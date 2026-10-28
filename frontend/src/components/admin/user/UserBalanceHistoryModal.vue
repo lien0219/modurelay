@@ -1,5 +1,5 @@
 <template>
-  <BaseDialog :show="show" :title="t('admin.users.balanceHistoryTitle')" width="wide" :close-on-click-outside="true" :z-index="40" @close="$emit('close')">
+  <BaseDialog :show="show" :title="t('admin.users.balanceHistoryTitle')" width="wide" :close-on-click-outside="true" :z-index="zIndex" @close="$emit('close')">
     <div v-if="user" class="space-y-4">
       <!-- User header: two-row layout with full user info -->
       <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-700">
@@ -23,7 +23,7 @@
                 {{ user.username }}
               </span>
             </div>
-            <p class="text-xs text-gray-400 dark:text-dark-500">
+            <p v-if="user.created_at" class="text-xs text-gray-400 dark:text-dark-500">
               {{ t('admin.users.createdAt') }}: {{ formatDateTime(user.created_at) }}
             </p>
           </div>
@@ -85,6 +85,11 @@
         </svg>
       </div>
 
+      <div v-else-if="loadError" class="flex flex-wrap items-center gap-3 py-4 text-sm text-[var(--color-danger)]" role="alert">
+        <span>{{ t('admin.users.failedToLoadBalanceHistory') }}</span>
+        <button class="btn btn-secondary" type="button" @click="loadHistory(currentPage)">{{ t('common.retry') }}</button>
+      </div>
+
       <!-- Empty state -->
       <div v-else-if="history.length === 0" class="py-8 text-center">
         <p class="text-sm text-gray-500">{{ t('admin.users.noBalanceHistory') }}</p>
@@ -99,7 +104,7 @@
         >
           <div class="flex items-start justify-between">
             <!-- Left: type icon + description -->
-            <div class="flex items-start gap-3">
+            <div class="flex min-w-0 items-start gap-3">
               <div
                 :class="[
                   'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg',
@@ -108,17 +113,17 @@
               >
                 <Icon :name="getIconName(item)" size="sm" :class="getIconColor(item)" />
               </div>
-              <div>
+              <div class="min-w-0">
                 <p class="text-sm font-medium text-gray-900 dark:text-white">
                   {{ getItemTitle(item) }}
                 </p>
                 <!-- Notes (admin adjustment reason) -->
                 <p
                   v-if="item.notes"
-                  class="mt-0.5 text-xs text-gray-500 dark:text-dark-400"
+                  class="mt-0.5 whitespace-pre-wrap break-words text-xs text-gray-500 dark:text-dark-400 [overflow-wrap:anywhere]"
                   :title="item.notes"
                 >
-                  {{ item.notes.length > 60 ? item.notes.substring(0, 55) + '...' : item.notes }}
+                  {{ item.notes }}
                 </p>
                 <p class="mt-0.5 text-xs text-gray-400 dark:text-dark-500">
                   {{ formatDateTime(item.used_at || item.created_at) }}
@@ -126,7 +131,7 @@
               </div>
             </div>
             <!-- Right: value -->
-            <div class="text-right">
+            <div class="ml-3 min-w-0 text-right">
               <p :class="['text-sm font-semibold', getValueColor(item)]">
                 {{ formatValue(item) }}
               </p>
@@ -138,9 +143,9 @@
               </p>
               <p
                 v-else
-                class="font-mono text-xs text-gray-400 dark:text-dark-500"
+                class="break-all font-mono text-xs text-gray-400 dark:text-dark-500"
               >
-                {{ item.code.slice(0, 8) }}...
+                {{ hideActions ? item.code : `${item.code.slice(0, 8)}...` }}
               </p>
             </div>
           </div>
@@ -181,12 +186,14 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 
-const props = defineProps<{ show: boolean; user: AdminUser | null; hideActions?: boolean }>()
+type HistoryUser = Pick<AdminUser, 'id' | 'email' | 'username' | 'balance'> & Partial<Pick<AdminUser, 'created_at' | 'deleted_at' | 'notes'>>
+const props = withDefaults(defineProps<{ show: boolean; user: HistoryUser | null; hideActions?: boolean; zIndex?: number }>(), { zIndex: 40 })
 const emit = defineEmits(['close', 'deposit', 'withdraw'])
 const { t } = useI18n()
 
 const history = ref<BalanceHistoryItem[]>([])
 const loading = ref(false)
+const loadError = ref(false)
 const currentPage = ref(1)
 const total = ref(0)
 const totalRecharged = ref(0)
@@ -210,19 +217,11 @@ const typeOptions = computed(() => [
   { value: 'subscription', label: t('admin.users.typeSubscription') }
 ])
 
-// Watch modal open
-watch(() => props.show, (v) => {
-  requestVersion++
-  if (v && props.user) {
-    typeFilter.value = ''
-    loadHistory(1)
-  }
-})
-
 const loadHistory = async (page: number) => {
   if (!props.user) return
   const version = ++requestVersion
   loading.value = true
+  loadError.value = false
   currentPage.value = page
   try {
     const res = await adminAPI.users.getUserBalanceHistory(
@@ -237,11 +236,23 @@ const loadHistory = async (page: number) => {
     totalRecharged.value = res.total_recharged || 0
   } catch (error) {
     if (version !== requestVersion) return
+    loadError.value = true
     console.error('Failed to load balance history:', error)
   } finally {
     if (version === requestVersion) loading.value = false
   }
 }
+
+watch([() => props.show, () => props.user?.id], ([show]) => {
+  requestVersion++
+  if (show && props.user) {
+    typeFilter.value = ''
+    history.value = []
+    total.value = 0
+    totalRecharged.value = 0
+    void loadHistory(1)
+  }
+}, { immediate: true })
 
 // Helper: check if admin type
 const isAdminType = (type: string) => type === 'admin_balance' || type === 'admin_concurrency'

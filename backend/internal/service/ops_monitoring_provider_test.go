@@ -277,3 +277,28 @@ func TestOpsMonitoringHTTPDimensionValidation(t *testing.T) {
 	require.Contains(t, value, "increase(modurelay_http_requests_started_total")
 	require.Contains(t, value, "[15m]")
 }
+
+func TestOpsMonitoringCapabilitiesDiscoverLocalResourceScope(t *testing.T) {
+	t.Setenv("POD_NAMESPACE", "relay-prod")
+	s := &OpsService{cfg: &config.Config{Log: config.LogConfig{ServiceName: "relay"}, Ops: config.OpsConfig{Enabled: true, Monitoring: config.OpsMonitoringConfig{Mode: "kubernetes", ClusterName: "production", EventsNamespace: "*"}}}}
+	capabilities, err := s.GetMonitoringCapabilities(context.Background())
+	require.NoError(t, err)
+	data, err := json.Marshal(capabilities)
+	require.NoError(t, err)
+	var payload map[string]any
+	require.NoError(t, json.Unmarshal(data, &payload))
+	require.Equal(t, map[string]any{"cluster": "production", "namespace": "relay-prod"}, payload["resource_scope"])
+}
+
+func TestOpsMonitoringMissingKubernetesMetricsExplainsScrapeRequirements(t *testing.T) {
+	s := monitoringTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"status":"success","data":{"resultType":"vector","result":[]}}`)
+	})
+	for _, metric := range []string{"pod_cpu_cores", "pod_memory_bytes", "pod_cpu_usage_percent"} {
+		result, err := s.QueryMonitoring(context.Background(), OpsMonitoringQuery{Metric: metric})
+		require.NoError(t, err)
+		require.Equal(t, OpsMonitoringUnknown, result.State)
+		require.Equal(t, "kubernetes_metrics_unavailable", result.Reason)
+		require.Empty(t, result.Series)
+	}
+}

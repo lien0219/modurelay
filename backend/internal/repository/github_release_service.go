@@ -21,6 +21,8 @@ type githubReleaseClient struct {
 	httpClient         *http.Client
 	downloadHTTPClient *http.Client
 	updateGitHubToken  string
+	updateGHCRUsername string
+	updateGHCRToken    string
 }
 
 type githubReleaseClientError struct {
@@ -70,6 +72,8 @@ func NewGitHubReleaseClient(proxyURL string, allowDirectOnProxyError bool) servi
 		httpClient:         apiClient,
 		downloadHTTPClient: downloadClient,
 		updateGitHubToken:  os.Getenv("UPDATE_GITHUB_TOKEN"),
+		updateGHCRUsername: strings.TrimSpace(os.Getenv("UPDATE_GHCR_USERNAME")),
+		updateGHCRToken:    strings.TrimSpace(os.Getenv("UPDATE_GHCR_TOKEN")),
 	}
 }
 
@@ -206,6 +210,16 @@ func (c *githubReleaseClient) FetchContainerTags(ctx context.Context, repository
 	if !ghcrRepositoryPattern.MatchString(repository) {
 		return nil, fmt.Errorf("invalid GHCR repository %q", repository)
 	}
+	if (c.updateGHCRUsername == "") != (c.updateGHCRToken == "") {
+		return nil, fmt.Errorf("GHCR credentials incomplete: configure both UPDATE_GHCR_USERNAME and UPDATE_GHCR_TOKEN")
+	}
+
+	// Registry API URLs are fixed. Refuse redirects so neither the PAT nor the
+	// scoped registry token can be forwarded to another endpoint or authority.
+	registryClient := cloneHTTPClient(c.httpClient)
+	registryClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
 
 	tokenURL := "https://ghcr.io/token?service=ghcr.io&scope=" +
 		url.QueryEscape("repository:"+repository+":pull")
@@ -215,7 +229,10 @@ func (c *githubReleaseClient) FetchContainerTags(ctx context.Context, repository
 	}
 	tokenReq.Header.Set("Accept", "application/json")
 	tokenReq.Header.Set("User-Agent", "ModuRelay-Updater")
-	tokenResp, err := c.httpClient.Do(tokenReq)
+	if c.updateGHCRUsername != "" {
+		tokenReq.SetBasicAuth(c.updateGHCRUsername, c.updateGHCRToken)
+	}
+	tokenResp, err := registryClient.Do(tokenReq)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +263,7 @@ func (c *githubReleaseClient) FetchContainerTags(ctx context.Context, repository
 	tagsReq.Header.Set("Accept", "application/json")
 	tagsReq.Header.Set("Authorization", "Bearer "+token)
 	tagsReq.Header.Set("User-Agent", "ModuRelay-Updater")
-	tagsResp, err := c.httpClient.Do(tagsReq)
+	tagsResp, err := registryClient.Do(tagsReq)
 	if err != nil {
 		return nil, err
 	}
