@@ -30,6 +30,7 @@ This directory contains files for deploying Sub2API on Linux servers and Apple-s
 | `EDGE_SECURITY.md` | Reverse proxy, CDN/WAF, trusted proxy, and ingress hardening guide |
 | [KUBERNETES_MONITORING.md](KUBERNETES_MONITORING.md) | Kubernetes Pod discovery, CPU/memory collection, ServiceMonitor setup and RBAC |
 | [CLUSTER_MONITORING.md](CLUSTER_MONITORING.md) | Monitoring semantics, alerts and deployment acceptance |
+| [RELEASE_HANDOFF_2026-10-28.md](RELEASE_HANDOFF_2026-10-28.md) | 产品与运维交付说明：发票、Kubernetes 监控、私有 GHCR、迁移及上线验收 |
 
 ---
 
