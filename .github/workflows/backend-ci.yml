@@ -78,6 +78,9 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
       - name: Frontend lint, typecheck, production build and critical vitest
+        env:
+          # vue-tsc exceeds Node 20's default 2 GiB heap on hosted runners.
+          NODE_OPTIONS: --max-old-space-size=4096
         run: make test-frontend
       - name: Setup Bun for Infinite Canvas
         uses: oven-sh/setup-bun@v2
