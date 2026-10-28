@@ -1,3 +1,4 @@
+import adminAccessKeys from './adminAccessKeys'
 import landing from './landing'
 import common from './common'
 import dashboard from './dashboard'
@@ -12,6 +13,7 @@ import tools from './tools'
 import invoices from './invoices'
 
 export default {
+  adminAccessKeys,
   ...landing,
   ...common,
   ...dashboard,
