@@ -257,7 +257,7 @@ async function openDetails(id: number) {
 
 async function updateInvoice() {
   if (!selected.value || !canProcess.value || updating.value || uploading.value) return
-  const payload = { ...updateForm, admin_remark: updateForm.admin_remark.trim(), invoice_number: updateForm.invoice_number.trim() }
+  const payload = { ...updateForm, admin_remark: updateForm.admin_remark.trim(), invoice_number: updateForm.invoice_number.replace(/\s+/g, '') }
   if ((payload.status === 'issued' && (!payload.invoice_number || !selected.value.document)) || (payload.status === 'rejected' && !payload.admin_remark)) {
     updateError.value = payload.status === 'issued' && !selected.value.document ? t('invoices.pdfRequired') : t('invoices.processingRequired')
     await nextTick()

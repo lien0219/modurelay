@@ -21,6 +21,7 @@ import (
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/shopspring/decimal"
 )
 
@@ -195,9 +196,19 @@ func (s *InvoiceService) Cancel(ctx context.Context, id, userID int64) (*Invoice
 	return s.repo.Update(ctx, id, userID, InvoiceUpdate{Status: "cancelled"})
 }
 
+func stripWhitespace(value string) string {
+	var builder strings.Builder
+	for _, r := range value {
+		if !unicode.IsSpace(r) {
+			builder.WriteRune(r)
+		}
+	}
+	return builder.String()
+}
+
 func (s *InvoiceService) Update(ctx context.Context, id int64, update InvoiceUpdate) (*Invoice, error) {
 	update.AdminRemark = strings.TrimSpace(update.AdminRemark)
-	update.InvoiceNumber = strings.TrimSpace(update.InvoiceNumber)
+	update.InvoiceNumber = stripWhitespace(update.InvoiceNumber)
 	if update.Status != "processing" && update.Status != "issued" && update.Status != "rejected" {
 		return nil, invoiceInvalid("审核状态无效")
 	}
@@ -221,6 +232,12 @@ func ValidateInvoiceInput(input *InvoiceInput) error {
 	if input.AmountCents < InvoiceMinimumAmountCents || input.AmountCents > 9007199254740991 {
 		return ErrInvoiceAmount
 	}
+	input.TaxNumber = strings.ToUpper(stripWhitespace(input.TaxNumber))
+	input.BankAccount = stripWhitespace(input.BankAccount)
+	input.Phone = stripWhitespace(input.Phone)
+	input.Email = stripWhitespace(input.Email)
+	input.Contact = strings.TrimSpace(input.Contact)
+
 	fields := []struct {
 		value *string
 		limit int
@@ -371,26 +388,19 @@ func WriteInvoiceCSVColumns(w io.Writer, invoices []*Invoice, columns []string) 
 	for _, inv := range invoices {
 		processed := ""
 		if inv.ProcessedAt != nil {
-			processed = inv.ProcessedAt.UTC().Format(time.RFC3339)
+			processed = inv.ProcessedAt.In(timezone.Location()).Format("2006-01-02 15:04:05")
 		}
 		values := map[string]string{
 			"application_no": inv.ApplicationNo, "user_id": strconv.FormatInt(inv.UserID, 10), "user_email": inv.UserEmail, "user_name": inv.UserName,
-			"contact": inv.Contact, "requested_issue_date": inv.RequestedIssueDate, "amount": fmt.Sprintf("%d.%02d", inv.AmountCents/100, inv.AmountCents%100),
-			"invoice_type": invoiceCSVLabel(inv.InvoiceType), "title_type": invoiceCSVLabel(inv.TitleType), "title": inv.Title, "tax_number": inv.TaxNumber,
-			"email": inv.Email, "address": inv.Address, "phone": inv.Phone, "bank_name": inv.BankName, "bank_account": inv.BankAccount,
-			"remark": inv.Remark, "status": invoiceCSVLabel(inv.Status), "admin_remark": inv.AdminRemark, "invoice_number": inv.InvoiceNumber,
-			"created_at": inv.CreatedAt.UTC().Format(time.RFC3339), "processed_at": processed,
+			"contact": strings.TrimSpace(inv.Contact), "requested_issue_date": inv.RequestedIssueDate, "amount": fmt.Sprintf("%d.%02d", inv.AmountCents/100, inv.AmountCents%100),
+			"invoice_type": invoiceCSVLabel(inv.InvoiceType), "title_type": invoiceCSVLabel(inv.TitleType), "title": strings.TrimSpace(inv.Title), "tax_number": strings.ToUpper(stripWhitespace(inv.TaxNumber)),
+			"email": stripWhitespace(inv.Email), "address": strings.TrimSpace(inv.Address), "phone": stripWhitespace(inv.Phone), "bank_name": strings.TrimSpace(inv.BankName), "bank_account": stripWhitespace(inv.BankAccount),
+			"remark": strings.TrimSpace(inv.Remark), "status": invoiceCSVLabel(inv.Status), "admin_remark": strings.TrimSpace(inv.AdminRemark), "invoice_number": stripWhitespace(inv.InvoiceNumber),
+			"created_at": inv.CreatedAt.In(timezone.Location()).Format("2006-01-02 15:04:05"), "processed_at": processed,
 		}
 		row := make([]string, len(columns))
 		for i, key := range columns {
 			row[i] = InvoiceCSVText(values[key])
-			// Preserve financial identifiers, leading zeroes and long numeric contact details.
-			switch key {
-			case "tax_number", "phone", "bank_account", "invoice_number", "contact":
-				if row[i] != "" && !strings.HasPrefix(row[i], "'") {
-					row[i] = "'" + row[i]
-				}
-			}
 		}
 		if err := csvWriter.Write(row); err != nil {
 			return err

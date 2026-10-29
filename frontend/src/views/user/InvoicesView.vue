@@ -19,8 +19,8 @@
             </dd>
           </div>
         </dl>
-        <p class="mt-4 text-xs leading-relaxed text-[var(--color-text-muted)]">{{ t('invoices.quotaNote') }}</p>
-        <p class="mt-2 text-xs leading-relaxed text-[var(--color-text-secondary)]">{{ t('invoices.currencyNote') }}</p>
+        <!-- <p class="mt-4 text-xs leading-relaxed text-[var(--color-text-muted)]">{{ t('invoices.quotaNote') }}</p> -->
+        <!-- <p class="mt-2 text-xs leading-relaxed text-[var(--color-text-secondary)]">{{ t('invoices.currencyNote') }}</p> -->
         <div v-if="eligibilityError" class="mt-4 flex flex-wrap items-center gap-3 text-sm text-[var(--color-danger)]" role="alert">
           <span>{{ eligibilityError }}</span>
           <button class="btn btn-secondary" :disabled="eligibilityLoading" @click="loadEligibility">{{ t('invoices.retry') }}</button>
@@ -246,7 +246,13 @@ async function submitApplication() {
   formError.value = ''
   try {
     const payload: InvoiceApplicationInput = { ...form, amount_cents: cents }
-    for (const key of ['title', 'tax_number', 'email', 'address', 'phone', 'bank_name', 'bank_account', 'remark', 'contact'] as const) payload[key] = payload[key].trim()
+    for (const key of ['title', 'tax_number', 'email', 'address', 'phone', 'bank_name', 'bank_account', 'remark', 'contact'] as const) {
+      payload[key] = payload[key].trim()
+    }
+    payload.tax_number = payload.tax_number.replace(/\s+/g, '').toUpperCase()
+    payload.bank_account = payload.bank_account.replace(/\s+/g, '')
+    payload.phone = payload.phone.replace(/\s+/g, '')
+    payload.email = payload.email.replace(/\s+/g, '')
     if (payload.title_type === 'personal') {
       payload.tax_number = ''; payload.address = ''; payload.phone = ''; payload.bank_name = ''; payload.bank_account = ''
     }
