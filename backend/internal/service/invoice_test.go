@@ -86,10 +86,10 @@ func TestInvoiceCSVNeutralizesFormulasAndPreservesFinancialIdentifiers(t *testin
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
 	require.Equal(t, "300.01", rows[1][4])
-	require.Equal(t, "' =1+1", rows[1][7])
-	require.Equal(t, "'00123456789012345678", rows[1][8])
-	require.Equal(t, "'12345678901234567890", rows[1][13])
-	require.Equal(t, "'00001234567890123456", rows[1][17])
+	require.Equal(t, "'=1+1", rows[1][7])
+	require.Equal(t, "00123456789012345678", rows[1][8])
+	require.Equal(t, "12345678901234567890", rows[1][13])
+	require.Equal(t, "00001234567890123456", rows[1][17])
 }
 
 func TestInvoiceRefundRemainderUsesWalletUnitsIncludingBonuses(t *testing.T) {
@@ -238,7 +238,7 @@ func TestInvoiceCSVCustomColumnsRemainOrderedAndSafe(t *testing.T) {
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(output.String(), "\ufeff"))).ReadAll()
 	require.NoError(t, err)
 	require.Equal(t, []string{"联系方式", "金额（人民币元）", "昵称"}, rows[0])
-	require.Equal(t, []string{"'0013800000000", "300.50", "'=command()"}, rows[1])
+	require.Equal(t, []string{"0013800000000", "300.50", "'=command()"}, rows[1])
 	for _, columns := range [][]string{{"password_hash"}, {"amount", "amount"}, {"document.content"}} {
 		_, err := ValidateInvoiceExportColumns(columns)
 		require.Error(t, err)
@@ -251,4 +251,40 @@ func TestInvoiceExportRejectsInvalidOrDuplicateSelectionBeforeRepository(t *test
 		_, err := svc.Export(context.Background(), InvoiceFilter{IDs: ids})
 		require.Error(t, err)
 	}
+}
+
+func TestInvoiceInputStripsWhitespaceAndExportFormats(t *testing.T) {
+	input := validInvoiceInput()
+	input.TitleType = "enterprise"
+	input.TaxNumber = " 9133 0108 MAKA 1QP3 2G "
+	input.BankAccount = " 3305 0161 6581 0000 1784 "
+	input.Phone = " 187 3705 5563 "
+	input.Email = " finance @ example.test "
+	require.NoError(t, ValidateInvoiceInput(&input))
+	require.Equal(t, "91330108MAKA1QP32G", input.TaxNumber)
+	require.Equal(t, "33050161658100001784", input.BankAccount)
+	require.Equal(t, "18737055563", input.Phone)
+	require.Equal(t, "finance@example.test", input.Email)
+
+	created := time.Date(2026, 10, 28, 17, 50, 12, 0, time.UTC)
+	processed := time.Date(2026, 10, 28, 17, 52, 49, 0, time.UTC)
+	inv := &Invoice{
+		InvoiceInput:  InvoiceInput{AmountCents: 30000, Contact: " 18737055563 ", TaxNumber: " 9133 0108 MAKA 1QP3 2G ", BankAccount: " 3305 0161 6581 0000 1784 "},
+		InvoiceNumber: " 2695 7000 0002 7748 2825 ",
+		CreatedAt:     created,
+		ProcessedAt:   &processed,
+	}
+	var output bytes.Buffer
+	require.NoError(t, WriteInvoiceCSVColumns(&output, []*Invoice{inv}, []string{"contact", "tax_number", "bank_account", "invoice_number", "created_at", "processed_at"}))
+	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(output.String(), "\ufeff"))).ReadAll()
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	require.Equal(t, "18737055563", rows[1][0])
+	require.Equal(t, "91330108MAKA1QP32G", rows[1][1])
+	require.Equal(t, "33050161658100001784", rows[1][2])
+	require.Equal(t, "26957000000277482825", rows[1][3])
+	require.False(t, strings.Contains(rows[1][4], "T"))
+	require.False(t, strings.HasSuffix(rows[1][4], "Z"))
+	require.False(t, strings.Contains(rows[1][5], "T"))
+	require.False(t, strings.HasSuffix(rows[1][5], "Z"))
 }
