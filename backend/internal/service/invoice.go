@@ -197,13 +197,12 @@ func (s *InvoiceService) Cancel(ctx context.Context, id, userID int64) (*Invoice
 }
 
 func stripWhitespace(value string) string {
-	var builder strings.Builder
-	for _, r := range value {
-		if !unicode.IsSpace(r) {
-			builder.WriteRune(r)
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
 		}
-	}
-	return builder.String()
+		return r
+	}, value)
 }
 
 func (s *InvoiceService) Update(ctx context.Context, id int64, update InvoiceUpdate) (*Invoice, error) {
