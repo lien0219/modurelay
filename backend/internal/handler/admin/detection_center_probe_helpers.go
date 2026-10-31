@@ -3,6 +3,7 @@ package admin
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 )
 
@@ -218,14 +219,85 @@ func notApplicableProbe(id, name, category, summary string) detectionProbeResult
 }
 
 func requestEvidence(label, expected string, result detectionHTTPResult, target *detectionTarget) detectionEvidence {
-	return detectionEvidence{
+	evidence := detectionEvidence{
 		Kind:            "http_probe",
 		Label:           label,
 		Expected:        expected,
 		HTTPStatus:      result.StatusCode,
 		DurationMS:      result.Duration.Milliseconds(),
 		ResponseExcerpt: detectionExcerpt(result.Body, target.apiKey, 900),
+		RequestID:       firstDetectionHeader(result.Header, "x-request-id", "request-id", "x-amzn-requestid", "x-amzn-request-id"),
+		ReturnedModel:   detectionReturnedModel(result.Body),
+		Usage:           detectionUsageNumbers(result.Body),
+		RateLimits:      detectionRateLimitHeaders(result.Header),
+		Redacted:        true,
 	}
+	return evidence
+}
+
+func firstDetectionHeader(headers http.Header, keys ...string) string {
+	for _, key := range keys {
+		if value := strings.TrimSpace(headers.Get(key)); value != "" {
+			return sanitizeDetectionText(value, "", 160)
+		}
+	}
+	return ""
+}
+
+func detectionReturnedModel(body []byte) string {
+	root := parseJSONMap(body)
+	if root == nil {
+		return ""
+	}
+	if model := stringValue(root["model"]); model != "" {
+		return model
+	}
+	if choices := sliceValue(root["choices"]); len(choices) > 0 {
+		return stringValue(mapValue(choices[0])["model"])
+	}
+	return ""
+}
+
+func detectionUsageNumbers(body []byte) map[string]int64 {
+	root := parseJSONMap(body)
+	if root == nil {
+		return nil
+	}
+	usage := mapValue(root["usage"])
+	if usage == nil {
+		usage = mapValue(root["usageMetadata"])
+	}
+	if usage == nil {
+		return nil
+	}
+	out := make(map[string]int64)
+	for key, value := range usage {
+		if number := numberValue(value); number != 0 {
+			out[key] = number
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func detectionRateLimitHeaders(headers http.Header) map[string]string {
+	out := make(map[string]string)
+	for key, values := range headers {
+		lower := strings.ToLower(key)
+		if !strings.Contains(lower, "rate") && !strings.Contains(lower, "limit") && !strings.Contains(lower, "retry-after") {
+			continue
+		}
+		if len(values) == 0 {
+			continue
+		}
+		out[key] = sanitizeDetectionText(values[0], "", 120)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func classifyHTTPFailure(result detectionHTTPResult, err error, target *detectionTarget) string {

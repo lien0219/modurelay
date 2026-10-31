@@ -11,10 +11,15 @@ import (
 )
 
 const (
-	detectionProtocolAuto      = "auto"
-	detectionProtocolOpenAI    = "openai"
-	detectionProtocolAnthropic = "anthropic"
-	detectionProtocolGemini    = "gemini"
+	detectionProtocolAuto            = "auto"
+	detectionProtocolOpenAI          = "openai"
+	detectionProtocolAnthropic       = "anthropic"
+	detectionProtocolGemini          = "gemini"
+	detectionProtocolAzureOpenAI     = "azure_openai"
+	detectionProtocolBedrockRuntime  = "bedrock_runtime"
+	detectionProtocolBedrockMantle   = "bedrock_mantle"
+	detectionProtocolAnthropicCompat = "anthropic_compatible"
+	detectionProtocolOpenAICompat    = "openai_compatible"
 
 	detectionModeStandard = "standard"
 	detectionModeDeep     = "deep"
@@ -25,17 +30,35 @@ type DetectionCenterHandler struct{}
 func NewDetectionCenterHandler() *DetectionCenterHandler { return &DetectionCenterHandler{} }
 
 type detectionDiscoveryRequest struct {
-	BaseURL  string `json:"base_url"`
-	APIKey   string `json:"api_key"`
-	Protocol string `json:"protocol"`
+	BaseURL            string `json:"base_url"`
+	APIKey             string `json:"api_key"`
+	Protocol           string `json:"protocol"`
+	AuthType           string `json:"auth_type,omitempty"`
+	AzureAPIVersion    string `json:"azure_api_version,omitempty"`
+	AzureDeployment    string `json:"azure_deployment,omitempty"`
+	AWSRegion          string `json:"aws_region,omitempty"`
+	AWSAccessKeyID     string `json:"aws_access_key_id,omitempty"`
+	AWSSecretAccessKey string `json:"aws_secret_access_key,omitempty"`
+	AWSSessionToken    string `json:"aws_session_token,omitempty"`
+	BedrockModelID     string `json:"bedrock_model_id,omitempty"`
 }
 
 type detectionRunRequest struct {
-	BaseURL  string `json:"base_url"`
-	APIKey   string `json:"api_key"`
-	Protocol string `json:"protocol"`
-	Model    string `json:"model"`
-	Mode     string `json:"mode"`
+	BaseURL             string  `json:"base_url"`
+	APIKey              string  `json:"api_key"`
+	Protocol            string  `json:"protocol"`
+	Model               string  `json:"model"`
+	Mode                string  `json:"mode"`
+	AuthType            string  `json:"auth_type,omitempty"`
+	AzureAPIVersion     string  `json:"azure_api_version,omitempty"`
+	AzureDeployment     string  `json:"azure_deployment,omitempty"`
+	AWSRegion           string  `json:"aws_region,omitempty"`
+	AWSAccessKeyID      string  `json:"aws_access_key_id,omitempty"`
+	AWSSecretAccessKey  string  `json:"aws_secret_access_key,omitempty"`
+	AWSSessionToken     string  `json:"aws_session_token,omitempty"`
+	BedrockModelID      string  `json:"bedrock_model_id,omitempty"`
+	SourceAuthorization bool    `json:"source_authorization,omitempty"`
+	BudgetUSD           float64 `json:"budget_usd,omitempty"`
 }
 
 type detectionAttempt struct {
@@ -62,14 +85,20 @@ type detectionDiscoveryResponse struct {
 }
 
 type detectionEvidence struct {
-	Kind            string `json:"kind"`
-	Label           string `json:"label"`
-	Expected        string `json:"expected,omitempty"`
-	Actual          string `json:"actual,omitempty"`
-	HTTPStatus      int    `json:"http_status,omitempty"`
-	DurationMS      int64  `json:"duration_ms,omitempty"`
-	RequestSummary  string `json:"request_summary,omitempty"`
-	ResponseExcerpt string `json:"response_excerpt,omitempty"`
+	Kind            string            `json:"kind"`
+	Label           string            `json:"label"`
+	Expected        string            `json:"expected,omitempty"`
+	Actual          string            `json:"actual,omitempty"`
+	HTTPStatus      int               `json:"http_status,omitempty"`
+	DurationMS      int64             `json:"duration_ms,omitempty"`
+	RequestSummary  string            `json:"request_summary,omitempty"`
+	ResponseExcerpt string            `json:"response_excerpt,omitempty"`
+	RequestID       string            `json:"request_id,omitempty"`
+	ReturnedModel   string            `json:"returned_model,omitempty"`
+	Usage           map[string]int64  `json:"usage,omitempty"`
+	RateLimits      map[string]string `json:"rate_limits,omitempty"`
+	CounterEvidence bool              `json:"counter_evidence,omitempty"`
+	Redacted        bool              `json:"redacted"`
 }
 
 type detectionProbeResult struct {
@@ -97,16 +126,19 @@ type detectionSummary struct {
 }
 
 type detectionReport struct {
-	ReportID    string                 `json:"report_id"`
-	StartedAt   time.Time              `json:"started_at"`
-	CompletedAt time.Time              `json:"completed_at"`
-	BaseURL     string                 `json:"base_url"`
-	Protocol    string                 `json:"protocol"`
-	Model       string                 `json:"model"`
-	Mode        string                 `json:"mode"`
-	Summary     detectionSummary       `json:"summary"`
-	Probes      []detectionProbeResult `json:"probes"`
-	Notes       []string               `json:"notes,omitempty"`
+	ReportID         string                 `json:"report_id"`
+	StartedAt        time.Time              `json:"started_at"`
+	CompletedAt      time.Time              `json:"completed_at"`
+	BaseURL          string                 `json:"base_url"`
+	Protocol         string                 `json:"protocol"`
+	Model            string                 `json:"model"`
+	Mode             string                 `json:"mode"`
+	Summary          detectionSummary       `json:"summary"`
+	Probes           []detectionProbeResult `json:"probes"`
+	Notes            []string               `json:"notes,omitempty"`
+	Source           map[string]any         `json:"source,omitempty"`
+	RuleVersion      string                 `json:"rule_version,omitempty"`
+	EstimatedCostUSD float64                `json:"estimated_cost_usd,omitempty"`
 }
 
 func (h *DetectionCenterHandler) Discover(c *gin.Context) {
@@ -117,11 +149,16 @@ func (h *DetectionCenterHandler) Discover(c *gin.Context) {
 		return
 	}
 	req.Protocol = normalizeDetectionProtocol(req.Protocol)
-	target, err := newDetectionTarget(c.Request.Context(), req.BaseURL, req.APIKey)
+	target, err := newDetectionTargetWithAuth(c.Request.Context(), req.BaseURL, detectionAuthConfig{
+		APIKey: req.APIKey, AuthType: req.AuthType, AzureAPIVersion: req.AzureAPIVersion,
+		AzureDeployment: req.AzureDeployment, AWSRegion: req.AWSRegion, AWSAccessKeyID: req.AWSAccessKeyID,
+		AWSSecretAccessKey: req.AWSSecretAccessKey, AWSSessionToken: req.AWSSessionToken, BedrockModelID: req.BedrockModelID,
+	})
 	if err != nil {
 		response.BadRequest(c, err.Error())
 		return
 	}
+	configureDetectionTarget(target, req.Protocol, req.AzureDeployment, req.AzureAPIVersion)
 	result := discoverDetectionModels(c.Request.Context(), target, req.Protocol)
 	response.Success(c, result)
 }
@@ -140,11 +177,16 @@ func (h *DetectionCenterHandler) Run(c *gin.Context) {
 		response.BadRequest(c, "model is required")
 		return
 	}
-	target, err := newDetectionTarget(c.Request.Context(), req.BaseURL, req.APIKey)
+	target, err := newDetectionTargetWithAuth(c.Request.Context(), req.BaseURL, detectionAuthConfig{
+		APIKey: req.APIKey, AuthType: req.AuthType, AzureAPIVersion: req.AzureAPIVersion,
+		AzureDeployment: req.AzureDeployment, AWSRegion: req.AWSRegion, AWSAccessKeyID: req.AWSAccessKeyID,
+		AWSSecretAccessKey: req.AWSSecretAccessKey, AWSSessionToken: req.AWSSessionToken, BedrockModelID: req.BedrockModelID,
+	})
 	if err != nil {
 		response.BadRequest(c, err.Error())
 		return
 	}
+	configureDetectionTarget(target, req.Protocol, req.AzureDeployment, req.AzureAPIVersion)
 
 	started := time.Now().UTC()
 	protocol := req.Protocol
@@ -153,15 +195,18 @@ func (h *DetectionCenterHandler) Run(c *gin.Context) {
 		protocol, protocolProbe = detectProtocolForModel(c.Request.Context(), target, req.Model)
 		if protocol == "" {
 			report := detectionReport{
-				ReportID:    detectionID("report"),
-				StartedAt:   started,
-				CompletedAt: time.Now().UTC(),
-				BaseURL:     target.baseURL,
-				Protocol:    detectionProtocolAuto,
-				Model:       req.Model,
-				Mode:        req.Mode,
-				Probes:      []detectionProbeResult{protocolProbe},
-				Notes:       defaultDetectionNotes(),
+				ReportID:         detectionID("report"),
+				StartedAt:        started,
+				CompletedAt:      time.Now().UTC(),
+				BaseURL:          target.baseURL,
+				Protocol:         detectionProtocolAuto,
+				Model:            req.Model,
+				Mode:             req.Mode,
+				Probes:           []detectionProbeResult{protocolProbe},
+				Notes:            defaultDetectionNotes(),
+				Source:           classifyDetectionSource(target.baseURL, req.Protocol, req.SourceAuthorization),
+				RuleVersion:      detectionRuleVersion,
+				EstimatedCostUSD: estimateDetectionCost(req.Mode, req.Protocol),
 			}
 			report.Summary = summarizeDetectionProbes(report.Probes)
 			response.Success(c, report)
@@ -175,23 +220,40 @@ func (h *DetectionCenterHandler) Run(c *gin.Context) {
 	}
 	probes = append(probes, runProtocolDetection(c.Request.Context(), target, protocol, req.Model, req.Mode)...)
 	report := detectionReport{
-		ReportID:    detectionID("report"),
-		StartedAt:   started,
-		CompletedAt: time.Now().UTC(),
-		BaseURL:     target.baseURL,
-		Protocol:    protocol,
-		Model:       req.Model,
-		Mode:        req.Mode,
-		Probes:      probes,
-		Notes:       defaultDetectionNotes(),
+		ReportID:         detectionID("report"),
+		StartedAt:        started,
+		CompletedAt:      time.Now().UTC(),
+		BaseURL:          target.baseURL,
+		Protocol:         protocol,
+		Model:            req.Model,
+		Mode:             req.Mode,
+		Probes:           probes,
+		Notes:            defaultDetectionNotes(),
+		Source:           classifyDetectionSource(target.baseURL, protocol, req.SourceAuthorization),
+		RuleVersion:      detectionRuleVersion,
+		EstimatedCostUSD: estimateDetectionCost(req.Mode, protocol),
 	}
 	report.Summary = summarizeDetectionProbes(probes)
 	response.Success(c, report)
 }
 
+func classifyDetectionSource(baseURL, protocol string, authorized bool) map[string]any {
+	official := isDetectionOfficialHost(baseURL)
+	if official && authorized {
+		return map[string]any{"level": "verified_official", "summary": "official endpoint plus authorized service-side evidence was requested; live identity evidence must still be present in the report"}
+	}
+	if official {
+		return map[string]any{"level": "endpoint_verified", "summary": "official endpoint is consistent, but service-side identity evidence is missing"}
+	}
+	if protocol != detectionProtocolAuto {
+		return map[string]any{"level": "compatible_unverified", "summary": "protocol behavior may be compatible, but provider source is unverified"}
+	}
+	return map[string]any{"level": "unable_to_confirm", "summary": "provider source cannot be confirmed from the available evidence"}
+}
+
 func normalizeDetectionProtocol(value string) string {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case detectionProtocolOpenAI, detectionProtocolAnthropic, detectionProtocolGemini:
+	case detectionProtocolOpenAI, detectionProtocolAnthropic, detectionProtocolGemini, detectionProtocolAzureOpenAI, detectionProtocolBedrockRuntime, detectionProtocolBedrockMantle, detectionProtocolAnthropicCompat, detectionProtocolOpenAICompat:
 		return strings.ToLower(strings.TrimSpace(value))
 	default:
 		return detectionProtocolAuto

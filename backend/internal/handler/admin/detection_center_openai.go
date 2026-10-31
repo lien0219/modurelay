@@ -92,11 +92,11 @@ func openAIChatBody(model, prompt string) map[string]any {
 func probeOpenAIBasic(ctx context.Context, target *detectionTarget, model string) (detectionProbeResult, []byte) {
 	marker := "BASIC_OK_" + detectionID("o")
 	body := openAIChatBody(model, "Reply with this exact token and nothing else: "+marker)
-	result, err := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, "/v1/chat/completions", nil, body)
+	result, err := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIChatEndpoint(), nil, body)
 	ev := requestEvidence("OpenAI Chat Completions 基础请求", "HTTP 2xx 且 choices[0].message.content 可解析", result, target)
 	if err != nil || result.StatusCode < 200 || result.StatusCode >= 300 {
 		// Some modern compatible gateways expose only Responses API. Probe it before declaring failure.
-		fallback, fallbackErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, "/v1/responses", nil, map[string]any{
+		fallback, fallbackErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIResponsesEndpoint(), nil, map[string]any{
 			"model": model, "input": "Reply with this exact token and nothing else: " + marker, "max_output_tokens": 64,
 		})
 		fallbackEv := requestEvidence("OpenAI Responses 回退探针", "HTTP 2xx 且可解析 output_text/output[]", fallback, target)
@@ -117,7 +117,7 @@ func probeOpenAIBasic(ctx context.Context, target *detectionTarget, model string
 func probeOpenAIStreaming(ctx context.Context, target *detectionTarget, model string) detectionProbeResult {
 	body := openAIChatBody(model, "Reply exactly: STREAM_OK")
 	body["stream"] = true
-	result, err := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, "/v1/chat/completions", http.Header{"Accept": []string{"text/event-stream"}}, body)
+	result, err := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIChatEndpoint(), http.Header{"Accept": []string{"text/event-stream"}}, body)
 	ev := requestEvidence("Chat Completions SSE", "HTTP 2xx、data: 事件流、至少一个 choices delta、终止事件", result, target)
 	if err != nil || result.StatusCode < 200 || result.StatusCode >= 300 {
 		return unavailableProbe("openai.streaming", "流式响应", "Streaming", "Chat Completions 流式接口不可用："+classifyHTTPFailure(result, err, target), ev)
@@ -140,7 +140,7 @@ func probeOpenAITools(ctx context.Context, target *detectionTarget, model string
 		"parameters": map[string]any{"type": "object", "properties": map[string]any{"code": map[string]any{"type": "string"}}, "required": []string{"code"}, "additionalProperties": false},
 	}}}
 	body["tool_choice"] = map[string]any{"type": "function", "function": map[string]any{"name": "detection_probe"}}
-	result, err := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, "/v1/chat/completions", nil, body)
+	result, err := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIChatEndpoint(), nil, body)
 	ev := requestEvidence("强制 Function Calling", "choices[0].message.tool_calls 中存在 detection_probe", result, target)
 	if err != nil || result.StatusCode < 200 || result.StatusCode >= 300 {
 		return unavailableProbe("openai.tools", "Tool Calling", "Tools", "当前接口或模型未完成 Function Calling："+classifyHTTPFailure(result, err, target), ev)
@@ -171,12 +171,12 @@ func probeOpenAIStructuredOutputs(ctx context.Context, target *detectionTarget, 
 	}
 	body := openAIChatBody(model, "Return the object required by the response schema.")
 	body["response_format"] = map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "detection_probe", "strict": true, "schema": schema}}
-	valid, validErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, "/v1/chat/completions", nil, body)
+	valid, validErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIChatEndpoint(), nil, body)
 	validEv := requestEvidence("合法 response_format=json_schema", "HTTP 2xx 且输出严格通过 schema 校验", valid, target)
 
 	negative := openAIChatBody(model, "Reply OK")
 	negative["response_format"] = map[string]any{"type": "__modurelay_invalid_response_format__"}
-	invalid, invalidErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, "/v1/chat/completions", nil, negative)
+	invalid, invalidErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIChatEndpoint(), nil, negative)
 	invalidEv := requestEvidence("非法 response_format.type 负向探针", "HTTP 4xx", invalid, target)
 
 	if validErr != nil || valid.StatusCode < 200 || valid.StatusCode >= 300 {
@@ -217,8 +217,8 @@ func probeOpenAICacheObservation(ctx context.Context, target *detectionTarget, m
 	nonce := detectionID("openai-cache")
 	prefix := strings.Repeat("Stable OpenAI cache observation prefix "+nonce+". Keep this prefix byte-identical. ", 450)
 	body := openAIChatBody(model, prefix+"\nReply exactly: CACHE_OBSERVE_OK")
-	first, firstErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, "/v1/chat/completions", nil, body)
-	second, secondErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, "/v1/chat/completions", nil, body)
+	first, firstErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIChatEndpoint(), nil, body)
+	second, secondErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIChatEndpoint(), nil, body)
 	firstEv := requestEvidence("缓存观察首次请求", "记录 usage.prompt_tokens_details.cached_tokens", first, target)
 	secondEv := requestEvidence("缓存观察重复请求", "若服务暴露自动缓存，重复长前缀可能出现 cached_tokens > 0", second, target)
 	if firstErr != nil || secondErr != nil || first.StatusCode < 200 || first.StatusCode >= 300 || second.StatusCode < 200 || second.StatusCode >= 300 {
