@@ -214,8 +214,8 @@ func anthropicRefusedProbe(id, name, category, summary string, evidence ...detec
 	return result
 }
 
-func notApplicableProbe(id, name, category, summary string) detectionProbeResult {
-	return detectionProbeResult{ID: id, Name: name, Category: category, Status: "not_applicable", Confidence: 1, Summary: summary}
+func notApplicableProbe(id, name, category, summary string, evidence ...detectionEvidence) detectionProbeResult {
+	return detectionProbeResult{ID: id, Name: name, Category: category, Status: "not_applicable", Confidence: 1, Summary: summary, Evidence: evidence}
 }
 
 func requestEvidence(label, expected string, result detectionHTTPResult, target *detectionTarget) detectionEvidence {
@@ -225,7 +225,7 @@ func requestEvidence(label, expected string, result detectionHTTPResult, target 
 		Expected:        expected,
 		HTTPStatus:      result.StatusCode,
 		DurationMS:      result.Duration.Milliseconds(),
-		ResponseExcerpt: detectionExcerpt(result.Body, target.apiKey, 900),
+		ResponseExcerpt: target.redactText(string(result.Body), 900),
 		RequestID:       firstDetectionHeader(result.Header, "x-request-id", "request-id", "x-amzn-requestid", "x-amzn-request-id"),
 		ReturnedModel:   detectionReturnedModel(result.Body),
 		Usage:           detectionUsageNumbers(result.Body),
@@ -302,7 +302,7 @@ func detectionRateLimitHeaders(headers http.Header) map[string]string {
 
 func classifyHTTPFailure(result detectionHTTPResult, err error, target *detectionTarget) string {
 	if err != nil {
-		return sanitizeDetectionText(err.Error(), target.apiKey, 360)
+		return target.redactText(err.Error(), 360)
 	}
-	return fmt.Sprintf("HTTP %d: %s", result.StatusCode, detectionExcerpt(result.Body, target.apiKey, 360))
+	return fmt.Sprintf("HTTP %d: %s", result.StatusCode, target.redactText(string(result.Body), 360))
 }

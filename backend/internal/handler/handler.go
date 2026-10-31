@@ -44,6 +44,7 @@ type AdminHandlers struct {
 	Compliance             *admin.ComplianceHandler
 	AuditLog               *admin.AuditLogHandler
 	PlanCatalog            *AdminPlanCatalogHandler
+	DetectionCenter        *admin.DetectionCenterHandler
 }
 
 // Handlers contains all HTTP handlers

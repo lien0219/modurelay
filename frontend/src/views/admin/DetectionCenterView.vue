@@ -67,22 +67,37 @@
                 <option value="openai">{{ t('admin.detectionCenter.protocols.openai') }}</option>
                 <option value="anthropic">{{ t('admin.detectionCenter.protocols.anthropic') }}</option>
                 <option value="gemini">{{ t('admin.detectionCenter.protocols.gemini') }}</option>
+                <option value="azure_openai">{{ t('admin.detectionCenter.protocols.azure') }}</option>
+                <option value="bedrock_runtime">{{ t('admin.detectionCenter.protocols.bedrockRuntime') }}</option>
+                <option value="bedrock_mantle">{{ t('admin.detectionCenter.protocols.bedrockMantle') }}</option>
+                <option value="anthropic_compatible">{{ t('admin.detectionCenter.protocols.anthropicCompatible') }}</option>
+                <option value="openai_compatible">{{ t('admin.detectionCenter.protocols.openaiCompatible') }}</option>
               </select>
             </div>
           </label>
 
           <label class="field">
-            <span>{{ t('admin.detectionCenter.model') }} <em>*</em></span>
+            <span>{{ t(isBedrockProtocol ? 'admin.detectionCenter.bedrockModelId' : 'admin.detectionCenter.model') }} <em>*</em></span>
             <div class="control-shell">
               <Icon name="cube" size="sm" />
-              <select v-model="form.model" :disabled="running || !discovery?.models.length">
+              <input
+                v-if="isBedrockProtocol"
+                v-model.trim="selectedModel"
+                data-testid="bedrock-model-input"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                :placeholder="t('admin.detectionCenter.bedrockModelId')"
+                :disabled="running"
+              />
+              <select v-else v-model="form.model" :disabled="running || !discovery?.models.length">
                 <option value="" disabled>{{ t('admin.detectionCenter.modelPlaceholder') }}</option>
                 <option v-for="model in filteredModels" :key="modelKey(model)" :value="model.id">
                   {{ model.id }}{{ model.provider ? ' · ' + model.provider : '' }}
                 </option>
               </select>
               <button
-                v-if="discovery?.models.length"
+                v-if="discovery?.models.length && !isBedrockProtocol"
                 class="icon-action"
                 type="button"
                 :title="t('admin.detectionCenter.discover')"
@@ -102,8 +117,64 @@
               <select v-model="form.mode" :disabled="running">
                 <option value="standard">{{ t('admin.detectionCenter.modes.standard') }}</option>
                 <option value="deep">{{ t('admin.detectionCenter.modes.deep') }}</option>
+                <option value="source">{{ t('admin.detectionCenter.modes.source') }}</option>
               </select>
             </div>
+          </label>
+
+          <label class="field">
+            <span>{{ t('admin.detectionCenter.authType') }}</span>
+            <div class="control-shell">
+              <Icon name="lock" size="sm" />
+              <select v-model="form.auth_type" :disabled="busy">
+                <option value="api_key">{{ t('admin.detectionCenter.authTypes.apiKey') }}</option>
+                <option value="bearer">{{ t('admin.detectionCenter.authTypes.bearer') }}</option>
+                <option value="azure_api_key">{{ t('admin.detectionCenter.authTypes.azureKey') }}</option>
+                <option value="azure_bearer">{{ t('admin.detectionCenter.authTypes.azureBearer') }}</option>
+                <option value="bedrock_api_key">{{ t('admin.detectionCenter.authTypes.bedrockKey') }}</option>
+                <option value="aws_sigv4">{{ t('admin.detectionCenter.authTypes.awsSigV4') }}</option>
+              </select>
+            </div>
+          </label>
+
+          <label v-if="form.protocol === 'azure_openai'" class="field">
+            <span>{{ t('admin.detectionCenter.azureDeployment') }}</span>
+            <div class="control-shell"><Icon name="cube" size="sm" /><input v-model.trim="form.azure_deployment" type="text" autocomplete="off" :disabled="busy" /></div>
+          </label>
+
+          <label v-if="form.protocol === 'azure_openai'" class="field">
+            <span>{{ t('admin.detectionCenter.azureApiVersion') }}</span>
+            <div class="control-shell"><Icon name="database" size="sm" /><input v-model.trim="form.azure_api_version" type="text" placeholder="2024-10-21 or v1" autocomplete="off" :disabled="busy" /></div>
+          </label>
+
+          <label v-if="isBedrockProtocol" class="field">
+            <span>{{ t('admin.detectionCenter.awsRegion') }}</span>
+            <div class="control-shell"><Icon name="link" size="sm" /><input v-model.trim="form.aws_region" type="text" placeholder="us-east-1" autocomplete="off" :disabled="busy" /></div>
+          </label>
+
+          <label v-if="form.auth_type === 'aws_sigv4'" class="field">
+            <span>{{ t('admin.detectionCenter.awsAccessKey') }}</span>
+            <div class="control-shell"><Icon name="lock" size="sm" /><input v-model.trim="form.aws_access_key_id" type="text" autocomplete="off" :disabled="busy" /></div>
+          </label>
+
+          <label v-if="form.auth_type === 'aws_sigv4'" class="field">
+            <span>{{ t('admin.detectionCenter.awsSecretKey') }}</span>
+            <div class="control-shell"><Icon name="lock" size="sm" /><input v-model="form.aws_secret_access_key" type="password" autocomplete="off" :disabled="busy" /></div>
+          </label>
+
+          <label v-if="form.auth_type === 'aws_sigv4'" class="field">
+            <span>{{ t('admin.detectionCenter.awsSessionToken') }}</span>
+            <div class="control-shell"><Icon name="lock" size="sm" /><input v-model="form.aws_session_token" type="password" autocomplete="off" :disabled="busy" /></div>
+          </label>
+
+          <label class="field checkbox-field">
+            <input v-model="form.source_authorization" type="checkbox" :disabled="busy" />
+            <span>{{ t('admin.detectionCenter.sourceAuthorization') }}</span>
+          </label>
+
+          <label class="field">
+            <span>{{ t('admin.detectionCenter.budget') }}</span>
+            <div class="control-shell"><Icon name="database" size="sm" /><input v-model.number="form.budget_usd" type="number" min="0" step="0.01" :disabled="busy" /></div>
           </label>
         </div>
 
@@ -112,10 +183,14 @@
             <Icon name="refresh" size="sm" :class="{ spinning: discovering }" />
             {{ discovering ? t('admin.detectionCenter.discovering') : t('admin.detectionCenter.discover') }}
           </button>
-          <button class="btn btn-primary" type="button" :disabled="running || !form.model" @click="runDetection">
+          <button class="btn btn-primary" type="button" :disabled="running || !selectedModel" @click="runDetection">
             <span v-if="running" class="spinner" />
             <Icon v-else name="play" size="sm" />
             {{ running ? t('admin.detectionCenter.running') : t('admin.detectionCenter.start') }}
+          </button>
+          <button v-if="running" class="btn btn-secondary" type="button" @click="cancelDetection">
+            <Icon name="x" size="sm" />
+            {{ t('admin.detectionCenter.cancel') }}
           </button>
         </div>
 
@@ -126,6 +201,32 @@
             <Icon name="x" size="xs" />
           </button>
         </div>
+
+        <div class="config-meta" role="status" aria-live="polite">
+          <span>{{ t('admin.detectionCenter.securityNotice') }}</span>
+          <span>{{ running ? t('admin.detectionCenter.running') : costHintText }}</span>
+        </div>
+      </section>
+
+      <section class="panel history-panel">
+        <div class="result-panel-head">
+          <div class="panel-title"><span class="panel-title-icon"><Icon name="clock" size="sm" /></span><h2>{{ t('admin.detectionCenter.historyTitle') }}</h2></div>
+          <button class="btn btn-secondary compact-btn" type="button" :disabled="historyLoading" @click="loadHistory">{{ historyLoading ? t('admin.detectionCenter.loadingHistory') : t('admin.detectionCenter.loadHistory') }}</button>
+        </div>
+        <div v-if="historyItems.length" class="history-list">
+          <label v-for="item in historyItems" :key="item.report_id" class="history-row">
+            <input type="checkbox" :checked="selectedHistoryIds.includes(item.report_id)" @change="toggleHistory(item.report_id)" />
+            <button type="button" class="history-main" @click="openHistory(item.report_id)">
+              <span class="history-id">{{ item.report_id }}</span>
+              <span class="history-meta">{{ item.protocol }} · {{ item.model }} · {{ formatDate(item.completed_at) }}</span>
+            </button>
+            <span :class="['status-pill', sourceClass(item.source?.level)]">{{ sourceText(item.source?.level) }}</span>
+            <button class="mini-action" type="button" :title="t('admin.detectionCenter.exportJson')" @click.stop="exportHistory(item.report_id, 'json')"><Icon name="download" size="xs" /></button>
+          </label>
+          <button class="btn btn-secondary compact-btn" type="button" :disabled="selectedHistoryIds.length < 2 || comparing" @click="compareHistory">{{ comparing ? t('admin.detectionCenter.comparing') : t('admin.detectionCenter.compare') }}</button>
+        </div>
+        <p v-else class="history-empty">{{ t('admin.detectionCenter.historyEmpty') }}</p>
+        <pre v-if="comparison" class="comparison-output">{{ JSON.stringify(comparison, null, 2) }}</pre>
       </section>
 
       <section class="summary-row" aria-label="检测汇总">
@@ -223,15 +324,35 @@
             </div>
 
             <div v-if="report" class="detail-actions">
+              <button class="mini-action" type="button" :title="t('admin.detectionCenter.copySummary')" @click="copySummary">
+                <Icon name="clipboard" size="xs" />
+              </button>
               <button class="mini-action" type="button" :title="t('admin.detectionCenter.copyReport')" @click="copyReport">
                 <Icon name="copy" size="xs" />
               </button>
               <button class="mini-action" type="button" :title="t('admin.detectionCenter.downloadReport')" @click="downloadReport">
                 <Icon name="download" size="xs" />
               </button>
+              <select v-model="exportFormat" class="export-format" :aria-label="t('admin.detectionCenter.exportFormat')">
+                <option value="json">JSON</option><option value="csv">CSV</option><option value="md">Markdown</option><option value="pdf">PDF</option>
+              </select>
             </div>
             <span v-else class="empty-status">{{ t('admin.detectionCenter.noResult') }}</span>
           </div>
+
+          <section v-if="report?.source" class="source-conclusion" :class="sourceClass(report.source.level)" aria-live="polite">
+            <div class="source-conclusion-head">
+              <div>
+                <span class="source-conclusion-label">{{ t('admin.detectionCenter.sourceVerification') }}</span>
+                <strong>{{ sourceText(report.source.level) }}</strong>
+              </div>
+              <span class="status-pill">{{ report.source.level }}</span>
+            </div>
+            <p>{{ report.source.summary }}</p>
+            <ul v-if="report.source.reasons?.length || report.source.counter_evidence?.length">
+              <li v-for="reason in [...(report.source.reasons || []), ...(report.source.counter_evidence || [])]" :key="reason">{{ reason }}</li>
+            </ul>
+          </section>
 
           <div v-if="!report || !selectedProbe" class="empty-state">
             <span class="empty-illustration">
@@ -241,7 +362,7 @@
             </span>
             <strong>{{ t('admin.detectionCenter.noResult') }}</strong>
             <p>{{ t('admin.detectionCenter.noResultHint') }}</p>
-            <button class="btn btn-primary empty-start" type="button" :disabled="running || !form.model" @click="runDetection">
+            <button class="btn btn-primary empty-start" type="button" :disabled="running || !selectedModel" @click="runDetection">
               <Icon name="play" size="sm" />
               {{ t('admin.detectionCenter.start') }}
             </button>
@@ -351,7 +472,10 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import detectionCenterAPI, {
   type DetectedModel,
+  type DetectionAuthType,
+  type DetectionComparison,
   type DetectionDiscoveryResponse,
+  type DetectionHistoryItem,
   type DetectionMode,
   type DetectionProtocol,
   type DetectionProbeResult,
@@ -375,26 +499,70 @@ const form = reactive<{
   protocol: DetectionProtocol
   model: string
   mode: DetectionMode
+  auth_type: DetectionAuthType
+  azure_api_version: string
+  azure_deployment: string
+  aws_region: string
+  aws_access_key_id: string
+  aws_secret_access_key: string
+  aws_session_token: string
+  bedrock_model_id: string
+  source_authorization: boolean
+  budget_usd: number
 }>({
   base_url: '',
   api_key: '',
   protocol: 'auto',
   model: '',
-  mode: 'standard'
+  mode: 'standard',
+  auth_type: 'api_key',
+  azure_api_version: '',
+  azure_deployment: '',
+  aws_region: 'us-east-1',
+  aws_access_key_id: '',
+  aws_secret_access_key: '',
+  aws_session_token: '',
+  bedrock_model_id: '',
+  source_authorization: false,
+  budget_usd: 0
 })
 
 const showKey = ref(false)
 const discovering = ref(false)
 const running = ref(false)
 const copied = ref(false)
+const copiedSummary = ref(false)
 const errorMessage = ref('')
 const discovery = ref<DetectionDiscoveryResponse | null>(null)
 const report = ref<DetectionReport | null>(null)
 const selectedProbeId = ref('')
+const exportFormat = ref<'json' | 'csv' | 'md' | 'pdf'>('json')
+const historyItems = ref<DetectionHistoryItem[]>([])
+const selectedHistoryIds = ref<string[]>([])
+const historyLoading = ref(false)
+const comparing = ref(false)
+const comparison = ref<DetectionComparison | null>(null)
+let runController: AbortController | null = null
 
 const busy = computed(() => discovering.value || running.value)
-const canDiscover = computed(() => Boolean(form.base_url.trim() && form.api_key.trim()))
+const isBedrockProtocol = computed(() => form.protocol === 'bedrock_runtime' || form.protocol === 'bedrock_mantle')
+const selectedModel = computed({
+  get: () => isBedrockProtocol.value ? form.bedrock_model_id : form.model,
+  set: (value: string) => {
+    form.model = value
+    if (isBedrockProtocol.value) form.bedrock_model_id = value
+  },
+})
+const canDiscover = computed(() => Boolean(form.base_url.trim() && (form.auth_type === 'aws_sigv4' ? form.aws_access_key_id.trim() && form.aws_secret_access_key.trim() : form.api_key.trim())))
 const filteredModels = computed(() => discovery.value?.models ?? [])
+const estimatedCostText = computed(() => report.value?.estimated_cost_usd ? t('admin.detectionCenter.estimatedCost', { cost: report.value.estimated_cost_usd.toFixed(2) }) : '')
+const costHintText = computed(() => {
+  if (estimatedCostText.value) return estimatedCostText.value
+  let estimate = form.mode === 'standard' ? 0.01 : 0.08
+  if (form.protocol === 'auto') estimate *= 3
+  if (isBedrockProtocol.value) estimate *= 1.2
+  return t('admin.detectionCenter.estimatedCost', { cost: estimate.toFixed(2) })
+})
 
 const placeholderCapabilities = computed<CapabilityRow[]>(() => [
   { id: 'placeholder-basic', name: t('admin.detectionCenter.capabilities.basic'), icon: 'link', status: 'pending' },
@@ -442,6 +610,35 @@ function clearDiscovery() {
   report.value = null
   selectedProbeId.value = ''
   form.model = ''
+  if (!isBedrockProtocol.value) form.bedrock_model_id = ''
+}
+
+function formatDate(value: string) {
+  try { return new Date(value).toLocaleString() } catch { return value }
+}
+
+function sourceText(level?: string) {
+  return level ? t('admin.detectionCenter.sourceLevels.' + level) : t('admin.detectionCenter.sourceLevels.unknown')
+}
+
+function sourceClass(level?: string) {
+  return level === 'verified_official' ? 'status-success' : level === 'endpoint_verified' ? 'status-info' : 'status-inconclusive'
+}
+
+function connectionPayload() {
+  return {
+    base_url: form.base_url,
+    api_key: form.api_key,
+    protocol: form.protocol,
+    auth_type: form.auth_type,
+    azure_api_version: form.azure_api_version,
+    azure_deployment: form.azure_deployment,
+    aws_region: form.aws_region,
+    aws_access_key_id: form.aws_access_key_id,
+    aws_secret_access_key: form.aws_secret_access_key,
+    aws_session_token: form.aws_session_token,
+    bedrock_model_id: form.bedrock_model_id,
+  }
 }
 
 function selectCapability(id: string) {
@@ -487,11 +684,7 @@ async function discoverModels() {
   form.model = ''
 
   try {
-    discovery.value = await detectionCenterAPI.discover({
-      base_url: form.base_url,
-      api_key: form.api_key,
-      protocol: form.protocol,
-    })
+    discovery.value = await detectionCenterAPI.discover(connectionPayload())
 
     if (discovery.value.models.length === 1) {
       form.model = discovery.value.models[0].id
@@ -505,7 +698,7 @@ async function discoverModels() {
 }
 
 async function runDetection() {
-  if (!form.model) {
+  if (!selectedModel.value) {
     errorMessage.value = t('admin.detectionCenter.errors.modelRequired')
     return
   }
@@ -513,15 +706,18 @@ async function runDetection() {
   running.value = true
   errorMessage.value = ''
   copied.value = false
+  runController?.abort()
+  runController = new AbortController()
 
   try {
+    if (isBedrockProtocol.value) form.bedrock_model_id = selectedModel.value
     report.value = await detectionCenterAPI.run({
-      base_url: form.base_url,
-      api_key: form.api_key,
-      protocol: form.protocol,
-      model: form.model,
+      ...connectionPayload(),
+      model: selectedModel.value,
       mode: form.mode,
-    })
+      source_authorization: form.source_authorization || form.mode === 'source',
+      budget_usd: form.budget_usd || undefined,
+    }, runController.signal)
 
     const preferred = report.value.probes.find(probe => probe.status === 'failed')
       ?? report.value.probes.find(probe => probe.status === 'inconclusive')
@@ -531,10 +727,17 @@ async function runDetection() {
 
     selectedProbeId.value = preferred?.id ?? ''
   } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    if (error instanceof Error && error.name === 'CanceledError') return
     errorMessage.value = error instanceof Error ? error.message : t('admin.detectionCenter.errors.runFailed')
   } finally {
+    runController = null
     running.value = false
   }
+}
+
+function cancelDetection() {
+  runController?.abort()
 }
 
 async function copyReport() {
@@ -550,18 +753,100 @@ async function copyReport() {
   }
 }
 
-function downloadReport() {
+async function copySummary() {
   if (!report.value) return
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(report.value, null, 2)], { type: 'application/json;charset=utf-8' })
-  )
+  const source = report.value.source
+  const summary = [
+    `report_id: ${report.value.report_id}`,
+    `protocol: ${report.value.protocol}`,
+    `model: ${report.value.model}`,
+    `mode: ${report.value.mode}`,
+    `source_level: ${source?.level ?? 'unknown'}`,
+    `source_summary: ${source?.summary ?? ''}`,
+    `passed: ${report.value.summary.success}`,
+    `failed: ${report.value.summary.failed}`,
+    `partial: ${report.value.summary.partial}`,
+    `inconclusive: ${report.value.summary.inconclusive}`,
+    `unavailable: ${report.value.summary.unavailable + report.value.summary.not_applicable}`
+  ].join('\n')
+  try {
+    await navigator.clipboard.writeText(summary)
+    copiedSummary.value = true
+    window.setTimeout(() => { copiedSummary.value = false }, 1500)
+  } catch {
+    errorMessage.value = t('admin.detectionCenter.errors.clipboardFailed')
+  }
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = 'detection-report-' + report.value.report_id + '.json'
+  link.download = filename
   document.body.appendChild(link)
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
+}
+
+async function downloadReport() {
+  if (!report.value) return
+  try {
+    const format = exportFormat.value
+    const body = await detectionCenterAPI.exportReport(report.value.report_id, format)
+    saveBlob(body, 'detection-report-' + report.value.report_id + '.' + (format === 'md' ? 'md' : format))
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : t('admin.detectionCenter.errors.exportFailed')
+  }
+}
+
+async function loadHistory() {
+  historyLoading.value = true
+  errorMessage.value = ''
+  try {
+    const result = await detectionCenterAPI.history({ page: 1, page_size: 20 })
+    historyItems.value = result.items
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : t('admin.detectionCenter.errors.historyFailed')
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+async function openHistory(reportId: string) {
+  try {
+    report.value = await detectionCenterAPI.getHistory(reportId)
+    selectedProbeId.value = report.value.probes[0]?.id ?? ''
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : t('admin.detectionCenter.errors.historyFailed')
+  }
+}
+
+function toggleHistory(reportId: string) {
+  selectedHistoryIds.value = selectedHistoryIds.value.includes(reportId)
+    ? selectedHistoryIds.value.filter(id => id !== reportId)
+    : [...selectedHistoryIds.value, reportId].slice(-5)
+}
+
+async function compareHistory() {
+  if (selectedHistoryIds.value.length < 2) return
+  comparing.value = true
+  try {
+    comparison.value = await detectionCenterAPI.compare(selectedHistoryIds.value)
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : t('admin.detectionCenter.errors.historyFailed')
+  } finally {
+    comparing.value = false
+  }
+}
+
+async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | 'pdf') {
+  try {
+    const body = await detectionCenterAPI.exportReport(reportId, format)
+    saveBlob(body, 'detection-report-' + reportId + '.' + (format === 'md' ? 'md' : format))
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : t('admin.detectionCenter.errors.exportFailed')
+  }
 }
 </script>
 
@@ -920,6 +1205,75 @@ function downloadReport() {
   padding: 0 16px;
 }
 
+.history-list {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px 0;
+}
+
+.history-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  background: var(--color-surface);
+  padding: 8px 10px;
+}
+
+.history-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.history-id,
+.history-meta {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.history-id {
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.history-meta {
+  margin-top: 3px;
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.history-empty {
+  margin: 0;
+  padding: 18px 16px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.comparison-output {
+  max-height: 220px;
+  margin: 12px 14px 0;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--color-bg-deep);
+  padding: 10px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .count-text,
 .empty-status {
   color: var(--color-text-muted);
@@ -1002,12 +1356,69 @@ function downloadReport() {
 .status-failed { color: var(--color-danger); }
 .status-partial,
 .status-inconclusive { color: var(--color-warning); }
+.status-info { color: var(--color-info); }
 .status-not-applicable,
 .status-unavailable { color: var(--color-text-muted); }
 
 .detail-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
+}
+
+.source-conclusion {
+  margin: 12px 16px 0;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  background: var(--color-surface-soft);
+  padding: 11px 12px;
+}
+
+.source-conclusion.status-success { color: var(--color-success); }
+.source-conclusion.status-info { color: var(--color-info); }
+.source-conclusion.status-inconclusive { color: var(--color-warning); }
+
+.source-conclusion-head {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.source-conclusion-head > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.source-conclusion-label {
+  color: var(--color-text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.source-conclusion strong {
+  color: currentColor;
+  font-size: 12px;
+}
+
+.source-conclusion p {
+  margin: 7px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.source-conclusion ul {
+  margin: 7px 0 0;
+  padding-left: 16px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  line-height: 1.55;
 }
 
 .mini-action {
@@ -1354,7 +1765,11 @@ select:focus-visible {
 .btn:focus-visible,
 .icon-action:focus-visible,
 .mini-action:focus-visible,
-.capability-row:focus-visible {
+.capability-row:focus-visible,
+.history-main:focus-visible,
+.export-format:focus-visible,
+.compact-btn:focus-visible,
+.checkbox-field input:focus-visible {
   box-shadow: 0 0 0 3px var(--color-primary-ring);
 }
 
@@ -1407,6 +1822,20 @@ select:focus-visible {
 
   .probe-header {
     flex-direction: column;
+  }
+
+  .history-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .history-row > .status-pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .history-row > .mini-action {
+    grid-column: 3;
+    grid-row: 1 / span 2;
   }
 
   .confidence {

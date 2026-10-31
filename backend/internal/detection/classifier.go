@@ -17,9 +17,14 @@ func ClassifySource(signals SourceSignals) SourceConclusion {
 		result.Summary = "official endpoint and authorized service-side identity evidence were observed"
 		return result
 	}
-	if signals.OfficialHost {
-		result.Summary = "provider source cannot be confirmed because service-side identity evidence is missing"
+	if signals.OfficialHost && signals.ProtocolConsistent {
+		result.Summary = "official endpoint and protocol are consistent, but service-side identity evidence is missing"
 		result.Reasons = append(result.Reasons, "service-side identity evidence is missing")
+		return result
+	}
+	if signals.OfficialHost && !signals.ProtocolConsistent {
+		result.Summary = "official provider domain was observed, but protocol evidence is inconsistent"
+		result.CounterEvidence = append(result.CounterEvidence, "official host alone cannot validate an incompatible protocol path")
 		return result
 	}
 	if signals.ProtocolConsistent || signals.ModelNameMatches {

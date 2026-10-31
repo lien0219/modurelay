@@ -63,6 +63,17 @@ func TestApplyDetectionAuthConfigUsesAzureAPIKeyHeader(t *testing.T) {
 	require.Empty(t, headers.Get("Authorization"))
 }
 
+func TestApplyDetectionAuthConfigUsesBedrockAPIKeyHeader(t *testing.T) {
+	headers := make(http.Header)
+	applyDetectionAuthConfig(headers, detectionProtocolBedrockRuntime, detectionAuthConfig{
+		AuthType: detectionAuthBedrockKey,
+		APIKey:   "bedrock-key",
+	})
+
+	require.Equal(t, "bedrock-key", headers.Get("x-api-key"))
+	require.Empty(t, headers.Get("Authorization"))
+}
+
 func TestApplyDetectionAuthConfigUsesAnthropicHeader(t *testing.T) {
 	headers := make(http.Header)
 	applyDetectionAuthConfig(headers, detectionProtocolAnthropic, detectionAuthConfig{
@@ -72,4 +83,32 @@ func TestApplyDetectionAuthConfigUsesAnthropicHeader(t *testing.T) {
 
 	require.Equal(t, "anthropic-key", headers.Get("X-Api-Key"))
 	require.Equal(t, "2023-06-01", headers.Get("Anthropic-Version"))
+}
+
+func TestDetectionTargetRedactsAllCredentialTypes(t *testing.T) {
+	target := &detectionTarget{
+		apiKey: "api-secret",
+		auth: detectionAuthConfig{
+			APIKey:             "api-secret",
+			AWSAccessKeyID:     "AKIAEXAMPLE",
+			AWSSecretAccessKey: "aws-secret",
+			AWSSessionToken:    "session-secret",
+		},
+	}
+	got := target.redactText("api-secret AKIAEXAMPLE aws-secret session-secret", 200)
+	require.NotContains(t, got, "api-secret")
+	require.NotContains(t, got, "AKIAEXAMPLE")
+	require.NotContains(t, got, "aws-secret")
+	require.NotContains(t, got, "session-secret")
+}
+
+func TestSafeDetectionReportURLRemovesCredentialsAndQuery(t *testing.T) {
+	got := safeDetectionReportURL("https://user:password@example.com/v1?api_key=query-secret#fragment")
+	require.Equal(t, "https://example.com/v1", got)
+}
+
+func TestNewDetectionTargetRejectsBaseURLUserinfo(t *testing.T) {
+	_, err := newDetectionTargetWithAuth(context.Background(), "https://user:password@example.com/v1", detectionAuthConfig{APIKey: "api-key"})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "userinfo")
 }

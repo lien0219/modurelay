@@ -48,6 +48,7 @@ func ProvideAdminHandlers(
 	complianceHandler *admin.ComplianceHandler,
 	auditLogHandler *admin.AuditLogHandler,
 	adminPlanCatalogHandler *AdminPlanCatalogHandler,
+	detectionCenterHandler *admin.DetectionCenterHandler,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
 	ollamaCloudUsage *service.OllamaCloudUsageService,
 	opencodeGoUsage *service.OpenCodeGoUsageService,
@@ -95,6 +96,7 @@ func ProvideAdminHandlers(
 		Compliance:             complianceHandler,
 		AuditLog:               auditLogHandler,
 		PlanCatalog:            adminPlanCatalogHandler,
+		DetectionCenter:        detectionCenterHandler,
 	}
 }
 
@@ -325,6 +327,7 @@ var ProviderSet = wire.NewSet(
 	admin.NewComplianceHandler,
 	admin.NewAuditLogHandler,
 	NewAdminPlanCatalogHandler,
+	admin.NewDetectionCenterHandler,
 
 	// AdminHandlers and Handlers constructors
 	ProvideAdminHandlers,

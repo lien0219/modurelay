@@ -1,12 +1,15 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/detection"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
+	"github.com/Wei-Shaw/sub2api/internal/repository"
 	"github.com/gin-gonic/gin"
 )
 
@@ -23,11 +26,22 @@ const (
 
 	detectionModeStandard = "standard"
 	detectionModeDeep     = "deep"
+	detectionModeSource   = "source"
 )
 
-type DetectionCenterHandler struct{}
+const (
+	detectionDiscoveryTimeout = 60 * time.Second
+	detectionStandardTimeout  = 2 * time.Minute
+	detectionDeepTimeout      = 5 * time.Minute
+)
 
-func NewDetectionCenterHandler() *DetectionCenterHandler { return &DetectionCenterHandler{} }
+type DetectionCenterHandler struct {
+	reports *repository.DetectionReportRepository
+}
+
+func NewDetectionCenterHandler(reports *repository.DetectionReportRepository) *DetectionCenterHandler {
+	return &DetectionCenterHandler{reports: reports}
+}
 
 type detectionDiscoveryRequest struct {
 	BaseURL            string `json:"base_url"`
@@ -126,30 +140,33 @@ type detectionSummary struct {
 }
 
 type detectionReport struct {
-	ReportID         string                 `json:"report_id"`
-	StartedAt        time.Time              `json:"started_at"`
-	CompletedAt      time.Time              `json:"completed_at"`
-	BaseURL          string                 `json:"base_url"`
-	Protocol         string                 `json:"protocol"`
-	Model            string                 `json:"model"`
-	Mode             string                 `json:"mode"`
-	Summary          detectionSummary       `json:"summary"`
-	Probes           []detectionProbeResult `json:"probes"`
-	Notes            []string               `json:"notes,omitempty"`
-	Source           map[string]any         `json:"source,omitempty"`
-	RuleVersion      string                 `json:"rule_version,omitempty"`
-	EstimatedCostUSD float64                `json:"estimated_cost_usd,omitempty"`
+	ReportID         string                     `json:"report_id"`
+	StartedAt        time.Time                  `json:"started_at"`
+	CompletedAt      time.Time                  `json:"completed_at"`
+	BaseURL          string                     `json:"base_url"`
+	Protocol         string                     `json:"protocol"`
+	Model            string                     `json:"model"`
+	Mode             string                     `json:"mode"`
+	Summary          detectionSummary           `json:"summary"`
+	Probes           []detectionProbeResult     `json:"probes"`
+	Notes            []string                   `json:"notes,omitempty"`
+	Source           detection.SourceConclusion `json:"source,omitempty"`
+	RuleVersion      string                     `json:"rule_version,omitempty"`
+	EstimatedCostUSD float64                    `json:"estimated_cost_usd,omitempty"`
+	IntegritySHA256  string                     `json:"integrity_sha256"`
 }
 
 func (h *DetectionCenterHandler) Discover(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
+	ctx, cancel := context.WithTimeout(c.Request.Context(), detectionDiscoveryTimeout)
+	defer cancel()
 	var req detectionDiscoveryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "invalid request body")
 		return
 	}
 	req.Protocol = normalizeDetectionProtocol(req.Protocol)
-	target, err := newDetectionTargetWithAuth(c.Request.Context(), req.BaseURL, detectionAuthConfig{
+	target, err := newDetectionTargetWithAuth(ctx, req.BaseURL, detectionAuthConfig{
 		APIKey: req.APIKey, AuthType: req.AuthType, AzureAPIVersion: req.AzureAPIVersion,
 		AzureDeployment: req.AzureDeployment, AWSRegion: req.AWSRegion, AWSAccessKeyID: req.AWSAccessKeyID,
 		AWSSecretAccessKey: req.AWSSecretAccessKey, AWSSessionToken: req.AWSSessionToken, BedrockModelID: req.BedrockModelID,
@@ -159,7 +176,7 @@ func (h *DetectionCenterHandler) Discover(c *gin.Context) {
 		return
 	}
 	configureDetectionTarget(target, req.Protocol, req.AzureDeployment, req.AzureAPIVersion)
-	result := discoverDetectionModels(c.Request.Context(), target, req.Protocol)
+	result := discoverDetectionModels(ctx, target, req.Protocol)
 	response.Success(c, result)
 }
 
@@ -173,11 +190,17 @@ func (h *DetectionCenterHandler) Run(c *gin.Context) {
 	req.Protocol = normalizeDetectionProtocol(req.Protocol)
 	req.Mode = normalizeDetectionMode(req.Mode)
 	req.Model = strings.TrimSpace(req.Model)
+	if err := validateDetectionBudget(req.Mode, req.Protocol, req.BudgetUSD); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
 	if req.Model == "" {
 		response.BadRequest(c, "model is required")
 		return
 	}
-	target, err := newDetectionTargetWithAuth(c.Request.Context(), req.BaseURL, detectionAuthConfig{
+	runCtx, cancel := context.WithTimeout(c.Request.Context(), detectionTimeout(req.Mode))
+	defer cancel()
+	target, err := newDetectionTargetWithAuth(runCtx, req.BaseURL, detectionAuthConfig{
 		APIKey: req.APIKey, AuthType: req.AuthType, AzureAPIVersion: req.AzureAPIVersion,
 		AzureDeployment: req.AzureDeployment, AWSRegion: req.AWSRegion, AWSAccessKeyID: req.AWSAccessKeyID,
 		AWSSecretAccessKey: req.AWSSecretAccessKey, AWSSessionToken: req.AWSSessionToken, BedrockModelID: req.BedrockModelID,
@@ -192,63 +215,172 @@ func (h *DetectionCenterHandler) Run(c *gin.Context) {
 	protocol := req.Protocol
 	protocolProbe := detectionProbeResult{}
 	if protocol == detectionProtocolAuto {
-		protocol, protocolProbe = detectProtocolForModel(c.Request.Context(), target, req.Model)
+		protocol, protocolProbe = detectProtocolForModel(runCtx, target, req.Model)
 		if protocol == "" {
 			report := detectionReport{
 				ReportID:         detectionID("report"),
 				StartedAt:        started,
 				CompletedAt:      time.Now().UTC(),
-				BaseURL:          target.baseURL,
+				BaseURL:          safeDetectionReportURL(target.baseURL),
 				Protocol:         detectionProtocolAuto,
 				Model:            req.Model,
 				Mode:             req.Mode,
 				Probes:           []detectionProbeResult{protocolProbe},
 				Notes:            defaultDetectionNotes(),
-				Source:           classifyDetectionSource(target.baseURL, req.Protocol, req.SourceAuthorization),
+				Source:           classifyDetectionSourceWithAuthorization(runCtx, target, target.baseURL, req.Protocol, req.SourceAuthorization, []detectionProbeResult{protocolProbe}),
 				RuleVersion:      detectionRuleVersion,
 				EstimatedCostUSD: estimateDetectionCost(req.Mode, req.Protocol),
 			}
 			report.Summary = summarizeDetectionProbes(report.Probes)
+			scrubDetectionReport(&report, target)
+			finalizeDetectionReport(&report)
+			h.saveReport(runCtx, report)
 			response.Success(c, report)
 			return
 		}
+		// Auto detection may resolve to Bedrock Mantle or Runtime after the
+		// initial target setup. Apply the resolved protocol before probes so
+		// SigV4 uses the correct AWS signing name and endpoint paths.
+		configureDetectionTarget(target, protocol, req.AzureDeployment, req.AzureAPIVersion)
 	}
 
 	probes := make([]detectionProbeResult, 0, 16)
 	if req.Protocol == detectionProtocolAuto {
 		probes = append(probes, protocolProbe)
 	}
-	probes = append(probes, runProtocolDetection(c.Request.Context(), target, protocol, req.Model, req.Mode)...)
+	probes = append(probes, runProtocolDetection(runCtx, target, protocol, req.Model, req.Mode)...)
 	report := detectionReport{
 		ReportID:         detectionID("report"),
 		StartedAt:        started,
 		CompletedAt:      time.Now().UTC(),
-		BaseURL:          target.baseURL,
+		BaseURL:          safeDetectionReportURL(target.baseURL),
 		Protocol:         protocol,
 		Model:            req.Model,
 		Mode:             req.Mode,
 		Probes:           probes,
 		Notes:            defaultDetectionNotes(),
-		Source:           classifyDetectionSource(target.baseURL, protocol, req.SourceAuthorization),
+		Source:           classifyDetectionSourceWithAuthorization(runCtx, target, target.baseURL, protocol, req.SourceAuthorization, probes),
 		RuleVersion:      detectionRuleVersion,
 		EstimatedCostUSD: estimateDetectionCost(req.Mode, protocol),
 	}
 	report.Summary = summarizeDetectionProbes(probes)
+	scrubDetectionReport(&report, target)
+	finalizeDetectionReport(&report)
+	h.saveReport(runCtx, report)
 	response.Success(c, report)
 }
 
-func classifyDetectionSource(baseURL, protocol string, authorized bool) map[string]any {
-	official := isDetectionOfficialHost(baseURL)
-	if official && authorized {
-		return map[string]any{"level": "verified_official", "summary": "official endpoint plus authorized service-side evidence was requested; live identity evidence must still be present in the report"}
+func detectionTimeout(mode string) time.Duration {
+	if mode == detectionModeDeep || mode == detectionModeSource {
+		return detectionDeepTimeout
 	}
-	if official {
-		return map[string]any{"level": "endpoint_verified", "summary": "official endpoint is consistent, but service-side identity evidence is missing"}
+	return detectionStandardTimeout
+}
+
+func scrubDetectionReport(report *detectionReport, target *detectionTarget) {
+	if report == nil || target == nil {
+		return
 	}
-	if protocol != detectionProtocolAuto {
-		return map[string]any{"level": "compatible_unverified", "summary": "protocol behavior may be compatible, but provider source is unverified"}
+	redact := func(value string, max int) string { return target.redactText(value, max) }
+	report.BaseURL = safeDetectionReportURL(report.BaseURL)
+	report.Model = redact(report.Model, 256)
+	report.Notes = scrubDetectionStrings(report.Notes, redact)
+	for i := range report.Probes {
+		probe := &report.Probes[i]
+		probe.Name = redact(probe.Name, 256)
+		probe.Summary = redact(probe.Summary, 2000)
+		probe.FailureReason = redact(probe.FailureReason, 2000)
+		probe.PossibleCauses = scrubDetectionStrings(probe.PossibleCauses, redact)
+		probe.Recommendations = scrubDetectionStrings(probe.Recommendations, redact)
+		for j := range probe.Evidence {
+			evidence := &probe.Evidence[j]
+			evidence.Label = redact(evidence.Label, 256)
+			evidence.Expected = redact(evidence.Expected, 1000)
+			evidence.Actual = redact(evidence.Actual, 2000)
+			evidence.RequestID = redact(evidence.RequestID, 256)
+			evidence.ReturnedModel = redact(evidence.ReturnedModel, 256)
+			evidence.ResponseExcerpt = redact(evidence.ResponseExcerpt, 4000)
+			for key, value := range evidence.RateLimits {
+				evidence.RateLimits[key] = redact(value, 256)
+			}
+		}
 	}
-	return map[string]any{"level": "unable_to_confirm", "summary": "provider source cannot be confirmed from the available evidence"}
+	if report.Source.Summary != "" {
+		report.Source.Summary = redact(report.Source.Summary, 1000)
+	}
+	report.Source.Reasons = scrubDetectionStrings(report.Source.Reasons, redact)
+	report.Source.CounterEvidence = scrubDetectionStrings(report.Source.CounterEvidence, redact)
+}
+
+func scrubDetectionStrings(values []string, redact func(string, int) string) []string {
+	if len(values) == 0 {
+		return values
+	}
+	out := make([]string, len(values))
+	for i, value := range values {
+		out[i] = redact(value, 2000)
+	}
+	return out
+}
+
+func classifyDetectionSource(baseURL, protocol string, authorized bool) detection.SourceConclusion {
+	return classifyDetectionSourceWithProbes(baseURL, protocol, authorized, nil)
+}
+
+func classifyDetectionSourceWithProbes(baseURL, protocol string, authorized bool, probes []detectionProbeResult) detection.SourceConclusion {
+	// The checkbox only records that the operator is willing to authorize a
+	// service-side check. It is not evidence by itself. A report may only claim
+	// verified_official after an adapter has collected and validated an
+	// authoritative identity response (AWS caller identity, Azure resource
+	// metadata, or an equivalent provider-side assertion).
+	_ = authorized
+	return detection.ClassifySource(detection.SourceSignals{
+		OfficialHost:       isDetectionOfficialHost(baseURL),
+		ProtocolConsistent: detectionProtocolEvidenceConsistent(protocol, probes),
+	})
+}
+
+func classifyDetectionSourceWithAuthorization(ctx context.Context, target *detectionTarget, baseURL, protocol string, authorized bool, probes []detectionProbeResult) detection.SourceConclusion {
+	if !authorized || target == nil || target.bedrockSigner == nil ||
+		(protocol != detectionProtocolBedrockRuntime && protocol != detectionProtocolBedrockMantle) {
+		return classifyDetectionSourceWithProbes(baseURL, protocol, authorized, probes)
+	}
+
+	_, _, err := target.bedrockSigner.CallerIdentity(ctx)
+	signals := detection.SourceSignals{
+		OfficialHost:       isDetectionOfficialHost(baseURL),
+		ProtocolConsistent: detectionProtocolEvidenceConsistent(protocol, probes),
+	}
+	if err == nil {
+		signals.AWSCallerIdentity = true
+		conclusion := detection.ClassifySource(signals)
+		conclusion.Reasons = append(conclusion.Reasons, "AWS STS GetCallerIdentity succeeded with the explicitly supplied credentials")
+		return conclusion
+	}
+
+	conclusion := detection.ClassifySource(signals)
+	conclusion.Reasons = append(conclusion.Reasons, "AWS STS caller identity could not be verified: "+target.redactText(err.Error(), 240))
+	return conclusion
+}
+
+func detectionProtocolEvidenceConsistent(protocol string, probes []detectionProbeResult) bool {
+	if protocol == detectionProtocolAuto {
+		return false
+	}
+	if len(probes) == 0 {
+		// Preserve the pure classifier helper's historical behavior for focused
+		// callers; Run always supplies the collected probe evidence below.
+		return true
+	}
+	for _, probe := range probes {
+		if probe.Status != "success" && probe.Status != "partial" {
+			continue
+		}
+		if strings.Contains(probe.ID, ".basic") || strings.Contains(probe.ID, ".converse") || probe.ID == "protocol.auto_detect" {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeDetectionProtocol(value string) string {
@@ -261,10 +393,14 @@ func normalizeDetectionProtocol(value string) string {
 }
 
 func normalizeDetectionMode(value string) string {
-	if strings.EqualFold(strings.TrimSpace(value), detectionModeStandard) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case detectionModeStandard:
 		return detectionModeStandard
+	case detectionModeSource:
+		return detectionModeSource
+	default:
+		return detectionModeDeep
 	}
-	return detectionModeDeep
 }
 
 func summarizeDetectionProbes(probes []detectionProbeResult) detectionSummary {

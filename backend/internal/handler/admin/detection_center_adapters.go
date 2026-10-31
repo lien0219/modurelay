@@ -13,6 +13,7 @@ func configureDetectionTarget(target *detectionTarget, protocol, deployment, api
 	if target == nil {
 		return
 	}
+	target.bedrockSigningService = ""
 	switch protocol {
 	case detectionProtocolAzureOpenAI:
 		if endpoint, err := azureOpenAIChatEndpoint(target.baseURL, deployment, apiVersion); err == nil {
@@ -22,18 +23,37 @@ func configureDetectionTarget(target *detectionTarget, protocol, deployment, api
 	case detectionProtocolBedrockMantle:
 		target.openAIChatPath = "/v1/chat/completions"
 		target.openAIResponsesPath = "/v1/responses"
+		target.bedrockSigningService = "bedrock-mantle"
+	case detectionProtocolBedrockRuntime:
+		target.bedrockSigningService = "bedrock"
 	}
 }
 
 func estimateDetectionCost(mode, protocol string) float64 {
 	base := 0.01
-	if strings.EqualFold(mode, detectionModeDeep) {
+	if strings.EqualFold(mode, detectionModeDeep) || strings.EqualFold(mode, detectionModeSource) {
 		base = 0.08
+	}
+	if protocol == detectionProtocolAuto {
+		// Auto mode may issue one smoke request per candidate protocol before
+		// running the selected adapter. Reserve a bounded allowance for that
+		// discovery work instead of underestimating the operator's budget.
+		base *= 3
 	}
 	if protocol == detectionProtocolBedrockRuntime || protocol == detectionProtocolBedrockMantle {
 		base *= 1.2
 	}
 	return base
+}
+
+func validateDetectionBudget(mode, protocol string, budget float64) error {
+	if budget < 0 {
+		return errors.New("budget_usd must not be negative")
+	}
+	if budget > 0 && budget < estimateDetectionCost(mode, protocol) {
+		return fmt.Errorf("budget_usd %.4f is below the estimated minimum %.4f", budget, estimateDetectionCost(mode, protocol))
+	}
+	return nil
 }
 
 func azureOpenAIChatEndpoint(baseURL, deployment, apiVersion string) (string, error) {
@@ -76,6 +96,21 @@ func bedrockEndpoint(region, model string, stream bool, protocol string) (string
 	}
 }
 
+func bedrockConverseEndpoint(region, model string, stream bool) (string, error) {
+	if strings.TrimSpace(region) == "" {
+		return "", errors.New("aws_region is required for Bedrock")
+	}
+	model = strings.TrimSpace(model)
+	if model == "" {
+		return "", errors.New("bedrock_model_id is required for Bedrock")
+	}
+	suffix := "converse"
+	if stream {
+		suffix = "converse-stream"
+	}
+	return "/model/" + url.PathEscape(model) + "/" + suffix, nil
+}
+
 func isDetectionOfficialHost(rawBaseURL string) bool {
 	u, err := url.Parse(strings.TrimSpace(rawBaseURL))
 	if err != nil {
@@ -93,6 +128,7 @@ func isDetectionOfficialHost(rawBaseURL string) bool {
 		"generativelanguage.googleapis.com",
 		"aiplatform.googleapis.com",
 		"amazonaws.com",
+		"api.aws",
 	} {
 		if host == suffix || strings.HasSuffix(host, "."+suffix) {
 			return true

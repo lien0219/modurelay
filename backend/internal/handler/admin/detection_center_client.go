@@ -25,14 +25,15 @@ import (
 const detectionMaxResponseBytes int64 = 4 << 20
 
 type detectionTarget struct {
-	baseURL             string
-	apiKey              string
-	auth                detectionAuthConfig
-	client              *http.Client
-	limiter             *detectionLimiter
-	bedrockSigner       *service.BedrockSigner
-	openAIChatPath      string
-	openAIResponsesPath string
+	baseURL               string
+	apiKey                string
+	auth                  detectionAuthConfig
+	client                *http.Client
+	limiter               *detectionLimiter
+	bedrockSigner         *service.BedrockSigner
+	bedrockSigningService string
+	openAIChatPath        string
+	openAIResponsesPath   string
 }
 
 type detectionHTTPResult struct {
@@ -59,6 +60,14 @@ func newDetectionTargetWithAuth(ctx context.Context, rawBaseURL string, auth det
 	if err != nil {
 		return nil, errors.New("invalid base_url")
 	}
+	if u.User != nil {
+		return nil, errors.New("base_url must not contain userinfo")
+	}
+	// Credentials belong in the explicit authentication fields. Do not carry
+	// query or fragment material into report URLs or every probe request.
+	u.RawQuery = ""
+	u.Fragment = ""
+	validated = strings.TrimRight(u.String(), "/")
 	if _, err := urlvalidator.ResolveAndPinHost(ctx, u.Hostname()); err != nil {
 		return nil, fmt.Errorf("base_url host is not allowed: %w", err)
 	}
@@ -99,6 +108,30 @@ func newDetectionTargetWithAuth(ctx context.Context, rawBaseURL string, auth det
 		)
 	}
 	return target, nil
+}
+
+func (t *detectionTarget) redactText(value string, max int) string {
+	if t == nil {
+		return sanitizeDetectionText(value, "", max)
+	}
+	return sanitizeDetectionTextWithSecrets(value, max,
+		t.apiKey,
+		t.auth.APIKey,
+		t.auth.AWSAccessKeyID,
+		t.auth.AWSSecretAccessKey,
+		t.auth.AWSSessionToken,
+	)
+}
+
+func safeDetectionReportURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Hostname() == "" {
+		return "[REDACTED_URL]"
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.Fragment = ""
+	return strings.TrimRight(u.String(), "/")
 }
 
 func (t *detectionTarget) doJSON(ctx context.Context, protocol, method, endpoint string, headers http.Header, payload any) (detectionHTTPResult, error) {
@@ -157,7 +190,15 @@ func (t *detectionTarget) do(ctx context.Context, protocol, method, endpoint str
 		}
 	}
 	if t.bedrockSigner != nil {
-		if err := t.bedrockSigner.SignRequest(pinnedCtx, req, signingPayload); err != nil {
+		serviceName := strings.TrimSpace(t.bedrockSigningService)
+		if serviceName == "" {
+			if protocol == detectionProtocolBedrockMantle {
+				serviceName = "bedrock-mantle"
+			} else {
+				serviceName = "bedrock"
+			}
+		}
+		if err := t.bedrockSigner.SignRequestForService(pinnedCtx, req, signingPayload, serviceName); err != nil {
 			return detectionHTTPResult{}, fmt.Errorf("unable to sign Bedrock request: %w", err)
 		}
 	}
@@ -217,7 +258,7 @@ func applyDetectionAuthConfig(headers http.Header, protocol string, auth detecti
 		return
 	}
 	if auth.AuthType == detectionAuthBedrockKey {
-		headers.Set("Authorization", "Bearer "+auth.APIKey)
+		headers.Set("x-api-key", auth.APIKey)
 		return
 	}
 	switch protocol {
@@ -250,6 +291,12 @@ func joinDetectionEndpoint(baseRaw, endpointRaw string) (string, error) {
 	}
 	if strings.HasSuffix(basePath, "/v1beta") && (epPath == "/v1beta" || strings.HasPrefix(epPath, "/v1beta/")) {
 		epPath = strings.TrimPrefix(epPath, "/v1beta")
+		if epPath == "" {
+			epPath = "/"
+		}
+	}
+	if strings.HasSuffix(basePath, "/openai/v1") && (epPath == "/openai/v1" || strings.HasPrefix(epPath, "/openai/v1/")) {
+		epPath = strings.TrimPrefix(epPath, "/openai/v1")
 		if epPath == "" {
 			epPath = "/"
 		}
@@ -322,20 +369,20 @@ func discoverDetectionModelsForProtocol(ctx context.Context, target *detectionTa
 	attempt := detectionAttempt{Protocol: protocol, LatencyMS: result.Duration.Milliseconds()}
 	if err != nil {
 		attempt.Status = "failed"
-		attempt.Message = sanitizeDetectionText(err.Error(), target.apiKey, 320)
+		attempt.Message = target.redactText(err.Error(), 320)
 		return nil, attempt
 	}
 	attempt.HTTPStatus = result.StatusCode
 	if result.StatusCode < 200 || result.StatusCode >= 300 {
 		attempt.Status = statusFromHTTP(result.StatusCode)
-		attempt.Message = "模型列表请求未成功：" + detectionExcerpt(result.Body, target.apiKey, 260)
+		attempt.Message = "模型列表请求未成功：" + target.redactText(string(result.Body), 260)
 		return nil, attempt
 	}
 	models, err := parseDetectionModelList(protocol, result.Body)
 	if err != nil || len(models) == 0 {
 		attempt.Status = "failed"
 		if err != nil {
-			attempt.Message = "模型列表响应无法识别：" + sanitizeDetectionText(err.Error(), target.apiKey, 260)
+			attempt.Message = "模型列表响应无法识别：" + target.redactText(err.Error(), 260)
 		} else {
 			attempt.Message = "模型列表响应成功，但没有识别到可选模型"
 		}
@@ -398,11 +445,23 @@ func parseDetectionModelList(protocol string, body []byte) ([]detectedModel, err
 
 func detectProtocolForModel(ctx context.Context, target *detectionTarget, model string) (string, detectionProbeResult) {
 	order := []string{detectionProtocolOpenAI, detectionProtocolAnthropic, detectionProtocolGemini}
+	if target != nil && (target.auth.AuthType == detectionAuthAWSSigV4 || target.auth.AuthType == detectionAuthBedrockKey) {
+		// Bedrock Runtime and Mantle are both valid AWS targets. Prefer the
+		// endpoint family suggested by the host, then fall back to the other
+		// family before trying generic compatibility protocols.
+		if strings.Contains(strings.ToLower(target.baseURL), "mantle") || strings.Contains(strings.ToLower(target.baseURL), ".api.aws") {
+			order = []string{detectionProtocolBedrockMantle, detectionProtocolBedrockRuntime, detectionProtocolOpenAI, detectionProtocolAnthropic, detectionProtocolGemini}
+		} else {
+			order = []string{detectionProtocolBedrockRuntime, detectionProtocolBedrockMantle, detectionProtocolOpenAI, detectionProtocolAnthropic, detectionProtocolGemini}
+		}
+	}
 	lower := strings.ToLower(model)
-	if strings.Contains(lower, "claude") {
-		order = []string{detectionProtocolAnthropic, detectionProtocolOpenAI, detectionProtocolGemini}
-	} else if strings.Contains(lower, "gemini") {
-		order = []string{detectionProtocolGemini, detectionProtocolOpenAI, detectionProtocolAnthropic}
+	if target == nil || (target.auth.AuthType != detectionAuthAWSSigV4 && target.auth.AuthType != detectionAuthBedrockKey) {
+		if strings.Contains(lower, "claude") {
+			order = []string{detectionProtocolAnthropic, detectionProtocolOpenAI, detectionProtocolGemini}
+		} else if strings.Contains(lower, "gemini") {
+			order = []string{detectionProtocolGemini, detectionProtocolOpenAI, detectionProtocolAnthropic}
+		}
 	}
 	evidence := make([]detectionEvidence, 0, len(order))
 	for _, protocol := range order {
@@ -426,7 +485,7 @@ func detectProtocolForModel(ctx context.Context, target *detectionTarget, model 
 		Category:        "Protocol",
 		Status:          "failed",
 		Confidence:      0.95,
-		Summary:         "已尝试 OpenAI、Anthropic、Gemini 协议，但没有得到可验证的模型响应",
+		Summary:         "已尝试可用的 OpenAI、Anthropic、Gemini 和 Bedrock 协议路径，但没有得到可验证的模型响应",
 		FailureReason:   "URL、Key、模型与协议组合无法完成最小推理请求",
 		ReasonCode:      "PROTOCOL_NOT_DETECTED",
 		Recommendations: []string{"确认 Base URL 是否包含正确的 API 前缀", "确认该 Key 对所选模型有推理权限", "可手动指定协议后重新检测"},
@@ -448,6 +507,17 @@ func protocolSmoke(ctx context.Context, target *detectionTarget, protocol, model
 		result, err = target.doJSON(ctx, protocol, http.MethodPost, endpoint, nil, map[string]any{
 			"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "Reply exactly: PROTOCOL_OK"}}}},
 		})
+	case detectionProtocolBedrockRuntime:
+		endpoint, endpointErr := bedrockEndpoint(target.auth.AWSRegion, detectionFirstNonEmpty(target.auth.BedrockModelID, model), false, detectionProtocolBedrockRuntime)
+		if endpointErr != nil {
+			err = endpointErr
+			break
+		}
+		result, err = target.doJSON(ctx, protocol, http.MethodPost, endpoint, nil, bedrockRuntimeBody("Reply exactly: PROTOCOL_OK"))
+	case detectionProtocolBedrockMantle:
+		result, err = target.doJSON(ctx, protocol, http.MethodPost, target.openAIChatEndpoint(), nil, map[string]any{
+			"model": model, "messages": []any{map[string]any{"role": "user", "content": "Reply exactly: PROTOCOL_OK"}}, "max_tokens": 24,
+		})
 	default:
 		result, err = target.doJSON(ctx, protocol, http.MethodPost, "/v1/chat/completions", nil, map[string]any{
 			"model": model, "messages": []any{map[string]any{"role": "user", "content": "Reply exactly: PROTOCOL_OK"}}, "max_tokens": 24,
@@ -455,10 +525,10 @@ func protocolSmoke(ctx context.Context, target *detectionTarget, protocol, model
 	}
 	ev := detectionEvidence{Kind: "protocol_probe", Label: protocol + " 最小推理", Expected: "HTTP 2xx 且包含模型输出", HTTPStatus: result.StatusCode, DurationMS: result.Duration.Milliseconds()}
 	if err != nil {
-		ev.Actual = sanitizeDetectionText(err.Error(), target.apiKey, 240)
+		ev.Actual = target.redactText(err.Error(), 240)
 		return false, ev
 	}
-	ev.ResponseExcerpt = detectionExcerpt(result.Body, target.apiKey, 400)
+	ev.ResponseExcerpt = target.redactText(string(result.Body), 400)
 	if result.StatusCode < 200 || result.StatusCode >= 300 {
 		ev.Actual = fmt.Sprintf("HTTP %d", result.StatusCode)
 		return false, ev
@@ -504,8 +574,18 @@ func detectionExcerpt(body []byte, apiKey string, max int) string {
 }
 
 func sanitizeDetectionText(value, apiKey string, max int) string {
-	value = strings.ReplaceAll(value, apiKey, "[REDACTED]")
-	value = strings.ReplaceAll(value, "Bearer "+apiKey, "Bearer [REDACTED]")
+	return sanitizeDetectionTextWithSecrets(value, max, apiKey)
+}
+
+func sanitizeDetectionTextWithSecrets(value string, max int, secrets ...string) string {
+	for _, secret := range secrets {
+		secret = strings.TrimSpace(secret)
+		if secret == "" {
+			continue
+		}
+		value = strings.ReplaceAll(value, secret, "[REDACTED]")
+		value = strings.ReplaceAll(value, "Bearer "+secret, "Bearer [REDACTED]")
+	}
 	value = strings.TrimSpace(value)
 	if max > 0 && len(value) > max {
 		value = value[:max] + "…"
@@ -534,7 +614,7 @@ func detectionFirstNonEmpty(values ...string) string {
 
 func extractProtocolText(protocol string, body []byte) string {
 	switch protocol {
-	case detectionProtocolAnthropic:
+	case detectionProtocolAnthropic, detectionProtocolBedrockRuntime:
 		return extractAnthropicText(body)
 	case detectionProtocolGemini:
 		return extractGeminiText(body)

@@ -18,6 +18,10 @@ func TestJoinDetectionEndpointAvoidsDuplicateVersion(t *testing.T) {
 	got, err = joinDetectionEndpoint("https://generativelanguage.googleapis.com/v1beta", "/v1beta/models/gemini:streamGenerateContent?alt=sse")
 	require.NoError(t, err)
 	require.Equal(t, "https://generativelanguage.googleapis.com/v1beta/models/gemini:streamGenerateContent?alt=sse", got)
+
+	got, err = joinDetectionEndpoint("https://resource.openai.azure.com/openai/v1", "/openai/v1/chat/completions")
+	require.NoError(t, err)
+	require.Equal(t, "https://resource.openai.azure.com/openai/v1/chat/completions", got)
 }
 
 func TestValidateDetectionSchemaPayloadIsStrict(t *testing.T) {
@@ -66,6 +70,27 @@ func TestSummarizeDetectionProbesKeepsInconclusiveOutOfFailed(t *testing.T) {
 	require.Equal(t, 1, s.Total)
 	require.Equal(t, 1, s.Inconclusive)
 	require.Zero(t, s.Failed)
+}
+
+func TestClassifyDetectionSourceDoesNotTreatAuthorizationIntentAsProof(t *testing.T) {
+	got := classifyDetectionSource("https://api.anthropic.com/v1", detectionProtocolAnthropic, true)
+	require.Equal(t, "unable_to_confirm", string(got.Level))
+	require.NotEqual(t, "verified_official", string(got.Level))
+}
+
+func TestClassifyDetectionSourceRequiresProtocolEvidenceForCompatibilityClaim(t *testing.T) {
+	failed := classifyDetectionSourceWithProbes("https://relay.example", detectionProtocolOpenAI, false, []detectionProbeResult{{ID: "openai.basic", Status: "failed"}})
+	require.Equal(t, "unable_to_confirm", string(failed.Level))
+
+	success := classifyDetectionSourceWithProbes("https://relay.example", detectionProtocolOpenAI, false, []detectionProbeResult{{ID: "openai.basic", Status: "success"}})
+	require.Equal(t, "compatible_unverified", string(success.Level))
+}
+
+func TestClassifyDetectionSourceWithAuthorizationDoesNotProbeWithoutSigV4Signer(t *testing.T) {
+	target := &detectionTarget{baseURL: "https://bedrock-runtime.us-east-1.amazonaws.com"}
+	got := classifyDetectionSourceWithAuthorization(nil, target, target.baseURL, detectionProtocolBedrockRuntime, true, nil)
+	require.Equal(t, "unable_to_confirm", string(got.Level))
+	require.NotEqual(t, "verified_official", string(got.Level))
 }
 
 func TestOpenAIMediaEndpointForModel(t *testing.T) {

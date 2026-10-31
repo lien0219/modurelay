@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -14,9 +15,13 @@ func runOpenAIDetection(ctx context.Context, target *detectionTarget, model, mod
 		probeOpenAIStreaming(ctx, target, model),
 		probeOpenAITools(ctx, target, model),
 		probeOpenAIStructuredOutputs(ctx, target, model),
+		probeOpenAIResponsesStreaming(ctx, target, model),
+		probeOpenAIResponsesTools(ctx, target, model),
+		probeOpenAIResponsesStructuredOutputs(ctx, target, model),
+		probeOpenAIResponsesReasoning(ctx, target, model),
 		probeOpenAIUsage(basicBody),
 	}
-	if mode == detectionModeDeep {
+	if mode == detectionModeDeep || mode == detectionModeSource {
 		probes = append(probes, probeOpenAICacheObservation(ctx, target, model), probeOpenAIMediaEndpoint(ctx, target, model))
 	} else {
 		probes = append(probes,
@@ -29,6 +34,166 @@ func runOpenAIDetection(ctx context.Context, target *detectionTarget, model, mod
 		notApplicableProbe("openai.citations", "Structured Citations", "Citations", "OpenAI-compatible 接口没有统一的 Anthropic Citations 响应契约，不能用同一规则判定"),
 	)
 	return probes
+}
+
+func openAIResponsesUnavailableProbe(id, name, category string, result detectionHTTPResult, requestErr error, target *detectionTarget, evidence detectionEvidence) detectionProbeResult {
+	if requestErr == nil && (result.StatusCode == http.StatusNotFound || result.StatusCode == http.StatusMethodNotAllowed || result.StatusCode == http.StatusNotImplemented) {
+		return notApplicableProbe(id, name, category, "当前 Base URL 未暴露 OpenAI Responses API", evidence)
+	}
+	return unavailableProbe(id, name, category, "OpenAI Responses API 当前不可用："+classifyHTTPFailure(result, requestErr, target), evidence)
+}
+
+func probeOpenAIResponsesStreaming(ctx context.Context, target *detectionTarget, model string) detectionProbeResult {
+	body := map[string]any{
+		"model": model, "input": "Reply exactly: RESP_STREAM_OK", "max_output_tokens": 64, "stream": true,
+	}
+	result, requestErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIResponsesEndpoint(), http.Header{"Accept": []string{"text/event-stream"}}, body)
+	ev := requestEvidence("OpenAI Responses SSE", "HTTP 2xx、response.output_text.delta 和 response.completed 事件", result, target)
+	if requestErr != nil || result.StatusCode < 200 || result.StatusCode >= 300 {
+		return openAIResponsesUnavailableProbe("openai.responses_streaming", "Responses API 流式响应", "Streaming", result, requestErr, target, ev)
+	}
+	text, hasDelta, hasCompleted := parseOpenAIResponsesStream(result.Body)
+	ev.Actual = fmt.Sprintf("output_text.delta=%t, response.completed=%t, text=%q", hasDelta, hasCompleted, target.redactText(text, 180))
+	if !hasDelta || !hasCompleted || strings.TrimSpace(text) == "" {
+		return failedProbe("openai.responses_streaming", "Responses API 流式响应", "Streaming", "STREAM_EVENT_MISMATCH", "HTTP 2xx，但 Responses SSE 生命周期不完整", ev.Actual, 0.98, ev)
+	}
+	return detectionProbeResult{ID: "openai.responses_streaming", Name: "Responses API 流式响应", Category: "Streaming", Status: "success", Confidence: 0.99, Summary: "OpenAI Responses SSE 增量与完成事件已验证", Evidence: []detectionEvidence{ev}}
+}
+
+func probeOpenAIResponsesTools(ctx context.Context, target *detectionTarget, model string) detectionProbeResult {
+	parameters := map[string]any{
+		"type": "object", "properties": map[string]any{"code": map[string]any{"type": "string", "const": "TOOL_OK"}},
+		"required": []string{"code"}, "additionalProperties": false,
+	}
+	body := map[string]any{
+		"model":             model,
+		"input":             "Call detection_probe with code TOOL_OK. Do not answer in plain text.",
+		"max_output_tokens": 64,
+		"tools":             []any{map[string]any{"type": "function", "name": "detection_probe", "description": "Protocol conformance probe", "parameters": parameters, "strict": true}},
+		"tool_choice":       map[string]any{"type": "function", "name": "detection_probe"},
+	}
+	result, requestErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIResponsesEndpoint(), nil, body)
+	ev := requestEvidence("OpenAI Responses Function Calling", "output[] 中存在 type=function_call 且 name=detection_probe", result, target)
+	if requestErr != nil || result.StatusCode < 200 || result.StatusCode >= 300 {
+		return openAIResponsesUnavailableProbe("openai.responses_tools", "Responses API Tool Calling", "Tools", result, requestErr, target, ev)
+	}
+	root := parseJSONMap(result.Body)
+	for _, item := range sliceValue(root["output"]) {
+		obj := mapValue(item)
+		if stringValue(obj["type"]) != "function_call" || stringValue(obj["name"]) != "detection_probe" {
+			continue
+		}
+		arguments := map[string]any{}
+		if raw := stringValue(obj["arguments"]); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &arguments); err != nil {
+				return failedProbe("openai.responses_tools", "Responses API Tool Calling", "Tools", "TOOL_ARGUMENT_INVALID", "Responses API 返回的 function_call 参数不是合法 JSON", err.Error(), 0.98, ev)
+			}
+		}
+		if stringValue(arguments["code"]) != "TOOL_OK" {
+			return failedProbe("openai.responses_tools", "Responses API Tool Calling", "Tools", "TOOL_ARGUMENT_MISMATCH", "Responses API 返回了目标工具，但参数未满足探针约束", fmt.Sprintf("code=%q", stringValue(arguments["code"])), 0.99, ev)
+		}
+		ev.Actual = "output.type=function_call, name=detection_probe, code=TOOL_OK"
+		return detectionProbeResult{ID: "openai.responses_tools", Name: "Responses API Tool Calling", Category: "Tools", Status: "success", Confidence: 1, Summary: "Responses API Function Calling 结构与参数已验证", Evidence: []detectionEvidence{ev}}
+	}
+	return failedProbe("openai.responses_tools", "Responses API Tool Calling", "Tools", "TOOL_BLOCK_MISSING", "HTTP 2xx，但没有检测到 Responses function_call", "output[] 中不存在目标 function_call", 0.99, ev)
+}
+
+func probeOpenAIResponsesStructuredOutputs(ctx context.Context, target *detectionTarget, model string) detectionProbeResult {
+	const expectedProbe = "SCHEMA_OK_RESPONSES"
+	const expectedCount = int64(7)
+	schema := map[string]any{
+		"type": "object", "properties": map[string]any{
+			"probe": map[string]any{"type": "string", "const": expectedProbe},
+			"count": map[string]any{"type": "integer", "const": expectedCount},
+		}, "required": []string{"probe", "count"}, "additionalProperties": false,
+	}
+	validBody := map[string]any{
+		"model": model, "input": "Return the object required by the response schema.", "max_output_tokens": 64,
+		"text": map[string]any{"format": map[string]any{"type": "json_schema", "name": "detection_probe", "strict": true, "schema": schema}},
+	}
+	valid, validErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIResponsesEndpoint(), nil, validBody)
+	validEv := requestEvidence("OpenAI Responses 合法 JSON Schema", "HTTP 2xx 且 output_text 严格通过 schema 校验", valid, target)
+	negativeBody := map[string]any{
+		"model": model, "input": "Reply OK", "max_output_tokens": 64,
+		"text": map[string]any{"format": map[string]any{"type": "__modurelay_invalid_response_format__"}},
+	}
+	negative, negativeErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIResponsesEndpoint(), nil, negativeBody)
+	negativeEv := requestEvidence("OpenAI Responses 非法 JSON Schema 负向探针", "HTTP 4xx", negative, target)
+	if validErr != nil || valid.StatusCode < 200 || valid.StatusCode >= 300 {
+		return openAIResponsesUnavailableProbe("openai.responses_structured_outputs", "Responses API Structured Outputs", "Structured Output", valid, validErr, target, validEv)
+	}
+	ok, detail := validateDetectionSchemaPayload(extractOpenAIText(valid.Body), expectedProbe, expectedCount)
+	negativeRejected := negativeErr == nil && negative.StatusCode >= 400 && negative.StatusCode < 500
+	if ok && negativeRejected {
+		validEv.Actual = detail
+		return detectionProbeResult{ID: "openai.responses_structured_outputs", Name: "Responses API Structured Outputs", Category: "Structured Output", Status: "success", Confidence: 1, Summary: "Responses API JSON Schema 约束和非法参数拒绝均已验证", Evidence: []detectionEvidence{validEv, negativeEv}}
+	}
+	if !ok && negativeErr == nil && negative.StatusCode >= 200 && negative.StatusCode < 300 {
+		validEv.Actual = detail
+		return failedProbe("openai.responses_structured_outputs", "Responses API Structured Outputs", "Structured Output", "PROTOCOL_FIELD_DROPPED", "Responses API HTTP 200 但 Structured Outputs 没有真正生效", "合法 schema 未约束输出，同时非法 format 也被正常接受", 0.995, validEv, negativeEv)
+	}
+	if !ok {
+		validEv.Actual = detail
+		return failedProbe("openai.responses_structured_outputs", "Responses API Structured Outputs", "Structured Output", "SCHEMA_VALIDATION_FAILED", "Responses API 结构化输出未通过 Schema 校验", detail, 0.98, validEv, negativeEv)
+	}
+	return detectionProbeResult{ID: "openai.responses_structured_outputs", Name: "Responses API Structured Outputs", Category: "Structured Output", Status: "partial", Confidence: 0.9, Summary: "Schema 行为正常，但负向错误语义异常", ReasonCode: "ERROR_SEMANTICS_MISMATCH", Evidence: []detectionEvidence{validEv, negativeEv}}
+}
+
+func probeOpenAIResponsesReasoning(ctx context.Context, target *detectionTarget, model string) detectionProbeResult {
+	body := map[string]any{
+		"model": model, "input": "Reply exactly: REASONING_OK", "max_output_tokens": 64,
+		"reasoning": map[string]any{"effort": "low"},
+	}
+	result, requestErr := target.doJSON(ctx, detectionProtocolOpenAI, http.MethodPost, target.openAIResponsesEndpoint(), nil, body)
+	ev := requestEvidence("OpenAI Responses 推理参数", "HTTP 2xx 且 output[] 中出现 reasoning item", result, target)
+	if requestErr != nil || result.StatusCode < 200 || result.StatusCode >= 300 {
+		return openAIResponsesUnavailableProbe("openai.responses_reasoning", "Responses API Reasoning", "Reasoning", result, requestErr, target, ev)
+	}
+	root := parseJSONMap(result.Body)
+	for _, item := range sliceValue(root["output"]) {
+		if stringValue(mapValue(item)["type"]) == "reasoning" {
+			ev.Actual = "reasoning 参数被接受，output.type=reasoning"
+			return detectionProbeResult{ID: "openai.responses_reasoning", Name: "Responses API Reasoning", Category: "Reasoning", Status: "success", Confidence: 0.98, Summary: "Responses API 推理参数与 reasoning 输出 item 已验证", Evidence: []detectionEvidence{ev}}
+		}
+	}
+	ev.Actual = "HTTP 2xx，但 output[] 未出现 reasoning item"
+	return detectionProbeResult{ID: "openai.responses_reasoning", Name: "Responses API Reasoning", Category: "Reasoning", Status: "partial", Confidence: 0.75, Summary: "Responses API 接受 reasoning 参数，但当前响应未暴露 reasoning item", ReasonCode: "REASONING_OUTPUT_NOT_EXPOSED", Evidence: []detectionEvidence{ev}}
+}
+
+func parseOpenAIResponsesStream(body []byte) (text string, hasDelta, hasCompleted bool) {
+	eventName := ""
+	for _, line := range strings.Split(string(body), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			eventName = ""
+			continue
+		}
+		if strings.HasPrefix(line, "event:") {
+			eventName = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+			continue
+		}
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if payload == "[DONE]" {
+			hasCompleted = true
+			continue
+		}
+		root := parseJSONMap([]byte(payload))
+		typeName := stringValue(root["type"])
+		if typeName == "" {
+			typeName = eventName
+		}
+		switch typeName {
+		case "response.output_text.delta":
+			hasDelta = true
+			text += stringValue(root["delta"])
+		case "response.completed":
+			hasCompleted = true
+		}
+	}
+	return text, hasDelta, hasCompleted
 }
 
 func probeOpenAIMediaEndpoint(ctx context.Context, target *detectionTarget, model string) detectionProbeResult {

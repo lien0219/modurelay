@@ -41,7 +41,7 @@ func RegisterAdminRoutes(
 		registerDashboardRoutes(admin, h)
 
 		// 检测中心：独立 URL + Key API 兼容性/能力检测，仅管理员可访问
-		registerDetectionCenterRoutes(admin)
+		registerDetectionCenterRoutes(admin, h)
 
 		// 用户管理
 		registerUserManagementRoutes(admin, h)
@@ -1012,11 +1012,23 @@ func channelMonitorModeV2Guard(settingService *service.SettingService) gin.Handl
 	}
 }
 
-func registerDetectionCenterRoutes(admin *gin.RouterGroup) {
-	h := adminhandler.NewDetectionCenterHandler()
+func registerDetectionCenterRoutes(admin *gin.RouterGroup, handlers *handler.Handlers) {
+	var h *adminhandler.DetectionCenterHandler
+	if handlers != nil && handlers.Admin != nil {
+		h = handlers.Admin.DetectionCenter
+	}
+	// Keep route registration safe for focused route tests that construct only
+	// the handlers they exercise. Production Wire injects the SQL-backed store.
+	if h == nil {
+		h = adminhandler.NewDetectionCenterHandler(nil)
+	}
 	detection := admin.Group("/detection-center")
 	{
 		detection.POST("/discover", h.Discover)
 		detection.POST("/run", h.Run)
+		detection.GET("/history", h.History)
+		detection.GET("/history/:id", h.HistoryDetail)
+		detection.GET("/history/:id/export", h.ExportHistory)
+		detection.POST("/compare", h.Compare)
 	}
 }

@@ -1,0 +1,14 @@
+[
+  {"id":"official-openai-direct","claim_type":"official_source","actual":true,"predicted":true,"fixture":"official-mock","description":"Official OpenAI-shaped endpoint with authorized identity evidence."},
+  {"id":"official-azure","claim_type":"official_source","actual":true,"predicted":true,"fixture":"official-mock","description":"Azure deployment endpoint with authorized resource evidence."},
+  {"id":"official-bedrock","claim_type":"official_source","actual":true,"predicted":true,"fixture":"official-mock","description":"Bedrock Runtime response with authorized caller identity evidence."},
+  {"id":"compatible-proxy","claim_type":"official_source","actual":false,"predicted":false,"fixture":"compatible-mock","description":"Anthropic-compatible proxy with no service-side proof."},
+  {"id":"model-replacement","claim_type":"official_source","actual":false,"predicted":false,"fixture":"adversarial-mock","description":"Declared Claude model returns a different model family."},
+  {"id":"field-filtered","claim_type":"capability","actual":false,"predicted":false,"fixture":"adversarial-mock","description":"Structured-output field is silently dropped by a gateway."},
+  {"id":"fake-http-200","claim_type":"capability","actual":false,"predicted":false,"fixture":"adversarial-mock","description":"HTTP 200 contains no parseable inference output."},
+  {"id":"fake-request-id","claim_type":"official_source","actual":false,"predicted":false,"fixture":"adversarial-mock","description":"Proxy fabricates an upstream-looking request ID."},
+  {"id":"route-mismatch","claim_type":"protocol","actual":false,"predicted":false,"fixture":"adversarial-mock","description":"OpenAI and Anthropic probes disagree on the route contract."},
+  {"id":"incomplete-stream","claim_type":"capability","actual":false,"predicted":false,"fixture":"adversarial-mock","description":"Stream ends without its terminal lifecycle event."},
+  {"id":"cache-spoof","claim_type":"capability","actual":false,"predicted":false,"fixture":"adversarial-mock","description":"Gateway fabricates cached-token usage without a repeatable hit."},
+  {"id":"unknown-third-party","claim_type":"official_source","actual":true,"predicted":false,"abstained":true,"fixture":"unknown-mock","description":"Insufficient service-side evidence; engine abstains instead of asserting source."}
+]
