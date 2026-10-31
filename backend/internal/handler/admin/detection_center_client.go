@@ -26,7 +26,9 @@ const detectionMaxResponseBytes int64 = 4 << 20
 type detectionTarget struct {
 	baseURL string
 	apiKey  string
+	auth    detectionAuthConfig
 	client  *http.Client
+	limiter *detectionLimiter
 }
 
 type detectionHTTPResult struct {
@@ -37,9 +39,13 @@ type detectionHTTPResult struct {
 }
 
 func newDetectionTarget(ctx context.Context, rawBaseURL, apiKey string) (*detectionTarget, error) {
-	apiKey = strings.TrimSpace(apiKey)
-	if apiKey == "" {
-		return nil, errors.New("api_key is required")
+	return newDetectionTargetWithAuth(ctx, rawBaseURL, detectionAuthConfig{APIKey: apiKey})
+}
+
+func newDetectionTargetWithAuth(ctx context.Context, rawBaseURL string, auth detectionAuthConfig) (*detectionTarget, error) {
+	normalizedAuth, err := normalizeDetectionAuthConfig(auth)
+	if err != nil {
+		return nil, err
 	}
 	validated, err := urlvalidator.ValidateHTTPSURL(rawBaseURL, urlvalidator.ValidationOptions{AllowPrivate: false})
 	if err != nil {
@@ -73,7 +79,13 @@ func newDetectionTarget(ctx context.Context, rawBaseURL, apiKey string) (*detect
 			return http.ErrUseLastResponse
 		},
 	}
-	return &detectionTarget{baseURL: validated, apiKey: apiKey, client: client}, nil
+	return &detectionTarget{
+		baseURL: validated,
+		apiKey:  normalizedAuth.APIKey,
+		auth:    normalizedAuth,
+		client:  client,
+		limiter: defaultDetectionLimiter,
+	}, nil
 }
 
 func (t *detectionTarget) doJSON(ctx context.Context, protocol, method, endpoint string, headers http.Header, payload any) (detectionHTTPResult, error) {
@@ -101,11 +113,23 @@ func (t *detectionTarget) do(ctx context.Context, protocol, method, endpoint str
 	if err != nil {
 		return detectionHTTPResult{}, fmt.Errorf("target host rejected by SSRF policy: %w", err)
 	}
+	limiter := t.limiter
+	if limiter == nil {
+		limiter = defaultDetectionLimiter
+	}
+	release, err := limiter.acquire(ctx)
+	if err != nil {
+		return detectionHTTPResult{}, err
+	}
+	defer release()
 	req, err := http.NewRequestWithContext(pinnedCtx, method, targetURL, body)
 	if err != nil {
 		return detectionHTTPResult{}, err
 	}
-	applyDetectionAuth(req.Header, protocol, t.apiKey)
+	if t.auth.AuthType == "" {
+		t.auth = detectionAuthConfig{APIKey: t.apiKey, AuthType: detectionAuthAPIKey}
+	}
+	applyDetectionAuthConfig(req.Header, protocol, t.auth)
 	if hasJSONBody {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -127,8 +151,7 @@ func (t *detectionTarget) do(ctx context.Context, protocol, method, endpoint str
 		return detectionHTTPResult{Duration: duration}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	limited := io.LimitReader(resp.Body, detectionMaxResponseBytes+1)
-	data, err := io.ReadAll(limited)
+	data, err := readDetectionBody(resp.Body, detectionMaxResponseBytes)
 	if err != nil {
 		return detectionHTTPResult{StatusCode: resp.StatusCode, Header: resp.Header.Clone(), Duration: duration}, err
 	}
@@ -144,14 +167,33 @@ func (t *detectionTarget) do(ctx context.Context, protocol, method, endpoint str
 }
 
 func applyDetectionAuth(headers http.Header, protocol, apiKey string) {
+	applyDetectionAuthConfig(headers, protocol, detectionAuthConfig{APIKey: apiKey, AuthType: detectionAuthAPIKey})
+}
+
+func applyDetectionAuthConfig(headers http.Header, protocol string, auth detectionAuthConfig) {
+	if auth.AuthType == detectionAuthAWSSigV4 {
+		return
+	}
+	if auth.AuthType == detectionAuthAzureKey {
+		headers.Set("api-key", auth.APIKey)
+		return
+	}
+	if auth.AuthType == detectionAuthAzureToken || auth.AuthType == detectionAuthBearer {
+		headers.Set("Authorization", "Bearer "+auth.APIKey)
+		return
+	}
+	if auth.AuthType == detectionAuthBedrockKey {
+		headers.Set("Authorization", "Bearer "+auth.APIKey)
+		return
+	}
 	switch protocol {
 	case detectionProtocolAnthropic:
-		headers.Set("X-Api-Key", apiKey)
+		headers.Set("X-Api-Key", auth.APIKey)
 		headers.Set("Anthropic-Version", "2023-06-01")
 	case detectionProtocolGemini:
-		headers.Set("X-Goog-Api-Key", apiKey)
+		headers.Set("X-Goog-Api-Key", auth.APIKey)
 	default:
-		headers.Set("Authorization", "Bearer "+apiKey)
+		headers.Set("Authorization", "Bearer "+auth.APIKey)
 	}
 }
 
