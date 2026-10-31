@@ -511,6 +511,7 @@ export const useAppStore = defineStore('app', () => {
         usage_detail_show_unit_prices: true,
         usage_detail_show_rate_multiplier: true,
         usage_detail_show_original_cost: true,
+        mcp_enabled: false,
       })
     }
 

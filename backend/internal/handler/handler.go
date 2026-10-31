@@ -51,6 +51,7 @@ type Handlers struct {
 	Invoice             *InvoiceHandler
 	Auth                *AuthHandler
 	User                *UserHandler
+	MCPOAuth            *MCPOAuthHandler
 	APIKey              *APIKeyHandler
 	Usage               *UsageHandler
 	Redeem              *RedeemHandler
