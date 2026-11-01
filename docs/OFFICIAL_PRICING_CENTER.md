@@ -5,6 +5,8 @@ API: `/api/v1/admin/official-pricing`.
 
 ## Status: PARTIAL IMPLEMENTATION — NOT PRODUCTION-READY
 
+The latest incremental update adds a read-only channel/reference differential calculation for exact model names with token billing, normalized into USD/token without modifying runtime rates. This comparison is against unverified catalogue values; its result cannot be interpreted as a vendor invoice mismatch. Provider-specific verified official price reconciliation is not implemented yet.
+
 The page has three tabs for official source monitoring, platform reference pricing and source-check history. It supports temporary official OpenAI/Anthropic/Gemini model discovery (without persisting the provided Key), copyable configured channel rates, copyable local reference numbers, Azure structured retail meters (including SKU/region/unit), two-snapshot Azure meter price differences, and historical official source response hashes.
 
 **Important accuracy boundary**
