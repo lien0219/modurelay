@@ -371,6 +371,27 @@
   margin-top: 12px;
 }
 
+.ops-billing-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 12px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.75;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ops-billing-coverage strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.ops-billing .ops-monitor-row > .ops-monitor-status {
+  margin-top: 0;
+}
+
 .ops-billing-counters--three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

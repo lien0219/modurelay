@@ -1276,6 +1276,10 @@ export async function listRequestDetails(params: OpsRequestDetailsParams): Promi
 }
 
 export interface OpsBillingHealth {
+  server_time?: string
+  stale_after_seconds?: number
+  state_reason?: OpsBillingUnknownReason
+  operational_state_reason?: OpsBillingUnknownReason
   recording_gaps?: Array<{ instance_id: string; missed_count: number; acknowledged_count: number; first_missed_at: string; last_missed_at: string }>
   observation_unpersisted?: number
   operational_state?: 'Available' | 'Unknown'
@@ -1306,6 +1310,8 @@ export interface OpsBillingHealth {
     resolved_at: string | null
   }>
 }
+
+export type OpsBillingUnknownReason = 'not_started' | 'stale' | 'clock_skew' | 'incomplete_scan' | 'query_failed' | 'runtime_unavailable' | 'recording_gap' | 'coverage_incomplete'
 
 export async function recheckBillingOperation(id: number, note: string): Promise<void> {
   await apiClient.post(`/admin/ops/monitoring/billing/operations/${id}/recheck`, { note })

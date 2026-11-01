@@ -483,7 +483,7 @@ onBeforeUnmount(() => { sequence++; controller?.abort(); resourcesController?.ab
     <div class="ops-monitor-notice mt-5"><Icon name="document" size="sm" aria-hidden="true" /><p>{{ t('admin.ops.monitoring.logsHint') }}</p></div>
     <OpsKubernetesEvents v-if="capabilities?.kubernetes && appliedQuery" :query="appliedQuery" :enabled="capabilities.kubernetes_events === true" />
   </section>
-  <OpsBillingHealth class="monitor-panel monitor-billing-panel" />
+  <OpsBillingHealth class="monitor-panel monitor-billing-panel" :refresh-token="props.refreshToken" />
 </template>
 
 <style scoped>

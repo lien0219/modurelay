@@ -108,7 +108,7 @@ func (r *opsRepository) ReconcileBillingUsage(ctx context.Context, now time.Time
         missing_usage_logs = EXCLUDED.missing_usage_logs, amount_mismatches = EXCLUDED.amount_mismatches,
         scanned = EXCLUDED.scanned, truncated = EXCLUDED.truncated,
         cursor_created_at = EXCLUDED.cursor_created_at, cursor_id = EXCLUDED.cursor_id`,
-		now, start, end, missing, mismatched, scanned, truncated, cursorAt, cursorID)
+		now, start, end, missing, mismatched, min(scanned, int64(opsBillingReconciliationLimit)), truncated, cursorAt, cursorID)
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (r *opsRepository) GetBillingReconciliation(ctx context.Context) (*service.
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT id, settlement_id, request_id, kind, expected_cost::text,
         actual_cost::text, first_seen_at, last_seen_at, resolved_at
-        FROM ops_billing_reconciliation_findings ORDER BY last_seen_at DESC, id DESC LIMIT 100`)
+        FROM ops_billing_reconciliation_findings ORDER BY (resolved_at IS NULL) DESC, last_seen_at DESC, id DESC LIMIT 100`)
 	if err != nil {
 		return nil, err
 	}

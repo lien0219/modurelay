@@ -61,6 +61,9 @@ frontend/dist/
 *.tsbuildinfo
 vite.config.d.ts
 vite.config.js.timestamp-*
+# Vite / Vitest 运行时生成的临时配置
+/frontend/vite.config.*.timestamp-*
+/frontend/vitest.config.*.timestamp-*
 
 # 日志
 npm-debug.log*
@@ -190,6 +193,9 @@ docs/screenshots/*
 .codex/
 frontend/coverage/
 .tmp-ui/
+# 本地浏览器验收记录与临时预览页
+/.playwright-mcp/
+/frontend/ops-billing-verify.html
 .tmp-activity-pg/
 aicodex
 output/

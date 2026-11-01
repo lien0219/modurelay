@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -13,8 +14,14 @@ import (
 
 type billingReconciliationRepoStub struct {
 	opsRepoMock
-	snapshot *OpsBillingReconciliation
-	err      error
+	snapshot   *OpsBillingReconciliation
+	err        error
+	heartbeats []*OpsUpsertJobHeartbeatInput
+}
+
+func (r *billingReconciliationRepoStub) UpsertJobHeartbeat(_ context.Context, input *OpsUpsertJobHeartbeatInput) error {
+	r.heartbeats = append(r.heartbeats, input)
+	return nil
 }
 
 func (r *billingReconciliationRepoStub) ReconcileBillingUsage(context.Context, time.Time) error {
@@ -95,4 +102,83 @@ func TestOpsBillingReconciliationRemotePodObservationGapIsUnknown(t *testing.T) 
 	require.EqualValues(t, 4, result.ObservationUnpersisted)
 	require.Equal(t, "Unknown", result.OperationalState)
 	require.Nil(t, result.LedgerMismatches)
+}
+
+func TestOpsBillingReconciliationFreshnessMetadataAndFutureSnapshot(t *testing.T) {
+	now := time.Now().UTC()
+	future := now.Add(10 * time.Minute)
+	zero := int64(0)
+	for _, checked := range []*time.Time{&now, &future} {
+		repo := &billingReconciliationRepoStub{snapshot: &OpsBillingReconciliation{CheckedAt: checked, MissingUsageLogs: &zero, AmountMismatches: &zero}}
+		result, err := (&OpsService{opsRepo: repo}).GetBillingReconciliation(context.Background())
+		require.NoError(t, err)
+		raw, err := json.Marshal(result)
+		require.NoError(t, err)
+		var metadata map[string]any
+		require.NoError(t, json.Unmarshal(raw, &metadata))
+		require.NotEmpty(t, metadata["server_time"])
+		require.EqualValues(t, 180, metadata["stale_after_seconds"])
+		if checked == &future {
+			require.Equal(t, "Unknown", result.State)
+			require.Nil(t, result.MissingUsageLogs)
+			require.Equal(t, "clock_skew", metadata["state_reason"])
+		}
+	}
+}
+
+func TestOpsBillingReconciliationHasIndependentSuccessHeartbeat(t *testing.T) {
+	now := time.Now().UTC()
+	old := now.Add(-4 * time.Minute)
+	future := now.Add(10 * time.Minute)
+	for _, tc := range []struct {
+		name        string
+		snapshot    *OpsBillingReconciliation
+		err         error
+		wantSuccess bool
+	}{
+		{"complete", &OpsBillingReconciliation{CheckedAt: &now, OperationalCheckedAt: &now, OperationalState: "Available"}, nil, true},
+		{"failed", nil, errors.New("database unavailable with private details"), false},
+		{"incomplete", &OpsBillingReconciliation{CheckedAt: &now, Truncated: true}, nil, false},
+		{"coverage-gap", &OpsBillingReconciliation{CheckedAt: &now, OperationalCheckedAt: &now, OperationalState: "Unknown"}, nil, false},
+		{"stale", &OpsBillingReconciliation{CheckedAt: &old, OperationalCheckedAt: &now, OperationalState: "Available"}, nil, false},
+		{"future", &OpsBillingReconciliation{CheckedAt: &future, OperationalCheckedAt: &now, OperationalState: "Available"}, nil, false},
+		{"recording-gap", &OpsBillingReconciliation{CheckedAt: &now, OperationalCheckedAt: &now, OperationalState: "Available", RecordingGaps: []OpsBillingRecordingGap{{MissedCount: 2, AcknowledgedCount: 1}}}, nil, false},
+		{"no-snapshot", nil, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &billingReconciliationRepoStub{snapshot: tc.snapshot, err: tc.err}
+			(&OpsMetricsCollector{opsRepo: repo}).reconcileBillingUsage()
+			require.Len(t, repo.heartbeats, 1)
+			heartbeat := repo.heartbeats[0]
+			require.Equal(t, "ops_billing_reconciliation", heartbeat.JobName)
+			require.NotNil(t, heartbeat.LastRunAt)
+			if tc.wantSuccess {
+				require.NotNil(t, heartbeat.LastSuccessAt)
+				require.Nil(t, heartbeat.LastErrorAt)
+			} else {
+				require.Nil(t, heartbeat.LastSuccessAt)
+				require.NotNil(t, heartbeat.LastErrorAt)
+				require.NotNil(t, heartbeat.LastError)
+				require.NotContains(t, *heartbeat.LastError, "private details")
+			}
+		})
+	}
+}
+
+func TestOpsBillingReconciliationHeartbeatUsesActualSnapshotTime(t *testing.T) {
+	now := time.Now().UTC()
+	older := now.Add(-time.Minute)
+	for _, reconciliationOlder := range []bool{true, false} {
+		checked, operationalChecked := &now, &older
+		if reconciliationOlder {
+			checked, operationalChecked = &older, &now
+		}
+		repo := &billingReconciliationRepoStub{snapshot: &OpsBillingReconciliation{
+			CheckedAt: checked, OperationalCheckedAt: operationalChecked, OperationalState: "Available",
+		}}
+		(&OpsMetricsCollector{opsRepo: repo}).reconcileBillingUsage()
+		require.Len(t, repo.heartbeats, 1)
+		require.NotNil(t, repo.heartbeats[0].LastSuccessAt)
+		require.True(t, repo.heartbeats[0].LastSuccessAt.Equal(older), "a skipped overlapping check must not make old evidence newer")
+	}
 }

@@ -104,6 +104,7 @@ func TestMonitoringBillingBacklogAndPersistencePostgres(t *testing.T) {
 	result, err := repo.GetBillingReconciliation(ctx)
 	require.NoError(t, err)
 	require.True(t, result.Truncated)
+	require.EqualValues(t, 10000, result.Scanned, "the limit probe is not a processed record")
 	require.NoError(t, repo.ReconcileBillingUsage(ctx, now.Add(time.Minute)))
 	result, err = repo.GetBillingReconciliation(ctx)
 	require.NoError(t, err)
@@ -175,4 +176,21 @@ func TestMonitoringBillingOpenFindingSurvivesArchivePostgres(t *testing.T) {
 	require.NoError(t, cleanup.CleanupUsageBillingDedup(ctx, now))
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM usage_billing_dedup`).Scan(&count))
 	require.Zero(t, count, "resolved evidence can be archived on the next cleanup")
+}
+
+func TestMonitoringBillingUnresolvedFindingsStayVisiblePostgres(t *testing.T) {
+	db := monitoringTestDB(t)
+	now := time.Now().UTC()
+	repo := &opsRepository{db: db}
+	require.NoError(t, repo.ReconcileBillingUsage(context.Background(), now))
+	_, err := db.Exec(`INSERT INTO ops_billing_reconciliation_findings
+	 (settlement_id,request_id,kind,expected_cost,first_seen_at,last_seen_at,resolved_at)
+	 SELECT n,'resolved-'||n,'missing_usage_log',1,$1::timestamptz,$1::timestamptz,$1::timestamptz FROM generate_series(1,101) n
+	 UNION ALL SELECT 102,'still-unresolved','missing_usage_log',1,$2::timestamptz,$2::timestamptz,NULL::timestamptz`, now, now.Add(-time.Hour))
+	require.NoError(t, err)
+	result, err := repo.GetBillingReconciliation(context.Background())
+	require.NoError(t, err)
+	require.Len(t, result.Findings, 100)
+	require.Equal(t, "still-unresolved", result.Findings[0].RequestID)
+	require.Nil(t, result.Findings[0].ResolvedAt)
 }
