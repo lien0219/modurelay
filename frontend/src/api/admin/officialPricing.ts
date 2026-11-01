@@ -11,6 +11,9 @@ export const officialPricingAPI={
  azureMeters:()=>apiClient.get('/api/v1/admin/official-pricing/azure-meters'),
  azureChanges:()=>apiClient.get('/api/v1/admin/official-pricing/azure-changes'),
  sourceChanges:()=>apiClient.get('/api/v1/admin/official-pricing/source-changes'),
+ quotes:()=>apiClient.get('/api/v1/admin/official-pricing/quotes'),
+ quoteChanges:()=>apiClient.get('/api/v1/admin/official-pricing/quotes/changes'),
+ reviewQuote:(payload:ReviewedQuoteInput)=>apiClient.post('/api/v1/admin/official-pricing/quotes/review',payload),
  discoverModels:(provider:string,api_key:string)=>apiClient.post('/api/v1/admin/official-pricing/models/discover',{provider,api_key},{timeout:90000}),
  history:(provider?:string)=>apiClient.get<{data:{items:OfficialSnapshot[]}}>('/api/v1/admin/official-pricing/history',{params:{provider}})
 }
