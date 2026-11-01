@@ -31,7 +31,7 @@ type ReviewedPriceReconciliation struct {
 }
 func compareReviewedQuoteChannel(channel service.Channel, q officialQuote) []ReviewedPriceReconciliation {
  if q.Currency!="USD"||q.Unit!="1m_tokens"||q.Region!=""||q.ServiceTier!="standard"||
-  q.ContextMin!=0||q.ContextMax!=0||q.Attestation!="operator_reviewed" {return nil}
+  q.ContextMin!=0||q.ContextMax!=0|| (q.Attestation!="operator_reviewed" && q.Attestation!="provider_api") {return nil}
  var out []ReviewedPriceReconciliation
  official,valid:=new(big.Rat).SetString(q.AmountDecimal)
  if !valid||official.Sign()<0 {return nil}
@@ -74,7 +74,10 @@ func(h *OfficialPricingHandler) ReviewedReconciliation(c *gin.Context) {
   q,e:=scanOfficialQuote(rows);if e!=nil{response.Error(c,500,"quote read failed");return}
   effective,e:=time.Parse(time.RFC3339,q.EffectiveAt);if e!=nil||effective.After(now){continue}
   k:=quoteDimensionKey(q)
-  if _,found:=quotes[k];!found {quotes[k]=q}
+  // Prefer provider API evidence over manual observations for identical dimensions.
+  if old,found:=quotes[k];found && old.Attestation=="provider_api" && q.Attestation!="provider_api" {continue}
+  if old,found:=quotes[k];found && old.Attestation=="provider_api" && q.Attestation=="provider_api" {continue}
+  if old,found:=quotes[k];!found || (old.Attestation!="provider_api" && q.Attestation=="provider_api") {quotes[k]=q}
  }
  if rows.Err()!=nil{response.Error(c,500,"quote iteration failed");return}
  out:=make([]ReviewedPriceReconciliation,0)
