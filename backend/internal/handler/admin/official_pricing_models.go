@@ -28,7 +28,7 @@ func (h *OfficialPricingHandler) DiscoverModels(c *gin.Context) {
   response.BadRequest(c,"official model discovery currently supports openai, anthropic and gemini");return
  }
  if strings.TrimSpace(req.APIKey)=="" {response.BadRequest(c,"api_key is required");return}
- target,err:=newDetectionTarget(c.Request.Context(),endpoint,req.APIKey)
+ target,err:=newDetectionTargetWithAuth(c.Request.Context(),endpoint,detectionAuthConfig{APIKey:req.APIKey})
  if err!=nil{response.BadRequest(c,"official model connection unavailable");return}
  models,attempt:=discoverDetectionModelsForProtocol(c.Request.Context(),target,protocol)
  // Never return the provided credential or any raw response/error containing it.
