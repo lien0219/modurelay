@@ -47,6 +47,7 @@ func RegisterAdminRoutes(
 			official.GET("", h.Admin.OfficialPricing.List)
 			official.GET("/history", h.Admin.OfficialPricing.History)
 			official.GET("/azure-meters", h.Admin.OfficialPricing.AzureMeters)
+			official.GET("/azure-changes", h.Admin.OfficialPricing.AzureChanges)
 			official.POST("/refresh", h.Admin.OfficialPricing.Refresh)
 		}
 
