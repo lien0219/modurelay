@@ -230,7 +230,32 @@
             <div class="panel-title"><span class="panel-title-icon"><Icon name="clock" size="sm" /></span><h2>{{ t('admin.detectionCenter.historyTitle') }}</h2></div>
             <p v-if="!historyItems.length" class="history-empty">{{ t('admin.detectionCenter.historyEmpty') }}</p>
           </div>
-          <button class="btn btn-secondary compact-btn" type="button" :disabled="historyLoading" @click="loadHistory">{{ historyLoading ? t('admin.detectionCenter.loadingHistory') : t('admin.detectionCenter.loadHistory') }}</button>
+          <button class="btn btn-secondary compact-btn" type="button" :disabled="historyLoading" @click="loadHistory()">{{ historyLoading ? t('admin.detectionCenter.loadingHistory') : t('admin.detectionCenter.loadHistory') }}</button>
+        </div>
+        <form class="history-filters" @submit.prevent="applyHistoryFilters">
+          <label class="history-filter-field">
+            <span>{{ t('admin.detectionCenter.historyFilterProtocol') }}</span>
+            <select v-model="historyProtocolDraft" :disabled="historyLoading">
+              <option value="">{{ t('admin.detectionCenter.historyAllProtocols') }}</option>
+              <option v-for="item in historyProtocolOptions" :key="item.value" :value="item.value">{{ t(item.label) }}</option>
+            </select>
+          </label>
+          <label class="history-filter-field history-model-filter">
+            <span>{{ t('admin.detectionCenter.historyFilterModel') }}</span>
+            <input v-model.trim="historyModelDraft" :disabled="historyLoading" type="search" maxlength="150" :placeholder="t('admin.detectionCenter.historyModelPlaceholder')" />
+          </label>
+          <label class="history-filter-field">
+            <span>{{ t('admin.detectionCenter.historyPageSize') }}</span>
+            <select v-model.number="historyPageSize" :disabled="historyLoading" @change="changeHistoryPageSize">
+              <option v-for="size in [10, 20, 50, 100]" :key="size" :value="size">{{ size }}</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-secondary compact-btn" :disabled="historyLoading">{{ t('admin.detectionCenter.historySearch') }}</button>
+        </form>
+        <div v-if="historyLoaded" class="history-meta-summary">
+          <span>{{ t('admin.detectionCenter.historyTotal', { total: historyTotal }) }}</span>
+          <span v-if="historyTotal">{{ t('admin.detectionCenter.historyShowing', { from: (historyPage - 1) * historyPageSize + 1, to: Math.min(historyTotal, historyPage * historyPageSize) }) }}</span>
+          <span>{{ t('admin.detectionCenter.historySelected', { count: selectedHistoryIds.length }) }}</span>
         </div>
         <div v-if="historyItems.length" class="history-list">
           <label v-for="item in historyItems" :key="item.report_id" class="history-row">
@@ -243,6 +268,11 @@
             <button class="mini-action" type="button" :title="t('admin.detectionCenter.exportJson')" @click.stop="exportHistory(item.report_id, 'json')"><Icon name="download" size="xs" /></button>
           </label>
           <button class="btn btn-secondary compact-btn" type="button" :disabled="selectedHistoryIds.length < 2 || comparing" @click="compareHistory">{{ comparing ? t('admin.detectionCenter.comparing') : t('admin.detectionCenter.compare') }}</button>
+        </div>
+        <div v-if="historyLoaded && historyPages > 1" class="history-pagination">
+          <button type="button" class="btn btn-secondary compact-btn" :disabled="historyLoading || historyPage <= 1" @click="goToHistoryPage(historyPage - 1)">{{ t('admin.detectionCenter.historyPrevious') }}</button>
+          <span aria-live="polite">{{ t('admin.detectionCenter.historyPageIndicator', { page: historyPage, pages: historyPages }) }}</span>
+          <button type="button" class="btn btn-secondary compact-btn" :disabled="historyLoading || historyPage >= historyPages" @click="goToHistoryPage(historyPage + 1)">{{ t('admin.detectionCenter.historyNext') }}</button>
         </div>
         <pre v-if="comparison" class="comparison-output">{{ JSON.stringify(comparison, null, 2) }}</pre>
       </section>
@@ -553,6 +583,25 @@ const exportFormat = ref<'json' | 'csv' | 'md' | 'pdf'>('json')
 const historyItems = ref<DetectionHistoryItem[]>([])
 const selectedHistoryIds = ref<string[]>([])
 const historyLoading = ref(false)
+const historyLoaded = ref(false)
+const historyPage = ref(1)
+const historyPageSize = ref(20)
+const historyTotal = ref(0)
+const historyPages = ref(1)
+const historyProtocolDraft = ref('')
+const historyModelDraft = ref('')
+const historyProtocol = ref('')
+const historyModel = ref('')
+const historyProtocolOptions = [
+  { value: 'openai', label: 'admin.detectionCenter.protocols.openai' },
+  { value: 'openai_compatible', label: 'admin.detectionCenter.protocols.openaiCompatible' },
+  { value: 'anthropic', label: 'admin.detectionCenter.protocols.anthropic' },
+  { value: 'anthropic_compatible', label: 'admin.detectionCenter.protocols.anthropicCompatible' },
+  { value: 'gemini', label: 'admin.detectionCenter.protocols.gemini' },
+  { value: 'azure_openai', label: 'admin.detectionCenter.protocols.azure' },
+  { value: 'bedrock_runtime', label: 'admin.detectionCenter.protocols.bedrockRuntime' },
+  { value: 'bedrock_mantle', label: 'admin.detectionCenter.protocols.bedrockMantle' },
+]
 const comparing = ref(false)
 const comparison = ref<DetectionComparison | null>(null)
 let runController: AbortController | null = null
@@ -813,17 +862,47 @@ async function downloadReport() {
   }
 }
 
-async function loadHistory() {
+async function loadHistory(page = historyPage.value) {
+  if (historyLoading.value) return
   historyLoading.value = true
   errorMessage.value = ''
   try {
-    const result = await detectionCenterAPI.history({ page: 1, page_size: 20 })
-    historyItems.value = result.items
+    const result = await detectionCenterAPI.history({
+      page,
+      page_size: historyPageSize.value,
+      protocol: historyProtocol.value || undefined,
+      model: historyModel.value || undefined,
+    })
+    historyItems.value = result.items ?? []
+    historyPage.value = result.page
+    historyPageSize.value = result.page_size
+    historyPages.value = result.pages
+    historyTotal.value = result.total
+    historyLoaded.value = true
+    // Keep cross-page selections only while they can still be compared.
+    // Changing filters clears selection explicitly in applyHistoryFilters().
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : t('admin.detectionCenter.errors.historyFailed')
   } finally {
     historyLoading.value = false
   }
+}
+
+function applyHistoryFilters() {
+  historyProtocol.value = historyProtocolDraft.value
+  historyModel.value = historyModelDraft.value
+  selectedHistoryIds.value = []
+  comparison.value = null
+  void loadHistory(1)
+}
+
+function changeHistoryPageSize() {
+  void loadHistory(1)
+}
+
+function goToHistoryPage(page: number) {
+  if (page < 1 || page > historyPages.value || historyLoading.value) return
+  void loadHistory(page)
 }
 
 async function openHistory(reportId: string) {
@@ -1414,6 +1493,56 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 18px;
+}
+
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  padding: 0 18px 14px;
+}
+.history-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 140px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.history-model-filter { flex: 1; min-width: 170px; }
+.history-filter-field input,
+.history-filter-field select {
+  height: 38px;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 0 10px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: 13px;
+}
+.history-filter-field :is(input, select):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.history-meta-summary, .history-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.history-pagination { justify-content: center; }
+@media (max-width: 720px) {
+  .history-filters { flex-direction: column; align-items: stretch; }
+  .history-filter-field, .history-model-filter { width: 100%; }
 }
 
 .history-list {

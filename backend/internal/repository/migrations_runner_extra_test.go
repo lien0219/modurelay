@@ -68,6 +68,17 @@ func TestLatestMigrationBaseline(t *testing.T) {
 	})
 }
 
+func TestMigrationChecksumCompatibilityRules_284LineEndings(t *testing.T) {
+	const name = "284_gateway_performance.sql"
+	const lf = "2763ea3e212c4c67c654020ef84e54280759b7ade53d196cb27d77982be4ba57"
+	const crlf = "83d0d0154cdf9063a3df5ad1b2174500f1be1c037c65a618807784b384c9c437"
+	require.True(t, isMigrationChecksumCompatible(name, crlf, lf))
+	require.True(t, isMigrationChecksumCompatible(name, lf, crlf))
+	require.False(t, isMigrationChecksumCompatible(name, "unrecognized", lf))
+	require.False(t, isMigrationChecksumCompatible(name, crlf, "unrecognized"))
+	require.False(t, isMigrationChecksumCompatible("other_migration.sql", crlf, lf))
+}
+
 func TestIsMigrationChecksumCompatible_AdditionalCases(t *testing.T) {
 	require.False(t, isMigrationChecksumCompatible("unknown.sql", "db", "file"))
 
