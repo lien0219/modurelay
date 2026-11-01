@@ -42,6 +42,12 @@ func RegisterAdminRoutes(
 
 		// 检测中心：独立 URL + Key API 兼容性/能力检测，仅管理员可访问
 		registerDetectionCenterRoutes(admin, h)
+		if h.Admin.OfficialPricing != nil {
+			official := admin.Group("/official-pricing")
+			official.GET("", h.Admin.OfficialPricing.List)
+			official.GET("/history", h.Admin.OfficialPricing.History)
+			official.POST("/refresh", h.Admin.OfficialPricing.Refresh)
+		}
 
 		// 用户管理
 		registerUserManagementRoutes(admin, h)
