@@ -12,6 +12,7 @@ import (
  "time"
 
  "github.com/Wei-Shaw/sub2api/internal/pkg/response"
+ "github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
  "github.com/Wei-Shaw/sub2api/internal/service"
  "github.com/gin-gonic/gin"
 )
@@ -21,10 +22,11 @@ import (
 type OfficialPricingHandler struct {
  db *sql.DB
  pricing *service.PricingService
+ channels *service.ChannelService
  client *http.Client
 }
-func NewOfficialPricingHandler(db *sql.DB, pricing *service.PricingService) *OfficialPricingHandler {
- return &OfficialPricingHandler{db:db,pricing:pricing,client:&http.Client{
+func NewOfficialPricingHandler(db *sql.DB, pricing *service.PricingService, channels *service.ChannelService) *OfficialPricingHandler {
+ return &OfficialPricingHandler{db:db,pricing:pricing,channels:channels,client:&http.Client{
   Timeout:15*time.Second,
   CheckRedirect:func(_ *http.Request,_ []*http.Request) error {return http.ErrUseLastResponse},
  }}
@@ -80,7 +82,29 @@ func (h *OfficialPricingHandler) List(c *gin.Context) {
   }
  }
  sort.Slice(reference,func(i,j int)bool{if reference[i].Provider==reference[j].Provider{return reference[i].Model<reference[j].Model};return reference[i].Provider<reference[j].Provider})
- response.Success(c,gin.H{"sources":providers,"snapshots":snapshots,"reference_prices":reference,"billing_auto_modified":false})
+ channelPrices:=make([]gin.H,0)
+ if h.channels!=nil {
+  // A bounded listing: channel prices are configured base rates, NOT final group/user prices.
+  for page:=1;page<=20;page++ {
+   items,pageInfo,listErr:=h.channels.List(ctx,pagination.PaginationParams{Page:page,PageSize:100,SortBy:"created_at",SortOrder:"desc"},"","")
+   if listErr!=nil {response.Error(c,503,"channel billing configuration lookup failed");return}
+   for _,channel:=range items {
+    for _,entry:=range channel.ModelPricing {
+     for _,model:=range entry.Models {
+      channelPrices=append(channelPrices,gin.H{"channel_id":channel.ID,"channel_name":channel.Name,"channel_status":channel.Status,
+       "platform":entry.Platform,"model":model,"billing_mode":entry.BillingMode,"input_price_per_token":entry.InputPrice,
+       "output_price_per_token":entry.OutputPrice,"cache_write_price_per_token":entry.CacheWritePrice,
+       "cache_read_price_per_token":entry.CacheReadPrice,"per_request_price":entry.PerRequestPrice,
+       "intervals":entry.Intervals,"fast_multiplier":entry.FastMultiplier,"flex_multiplier":entry.FlexMultiplier,
+       "note":"configured channel price only; final rate depends on group/user/context and other rules"})
+     }
+    }
+   }
+   if pageInfo==nil || page>=pageInfo.Pages {break}
+  }
+ }
+ response.Success(c,gin.H{"sources":providers,"snapshots":snapshots,"reference_prices":reference,
+  "channel_prices":channelPrices,"billing_auto_modified":false,"channel_pricing_completeness":"bounded_to_2000_channels"})
 }
 func (h *OfficialPricingHandler) History(c *gin.Context) {
  if h==nil || h.db==nil {response.Error(c,503,"official pricing unavailable");return}
