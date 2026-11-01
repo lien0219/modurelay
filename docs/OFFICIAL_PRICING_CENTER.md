@@ -49,3 +49,28 @@ Provider-by-provider official pricing and model catalogue adapters; immutable ev
 - Azure meter date parsing accepts RFC3339, timezone-less timestamps and date-only effective dates, while rejecting future prices.
 
 **Verification warning:** The connector-based edits have not undergone full backend/frontend CI or provider live API validation in this session. The source change watcher cannot detect changes where content dynamically loads prices, and zero webpage change alone does not confirm unchanged prices.
+
+## Price evidence and advisory reconciliation (2026-11-01)
+
+Schema `286_official_pricing_quotes.sql` adds immutable operator-reviewed evidence linked to a stored official source snapshot. A quote contains exact decimal string, provider/model, metric/unit, region, service tier, context bracket, currency, effective date and source hash. The backend rejects invalid dimensions and mismatched provider domains. Quotes cannot mutate any runtime billing configuration.
+
+New admin routes:
+- `GET /api/v1/admin/official-pricing/quotes`
+- `POST /api/v1/admin/official-pricing/quotes/review`
+- `GET /api/v1/admin/official-pricing/quotes/changes`
+- `GET /api/v1/admin/official-pricing/reconciliation/reviewed`
+
+**Attestation: `operator_reviewed`, not `vendor_verified`**. Source hashes do not independently prove the price typed by an administrator. This workflow is meant to preserve evidence before dedicated verified vendor adapters exist.
+
+The advisory reconciliation only compares exact same provider, exact model ID, matching metric, standard tier, USD/one million tokens, global unbracketed prices. Entries with region-specific, nonstandard tier, stepped pricing, wildcard model, currency mismatch, or incompatible units are excluded. This check compares a *channel configured base rate*, **not** final user cost, group multiplier or provider invoice. No user ledger balance or price is updated.
+
+Quote change detection shows the two latest eligible reviewed submissions with the same dimensional key. Source date and review submission date are distinct. A new review of the same value is not a price increase.
+
+### Remaining release blockers
+
+1. Official provider-specific machine-validated per-model price and rule extraction (OpenAI, Claude, Gemini, AWS Bedrock, xAI and remaining supported vendors).
+2. Exact binding of model aliases, regions, token/context brackets, service tier, prompt cache, image/video/audio and all other charge dimensions into the platform runtime billing engine.
+3. Complete cross-group/user final charge reconciliation, promotions, discounts and precise monetary rounding behavior.
+4. Database migrations, real provider endpoint checks, CI tests/lint/build, adversarial testing, legal-source usage and manual UAT.
+
+**Do not deploy the branch as a completed official pricing synchronization service until these blockers are resolved.**
