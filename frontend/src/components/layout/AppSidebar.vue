@@ -921,7 +921,7 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/dashboard', label: t('nav.dashboard'), icon: DashboardIcon },
     { path: '/admin/ops', label: t('nav.ops'), icon: ChartIcon, featureFlag: flagOpsMonitoring },
     { path: '/admin/detection-center', label: t('nav.detectionCenter'), icon: SignalIcon },
-    { path: '/admin/official-pricing', label: t('nav.officialPricing'), icon: PriceTagIcon },
+    { path: '/admin/official-pricing', label: t('nav.officialPricing'), icon: PriceTagIcon, featureFlag: () => import.meta.env.VITE_OFFICIAL_PRICING_MVP_ENABLED === 'true' },
     { path: '/admin/users', label: t('nav.users'), icon: UsersIcon, hideInSimpleMode: true },
     { path: '/admin/groups', label: t('nav.groups'), icon: FolderIcon },
     {
