@@ -205,6 +205,7 @@ export default {
     redeemCodes: 'Redeem Codes',
     ops: 'Ops',
     detectionCenter: 'Detection Center',
+    officialPricing: 'Official Pricing & Billing',
     promoCodes: 'Promo Codes',
     settings: 'Settings',
     myAccount: 'My Account',
