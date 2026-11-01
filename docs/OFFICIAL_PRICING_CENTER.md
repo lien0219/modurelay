@@ -1,0 +1,36 @@
+# Official Pricing & Billing Center (initial implementation)
+
+Admin route: `/admin/official-pricing`
+API: `/api/v1/admin/official-pricing`.
+
+## Status: PARTIAL IMPLEMENTATION — NOT PRODUCTION-READY
+
+The page has three tabs for official source monitoring, platform reference pricing and source-check history. It supports copyable local reference numbers, Azure structured retail meters (including SKU/region/unit), two-snapshot Azure meter price differences, and historical official source response hashes.
+
+**Important accuracy boundary**
+
+- `reference_prices` contains the platform's existing LiteLLM and fallback catalogue. It is **not an authenticated live official rate feed** and is **not the user's configured sale price**.
+- Source retrieval and SHA-256 prove only what was fetched at a URL. They cannot verify every official model SKU or billing rule.
+- Non-Azure providers currently store `review_required` with **no verified price records**. Those providers still require dedicated official price parsers or reviewed source evidence.
+- Azure official Retail Prices API provides structured **raw meters**; it is not automatically safe to map a meter to a model's token/input/output/cache charge. Exact SKU, region, deployment and unit are shown; mapping is not yet automatic.
+- Azure bulk snapshot only succeeds if all pages under its safety budget were retrieved and validated. Incomplete snapshots are rejected rather than presented as complete.
+- No official source snapshot automatically modifies BillingService, channel pricing, group multiplier, or user charging.
+- This implementation **does not yet** provide full model discovery across providers or reconciled live platform selling prices. Dedicated provider adapters and explicit billing-rule mapping remain required.
+
+## Database
+
+Migration `backend/migrations/285_official_pricing_snapshots.sql` adds append-only source snapshots. Price changes are computed only for matching Azure meter keys: meter ID, SKU, region, unit and currency.
+
+## Manual acceptance
+
+1. Use an administrator account. Non-admin must not access the page or APIs.
+2. Click provider check and confirm results are persisted. Check SHA-256/history.
+3. Check Azure official meter listing, unit/region labels, and copy values.
+4. Refresh Azure twice after a verified data change and inspect before/after meter prices. Do not infer a model price change from a different SKU.
+5. Confirm 2xx responses are not treated as authenticated official model prices.
+6. Verify no price source monitoring action changes channel pricing or a user's balance.
+7. Run backend unit tests, frontend lint/typecheck/Vitest/build, database migrations and CI before merging.
+
+## Future production requirements
+
+Provider-by-provider official pricing and model catalogue adapters; immutable evidence and parsing rule versions; full billing comparison using *actual* channels/groups/region/service-tier/cache semantics; complete price-change workflow; verified source freshness and notification; adversarial and live-provider validation.
