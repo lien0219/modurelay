@@ -3,7 +3,8 @@ export interface OfficialSource {provider:string;url:string}
 export interface OfficialSnapshot{id:number;provider:string;source_url:string;source_sha256:string;status:string;checked_at:string}
 export interface ReferencePrice{model:string;provider:string;input_per_mtok:number;output_per_mtok:number;cache_read_per_mtok:number;cache_write_per_mtok:number;status:string}
 export interface ConfiguredChannelRate {channel_id:number;channel_name:string;channel_status:string;platform:string;model:string;billing_mode:string;input_price_per_token:number|null;output_price_per_token:number|null;cache_write_price_per_token:number|null;cache_read_price_per_token:number|null;per_request_price:number|null;note:string}
-export interface OfficialDashboard {sources:OfficialSource[];snapshots:OfficialSnapshot[];reference_prices:ReferencePrice[];channel_prices:ConfiguredChannelRate[];billing_auto_modified:boolean}
+export interface ReferenceDifference {channel_id:number;channel_name:string;model:string;platform:string;metric:string;channel_per_token:string;reference_per_token:string;difference_per_token:string;classification:string}
+export interface OfficialDashboard {sources:OfficialSource[];snapshots:OfficialSnapshot[];reference_prices:ReferencePrice[];channel_prices:ConfiguredChannelRate[];reference_differences:ReferenceDifference[];billing_auto_modified:boolean}
 export const officialPricingAPI={
  list:()=>apiClient.get<{data:OfficialDashboard}>('/api/v1/admin/official-pricing'),
  refresh:(provider:string)=>apiClient.post('/api/v1/admin/official-pricing/refresh',{},{params:{provider},timeout:150000}),
