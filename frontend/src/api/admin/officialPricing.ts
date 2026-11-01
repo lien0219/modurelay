@@ -9,6 +9,8 @@ export interface ReviewedQuoteInput {provider:string;model:string;metric:string;
 export interface ReviewedQuote extends ReviewedQuoteInput{id:number;source_url:string;source_sha256:string;attestation:string;created_at:string}
 export interface ReviewedQuoteChange{key:string;provider:string;model:string;metric:string;before:string;after:string;kind:string;attestation:string}
 export const officialPricingAPI={
+ state:()=>apiClient.get('/api/v1/admin/official-pricing/state'),
+ setState:(enabled:boolean)=>apiClient.put('/api/v1/admin/official-pricing/state',{enabled}),
  list:()=>apiClient.get<{data:OfficialDashboard}>('/api/v1/admin/official-pricing'),
  refresh:(provider:string)=>apiClient.post('/api/v1/admin/official-pricing/refresh',{},{params:{provider},timeout:150000}),
  azureMeters:()=>apiClient.get('/api/v1/admin/official-pricing/azure-meters'),
