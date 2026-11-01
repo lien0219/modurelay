@@ -68,7 +68,7 @@ func (h *OfficialPricingHandler) refreshAzure(ctx context.Context) (string,strin
   data,readErr:=io.ReadAll(io.LimitReader(resp.Body,4<<20))
   _=resp.Body.Close()
   if readErr!=nil || resp.StatusCode!=200 {return "","",fmt.Errorf("Azure price request failed: status %d",resp.StatusCode)}
-  digest.Write(data)
+  _, _ = digest.Write(data)
   var payload azureRetailPage
   dec:=json.NewDecoder(strings.NewReader(string(data)));dec.UseNumber()
   if err:=dec.Decode(&payload);err!=nil{return "","",err}
