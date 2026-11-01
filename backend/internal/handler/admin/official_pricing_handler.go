@@ -83,12 +83,14 @@ func (h *OfficialPricingHandler) List(c *gin.Context) {
  }
  sort.Slice(reference,func(i,j int)bool{if reference[i].Provider==reference[j].Provider{return reference[i].Model<reference[j].Model};return reference[i].Provider<reference[j].Provider})
  channelPrices:=make([]gin.H,0)
+ referenceDifferences:=make([]ChannelReferenceDifference,0)
  if h.channels!=nil {
   // A bounded listing: channel prices are configured base rates, NOT final group/user prices.
   for page:=1;page<=20;page++ {
    items,pageInfo,listErr:=h.channels.List(ctx,pagination.PaginationParams{Page:page,PageSize:100,SortBy:"created_at",SortOrder:"desc"},"","")
    if listErr!=nil {response.Error(c,503,"channel billing configuration lookup failed");return}
    for _,channel:=range items {
+    referenceDifferences=append(referenceDifferences,compareChannelReference(channel,h.pricing)...)
     for _,entry:=range channel.ModelPricing {
      for _,model:=range entry.Models {
       channelPrices=append(channelPrices,gin.H{"channel_id":channel.ID,"channel_name":channel.Name,"channel_status":channel.Status,
@@ -104,7 +106,7 @@ func (h *OfficialPricingHandler) List(c *gin.Context) {
   }
  }
  response.Success(c,gin.H{"sources":providers,"snapshots":snapshots,"reference_prices":reference,
-  "channel_prices":channelPrices,"billing_auto_modified":false,"channel_pricing_completeness":"bounded_to_2000_channels"})
+  "channel_prices":channelPrices,"reference_differences":referenceDifferences,"billing_auto_modified":false,"channel_pricing_completeness":"bounded_to_2000_channels"})
 }
 func (h *OfficialPricingHandler) History(c *gin.Context) {
  if h==nil || h.db==nil {response.Error(c,503,"official pricing unavailable");return}
