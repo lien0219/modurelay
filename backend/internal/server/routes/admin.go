@@ -55,6 +55,7 @@ func RegisterAdminRoutes(
 			official.POST("/quotes/review", h.Admin.OfficialPricing.ReviewQuote)
 			official.POST("/refresh", h.Admin.OfficialPricing.Refresh)
 			official.POST("/models/discover", h.Admin.OfficialPricing.DiscoverModels)
+			official.POST("/xai/sync", h.Admin.OfficialPricing.SyncXAI)
 		}
 
 		// 用户管理
