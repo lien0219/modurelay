@@ -6,14 +6,20 @@
           <h1 class="text-2xl font-bold text-gray-900 dark:text-white">{{ english ? 'Official pricing source monitor' : '官方价格来源监控（只读版）' }}</h1>
           <p class="mt-2 text-sm text-gray-500">{{ english ? 'MVP: source checks and historical evidence only. Model prices are NOT automatically verified.' : '上线 MVP：仅检查官方来源与历史证据。未自动核实所有模型单价，不修改平台计费。' }}</p>
         </div>
-        <button class="btn btn-primary" :disabled="loading" @click="refresh('all')">{{ loading ? (english?'Checking…':'检查中…') : (english?'Check official sources':'检查官方来源') }}</button>
+        <button v-if="featureEnabled" class="btn btn-primary" :disabled="loading" @click="refresh('all')">{{ loading ? (english?'Checking…':'检查中…') : (english?'Check official sources':'检查官方来源') }}</button>
       </header>
+      <section class="card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div><h2 class="font-semibold">{{ english?'Enable official price monitoring':'启用官方价格监控' }}</h2>
+        <p class="mt-1 text-xs text-gray-500">{{ english?'Off by default. Read-only billing monitoring; advanced features remain sealed.':'默认关闭。只读监控，不修改平台计费；高级功能继续封存。' }}</p></div>
+        <label class="flex items-center gap-2"><input type="checkbox" role="switch" :checked="featureEnabled" :disabled="stateLoading||saving" @change="toggleState" />
+        <span>{{ featureEnabled?(english?'Enabled':'已开启'):(english?'Disabled':'已关闭') }}</span></label>
+      </section>
       <p v-if="error" role="alert" class="text-sm text-red-600">{{ error }}</p>
       <p v-if="notice" role="status" class="text-sm text-amber-600">{{ notice }}</p>
-      <div class="flex flex-wrap gap-2">
+      <div v-if="featureEnabled" class="flex flex-wrap gap-2">
         <button v-for="t in tabs" :key="t.id" class="btn" :class="active===t.id?'btn-primary':'btn-secondary'" @click="active=t.id">{{ t.label }}</button>
       </div>
-      <section class="card p-4">
+      <section v-if="featureEnabled" class="card p-4">
         <div class="mb-3 flex flex-wrap gap-2">
           <input v-model="search" class="input min-w-0 flex-1" :placeholder="english?'Search provider':'搜索供应商'"/>
           <select v-model="provider" class="input" aria-label="Provider">
@@ -64,6 +70,7 @@ const { locale } = useI18n()
 const english = computed(()=>locale.value.toLowerCase().startsWith('en'))
 const tabs = computed(()=>[{id:'sources',label:english.value?'Official sources':'官方来源'},{id:'history',label:english.value?'History':'检查历史'},{id:'azure',label:english.value?'Azure meters':'Azure 计量价格'}])
 const active=ref('sources'), search=ref(''),provider=ref('all'),loading=ref(false),error=ref(''),notice=ref('')
+const featureEnabled=ref(false),stateLoading=ref(true),saving=ref(false)
 const sources=ref<OfficialSource[]>([]),snapshots=ref<OfficialSnapshot[]>([]),history=ref<OfficialSnapshot[]>([]),meters=ref<Meter[]>([])
 const unwrap=(r:unknown):any=>{const v=r as any;return v?.data?.data??v?.data??{}}
 const last=(p:string)=>snapshots.value.find(x=>x.provider===p)
@@ -71,17 +78,43 @@ const filteredSources=computed(()=>sources.value.filter(s=>(provider.value==='al
 const filteredHistory=computed(()=>history.value.filter(s=>(provider.value==='all'||provider.value===s.provider)&&s.provider.includes(search.value.trim().toLowerCase())))
 const filteredMeters=computed(()=>meters.value.filter(m=>(m.sku_name+' '+m.meter_name+' '+m.region).toLowerCase().includes(search.value.trim().toLowerCase())))
 async function copy(s:string){try{await navigator.clipboard.writeText(s);notice.value=english.value?'Copied':'已复制'}catch{error.value=english.value?'Copy failed':'复制失败'}}
+async function fetchState(){
+ stateLoading.value=true;error.value=''
+ try{
+  const result=unwrap(await officialPricingAPI.state())
+  featureEnabled.value=result.enabled===true
+  if(featureEnabled.value)await load()
+ }catch(e){error.value=errorText(e)}
+ finally{stateLoading.value=false}
+}
+function errorText(e:unknown):string{
+ if(typeof e==='object'&&e!==null&&'message' in e) return String((e as {message:unknown}).message)
+ return typeof e==='string'?e:(english.value?'Request failed':'请求失败，请检查后端日志')
+}
+async function toggleState(event:Event){
+ const target=event.target as HTMLInputElement
+ const requested=target.checked
+ saving.value=true;error.value='';notice.value=''
+ try{
+  const state=unwrap(await officialPricingAPI.setState(requested))
+  featureEnabled.value=state.enabled===true
+  notice.value=featureEnabled.value?(english.value?'Monitoring enabled':'监控已开启'):(english.value?'Monitoring disabled':'监控已关闭')
+  if(featureEnabled.value)await load()
+  else {snapshots.value=[];history.value=[];meters.value=[]}
+ }catch(e){error.value=errorText(e)}
+ finally{saving.value=false;target.checked=featureEnabled.value}
+}
 async function load(){
  loading.value=true;error.value=''
  try{
   const [a,b,c]=await Promise.all([officialPricingAPI.list(),officialPricingAPI.history(),officialPricingAPI.azureMeters()])
   const d=unwrap(a);sources.value=d.sources||[];snapshots.value=d.snapshots||[];history.value=unwrap(b).items||[];meters.value=unwrap(c).items||[]
- }catch(e){error.value=e instanceof Error?e.message:String(e)}finally{loading.value=false}
+ }catch(e){error.value=errorText(e)}finally{loading.value=false}
 }
 async function refresh(p:string){
  loading.value=true;notice.value='';error.value=''
  try{const res=unwrap(await officialPricingAPI.refresh(p));notice.value=(res.results||[]).map((x:{provider:string;status:string})=>x.provider+': '+x.status).join(' · ');await load()}
  catch(e){error.value=e instanceof Error?e.message:String(e);loading.value=false}
 }
-onMounted(()=>{void load()})
+onMounted(()=>{void fetchState()})
 </script>
