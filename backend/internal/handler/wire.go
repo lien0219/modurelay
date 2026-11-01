@@ -98,7 +98,7 @@ func ProvideAdminHandlers(
 		AuditLog:               auditLogHandler,
 		PlanCatalog:            adminPlanCatalogHandler,
 		DetectionCenter:        detectionCenterHandler,
-		OfficialPricing:         officialPricingHandler,
+		OfficialPricing:        officialPricingHandler,
 	}
 }
 
