@@ -33,7 +33,7 @@ func NewOfficialPricingHandler(db *sql.DB, pricing *service.PricingService, chan
 }
 type officialPriceSource struct{ Provider string `json:"provider"`; URL string `json:"url"` }
 var officialPriceSources = []officialPriceSource{
- {"openai","https://openai.com/api/pricing/"},
+ {"openai","https://developers.openai.com/api/docs/pricing"},
  {"anthropic","https://platform.claude.com/docs/en/about-claude/pricing"},
  {"gemini","https://ai.google.dev/gemini-api/docs/pricing"},
  {"azure","https://prices.azure.com/api/retail/prices"},
