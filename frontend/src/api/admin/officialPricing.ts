@@ -5,6 +5,9 @@ export interface ReferencePrice{model:string;provider:string;input_per_mtok:numb
 export interface ConfiguredChannelRate {channel_id:number;channel_name:string;channel_status:string;platform:string;model:string;billing_mode:string;input_price_per_token:number|null;output_price_per_token:number|null;cache_write_price_per_token:number|null;cache_read_price_per_token:number|null;per_request_price:number|null;note:string}
 export interface ReferenceDifference {channel_id:number;channel_name:string;model:string;platform:string;metric:string;channel_per_token:string;reference_per_token:string;difference_per_token:string;classification:string}
 export interface OfficialDashboard {sources:OfficialSource[];snapshots:OfficialSnapshot[];reference_prices:ReferencePrice[];channel_prices:ConfiguredChannelRate[];reference_differences:ReferenceDifference[];billing_auto_modified:boolean}
+export interface ReviewedQuoteInput {provider:string;model:string;metric:string;unit:string;currency:string;amount_decimal:string;region:string;service_tier:string;context_min:number;context_max:number;effective_at:string;source_snapshot_id:number;review_note:string}
+export interface ReviewedQuote extends ReviewedQuoteInput{id:number;source_url:string;source_sha256:string;attestation:string;created_at:string}
+export interface ReviewedQuoteChange{key:string;provider:string;model:string;metric:string;before:string;after:string;kind:string;attestation:string}
 export const officialPricingAPI={
  list:()=>apiClient.get<{data:OfficialDashboard}>('/api/v1/admin/official-pricing'),
  refresh:(provider:string)=>apiClient.post('/api/v1/admin/official-pricing/refresh',{},{params:{provider},timeout:150000}),
