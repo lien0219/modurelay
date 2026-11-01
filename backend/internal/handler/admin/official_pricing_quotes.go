@@ -50,6 +50,7 @@ func validateOfficialSourceDomain(provider, rawURL string) bool {
  for _,s:=range officialPriceSources {
   if s.Provider!=provider {continue}
   src,_:=url.Parse(s.URL)
+  if provider=="xai" && strings.EqualFold(u.Hostname(),"api.x.ai") && u.Path=="/v1/language-models" {return true}
   return strings.EqualFold(src.Hostname(),u.Hostname())
  }
  return false
