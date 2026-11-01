@@ -21,15 +21,20 @@ This is a **read-only-to-billing** administrative monitoring MVP, NOT full offic
 
 Previous advanced implementation remains in Git history and backend code but the admin endpoints are not registered in MVP mode.
 
-## Feature gates — both OFF by default
+## Administrator UI switch — OFF by default
 
-Backend: `MODURELAY_OFFICIAL_PRICING_MVP_ENABLED=true` enables MVP admin endpoints. Without it, none of this module's endpoints are registered.
+**No `.env` or frontend build-time feature variables are required.**
 
-Frontend build: `VITE_OFFICIAL_PRICING_MVP_ENABLED=true` exposes the MVP menu. It is a build-time setting and must be present during frontend build.
+The `/admin/official-pricing` page is always reachable by authorized administrators and always displays a persisted **Enable official pricing monitoring** switch.
 
-Backend **advanced** endpoints additionally require `MODURELAY_OFFICIAL_PRICING_ADVANCED_ENABLED=true`. **Leave this OFF in production.** Advanced routes are not required for the MVP page.
+- Initially **OFF** for new and existing databases (the missing setting is interpreted as false).
+- Switch is stored under `official_pricing_mvp_enabled` in the existing settings repository. No new setting-specific SQL migration required.
+- When OFF, monitoring API endpoints refuse all requests even if opened directly. The settings-status and update endpoints remain available to authenticated administrators to re-enable monitoring.
+- When ON, manual official source checks and read-only history/Azure raw meter views become available immediately without restarting services or rebuilding frontend images.
+- All advanced API operations (manual price entry, model discovery, xAI API sync, reconciliation write paths) remain **unregistered** in this release regardless of toggle state.
+- The switch does not modify channel billing, group multipliers, balances, or user charges.
 
-Settings are deliberately split so merely turning on the frontend menu never grants access to a disabled backend.
+Administrative endpoints: `GET/PUT /api/v1/admin/official-pricing/state`, request body `{"enabled":true|false}`.
 
 ## Dependencies
 
@@ -39,7 +44,7 @@ All existing production billing configuration and charges must remain unchanged.
 
 ## Staging acceptance checklist (release gate)
 
-1. **Disabled by default:** without both MVP flags, no new navigation; backend pricing routes return 404. Existing gateway billing unchanged.
+1. **Disabled by default:** navigation entry shows the switch with OFF; monitoring endpoints return 404. Existing gateway billing unchanged.
 2. **Admin access:** enabled feature visible only for admin. Unauthenticated and normal users cannot access the admin pricing API.
 3. **Fresh database:** normal migrations successfully create snapshots; GET list/history and Azure meters work with no snapshots.
 4. **Source checks:** check a provider; confirm a successful response stores source URL, SHA-256, timestamp; failures report status and do not erase previous evidence. Some official websites may reject automated requests; these are not price data errors.
@@ -47,7 +52,7 @@ All existing production billing configuration and charges must remain unchanged.
 6. **Security:** never expose API keys in this MVP UI. Advanced POST routes `/xai/sync`, `/models/discover`, `/quotes/review` must return 404 when advanced flag is OFF.
 7. **Billing regression:** compare channel/groups/user invoices and gateway charges before/after monitoring; no writes or ledger mutations.
 8. **Build and CI:** Go unit/integration tests, race/static checks where configured, frontend typecheck/lint/build/Vitest and all mandatory GitHub checks PASS on release candidate.
-9. **Rollback:** disable `MODURELAY_OFFICIAL_PRICING_MVP_ENABLED`, restart backend; rebuild frontend with `VITE_OFFICIAL_PRICING_MVP_ENABLED` unset. Snapshot DB tables can remain, as they are not on the billing path.
+9. **Rollback:** turn the page switch OFF (no restart). If the application itself must roll back, use your previous immutable image and retain compatible database migrations/backups.
 
 ## Production caveats
 
