@@ -5,7 +5,7 @@ export interface ReferencePrice{model:string;provider:string;input_per_mtok:numb
 export interface OfficialDashboard {sources:OfficialSource[];snapshots:OfficialSnapshot[];reference_prices:ReferencePrice[];billing_auto_modified:boolean}
 export const officialPricingAPI={
  list:()=>apiClient.get<{data:OfficialDashboard}>('/api/v1/admin/official-pricing'),
- refresh:(provider:string)=>apiClient.post('/api/v1/admin/official-pricing/refresh',{},{params:{provider}}),
+ refresh:(provider:string)=>apiClient.post('/api/v1/admin/official-pricing/refresh',{},{params:{provider},timeout:150000}),
  azureMeters:()=>apiClient.get('/api/v1/admin/official-pricing/azure-meters'),
  history:(provider?:string)=>apiClient.get<{data:{items:OfficialSnapshot[]}}>('/api/v1/admin/official-pricing/history',{params:{provider}})
 }
