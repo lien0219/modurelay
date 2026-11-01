@@ -76,7 +76,7 @@ func parseXAILanguageRates(body []byte) ([]xAIParsedRate,error) {
      if field.long=="0" {longRate=rate}
     }
     rows=append(rows,xAIParsedRate{Model:m.ID,Metric:field.metric,Price:longRate,MinContext:m.LongContextThreshold})
-   } else if field.long!="" {
+   } else if field.long!="" && field.long!="0" {
     return nil,errors.New("long context price without threshold")
    }
   }
