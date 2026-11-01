@@ -39,3 +39,13 @@ Migration `backend/migrations/285_official_pricing_snapshots.sql` adds append-on
 ## Future production requirements
 
 Provider-by-provider official pricing and model catalogue adapters; immutable evidence and parsing rule versions; full billing comparison using *actual* channels/groups/region/service-tier/cache semantics; complete price-change workflow; verified source freshness and notification; adversarial and live-provider validation.
+
+## Incremental fixes (2026-11-01)
+
+- Token reference differences are displayed to 18 decimal places to avoid rounding small prices to zero.
+- Channel/reference comparison refuses cross-provider matches and never interprets wildcard/alias models as definite official SKUs.
+- Official source-content hash changes are independently shown as *documentation changed*, never *official price changed*.
+- Unit tests cover fail-closed absence of price catalogue and noncomparable billing modes/wildcard models.
+- Azure meter date parsing accepts RFC3339, timezone-less timestamps and date-only effective dates, while rejecting future prices.
+
+**Verification warning:** The connector-based edits have not undergone full backend/frontend CI or provider live API validation in this session. The source change watcher cannot detect changes where content dynamically loads prices, and zero webpage change alone does not confirm unchanged prices.
