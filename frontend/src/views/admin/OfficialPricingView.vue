@@ -4,7 +4,7 @@
       <header class="flex flex-wrap items-center justify-between gap-3">
         <div><h1 class="text-2xl font-bold text-gray-900 dark:text-white">{{ title }}</h1>
           <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ subtitle }}</p></div>
-        <button type="button" class="btn btn-primary" :disabled="loading" @click="refreshSource">
+        <button type="button" class="btn btn-primary" :disabled="loading" @click="refreshSource('all')">
           {{ loading ? (english ? 'Checking…' : '核验中…') : (english ? 'Refresh official sources' : '获取官方最新来源') }}
         </button>
       </header>
