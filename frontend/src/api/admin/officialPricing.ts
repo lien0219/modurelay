@@ -18,6 +18,7 @@ export const officialPricingAPI={
  quoteChanges:()=>apiClient.get('/api/v1/admin/official-pricing/quotes/changes'),
  reviewedReconciliation:()=>apiClient.get('/api/v1/admin/official-pricing/reconciliation/reviewed'),
  reviewQuote:(payload:ReviewedQuoteInput)=>apiClient.post('/api/v1/admin/official-pricing/quotes/review',payload),
+ syncXAI:(api_key:string)=>apiClient.post('/api/v1/admin/official-pricing/xai/sync',{api_key},{timeout:45000}),
  discoverModels:(provider:string,api_key:string)=>apiClient.post('/api/v1/admin/official-pricing/models/discover',{provider,api_key},{timeout:90000}),
  history:(provider?:string)=>apiClient.get<{data:{items:OfficialSnapshot[]}}>('/api/v1/admin/official-pricing/history',{params:{provider}})
 }
