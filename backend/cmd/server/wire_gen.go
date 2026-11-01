@@ -298,7 +298,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	adminPlanCatalogHandler := handler.NewAdminPlanCatalogHandler(planCatalogService)
 	detectionReportRepository := repository.NewDetectionReportRepository(db)
 	detectionCenterHandler := admin.NewDetectionCenterHandler(detectionReportRepository)
-	officialPricingHandler := admin.NewOfficialPricingHandler(db, pricingService, channelService)
+	officialPricingHandler := admin.NewOfficialPricingHandler(db, pricingService, channelService, settingService)
 	upstreamBillingProbeService := service.ProvideUpstreamBillingProbeService(accountRepository, accountTestService, settingService, secretEncryptor, configConfig, leaderLockCache, db)
 	openCodeGoUsageService := service.ProvideOpenCodeGoUsageService(accountRepository, httpUpstream, settingService, leaderLockCache, db)
 	idempotencyCoordinator := service.ProvideIdempotencyCoordinator(idempotencyRepository, configConfig)
