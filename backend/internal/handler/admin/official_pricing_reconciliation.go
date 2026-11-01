@@ -31,6 +31,9 @@ func compareChannelReference(channel service.Channel, catalog *service.PricingSe
    if strings.ContainsAny(name,"*?") {continue}
    ref:=catalog.GetIdentifiedModelPricing(name)
    if ref==nil {continue}
+   // Avoid cross-provider comparisons for coincidentally identical model names.
+   // Provider-specific remaps require separate, verified billing mappings.
+   if !strings.EqualFold(strings.TrimSpace(entry.Platform),strings.TrimSpace(ref.LiteLLMProvider)) {continue}
    fields:=[]struct{name string;value *float64;reference float64}{
     {"input",entry.InputPrice,ref.InputCostPerToken},
     {"output",entry.OutputPrice,ref.OutputCostPerToken},
