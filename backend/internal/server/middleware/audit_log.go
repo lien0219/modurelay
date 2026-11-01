@@ -173,6 +173,7 @@ var auditBodyOmittedRoutes = map[string]struct{}{
 	"POST /api/v1/admin/prompt-audit/endpoints/probe":           {},
 	"POST /api/v1/admin/detection-center/discover":              {},
 	"POST /api/v1/admin/official-pricing/models/discover":          {},
+	"POST /api/v1/admin/official-pricing/xai/sync":                 {},
 	"POST /api/v1/admin/detection-center/run":                   {},
 	"POST /api/v1/admin/detection-center/compare":               {},
 	"DELETE /api/v1/admin/prompt-audit/events/:id":              {},
