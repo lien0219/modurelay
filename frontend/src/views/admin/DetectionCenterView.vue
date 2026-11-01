@@ -5,21 +5,34 @@
         <span class="page-icon">
           <Icon name="beaker" size="lg" :stroke-width="2" />
         </span>
-        <div>
+        <div class="page-heading">
           <h1>{{ t('admin.detectionCenter.title') }}</h1>
           <p>{{ t('admin.detectionCenter.description') }}</p>
         </div>
+        <ol class="workflow" :aria-label="t('admin.detectionCenter.workflow')">
+          <li :class="{ 'is-complete': canDiscover }"><span>01</span>{{ t('admin.detectionCenter.connectionSettings') }}</li>
+          <li :class="{ 'is-complete': selectedModel }"><span>02</span>{{ t('admin.detectionCenter.discover') }}</li>
+          <li :class="{ 'is-complete': report }"><span>03</span>{{ t('admin.detectionCenter.result') }}</li>
+        </ol>
       </header>
 
       <section class="panel config-panel">
-        <div class="panel-title">
-          <span class="panel-title-icon">
-            <Icon name="focus" size="sm" :stroke-width="2" />
-          </span>
-          <h2>{{ t('admin.detectionCenter.configTitle') }}</h2>
+        <div class="config-heading">
+          <div class="panel-title">
+            <span class="panel-title-icon"><Icon name="focus" size="sm" :stroke-width="2" /></span>
+            <div>
+              <h2>{{ t('admin.detectionCenter.configTitle') }}</h2>
+              <p class="panel-description">{{ t('admin.detectionCenter.configDescription') }}</p>
+            </div>
+          </div>
+          <span class="security-badge"><Icon name="lock" size="xs" />HTTPS</span>
         </div>
 
         <div class="config-grid">
+          <div class="config-group-heading">
+            <h3>{{ t('admin.detectionCenter.connectionSettings') }}</h3>
+            <span>{{ t('admin.detectionCenter.keyHint') }}</span>
+          </div>
           <label class="field field-half">
             <span>{{ t('admin.detectionCenter.baseUrl') }} <em>*</em></span>
             <div class="control-shell">
@@ -58,6 +71,10 @@
             </div>
           </label>
 
+          <div class="config-group-heading config-group-divider">
+            <h3>{{ t('admin.detectionCenter.detectionSettings') }}</h3>
+            <span>{{ t('admin.detectionCenter.protocolHint') }}</span>
+          </div>
           <label class="field">
             <span>{{ t('admin.detectionCenter.protocol') }} <em>*</em></span>
             <div class="control-shell">
@@ -122,7 +139,7 @@
             </div>
           </label>
 
-          <label class="field">
+          <label class="field field-half">
             <span>{{ t('admin.detectionCenter.authType') }}</span>
             <div class="control-shell">
               <Icon name="lock" size="sm" />
@@ -135,6 +152,11 @@
                 <option value="aws_sigv4">{{ t('admin.detectionCenter.authTypes.awsSigV4') }}</option>
               </select>
             </div>
+          </label>
+
+          <label class="field field-half">
+            <span>{{ t('admin.detectionCenter.budget') }}</span>
+            <div class="control-shell"><Icon name="database" size="sm" /><input v-model.number="form.budget_usd" type="number" min="0" step="0.01" :disabled="busy" /></div>
           </label>
 
           <label v-if="form.protocol === 'azure_openai'" class="field">
@@ -171,46 +193,43 @@
             <input v-model="form.source_authorization" type="checkbox" :disabled="busy" />
             <span>{{ t('admin.detectionCenter.sourceAuthorization') }}</span>
           </label>
-
-          <label class="field">
-            <span>{{ t('admin.detectionCenter.budget') }}</span>
-            <div class="control-shell"><Icon name="database" size="sm" /><input v-model.number="form.budget_usd" type="number" min="0" step="0.01" :disabled="busy" /></div>
-          </label>
-        </div>
-
-        <div class="config-actions">
-          <button class="btn btn-secondary" type="button" :disabled="busy || !canDiscover" @click="discoverModels">
-            <Icon name="refresh" size="sm" :class="{ spinning: discovering }" />
-            {{ discovering ? t('admin.detectionCenter.discovering') : t('admin.detectionCenter.discover') }}
-          </button>
-          <button class="btn btn-primary" type="button" :disabled="running || !selectedModel" @click="runDetection">
-            <span v-if="running" class="spinner" />
-            <Icon v-else name="play" size="sm" />
-            {{ running ? t('admin.detectionCenter.running') : t('admin.detectionCenter.start') }}
-          </button>
-          <button v-if="running" class="btn btn-secondary" type="button" @click="cancelDetection">
-            <Icon name="x" size="sm" />
-            {{ t('admin.detectionCenter.cancel') }}
-          </button>
         </div>
 
         <div v-if="errorMessage" class="inline-error" role="alert">
           <Icon name="xCircle" size="sm" />
           <span>{{ errorMessage }}</span>
-          <button type="button" aria-label="关闭" @click="errorMessage = ''">
-            <Icon name="x" size="xs" />
-          </button>
+          <button type="button" :aria-label="t('common.close')" @click="errorMessage = ''"><Icon name="x" size="xs" /></button>
         </div>
 
-        <div class="config-meta" role="status" aria-live="polite">
-          <span>{{ t('admin.detectionCenter.securityNotice') }}</span>
-          <span>{{ running ? t('admin.detectionCenter.running') : costHintText }}</span>
+        <div class="config-footer">
+          <div class="config-meta" role="status" aria-live="polite">
+            <span class="security-notice"><Icon name="lock" size="xs" /><span>{{ t('admin.detectionCenter.securityNotice') }}</span></span>
+            <span class="cost-note">{{ running ? t('admin.detectionCenter.running') : costHintText }}</span>
+          </div>
+          <div class="config-actions">
+            <button class="btn btn-secondary" type="button" :disabled="busy || !canDiscover" @click="discoverModels">
+              <Icon name="refresh" size="sm" :class="{ spinning: discovering }" />
+              {{ discovering ? t('admin.detectionCenter.discovering') : t('admin.detectionCenter.discover') }}
+            </button>
+            <button class="btn btn-primary" type="button" :disabled="running || !selectedModel" @click="runDetection">
+              <span v-if="running" class="spinner" />
+              <Icon v-else name="play" size="sm" />
+              {{ running ? t('admin.detectionCenter.running') : t('admin.detectionCenter.start') }}
+            </button>
+            <button v-if="running" class="btn btn-secondary" type="button" @click="cancelDetection">
+              <Icon name="x" size="sm" />
+              {{ t('admin.detectionCenter.cancel') }}
+            </button>
+          </div>
         </div>
       </section>
 
       <section class="panel history-panel">
         <div class="result-panel-head">
-          <div class="panel-title"><span class="panel-title-icon"><Icon name="clock" size="sm" /></span><h2>{{ t('admin.detectionCenter.historyTitle') }}</h2></div>
+          <div class="history-heading">
+            <div class="panel-title"><span class="panel-title-icon"><Icon name="clock" size="sm" /></span><h2>{{ t('admin.detectionCenter.historyTitle') }}</h2></div>
+            <p v-if="!historyItems.length" class="history-empty">{{ t('admin.detectionCenter.historyEmpty') }}</p>
+          </div>
           <button class="btn btn-secondary compact-btn" type="button" :disabled="historyLoading" @click="loadHistory">{{ historyLoading ? t('admin.detectionCenter.loadingHistory') : t('admin.detectionCenter.loadHistory') }}</button>
         </div>
         <div v-if="historyItems.length" class="history-list">
@@ -225,18 +244,16 @@
           </label>
           <button class="btn btn-secondary compact-btn" type="button" :disabled="selectedHistoryIds.length < 2 || comparing" @click="compareHistory">{{ comparing ? t('admin.detectionCenter.comparing') : t('admin.detectionCenter.compare') }}</button>
         </div>
-        <p v-else class="history-empty">{{ t('admin.detectionCenter.historyEmpty') }}</p>
         <pre v-if="comparison" class="comparison-output">{{ JSON.stringify(comparison, null, 2) }}</pre>
       </section>
 
-      <section class="summary-row" aria-label="检测汇总">
+      <section class="summary-row" :aria-label="t('admin.detectionCenter.summaryLabel')">
         <article class="summary-card summary-success">
           <span class="summary-status-icon"><Icon name="checkCircle" size="md" /></span>
           <div class="summary-copy">
             <strong>{{ summaryStats.success }}</strong>
             <span>{{ t('admin.detectionCenter.success') }}</span>
           </div>
-          <span class="summary-wave" />
         </article>
 
         <article class="summary-card summary-failed">
@@ -245,7 +262,6 @@
             <strong>{{ summaryStats.failed }}</strong>
             <span>{{ t('admin.detectionCenter.failed') }}</span>
           </div>
-          <span class="summary-wave" />
         </article>
 
         <article class="summary-card summary-partial">
@@ -254,7 +270,6 @@
             <strong>{{ summaryStats.partial }}</strong>
             <span>{{ t('admin.detectionCenter.partialAvailable') }}</span>
           </div>
-          <span class="summary-wave" />
         </article>
 
         <article class="summary-card summary-inconclusive">
@@ -263,7 +278,6 @@
             <strong>{{ summaryStats.inconclusive }}</strong>
             <span>{{ t('admin.detectionCenter.inconclusive') }}</span>
           </div>
-          <span class="summary-wave" />
         </article>
 
         <article class="summary-card summary-unavailable">
@@ -272,7 +286,6 @@
             <strong>{{ summaryStats.unavailable }}</strong>
             <span>{{ t('admin.detectionCenter.unavailableSimple') }}</span>
           </div>
-          <span class="summary-wave" />
         </article>
       </section>
 
@@ -295,6 +308,8 @@
               type="button"
               :class="['capability-row', { active: selectedProbe?.id === item.id, disabled: !report }]"
               :disabled="!report"
+              :aria-pressed="selectedProbe?.id === item.id"
+              :aria-label="item.name + ': ' + (item.status === 'pending' ? t('admin.detectionCenter.noResult') : statusText(item.status))"
               @click="selectCapability(item.id)"
             >
               <span class="capability-row-icon">
@@ -355,13 +370,11 @@
           </section>
 
           <div v-if="!report || !selectedProbe" class="empty-state">
-            <span class="empty-illustration">
+            <span class="empty-illustration" aria-hidden="true">
               <Icon name="document" size="lg" />
-              <span class="sparkle sparkle-one">✦</span>
-              <span class="sparkle sparkle-two">✦</span>
             </span>
-            <strong>{{ t('admin.detectionCenter.noResult') }}</strong>
-            <p>{{ t('admin.detectionCenter.noResultHint') }}</p>
+            <strong>{{ t('admin.detectionCenter.emptyReportTitle') }}</strong>
+            <p>{{ t('admin.detectionCenter.emptyReport') }}</p>
             <button class="btn btn-primary empty-start" type="button" :disabled="running || !selectedModel" @click="runDetection">
               <Icon name="play" size="sm" />
               {{ t('admin.detectionCenter.start') }}
@@ -855,38 +868,80 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   padding-bottom: 28px;
 }
 
 .page-hero {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 2px 0 6px;
+}
+
+.page-heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.workflow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 14px;
-  padding: 4px 2px 2px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.workflow li > span {
+  display: inline-flex;
+  height: 26px;
+  width: 26px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow .is-complete > span {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .page-icon {
   display: inline-flex;
-  height: 54px;
-  width: 54px;
-  flex: 0 0 54px;
+  height: 48px;
+  width: 48px;
+  flex: 0 0 48px;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--color-primary-border);
-  border-radius: 16px;
-  background: linear-gradient(145deg, var(--color-primary-soft), var(--color-surface));
+  border-radius: 14px;
+  background: var(--color-primary-soft);
   color: var(--color-primary);
-  box-shadow: 0 10px 26px color-mix(in srgb, var(--color-primary) 12%, transparent);
+  box-shadow: var(--shadow-xs);
 }
 
 .page-hero h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: 28px;
-  font-weight: 780;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .page-hero p {
@@ -897,17 +952,49 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 
 .panel {
   border: 1px solid var(--color-border);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  min-width: 0;
+  border-radius: 16px;
+  background: var(--color-surface);
   box-shadow: var(--shadow-xs);
 }
 
 .config-panel {
-  padding: 20px 22px 18px;
+  padding: 20px;
+}
+
+.config-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.panel-description {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.security-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 7px;
+  background: var(--color-surface-soft);
+  padding: 5px 8px;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 
 .panel-title {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 9px;
 }
@@ -928,14 +1015,44 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   margin: 0;
   color: var(--color-text-primary);
   font-size: 16px;
-  font-weight: 730;
+  font-weight: 650;
+  line-height: 1.5;
 }
 
 .config-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 18px;
+  gap: 14px 16px;
+  margin-top: 16px;
+}
+
+.config-group-heading {
+  display: flex;
+  min-width: 0;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.config-group-heading h3 {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.config-group-heading > span {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.config-group-divider {
+  margin-top: 4px;
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: 16px;
 }
 
 .field {
@@ -952,8 +1069,37 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 
 .field > span {
   color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+
+.checkbox-field {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  background: var(--color-surface-soft);
+  padding: 11px 12px;
+  cursor: pointer;
+}
+
+.checkbox-field input,
+.history-row > input {
+  height: 16px;
+  width: 16px;
+  flex: 0 0 16px;
+  margin-top: 2px;
+  accent-color: var(--color-primary);
+}
+
+.checkbox-field > span {
+  color: var(--color-text-secondary);
   font-size: 12px;
-  font-weight: 680;
+  font-weight: 400;
+  line-height: 1.65;
 }
 
 .field em {
@@ -964,7 +1110,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .control-shell {
   display: flex;
   min-width: 0;
-  min-height: 42px;
+  min-height: 38px;
   align-items: center;
   gap: 8px;
   border: 1px solid var(--color-border);
@@ -972,7 +1118,15 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   background: var(--color-surface);
   padding: 0 10px;
   color: var(--color-text-muted);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 38%);
+  transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.control-shell:hover {
+  border-color: var(--color-border-strong);
+}
+
+.control-shell:has(:disabled) {
+  background: var(--color-bg-subtle);
 }
 
 .control-shell:focus-within {
@@ -987,8 +1141,33 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   border: 0;
   background: transparent;
   color: var(--color-text-primary);
-  font-size: 13px;
+  width: 100%;
+  min-height: 36px;
+  font-size: 14px;
   outline: none;
+}
+
+.control-shell > svg {
+  flex-shrink: 0;
+}
+
+.control-shell input[type='url'],
+.control-shell input[type='password'],
+.control-shell input[type='number'] {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.control-shell select option {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+.control-shell input:disabled,
+.control-shell select:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 1;
 }
 
 .control-shell input::placeholder {
@@ -1022,20 +1201,61 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 18px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.config-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 18px -20px -20px;
+  border-top: 1px solid var(--color-border-subtle);
+  border-radius: 0 0 16px 16px;
+  background: var(--color-bg-subtle);
+  padding: 14px 20px;
+}
+
+.config-meta {
+  display: flex;
+  min-width: 0;
+  max-width: 620px;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.security-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.security-notice > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.cost-note {
+  padding-left: 18px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .btn {
   display: inline-flex;
-  min-height: 42px;
+  min-height: 38px;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border: 1px solid transparent;
   border-radius: 10px;
-  padding: 0 18px;
-  font-size: 12px;
-  font-weight: 720;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
   transition:
     transform var(--motion-fast) var(--ease-standard),
     background-color var(--motion-fast) var(--ease-standard),
@@ -1043,16 +1263,25 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 }
 
 .btn-secondary {
-  border-color: var(--color-primary-border);
+  border-color: var(--color-border);
   background: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--color-primary-border);
   color: var(--color-primary);
 }
 
 .btn-primary {
   border-color: var(--color-primary);
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
+  background: var(--color-primary);
   color: white;
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  box-shadow: var(--shadow-xs);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
 }
 
 .btn:hover:not(:disabled) {
@@ -1075,7 +1304,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   background: color-mix(in srgb, var(--color-danger) 7%, var(--color-surface));
   padding: 9px 11px;
   color: var(--color-danger);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .inline-error button {
@@ -1089,16 +1318,16 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .summary-row {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .summary-card {
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 94px;
+  min-height: 86px;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: 16px;
@@ -1111,104 +1340,87 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   position: relative;
   z-index: 2;
   display: inline-flex;
-  height: 44px;
-  width: 44px;
-  flex: 0 0 44px;
+  height: 38px;
+  width: 38px;
+  flex: 0 0 38px;
   align-items: center;
   justify-content: center;
-  border-radius: 13px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--summary-color) 10%, var(--color-surface));
+  color: var(--summary-color);
 }
 
 .summary-copy {
   position: relative;
   z-index: 2;
+  min-width: 0;
 }
 
 .summary-copy strong {
   display: block;
   color: var(--color-text-primary);
   font-size: 24px;
-  font-weight: 780;
+  font-weight: 650;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .summary-copy span {
   display: block;
   margin-top: 6px;
   color: var(--color-text-secondary);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-.summary-wave {
-  position: absolute;
-  right: -18px;
-  bottom: -26px;
-  height: 84px;
-  width: 190px;
-  transform: rotate(-4deg);
-  border-radius: 52% 48% 0 0;
-  opacity: 0.9;
-}
-
-.summary-card::after {
-  position: absolute;
-  right: 16px;
-  bottom: 10px;
-  left: 96px;
-  height: 5px;
-  border-radius: 999px;
-  content: '';
-  opacity: 0.4;
-}
-
-.summary-success .summary-status-icon { background: color-mix(in srgb, var(--color-success) 12%, white); color: var(--color-success); }
-.summary-success .summary-wave { background: linear-gradient(180deg, color-mix(in srgb, var(--color-success) 14%, transparent), transparent); }
-.summary-success::after { background: var(--color-success); }
-
-.summary-failed .summary-status-icon { background: color-mix(in srgb, var(--color-danger) 11%, white); color: var(--color-danger); }
-.summary-failed .summary-wave { background: linear-gradient(180deg, color-mix(in srgb, var(--color-danger) 13%, transparent), transparent); }
-.summary-failed::after { background: var(--color-danger); }
-
-.summary-partial .summary-status-icon,
-.summary-inconclusive .summary-status-icon { background: color-mix(in srgb, var(--color-warning) 14%, white); color: var(--color-warning); }
-.summary-partial .summary-wave,
-.summary-inconclusive .summary-wave { background: linear-gradient(180deg, color-mix(in srgb, var(--color-warning) 16%, transparent), transparent); }
-.summary-partial::after,
-.summary-inconclusive::after { background: var(--color-warning); }
-
-.summary-unavailable .summary-status-icon { background: var(--color-surface-soft); color: var(--color-text-muted); }
-.summary-unavailable .summary-wave { background: linear-gradient(180deg, color-mix(in srgb, var(--color-info) 10%, transparent), transparent); }
-.summary-unavailable::after { background: var(--color-text-muted); }
+.summary-success { --summary-color: var(--color-success); }
+.summary-failed { --summary-color: var(--color-danger); }
+.summary-partial,
+.summary-inconclusive { --summary-color: var(--color-warning); }
+.summary-unavailable { --summary-color: var(--color-text-muted); }
 
 .results-grid {
   display: grid;
-  grid-template-columns: minmax(300px, 0.72fr) minmax(0, 1.58fr);
-  gap: 14px;
-  align-items: stretch;
+  grid-template-columns: minmax(260px, 0.65fr) minmax(0, 1.65fr);
+  gap: 16px;
+  align-items: start;
 }
 
 .capability-panel,
 .detail-panel {
-  min-height: 360px;
+  min-height: 390px;
   padding: 0;
   overflow: hidden;
 }
 
 .result-panel-head {
   display: flex;
-  min-height: 54px;
+  min-height: 60px;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   border-bottom: 1px solid var(--color-border-subtle);
-  padding: 0 16px;
+  padding: 12px 18px;
+}
+
+.history-panel .result-panel-head {
+  border-bottom: 0;
+}
+
+.history-heading {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
 }
 
 .history-list {
   display: grid;
   gap: 8px;
-  padding: 12px 14px 0;
+  border-top: 1px solid var(--color-border-subtle);
+  padding: 14px 18px;
 }
 
 .history-row {
@@ -1244,31 +1456,31 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .history-id {
   color: var(--color-text-primary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .history-meta {
   margin-top: 3px;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .history-empty {
   margin: 0;
-  padding: 18px 16px;
+  padding: 0;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .comparison-output {
   max-height: 220px;
-  margin: 12px 14px 0;
+  margin: 0 18px 16px;
   overflow: auto;
   border-radius: 10px;
   background: var(--color-bg-deep);
   padding: 10px;
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1277,25 +1489,27 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .count-text,
 .empty-status {
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .capability-list {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  padding: 8px;
 }
 
 .capability-row {
   display: grid;
   width: 100%;
-  min-height: 43px;
+  min-height: 44px;
   grid-template-columns: 28px minmax(0, 1fr) 26px;
   gap: 9px;
   align-items: center;
   border: 0;
-  border-bottom: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
   background: transparent;
-  padding: 0 14px;
+  padding: 8px 10px;
   text-align: left;
   transition: background-color var(--motion-fast) var(--ease-standard);
 }
@@ -1310,6 +1524,12 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 
 .capability-row.active {
   background: var(--color-primary-soft);
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+
+.capability-row.active .capability-row-icon,
+.capability-row.active .capability-name {
+  color: var(--color-primary);
 }
 
 .capability-row.disabled {
@@ -1328,12 +1548,11 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 
 .capability-name {
   min-width: 0;
-  overflow: hidden;
   color: var(--color-text-primary);
-  font-size: 11px;
-  font-weight: 620;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .pending-dot,
@@ -1395,10 +1614,10 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 
 .source-conclusion-label {
   color: var(--color-text-muted);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: normal;
 }
 
 .source-conclusion strong {
@@ -1409,7 +1628,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .source-conclusion p {
   margin: 7px 0 0;
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.55;
 }
 
@@ -1417,7 +1636,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   margin: 7px 0 0;
   padding-left: 16px;
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.55;
 }
 
@@ -1428,7 +1647,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 
 .empty-state {
   display: flex;
-  min-height: 304px;
+  min-height: 328px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -1439,24 +1658,14 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .empty-illustration {
   position: relative;
   display: inline-flex;
-  height: 86px;
-  width: 104px;
+  height: 60px;
+  width: 60px;
   align-items: center;
   justify-content: center;
-  border-radius: 48%;
-  background: radial-gradient(circle at center, var(--color-primary-soft), transparent 70%);
-  color: var(--color-primary);
-}
-
-.empty-illustration::before {
-  position: absolute;
-  height: 58px;
-  width: 58px;
   border: 1px solid var(--color-primary-border);
-  border-radius: 17px;
-  background: var(--color-surface);
-  box-shadow: 0 12px 28px color-mix(in srgb, var(--color-primary) 14%, transparent);
-  content: '';
+  border-radius: 16px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .empty-illustration :deep(svg) {
@@ -1464,26 +1673,19 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   z-index: 2;
 }
 
-.sparkle {
-  position: absolute;
-  z-index: 3;
-  color: color-mix(in srgb, var(--color-primary) 72%, white);
-  font-size: 14px;
-}
-
-.sparkle-one { top: 12px; right: 6px; }
-.sparkle-two { bottom: 12px; left: 4px; font-size: 10px; }
-
 .empty-state strong {
-  margin-top: 12px;
+  margin-top: 18px;
   color: var(--color-text-primary);
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .empty-state p {
+  max-width: 360px;
   margin: 6px 0 0;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 1.8;
 }
 
 .empty-start {
@@ -1507,6 +1709,11 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   display: flex;
   min-width: 0;
   gap: 10px;
+}
+
+.probe-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .probe-state-icon {
@@ -1536,27 +1743,29 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .probe-heading p {
   margin: 5px 0 0;
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.55;
 }
 
 .status-pill {
   display: inline-flex;
-  min-height: 22px;
+  min-height: 24px;
   align-items: center;
   border: 1px solid currentColor;
   border-radius: 999px;
-  padding: 0 7px;
-  font-size: 9px;
-  font-weight: 720;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
 }
 
 .confidence {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  flex-shrink: 0;
   color: var(--color-text-muted);
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .confidence strong {
@@ -1586,7 +1795,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 
 .diagnosis-row > span {
   color: var(--color-text-muted);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -1594,7 +1803,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .diagnosis-row p {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -1623,14 +1832,14 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .evidence-title-row h4 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .info-section ul {
   margin: 7px 0 0;
   padding-left: 16px;
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.7;
 }
 
@@ -1642,7 +1851,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   background: color-mix(in srgb, var(--color-success) 7%, var(--color-surface));
   padding: 10px;
   color: var(--color-success);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -1661,7 +1870,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   border-radius: 999px;
   background: var(--color-surface-soft);
   color: var(--color-text-muted);
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .evidence-list {
@@ -1679,6 +1888,8 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 
 .evidence-head {
   display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
 }
@@ -1686,12 +1897,12 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 .evidence-head strong {
   margin-right: auto;
   color: var(--color-text-primary);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .evidence-head span {
   color: var(--color-text-muted);
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .evidence-card dl {
@@ -1703,15 +1914,17 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 
 .evidence-card dt {
   color: var(--color-text-muted);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .evidence-card dd {
+  min-width: 0;
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .evidence-card pre {
@@ -1722,7 +1935,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   background: var(--color-bg-deep);
   padding: 8px;
   color: var(--color-text-primary);
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
@@ -1734,7 +1947,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   border-radius: 10px;
   padding: 20px;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -1757,23 +1970,18 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 }
 
 button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: none;
-}
-
-.btn:focus-visible,
-.icon-action:focus-visible,
-.mini-action:focus-visible,
-.capability-row:focus-visible,
-.history-main:focus-visible,
 .export-format:focus-visible,
-.compact-btn:focus-visible,
-.checkbox-field input:focus-visible {
-  box-shadow: 0 0 0 3px var(--color-primary-ring);
+input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
 }
 
 @media (max-width: 1180px) {
+  .workflow {
+    width: 100%;
+    margin: 4px 0 0;
+  }
+
   .config-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1784,11 +1992,31 @@ select:focus-visible {
   }
 
   .summary-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .results-grid {
     grid-template-columns: 1fr;
+  }
+
+  .capability-panel {
+    min-height: 0;
+  }
+
+  .capability-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1024px) {
+  .detection-center {
+    padding-right: 2px;
+    padding-left: 2px;
+  }
+
+  .config-footer {
+    align-items: flex-start;
   }
 }
 
@@ -1807,9 +2035,30 @@ select:focus-visible {
     padding: 16px;
   }
 
-  .config-grid,
-  .summary-row {
+  .config-grid {
     grid-template-columns: 1fr;
+  }
+
+  .summary-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .summary-card {
+    min-height: 80px;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .summary-card:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .config-footer {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 16px -16px -16px;
+    padding: 16px;
   }
 
   .config-actions {
@@ -1818,6 +2067,70 @@ select:focus-visible {
 
   .btn {
     width: 100%;
+    min-height: 44px;
+  }
+
+  .history-panel .btn {
+    width: auto;
+  }
+
+  .history-panel .result-panel-head {
+    flex-wrap: nowrap;
+  }
+
+  .history-heading {
+    flex: 1;
+  }
+
+  .history-empty {
+    padding-left: 39px;
+  }
+
+  .history-panel .compact-btn {
+    flex-shrink: 0;
+    padding: 0 10px;
+  }
+
+  .control-shell,
+  .control-shell input,
+  .control-shell select {
+    min-height: 44px;
+  }
+
+  .icon-action {
+    height: 44px;
+    width: 40px;
+    flex-basis: 40px;
+  }
+
+  .mini-action {
+    height: 44px;
+    width: 44px;
+  }
+
+  .workflow {
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .config-heading {
+    gap: 10px;
+  }
+
+  .config-heading .panel-title {
+    align-items: flex-start;
+  }
+
+  .security-badge {
+    padding: 4px 6px;
+  }
+
+  .capability-list {
+    grid-template-columns: 1fr;
+  }
+
+  .capability-row {
+    min-height: 48px;
   }
 
   .probe-header {
@@ -1856,7 +2169,8 @@ select:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .btn,
-  .capability-row {
+  .capability-row,
+  .control-shell {
     transition-duration: 0.01ms;
   }
 
