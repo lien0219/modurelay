@@ -2,8 +2,6 @@
 package routes
 
 import (
-	"os"
-	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	adminhandler "github.com/Wei-Shaw/sub2api/internal/handler/admin"
@@ -45,22 +43,19 @@ func RegisterAdminRoutes(
 
 		// 检测中心：独立 URL + Key API 兼容性/能力检测，仅管理员可访问
 		registerDetectionCenterRoutes(admin, h)
-		if h.Admin.OfficialPricing != nil && strings.EqualFold(strings.TrimSpace(os.Getenv("MODURELAY_OFFICIAL_PRICING_MVP_ENABLED")), "true") {
+		if h.Admin.OfficialPricing != nil {
 			official := admin.Group("/official-pricing")
-			official.GET("", h.Admin.OfficialPricing.List)
-			official.GET("/history", h.Admin.OfficialPricing.History)
-			official.GET("/azure-meters", h.Admin.OfficialPricing.AzureMeters)
-			official.GET("/azure-changes", h.Admin.OfficialPricing.AzureChanges)
-			official.GET("/source-changes", h.Admin.OfficialPricing.SourceChanges)
-			official.POST("/refresh", h.Admin.OfficialPricing.Refresh)
-			if strings.EqualFold(strings.TrimSpace(os.Getenv("MODURELAY_OFFICIAL_PRICING_ADVANCED_ENABLED")), "true") {
-				official.GET("/quotes", h.Admin.OfficialPricing.Quotes)
-				official.GET("/quotes/changes", h.Admin.OfficialPricing.QuoteChanges)
-				official.GET("/reconciliation/reviewed", h.Admin.OfficialPricing.ReviewedReconciliation)
-				official.POST("/quotes/review", h.Admin.OfficialPricing.ReviewQuote)
-				official.POST("/models/discover", h.Admin.OfficialPricing.DiscoverModels)
-				official.POST("/xai/sync", h.Admin.OfficialPricing.SyncXAI)
-			}
+			official.GET("/state", h.Admin.OfficialPricing.State)
+			official.PUT("/state", h.Admin.OfficialPricing.SetState)
+			monitor := official.Group("")
+			monitor.Use(h.Admin.OfficialPricing.RequireEnabled)
+			monitor.GET("", h.Admin.OfficialPricing.List)
+			monitor.GET("/history", h.Admin.OfficialPricing.History)
+			monitor.GET("/azure-meters", h.Admin.OfficialPricing.AzureMeters)
+			monitor.GET("/azure-changes", h.Admin.OfficialPricing.AzureChanges)
+			monitor.GET("/source-changes", h.Admin.OfficialPricing.SourceChanges)
+			monitor.POST("/refresh", h.Admin.OfficialPricing.Refresh)
+			// Advanced billing/price mutation endpoints remain sealed in this release.
 		}
 
 		// 用户管理
