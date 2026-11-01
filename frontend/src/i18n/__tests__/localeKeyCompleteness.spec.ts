@@ -60,6 +60,13 @@ function missingKeys(usedKeys: string[], availableKeys: Set<string>): string[] {
   return usedKeys.filter((key) => !availableKeys.has(key)).sort()
 }
 
+function localeValue(locale: Record<string, unknown>, path: string): unknown {
+  return path.split('.').reduce<unknown>((value, segment) => {
+    if (typeof value !== 'object' || value === null) return undefined
+    return (value as Record<string, unknown>)[segment]
+  }, locale)
+}
+
 describe('locale key completeness', () => {
   const enKeys = new Set(flattenLeafKeys(en))
   const zhKeys = new Set(flattenLeafKeys(zh))
@@ -86,5 +93,18 @@ describe('locale key completeness', () => {
   it('contains every statically referenced production key', () => {
     expect(missingKeys(usedKeys, enKeys), 'English locale is missing referenced keys').toEqual([])
     expect(missingKeys(usedKeys, zhKeys), 'Chinese locale is missing referenced keys').toEqual([])
+  })
+
+  it('uses clear knowledge organization wording in English and Chinese', () => {
+    const visibleCopy = [
+      localeValue(en, 'about.services.knowledgeOrganization.title'),
+      localeValue(en, 'about.services.knowledgeOrganization.description'),
+      localeValue(zh, 'about.services.knowledgeOrganization.title'),
+      localeValue(zh, 'about.services.knowledgeOrganization.description'),
+    ].join(' ')
+
+    expect(visibleCopy).toContain('AI knowledge organization')
+    expect(visibleCopy).toContain('AI 知识整理服务')
+    expect(visibleCopy).not.toMatch(/蒸馏|distill/i)
   })
 })

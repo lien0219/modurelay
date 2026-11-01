@@ -170,7 +170,7 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 		}); ok {
 			if heartbeats, err := jobs.MonitoringJobHeartbeats(ctx); err == nil {
 				_, _ = out.WriteString("# HELP modurelay_ops_job_last_success_timestamp_seconds Last successful shared Ops background job.\n# TYPE modurelay_ops_job_last_success_timestamp_seconds gauge\n")
-				for _, job := range []string{"ops_metrics_collector", "ops_alert_evaluator"} {
+				for _, job := range []string{"ops_metrics_collector", "ops_alert_evaluator", "ops_billing_reconciliation"} {
 					if timestamp, present := heartbeats[job]; present {
 						fmt.Fprintf(&out, "modurelay_ops_job_last_success_timestamp_seconds{job_name=%q} %.12g\n", job, timestamp)
 					}

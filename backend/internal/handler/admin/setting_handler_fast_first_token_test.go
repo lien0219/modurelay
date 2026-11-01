@@ -1,0 +1,98 @@
+package admin
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+)
+
+const fastFirstTokenDisplaySetting = "fast_first_token_display_enabled"
+
+func getFastFirstTokenDisplaySettings(t *testing.T, h *SettingHandler) map[string]any {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/settings", nil)
+	h.GetSettings(c)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var body struct {
+		Data map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	return body.Data
+}
+
+func TestSettingsFastFirstTokenDisplayDefaultsFalse(t *testing.T) {
+	h, _ := newStepUpSwitchTestHandler(t, map[string]string{})
+	settings := getFastFirstTokenDisplaySettings(t, h)
+	require.Contains(t, settings, fastFirstTokenDisplaySetting)
+	require.Equal(t, false, settings[fastFirstTokenDisplaySetting])
+}
+
+func TestUpdateSettingsFastFirstTokenDisplayPartialPayload(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{
+		"openai_ttft_mode": "visible",
+		"site_name":        "Example Gateway",
+	})
+
+	rec := doUpdateSettings(t, h, map[string]any{fastFirstTokenDisplaySetting: true}, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, "true", repo.values[fastFirstTokenDisplaySetting])
+	require.Equal(t, true, getFastFirstTokenDisplaySettings(t, h)[fastFirstTokenDisplaySetting])
+	require.Equal(t, "visible", repo.values["openai_ttft_mode"])
+	require.Equal(t, "Example Gateway", repo.values["site_name"])
+
+	rec = doUpdateSettings(t, h, map[string]any{"site_name": "Updated Gateway"}, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, "true", repo.values[fastFirstTokenDisplaySetting])
+
+	rec = doUpdateSettings(t, h, map[string]any{fastFirstTokenDisplaySetting: false}, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, "false", repo.values[fastFirstTokenDisplaySetting])
+	require.Equal(t, false, getFastFirstTokenDisplaySettings(t, h)[fastFirstTokenDisplaySetting])
+	require.Equal(t, "visible", repo.values["openai_ttft_mode"])
+}
+
+func TestSettingsFastFirstTokenDisplayAuditsChange(t *testing.T) {
+	h, _ := newStepUpSwitchTestHandler(t, map[string]string{})
+	before, err := h.settingService.GetAllSettings(t.Context())
+	require.NoError(t, err)
+	rec := doUpdateSettings(t, h, map[string]any{fastFirstTokenDisplaySetting: true}, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	after, err := h.settingService.GetAllSettings(t.Context())
+	require.NoError(t, err)
+	changed := diffSettings(before, after, nil, nil, UpdateSettingsRequest{})
+	require.Contains(t, changed, fastFirstTokenDisplaySetting)
+	require.NotContains(t, diffSettings(after, after, nil, nil, UpdateSettingsRequest{}), fastFirstTokenDisplaySetting)
+}
+
+func TestSettingsFastFirstTokenDisplayRequiresAdminAuthentication(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{fastFirstTokenDisplaySetting: "false"})
+	router := gin.New()
+	auth := middleware.NewAdminAuthMiddleware(nil, nil, h.settingService, nil)
+	router.GET("/api/v1/admin/settings", gin.HandlerFunc(auth), h.GetSettings)
+	router.PUT("/api/v1/admin/settings", gin.HandlerFunc(auth), h.UpdateSettings)
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		t.Run(method, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(method, "/api/v1/admin/settings", bytes.NewBufferString(`{"fast_first_token_display_enabled":true}`))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusUnauthorized, rec.Code)
+			require.Equal(t, "false", repo.values[fastFirstTokenDisplaySetting])
+		})
+	}
+}
+
+func TestUpdateSettingsFastFirstTokenDisplayRejectsNonBoolean(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{fastFirstTokenDisplaySetting: "false"})
+	rec := doUpdateSettings(t, h, map[string]any{fastFirstTokenDisplaySetting: "true"}, nil)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Equal(t, "false", repo.values[fastFirstTokenDisplaySetting])
+}

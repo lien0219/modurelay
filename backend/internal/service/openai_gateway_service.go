@@ -278,13 +278,17 @@ type OpenAIForwardResult struct {
 	FirstTokenMs          *int
 	ClientDisconnect      bool
 	ImageCount            int
-	ImageSize             string
-	ImageInputSize        string
-	ImageOutputSize       string
-	ImageOutputSizes      []string
-	ImageSizeSource       string
-	ImageSizeBreakdown    map[string]int
-	VideoCount            int
+	// ImageEndpoint marks requests from dedicated image endpoints. Group-level
+	// image-count billing applies only to these requests; mixed Responses/Chat/WS
+	// requests continue to use token billing.
+	ImageEndpoint      bool
+	ImageSize          string
+	ImageInputSize     string
+	ImageOutputSize    string
+	ImageOutputSizes   []string
+	ImageSizeSource    string
+	ImageSizeBreakdown map[string]int
+	VideoCount         int
 	// ForceTokenBilling keeps video output telemetry while forcing token billing.
 	// Official Seedance/Ark reports authoritative completion tokens and must not
 	// inherit Grok/OpenAI-compatible per-second video tariffs merely because a
@@ -570,7 +574,7 @@ func NewOpenAIGatewayService(
 			nil,
 			"service.openai_gateway",
 		),
-		httpUpstream:          httpUpstream,
+		httpUpstream:          instrumentGatewayHTTPUpstream(httpUpstream),
 		deferredService:       deferredService,
 		openAITokenProvider:   openAITokenProvider,
 		grokTokenProvider:     grokTokenProvider,

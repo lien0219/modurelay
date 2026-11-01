@@ -132,6 +132,13 @@ func (UsageLog) Fields() []ent.Field {
 		field.Int("first_token_ms").
 			Optional().
 			Nillable(),
+		field.Int("display_first_token_ms").Optional().Nillable(),
+		field.Int("upstream_internal_ttft_ms").Optional().Nillable(),
+		field.Int("first_output_ms").Optional().Nillable(),
+		field.Int("upstream_header_ms").Optional().Nillable(),
+		field.String("ttft_display_source").MaxLen(32).Optional().Nillable(),
+		field.String("upstream_ttft_source").MaxLen(64).Optional().Nillable(),
+		field.Int("gateway_duration_ms").Optional().Nillable(),
 		field.String("user_agent").
 			MaxLen(512).
 			Optional().

@@ -150,6 +150,52 @@
           <Select v-model="filters.upstream_model_mismatch" :options="upstreamModelMismatchOptions" @change="emitChange" />
         </div>
 
+        <template v-if="mode === 'usage'">
+          <div class="w-full sm:w-auto sm:min-w-[220px]">
+            <Select
+              v-model="filters.performance_metric"
+              :label="t('admin.usage.performance.metric')"
+              :options="performanceMetricOptions"
+              @change="onPerformanceMetricChange"
+            />
+          </div>
+          <div class="w-full sm:w-40">
+            <label for="usage-performance-min-ms" class="input-label">{{ t('admin.usage.performance.minimumMs') }}</label>
+            <input
+              id="usage-performance-min-ms"
+              :value="filters.min_performance_ms"
+              type="number"
+              min="0"
+              :max="filters.max_performance_ms"
+              step="1"
+              class="input"
+              :disabled="!filters.performance_metric"
+              @change="updatePerformanceBound('min_performance_ms', $event)"
+            />
+          </div>
+          <div class="w-full sm:w-40">
+            <label for="usage-performance-max-ms" class="input-label">{{ t('admin.usage.performance.maximumMs') }}</label>
+            <input
+              id="usage-performance-max-ms"
+              :value="filters.max_performance_ms"
+              type="number"
+              :min="filters.min_performance_ms ?? 0"
+              step="1"
+              class="input"
+              :disabled="!filters.performance_metric"
+              @change="updatePerformanceBound('max_performance_ms', $event)"
+            />
+          </div>
+          <div class="w-full sm:w-auto sm:min-w-[220px]">
+            <Select
+              v-model="filters.ttft_display_source"
+              :label="t('admin.usage.performance.displaySource')"
+              :options="displaySourceOptions"
+              @change="emitChange"
+            />
+          </div>
+        </template>
+
         <!-- Error Phase Filter (errors only) -->
         <div v-if="mode === 'errors'" class="w-full sm:w-auto sm:min-w-[180px]">
           <label class="input-label">{{ t('admin.ops.errorLog.type') }}</label>
@@ -191,6 +237,9 @@
           </button>
           <button type="button" @click="$emit('export')" :disabled="exporting" class="btn btn-primary">
             {{ t('usage.exportExcel') }}
+          </button>
+          <button type="button" @click="$emit('exportCsv')" :disabled="exporting" class="btn btn-secondary">
+            {{ t('usage.exportCsv') }}
           </button>
         </template>
       </div>
@@ -235,6 +284,7 @@ const emit = defineEmits([
   'refresh',
   'reset',
   'export',
+  'exportCsv',
   'cleanup'
 ])
 
@@ -329,7 +379,43 @@ const upstreamModelMismatchOptions = ref<SelectOption[]>([
   { value: false, label: t('admin.usage.upstreamModelMatchedOnly') }
 ])
 
+const performanceMetricOptions = computed<SelectOption[]>(() => [
+  { value: null, label: t('admin.usage.performance.allMetrics') },
+  { value: 'display_first_token_ms', label: t('admin.usage.performance.displayFirstToken') },
+  { value: 'first_token_ms', label: t('admin.usage.performance.originalFirstToken') },
+  { value: 'upstream_internal_ttft_ms', label: t('admin.usage.performance.upstreamInternalTtft') },
+  { value: 'first_output_ms', label: t('admin.usage.performance.firstOutput') },
+  { value: 'upstream_header_ms', label: t('admin.usage.performance.upstreamHeader') },
+  { value: 'gateway_duration_ms', label: t('admin.usage.performance.gatewayDuration') },
+  { value: 'duration_ms', label: t('admin.usage.performance.forwardDuration') },
+])
+
+const displaySourceOptions = computed<SelectOption[]>(() => [
+  { value: null, label: t('admin.usage.performance.allSources') },
+  { value: 'original', label: t('admin.usage.performance.sourceOriginal') },
+  { value: 'fast_header', label: t('admin.usage.performance.sourceFastHeader') },
+  { value: 'original_fallback', label: t('admin.usage.performance.sourceOriginalFallback') },
+])
+
 const emitChange = () => emit('change')
+
+const onPerformanceMetricChange = () => {
+  if (!filters.value.performance_metric) {
+    filters.value.min_performance_ms = undefined
+    filters.value.max_performance_ms = undefined
+  }
+  emitChange()
+}
+
+const updatePerformanceBound = (key: 'min_performance_ms' | 'max_performance_ms', event: Event) => {
+  const input = event.target as HTMLInputElement
+  if (!input.checkValidity() || (input.value !== '' && !Number.isSafeInteger(Number(input.value)))) {
+    input.reportValidity()
+    return
+  }
+  filters.value[key] = input.value === '' ? undefined : Number(input.value)
+  emitChange()
+}
 
 const clearPendingUserSearch = () => {
   if (userSearchTimeout) {

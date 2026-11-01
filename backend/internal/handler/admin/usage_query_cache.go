@@ -24,6 +24,10 @@ type usageStatsCacheKeyData struct {
 	NativeCompactionV2    *bool  `json:"native_compaction_v2"`
 	BillingType           *int8  `json:"billing_type"`
 	UpstreamModelMismatch *bool  `json:"upstream_model_mismatch"`
+	PerformanceMetric     string `json:"performance_metric"`
+	MinPerformanceMs      *int   `json:"min_performance_ms"`
+	MaxPerformanceMs      *int   `json:"max_performance_ms"`
+	TTFTDisplaySource     string `json:"ttft_display_source"`
 }
 
 func usageStatsCacheKey(filters usagestats.UsageLogFilters) string {
@@ -49,6 +53,10 @@ func usageStatsCacheKey(filters usagestats.UsageLogFilters) string {
 		NativeCompactionV2:    filters.NativeCompactionV2,
 		BillingType:           filters.BillingType,
 		UpstreamModelMismatch: filters.UpstreamModelMismatch,
+		PerformanceMetric:     filters.PerformanceMetric,
+		MinPerformanceMs:      filters.MinPerformanceMs,
+		MaxPerformanceMs:      filters.MaxPerformanceMs,
+		TTFTDisplaySource:     filters.TTFTDisplaySource,
 	})
 }
 

@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -16,11 +17,13 @@ func runAnthropicDetection(ctx context.Context, target *detectionTarget, model, 
 		probeAnthropicThinking(ctx, target, model),
 		probeAnthropicCitations(ctx, target, model),
 	}
-	if mode == detectionModeDeep {
+	if mode == detectionModeDeep || mode == detectionModeSource {
 		probes = append(probes,
 			probeAnthropicPromptCache(ctx, target, model),
 			probeAnthropicUndeclaredCache(ctx, target, model),
 			probeAnthropicContextManagement(ctx, target, model),
+			probeAnthropicThinkingSignature(ctx, target, model),
+			probeAnthropicThinkingSignatureStream(ctx, target, model),
 		)
 	} else {
 		probes = append(probes,
@@ -29,7 +32,218 @@ func runAnthropicDetection(ctx context.Context, target *detectionTarget, model, 
 			notApplicableProbe("anthropic.context_management", "Context Management", "Context", "标准检测不执行多轮 tool_result 清理探针；深度检测会执行"),
 		)
 	}
+	if mode != detectionModeDeep && mode != detectionModeSource {
+		probes = append(probes,
+			notApplicableProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "标准检测不执行三次请求的 thinking signature 回传与篡改负向探针；深度检测会执行"),
+			notApplicableProbe("anthropic.thinking_signature_stream", "流式 Signature Delta", "Streaming", "标准检测不执行 thinking signature delta 流式探针；深度检测会执行"),
+		)
+	}
 	return probes
+}
+
+func probeAnthropicThinkingSignature(ctx context.Context, target *detectionTarget, model string) detectionProbeResult {
+	firstBody := anthropicMessageBody(model, "Solve this small arithmetic check and keep the reasoning internal: what is 17 + 25? Reply with the exact token SIGNATURE_FIRST_OK.", 1024)
+	firstBody["thinking"] = map[string]any{"type": "enabled", "budget_tokens": 512}
+	first, firstErr := target.doJSON(ctx, detectionProtocolAnthropic, http.MethodPost, "/v1/messages", nil, firstBody)
+	firstEv := requestEvidence("Thinking Signature 首次响应", "thinking block 同时包含字符串 thinking 与 opaque signature 字段", first, target)
+	if firstErr != nil || first.StatusCode < 200 || first.StatusCode >= 300 {
+		return unavailableProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "首次 thinking 请求不可用："+classifyHTTPFailure(first, firstErr, target), firstEv)
+	}
+	if annotateAnthropicRefusal(first, target.apiKey, &firstEv) {
+		return anthropicRefusedProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "Thinking Signature 探针被模型安全策略拒绝，无法据此判断回传能力", firstEv)
+	}
+
+	firstRoot := parseJSONMap(first.Body)
+	content := sliceValue(firstRoot["content"])
+	thinkingIndex := -1
+	var signature string
+	for index, item := range content {
+		block := mapValue(item)
+		if stringValue(block["type"]) != "thinking" {
+			continue
+		}
+		thinkingIndex = index
+		signature = strings.TrimSpace(stringValue(block["signature"]))
+		if strings.TrimSpace(stringValue(block["thinking"])) == "" {
+			return failedProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "THINKING_BLOCK_SHAPE_MISMATCH", "返回了 thinking block，但 reasoning 文本为空", "服务端返回的 thinking block 缺少可验证的 thinking 字符串", .98, firstEv)
+		}
+		break
+	}
+	if thinkingIndex < 0 || signature == "" {
+		return inconclusiveProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "当前模型未返回带 signature 的 thinking block；不能据此声称签名能力失败", firstEv)
+	}
+	if !validThinkingSignatureShape(signature) {
+		return failedProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "THINKING_SIGNATURE_SHAPE_MISMATCH", "thinking signature 存在，但不是可回传的非空 opaque 字符串", "signature 含空白或控制字符；检测器不会猜测或自行实现签名算法", .99, firstEv)
+	}
+	firstEv.Actual = fmt.Sprintf("thinking_block=true, signature_present=true, signature_len=%d", len(signature))
+
+	assistantContent := cloneJSONValue(content)
+	if assistantContent == nil {
+		return inconclusiveProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "无法安全复制首次响应中的 content block，不能执行官方回传路径", firstEv)
+	}
+	baseUser := mapValue(sliceValue(firstBody["messages"])[0])
+	roundTripBody := map[string]any{
+		"model":      model,
+		"max_tokens": 256,
+		"thinking":   firstBody["thinking"],
+		"messages": []any{
+			baseUser,
+			map[string]any{"role": "assistant", "content": assistantContent},
+			map[string]any{"role": "user", "content": "Reply with the exact token SIGNATURE_ROUNDTRIP_OK."},
+		},
+	}
+	roundTrip, roundTripErr := target.doJSON(ctx, detectionProtocolAnthropic, http.MethodPost, "/v1/messages", nil, roundTripBody)
+	roundTripEv := requestEvidence("Thinking Signature 原样回传", "沿 Anthropic messages assistant content 官方回传路径返回 SIGNATURE_ROUNDTRIP_OK", roundTrip, target)
+
+	tamperedContent := cloneJSONValue(content)
+	if !tamperThinkingSignature(tamperedContent) {
+		return inconclusiveProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "无法构造签名篡改负向请求，不能将回传能力升级为来源证明", firstEv, roundTripEv)
+	}
+	tamperedBody := map[string]any{
+		"model":      model,
+		"max_tokens": 256,
+		"thinking":   firstBody["thinking"],
+		"messages": []any{
+			baseUser,
+			map[string]any{"role": "assistant", "content": tamperedContent},
+			map[string]any{"role": "user", "content": "Reply with the exact token SIGNATURE_TAMPERED_OK."},
+		},
+	}
+	tamperedResult, tamperedErr := target.doJSON(ctx, detectionProtocolAnthropic, http.MethodPost, "/v1/messages", nil, tamperedBody)
+	tamperedEv := requestEvidence("Thinking Signature 篡改负向", "篡改 signature 后官方接口应返回 HTTP 4xx", tamperedResult, target)
+
+	if annotateAnthropicRefusal(roundTrip, target.apiKey, &roundTripEv) || annotateAnthropicRefusal(tamperedResult, target.apiKey, &tamperedEv) {
+		return anthropicRefusedProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "Thinking Signature 回传探针被模型安全策略拒绝，无法据此判断签名校验", firstEv, roundTripEv, tamperedEv)
+	}
+	roundTripOK := roundTripErr == nil && roundTrip.StatusCode >= 200 && roundTrip.StatusCode < 300 && strings.Contains(extractAnthropicText(roundTrip.Body), "SIGNATURE_ROUNDTRIP_OK")
+	tamperedRejected := tamperedErr == nil && tamperedResult.StatusCode >= 400 && tamperedResult.StatusCode < 500
+	roundTripEv.Actual = fmt.Sprintf("roundtrip_ok=%t", roundTripOK)
+	tamperedEv.Actual = fmt.Sprintf("tampered_status=%d, rejected=%t", tamperedResult.StatusCode, tamperedRejected)
+	if roundTripOK && tamperedRejected {
+		return detectionProbeResult{ID: "anthropic.thinking_signature", Name: "Thinking Signature 回传", Category: "Reasoning", Status: "success", Confidence: 1, Summary: "thinking signature 存在、原样回传成功且篡改签名被官方请求路径拒绝；未执行自定义密码学验证", Evidence: []detectionEvidence{firstEv, roundTripEv, tamperedEv}}
+	}
+	if roundTripOK && tamperedErr == nil && tamperedResult.StatusCode >= 200 && tamperedResult.StatusCode < 300 {
+		result := failedProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "THINKING_SIGNATURE_NOT_VALIDATED", "原样回传成功，但篡改 signature 仍被接受", "兼容层可能丢弃 signature 或没有执行 Anthropic 官方回传校验", .995, firstEv, roundTripEv, tamperedEv)
+		result.Recommendations = []string{"对比实际 outbound assistant thinking block 是否保留 signature", "对照直连 Anthropic 的篡改签名 4xx 基准", "不要自行实现或猜测 signature 校验算法"}
+		return result
+	}
+	return inconclusiveProbe("anthropic.thinking_signature", "Thinking Signature 回传", "Reasoning", "首次 thinking block 存在，但原样回传或篡改负向请求未形成完整证据链", firstEv, roundTripEv, tamperedEv)
+}
+
+func probeAnthropicThinkingSignatureStream(ctx context.Context, target *detectionTarget, model string) detectionProbeResult {
+	body := anthropicMessageBody(model, "Reply with the exact token SIGNATURE_STREAM_OK.", 1024)
+	body["thinking"] = map[string]any{"type": "enabled", "budget_tokens": 512}
+	body["stream"] = true
+	result, requestErr := target.doJSON(ctx, detectionProtocolAnthropic, http.MethodPost, "/v1/messages", http.Header{"Accept": []string{"text/event-stream"}}, body)
+	ev := requestEvidence("流式 Thinking Signature Delta", "SSE 中同时出现 thinking_delta、signature_delta 和 message_stop", result, target)
+	if requestErr != nil || result.StatusCode < 200 || result.StatusCode >= 300 {
+		return unavailableProbe("anthropic.thinking_signature_stream", "流式 Signature Delta", "Streaming", "流式 thinking signature 探针不可用："+classifyHTTPFailure(result, requestErr, target), ev)
+	}
+	thinkingDelta, signatureDelta, messageStop := false, false, false
+	for _, event := range parseAnthropicStreamEvents(result.Body) {
+		if event.Event == "message_stop" || stringValue(event.Data["type"]) == "message_stop" {
+			messageStop = true
+		}
+		if event.Event != "content_block_delta" && stringValue(event.Data["type"]) != "content_block_delta" {
+			continue
+		}
+		delta := mapValue(event.Data["delta"])
+		switch stringValue(delta["type"]) {
+		case "thinking_delta":
+			thinkingDelta = thinkingDelta || strings.TrimSpace(stringValue(delta["thinking"])) != ""
+		case "signature_delta":
+			signatureDelta = signatureDelta || strings.TrimSpace(stringValue(delta["signature"])) != ""
+		}
+	}
+	ev.Actual = fmt.Sprintf("thinking_delta=%t, signature_delta=%t, message_stop=%t", thinkingDelta, signatureDelta, messageStop)
+	if thinkingDelta && signatureDelta && messageStop {
+		return detectionProbeResult{ID: "anthropic.thinking_signature_stream", Name: "流式 Signature Delta", Category: "Streaming", Status: "success", Confidence: 1, Summary: "Anthropic SSE 已返回 thinking_delta 与 signature_delta，且流式生命周期完整", Evidence: []detectionEvidence{ev}}
+	}
+	if thinkingDelta && !signatureDelta {
+		return inconclusiveProbe("anthropic.thinking_signature_stream", "流式 Signature Delta", "Streaming", "流式 thinking 内容存在，但没有可回传的 signature_delta；不能将其判为签名能力失败", ev)
+	}
+	return failedProbe("anthropic.thinking_signature_stream", "流式 Signature Delta", "Streaming", "THINKING_SIGNATURE_STREAM_MISMATCH", "流式响应没有形成可验证的 thinking/signature delta 事件链", ev.Actual, .98, ev)
+}
+
+func validThinkingSignatureShape(value string) bool {
+	if strings.TrimSpace(value) == "" {
+		return false
+	}
+	for _, char := range value {
+		if char < 0x21 || char == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func cloneJSONValue(value any) any {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil
+	}
+	var clone any
+	if err := json.Unmarshal(data, &clone); err != nil {
+		return nil
+	}
+	return clone
+}
+
+func tamperThinkingSignature(content any) bool {
+	blocks := sliceValue(content)
+	for _, item := range blocks {
+		block := mapValue(item)
+		if stringValue(block["type"]) != "thinking" {
+			continue
+		}
+		signature := stringValue(block["signature"])
+		if signature == "" {
+			return false
+		}
+		if len(signature) == 1 {
+			block["signature"] = signature + "x"
+		} else {
+			block["signature"] = signature[:len(signature)-1] + "x"
+		}
+		return true
+	}
+	return false
+}
+
+type anthropicStreamEvent struct {
+	Event string
+	Data  map[string]any
+}
+
+func parseAnthropicStreamEvents(body []byte) []anthropicStreamEvent {
+	lines := strings.Split(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n")
+	events := make([]anthropicStreamEvent, 0, 8)
+	var eventName string
+	var dataLines []string
+	flush := func() {
+		if len(dataLines) == 0 {
+			eventName = ""
+			return
+		}
+		var data map[string]any
+		if err := json.Unmarshal([]byte(strings.Join(dataLines, "\n")), &data); err == nil {
+			events = append(events, anthropicStreamEvent{Event: eventName, Data: data})
+		}
+		eventName = ""
+		dataLines = nil
+	}
+	for _, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "event:"):
+			eventName = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+		case strings.HasPrefix(line, "data:"):
+			dataLines = append(dataLines, strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+		case strings.TrimSpace(line) == "":
+			flush()
+		}
+	}
+	flush()
+	return events
 }
 
 func anthropicMessageBody(model string, prompt any, maxTokens int) map[string]any {
@@ -112,7 +326,7 @@ func probeAnthropicTools(ctx context.Context, target *detectionTarget, model str
 			if observedStopReason == "" {
 				observedStopReason = "<non-string>"
 			}
-			ev.Actual = "tool_use=sum_numbers, input.a=17, input.b=25, stop_reason=" + sanitizeDetectionText(observedStopReason, target.apiKey, 48)
+			ev.Actual = "tool_use=sum_numbers, input.a=17, input.b=25, stop_reason=" + target.redactText(observedStopReason, 48)
 			return detectionProbeResult{ID: "anthropic.tools", Name: "Tool Calling", Category: "Tools", Status: "partial", Confidence: .9, Summary: "工具和参数正确，但终止原因为非 tool_use", ReasonCode: "TOOL_TERMINATION_MISMATCH", Evidence: []detectionEvidence{ev}}
 		}
 		ev.Actual = "tool_use=sum_numbers, input.a=17, input.b=25"
@@ -394,7 +608,7 @@ func probeAnthropicContextManagement(ctx context.Context, target *detectionTarge
 	lower := strings.ToLower(text)
 	leaked := strings.Contains(text, sentinel) || strings.Contains(lower, "1013hpa") || strings.Contains(lower, "40%") || strings.Contains(lower, "8km/h") || strings.Contains(lower, "10km")
 	rejected := invalidErr == nil && invalid.StatusCode >= 400 && invalid.StatusCode < 500
-	validEv.Actual = fmt.Sprintf("applied_edits=%d, sentinel_or_weather_visible=%t, output=%s", len(applied), leaked, sanitizeDetectionText(text, target.apiKey, 220))
+	validEv.Actual = fmt.Sprintf("applied_edits=%d, sentinel_or_weather_visible=%t, output=%s", len(applied), leaked, target.redactText(text, 220))
 	if len(applied) > 0 && !leaked && rejected {
 		return detectionProbeResult{ID: "anthropic.context_management", Name: "Context Management", Category: "Context", Status: "success", Confidence: 1, Summary: "applied_edits、哨兵删除和非法字段拒绝三层证据全部通过", Evidence: []detectionEvidence{validEv, invalidEv}}
 	}

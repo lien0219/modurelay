@@ -203,6 +203,7 @@ type SystemSettings struct {
 
 	// Gateway forwarding behavior
 	OpenAITTFTMode                         string `json:"openai_ttft_mode"`
+	FastFirstTokenDisplayEnabled           bool   `json:"fast_first_token_display_enabled"`
 	EnableFingerprintUnification           bool   `json:"enable_fingerprint_unification"`
 	EnableMetadataPassthrough              bool   `json:"enable_metadata_passthrough"`
 	EnableCCHSigning                       bool   `json:"enable_cch_signing"`
@@ -541,6 +542,7 @@ type PublicSettings struct {
 	GitHubOAuthEnabled                   bool                     `json:"github_oauth_enabled"`
 	GoogleOAuthEnabled                   bool                     `json:"google_oauth_enabled"`
 	BackendModeEnabled                   bool                     `json:"backend_mode_enabled"`
+	MCPEnabled                           bool                     `json:"mcp_enabled"`
 	PaymentEnabled                       bool                     `json:"payment_enabled"`
 	PaymentBalanceDisabled               bool                     `json:"payment_balance_disabled"`
 	Version                              string                   `json:"version"`

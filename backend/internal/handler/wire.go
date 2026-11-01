@@ -48,6 +48,8 @@ func ProvideAdminHandlers(
 	complianceHandler *admin.ComplianceHandler,
 	auditLogHandler *admin.AuditLogHandler,
 	adminPlanCatalogHandler *AdminPlanCatalogHandler,
+	detectionCenterHandler *admin.DetectionCenterHandler,
+	officialPricingHandler *admin.OfficialPricingHandler,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
 	ollamaCloudUsage *service.OllamaCloudUsageService,
 	opencodeGoUsage *service.OpenCodeGoUsageService,
@@ -95,6 +97,8 @@ func ProvideAdminHandlers(
 		Compliance:             complianceHandler,
 		AuditLog:               auditLogHandler,
 		PlanCatalog:            adminPlanCatalogHandler,
+		DetectionCenter:        detectionCenterHandler,
+		OfficialPricing:        officialPricingHandler,
 	}
 }
 
@@ -189,6 +193,7 @@ func ProvideAdminSettingHandler(settingService *service.SettingService, emailSer
 func ProvideHandlers(
 	authHandler *AuthHandler,
 	userHandler *UserHandler,
+	mcpOAuthHandler *MCPOAuthHandler,
 	apiKeyHandler *APIKeyHandler,
 	usageHandler *UsageHandler,
 	redeemHandler *RedeemHandler,
@@ -223,6 +228,7 @@ func ProvideHandlers(
 	return &Handlers{
 		Auth:                authHandler,
 		User:                userHandler,
+		MCPOAuth:            mcpOAuthHandler,
 		APIKey:              apiKeyHandler,
 		Usage:               usageHandler,
 		Redeem:              redeemHandler,
@@ -258,6 +264,7 @@ var ProviderSet = wire.NewSet(
 	// Top-level handlers
 	NewAuthHandler,
 	NewUserHandler,
+	NewMCPOAuthHandler,
 	NewAPIKeyHandler,
 	NewUsageHandler,
 	NewRedeemHandler,
@@ -322,6 +329,8 @@ var ProviderSet = wire.NewSet(
 	admin.NewComplianceHandler,
 	admin.NewAuditLogHandler,
 	NewAdminPlanCatalogHandler,
+	admin.NewDetectionCenterHandler,
+	admin.NewOfficialPricingHandler,
 
 	// AdminHandlers and Handlers constructors
 	ProvideAdminHandlers,

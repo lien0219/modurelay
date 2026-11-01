@@ -229,7 +229,7 @@ const services = [
   { id: 'automation', icon: 'bolt' },
   { id: 'productivity', icon: 'trendingUp' },
   { id: 'workflow', icon: 'link' },
-  { id: 'distilledResources', icon: 'beaker' },
+  { id: 'knowledgeOrganization', icon: 'beaker' },
   { id: 'tokenAssets', icon: 'database' },
   { id: 'saas', icon: 'cube' },
   { id: 'knowledgeBase', icon: 'book' },

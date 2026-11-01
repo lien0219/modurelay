@@ -370,10 +370,6 @@ func (s *UpdateService) ListRollbackVersions(ctx context.Context) ([]RollbackVer
 	if s.deploymentMode == DeploymentModeDocker {
 		return s.listDockerRollbackVersions(ctx)
 	}
-	if s.deploymentMode != DeploymentModeBinary {
-		return []RollbackVersion{}, nil
-	}
-
 	releases, err := s.fetchRollbackCandidates(ctx)
 	if err != nil {
 		return nil, err
@@ -381,12 +377,25 @@ func (s *UpdateService) ListRollbackVersions(ctx context.Context) ([]RollbackVer
 
 	versions := make([]RollbackVersion, 0, len(releases))
 	for _, r := range releases {
-		versions = append(versions, RollbackVersion{
-			Version:     strings.TrimPrefix(r.TagName, "v"),
+		tag := strings.TrimSpace(r.TagName)
+		version := RollbackVersion{
+			Version:     strings.TrimPrefix(tag, "v"),
 			PublishedAt: r.PublishedAt,
 			HTMLURL:     r.HTMLURL,
 			Method:      RollbackMethodBinary,
-		})
+		}
+		if s.deploymentMode == DeploymentModeSource {
+			// Tags have already passed the strict stable-version filter. Commands
+			// are informational only; source mutations remain disabled in the API.
+			version.Method = RollbackMethodHostCommand
+			version.DeployCommand = fmt.Sprintf("git fetch origin tag %s\n"+
+				"git switch --detach refs/tags/%s\n"+
+				"pnpm --dir frontend install --frozen-lockfile\n"+
+				"pnpm --dir frontend run build\n"+
+				"cd backend\n"+
+				"go run -tags embed -ldflags=\"-X main.Version=%s\" ./cmd/server", tag, tag, version.Version)
+		}
+		versions = append(versions, version)
 	}
 	return versions, nil
 }

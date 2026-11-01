@@ -40,8 +40,8 @@
         <div
           v-if="dropdownOpen"
           ref="dropdownRef"
-          class="absolute left-0 z-50 mt-2 overflow-hidden whitespace-normal rounded-xl border border-gray-200 bg-white shadow-lg dark:border-dark-700 dark:bg-dark-800"
-          :class="rollbackPanelOpen && !isSourceDeployment ? 'w-80' : 'w-64'"
+          class="absolute left-0 z-50 mt-2 max-h-[calc(100dvh-6rem)] max-w-[calc(100vw-5rem)] overflow-y-auto whitespace-normal rounded-xl border border-gray-200 bg-white shadow-lg dark:border-dark-700 dark:bg-dark-800"
+          :class="rollbackPanelOpen ? 'w-80' : 'w-64'"
         >
           <!-- Header with refresh button -->
           <div
@@ -460,6 +460,7 @@
               >
                   <button
                     @click="toggleRollbackPanel"
+                    :aria-expanded="rollbackPanelOpen"
                     class="group flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-600 dark:text-dark-500 dark:hover:bg-dark-700/50 dark:hover:text-dark-300"
                   >
                     <span class="flex items-center gap-1.5">
@@ -477,7 +478,7 @@
 
                   <transition name="rollback">
                     <div v-if="rollbackPanelOpen" class="mt-2 space-y-2">
-                      <!-- Source build: online rollback unavailable, use git instead -->
+                      <!-- Source builds show history with manual Git/build commands. -->
                       <div
                         v-if="isSourceDeployment"
                         class="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-2 dark:border-blue-800/50 dark:bg-blue-900/20"
@@ -502,7 +503,7 @@
 
                       <!-- Loading versions -->
                       <div
-                        v-else-if="rollbackVersionsLoading"
+                        v-if="rollbackVersionsLoading"
                         class="flex items-center justify-center py-4"
                       >
                         <svg
@@ -560,6 +561,7 @@
                           :key="item.version"
                           @click="selectRollbackVersion(item.version)"
                           :disabled="rollingBack"
+                          :aria-pressed="selectedRollbackVersion === item.version"
                           class="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                           :class="
                             selectedRollbackVersion === item.version
@@ -603,27 +605,28 @@
                         <transition name="rollback">
                           <div v-if="selectedRollbackVersion" class="space-y-2">
                             <p
-                              v-if="isDockerDeployment"
+                              v-if="activeManualCommand"
                               class="px-0.5 text-[11px] text-gray-400 dark:text-dark-500"
                             >
                               {{ t('version.manualRollbackCommand') }}
                             </p>
 
-                            <!-- Docker rollback is executed by the host deployment script. -->
+                            <!-- Source and Docker deployments provide commands to run manually. -->
                             <div
-                              v-if="isDockerDeployment"
-                              class="overflow-hidden rounded-lg border border-gray-200 dark:border-dark-600"
+                              v-if="activeManualCommand"
+                              class="overflow-hidden rounded-lg border border-[var(--color-border)]"
                             >
                               <div
-                                class="flex items-center justify-between border-b border-gray-200 bg-gray-100 px-2 py-1.5 dark:border-dark-600 dark:bg-dark-700"
+                                class="flex items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface-soft)] px-2 py-1.5"
                               >
-                                <span class="text-[11px] font-medium text-gray-500 dark:text-dark-300">
-                                  {{ t('version.hostDeployCommand') }}
+                                <span class="min-w-0 text-xs font-medium text-[var(--color-text-secondary)]">
+                                  {{ isSourceDeployment ? t('version.sourceDeployCommand') : t('version.hostDeployCommand') }}
                                 </span>
                                 <button
                                   @click="copyToClipboard(activeManualCommand)"
-                                  class="flex items-center gap-1 rounded p-1 text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-600 dark:text-dark-400 dark:hover:bg-dark-600 dark:hover:text-dark-200"
-                                  :title="t('version.copyCommand')"
+                                  class="flex min-h-9 shrink-0 items-center gap-1 rounded px-2 text-xs text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-raised)]"
+                                  :title="copied ? t('version.copied') : t('version.copyCommand')"
+                                  :aria-label="copied ? t('version.copied') : t('version.copyCommand')"
                                 >
                                   <Icon
                                     :name="copied ? 'check' : 'copy'"
@@ -631,10 +634,11 @@
                                     :stroke-width="2"
                                     :class="copied ? 'text-green-500' : ''"
                                   />
+                                  {{ copied ? t('version.copied') : t('version.copyCommand') }}
                                 </button>
                               </div>
                               <code
-                                class="block select-all whitespace-pre-wrap break-all bg-gray-50 p-2.5 font-mono text-[10px] leading-relaxed text-gray-600 dark:bg-dark-900 dark:text-dark-300"
+                                class="block select-all whitespace-pre-wrap break-words bg-[var(--color-surface-soft)] p-2.5 font-mono text-xs leading-relaxed text-[var(--color-text-secondary)] [overflow-wrap:anywhere]"
                                 >{{ activeManualCommand }}</code
                               >
                             </div>
@@ -651,7 +655,9 @@
                               {{
                                 isDockerDeployment
                                   ? t('version.dockerRollbackWarning')
-                                  : t('version.rollbackWarning')
+                                  : isSourceDeployment
+                                    ? t('version.sourceRollbackWarning')
+                                    : t('version.rollbackWarning')
                               }}
                             </p>
 
@@ -901,10 +907,8 @@ function resetRollbackState() {
 async function toggleRollbackPanel() {
   if (!isAdmin.value) return
   rollbackPanelOpen.value = !rollbackPanelOpen.value
-  // Source builds only show a hint, no version list to fetch
   if (
     rollbackPanelOpen.value &&
-    !isSourceDeployment.value &&
     rollbackVersions.value.length === 0 &&
     !rollbackVersionsLoading.value
   ) {

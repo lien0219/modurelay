@@ -28780,6 +28780,7 @@ type GroupMutation struct {
 	adddefault_validity_days                *int
 	allow_image_generation                  *bool
 	allow_batch_image_generation            *bool
+	image_count_billing                     *bool
 	image_rate_independent                  *bool
 	image_rate_multiplier                   *float64
 	addimage_rate_multiplier                *float64
@@ -29962,6 +29963,42 @@ func (m *GroupMutation) OldAllowBatchImageGeneration(ctx context.Context) (v boo
 // ResetAllowBatchImageGeneration resets all changes to the "allow_batch_image_generation" field.
 func (m *GroupMutation) ResetAllowBatchImageGeneration() {
 	m.allow_batch_image_generation = nil
+}
+
+// SetImageCountBilling sets the "image_count_billing" field.
+func (m *GroupMutation) SetImageCountBilling(b bool) {
+	m.image_count_billing = &b
+}
+
+// ImageCountBilling returns the value of the "image_count_billing" field in the mutation.
+func (m *GroupMutation) ImageCountBilling() (r bool, exists bool) {
+	v := m.image_count_billing
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImageCountBilling returns the old "image_count_billing" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldImageCountBilling(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImageCountBilling is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImageCountBilling requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImageCountBilling: %w", err)
+	}
+	return oldValue.ImageCountBilling, nil
+}
+
+// ResetImageCountBilling resets all changes to the "image_count_billing" field.
+func (m *GroupMutation) ResetImageCountBilling() {
+	m.image_count_billing = nil
 }
 
 // SetImageRateIndependent sets the "image_rate_independent" field.
@@ -32629,7 +32666,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 67)
+	fields := make([]string, 0, 68)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -32695,6 +32732,9 @@ func (m *GroupMutation) Fields() []string {
 	}
 	if m.allow_batch_image_generation != nil {
 		fields = append(fields, group.FieldAllowBatchImageGeneration)
+	}
+	if m.image_count_billing != nil {
+		fields = append(fields, group.FieldImageCountBilling)
 	}
 	if m.image_rate_independent != nil {
 		fields = append(fields, group.FieldImageRateIndependent)
@@ -32883,6 +32923,8 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.AllowImageGeneration()
 	case group.FieldAllowBatchImageGeneration:
 		return m.AllowBatchImageGeneration()
+	case group.FieldImageCountBilling:
+		return m.ImageCountBilling()
 	case group.FieldImageRateIndependent:
 		return m.ImageRateIndependent()
 	case group.FieldImageRateMultiplier:
@@ -33026,6 +33068,8 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldAllowImageGeneration(ctx)
 	case group.FieldAllowBatchImageGeneration:
 		return m.OldAllowBatchImageGeneration(ctx)
+	case group.FieldImageCountBilling:
+		return m.OldImageCountBilling(ctx)
 	case group.FieldImageRateIndependent:
 		return m.OldImageRateIndependent(ctx)
 	case group.FieldImageRateMultiplier:
@@ -33278,6 +33322,13 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAllowBatchImageGeneration(v)
+		return nil
+	case group.FieldImageCountBilling:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImageCountBilling(v)
 		return nil
 	case group.FieldImageRateIndependent:
 		v, ok := value.(bool)
@@ -34170,6 +34221,9 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldAllowBatchImageGeneration:
 		m.ResetAllowBatchImageGeneration()
+		return nil
+	case group.FieldImageCountBilling:
+		m.ResetImageCountBilling()
 		return nil
 	case group.FieldImageRateIndependent:
 		m.ResetImageRateIndependent()
@@ -59339,6 +59393,18 @@ type UsageLogMutation struct {
 	addduration_ms               *int
 	first_token_ms               *int
 	addfirst_token_ms            *int
+	display_first_token_ms       *int
+	adddisplay_first_token_ms    *int
+	upstream_internal_ttft_ms    *int
+	addupstream_internal_ttft_ms *int
+	first_output_ms              *int
+	addfirst_output_ms           *int
+	upstream_header_ms           *int
+	addupstream_header_ms        *int
+	ttft_display_source          *string
+	upstream_ttft_source         *string
+	gateway_duration_ms          *int
+	addgateway_duration_ms       *int
 	user_agent                   *string
 	ip_address                   *string
 	image_count                  *int
@@ -61226,6 +61292,454 @@ func (m *UsageLogMutation) ResetFirstTokenMs() {
 	delete(m.clearedFields, usagelog.FieldFirstTokenMs)
 }
 
+// SetDisplayFirstTokenMs sets the "display_first_token_ms" field.
+func (m *UsageLogMutation) SetDisplayFirstTokenMs(i int) {
+	m.display_first_token_ms = &i
+	m.adddisplay_first_token_ms = nil
+}
+
+// DisplayFirstTokenMs returns the value of the "display_first_token_ms" field in the mutation.
+func (m *UsageLogMutation) DisplayFirstTokenMs() (r int, exists bool) {
+	v := m.display_first_token_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDisplayFirstTokenMs returns the old "display_first_token_ms" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldDisplayFirstTokenMs(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDisplayFirstTokenMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDisplayFirstTokenMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDisplayFirstTokenMs: %w", err)
+	}
+	return oldValue.DisplayFirstTokenMs, nil
+}
+
+// AddDisplayFirstTokenMs adds i to the "display_first_token_ms" field.
+func (m *UsageLogMutation) AddDisplayFirstTokenMs(i int) {
+	if m.adddisplay_first_token_ms != nil {
+		*m.adddisplay_first_token_ms += i
+	} else {
+		m.adddisplay_first_token_ms = &i
+	}
+}
+
+// AddedDisplayFirstTokenMs returns the value that was added to the "display_first_token_ms" field in this mutation.
+func (m *UsageLogMutation) AddedDisplayFirstTokenMs() (r int, exists bool) {
+	v := m.adddisplay_first_token_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearDisplayFirstTokenMs clears the value of the "display_first_token_ms" field.
+func (m *UsageLogMutation) ClearDisplayFirstTokenMs() {
+	m.display_first_token_ms = nil
+	m.adddisplay_first_token_ms = nil
+	m.clearedFields[usagelog.FieldDisplayFirstTokenMs] = struct{}{}
+}
+
+// DisplayFirstTokenMsCleared returns if the "display_first_token_ms" field was cleared in this mutation.
+func (m *UsageLogMutation) DisplayFirstTokenMsCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldDisplayFirstTokenMs]
+	return ok
+}
+
+// ResetDisplayFirstTokenMs resets all changes to the "display_first_token_ms" field.
+func (m *UsageLogMutation) ResetDisplayFirstTokenMs() {
+	m.display_first_token_ms = nil
+	m.adddisplay_first_token_ms = nil
+	delete(m.clearedFields, usagelog.FieldDisplayFirstTokenMs)
+}
+
+// SetUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field.
+func (m *UsageLogMutation) SetUpstreamInternalTtftMs(i int) {
+	m.upstream_internal_ttft_ms = &i
+	m.addupstream_internal_ttft_ms = nil
+}
+
+// UpstreamInternalTtftMs returns the value of the "upstream_internal_ttft_ms" field in the mutation.
+func (m *UsageLogMutation) UpstreamInternalTtftMs() (r int, exists bool) {
+	v := m.upstream_internal_ttft_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpstreamInternalTtftMs returns the old "upstream_internal_ttft_ms" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldUpstreamInternalTtftMs(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpstreamInternalTtftMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpstreamInternalTtftMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpstreamInternalTtftMs: %w", err)
+	}
+	return oldValue.UpstreamInternalTtftMs, nil
+}
+
+// AddUpstreamInternalTtftMs adds i to the "upstream_internal_ttft_ms" field.
+func (m *UsageLogMutation) AddUpstreamInternalTtftMs(i int) {
+	if m.addupstream_internal_ttft_ms != nil {
+		*m.addupstream_internal_ttft_ms += i
+	} else {
+		m.addupstream_internal_ttft_ms = &i
+	}
+}
+
+// AddedUpstreamInternalTtftMs returns the value that was added to the "upstream_internal_ttft_ms" field in this mutation.
+func (m *UsageLogMutation) AddedUpstreamInternalTtftMs() (r int, exists bool) {
+	v := m.addupstream_internal_ttft_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearUpstreamInternalTtftMs clears the value of the "upstream_internal_ttft_ms" field.
+func (m *UsageLogMutation) ClearUpstreamInternalTtftMs() {
+	m.upstream_internal_ttft_ms = nil
+	m.addupstream_internal_ttft_ms = nil
+	m.clearedFields[usagelog.FieldUpstreamInternalTtftMs] = struct{}{}
+}
+
+// UpstreamInternalTtftMsCleared returns if the "upstream_internal_ttft_ms" field was cleared in this mutation.
+func (m *UsageLogMutation) UpstreamInternalTtftMsCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldUpstreamInternalTtftMs]
+	return ok
+}
+
+// ResetUpstreamInternalTtftMs resets all changes to the "upstream_internal_ttft_ms" field.
+func (m *UsageLogMutation) ResetUpstreamInternalTtftMs() {
+	m.upstream_internal_ttft_ms = nil
+	m.addupstream_internal_ttft_ms = nil
+	delete(m.clearedFields, usagelog.FieldUpstreamInternalTtftMs)
+}
+
+// SetFirstOutputMs sets the "first_output_ms" field.
+func (m *UsageLogMutation) SetFirstOutputMs(i int) {
+	m.first_output_ms = &i
+	m.addfirst_output_ms = nil
+}
+
+// FirstOutputMs returns the value of the "first_output_ms" field in the mutation.
+func (m *UsageLogMutation) FirstOutputMs() (r int, exists bool) {
+	v := m.first_output_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFirstOutputMs returns the old "first_output_ms" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldFirstOutputMs(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFirstOutputMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFirstOutputMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFirstOutputMs: %w", err)
+	}
+	return oldValue.FirstOutputMs, nil
+}
+
+// AddFirstOutputMs adds i to the "first_output_ms" field.
+func (m *UsageLogMutation) AddFirstOutputMs(i int) {
+	if m.addfirst_output_ms != nil {
+		*m.addfirst_output_ms += i
+	} else {
+		m.addfirst_output_ms = &i
+	}
+}
+
+// AddedFirstOutputMs returns the value that was added to the "first_output_ms" field in this mutation.
+func (m *UsageLogMutation) AddedFirstOutputMs() (r int, exists bool) {
+	v := m.addfirst_output_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearFirstOutputMs clears the value of the "first_output_ms" field.
+func (m *UsageLogMutation) ClearFirstOutputMs() {
+	m.first_output_ms = nil
+	m.addfirst_output_ms = nil
+	m.clearedFields[usagelog.FieldFirstOutputMs] = struct{}{}
+}
+
+// FirstOutputMsCleared returns if the "first_output_ms" field was cleared in this mutation.
+func (m *UsageLogMutation) FirstOutputMsCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldFirstOutputMs]
+	return ok
+}
+
+// ResetFirstOutputMs resets all changes to the "first_output_ms" field.
+func (m *UsageLogMutation) ResetFirstOutputMs() {
+	m.first_output_ms = nil
+	m.addfirst_output_ms = nil
+	delete(m.clearedFields, usagelog.FieldFirstOutputMs)
+}
+
+// SetUpstreamHeaderMs sets the "upstream_header_ms" field.
+func (m *UsageLogMutation) SetUpstreamHeaderMs(i int) {
+	m.upstream_header_ms = &i
+	m.addupstream_header_ms = nil
+}
+
+// UpstreamHeaderMs returns the value of the "upstream_header_ms" field in the mutation.
+func (m *UsageLogMutation) UpstreamHeaderMs() (r int, exists bool) {
+	v := m.upstream_header_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpstreamHeaderMs returns the old "upstream_header_ms" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldUpstreamHeaderMs(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpstreamHeaderMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpstreamHeaderMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpstreamHeaderMs: %w", err)
+	}
+	return oldValue.UpstreamHeaderMs, nil
+}
+
+// AddUpstreamHeaderMs adds i to the "upstream_header_ms" field.
+func (m *UsageLogMutation) AddUpstreamHeaderMs(i int) {
+	if m.addupstream_header_ms != nil {
+		*m.addupstream_header_ms += i
+	} else {
+		m.addupstream_header_ms = &i
+	}
+}
+
+// AddedUpstreamHeaderMs returns the value that was added to the "upstream_header_ms" field in this mutation.
+func (m *UsageLogMutation) AddedUpstreamHeaderMs() (r int, exists bool) {
+	v := m.addupstream_header_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearUpstreamHeaderMs clears the value of the "upstream_header_ms" field.
+func (m *UsageLogMutation) ClearUpstreamHeaderMs() {
+	m.upstream_header_ms = nil
+	m.addupstream_header_ms = nil
+	m.clearedFields[usagelog.FieldUpstreamHeaderMs] = struct{}{}
+}
+
+// UpstreamHeaderMsCleared returns if the "upstream_header_ms" field was cleared in this mutation.
+func (m *UsageLogMutation) UpstreamHeaderMsCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldUpstreamHeaderMs]
+	return ok
+}
+
+// ResetUpstreamHeaderMs resets all changes to the "upstream_header_ms" field.
+func (m *UsageLogMutation) ResetUpstreamHeaderMs() {
+	m.upstream_header_ms = nil
+	m.addupstream_header_ms = nil
+	delete(m.clearedFields, usagelog.FieldUpstreamHeaderMs)
+}
+
+// SetTtftDisplaySource sets the "ttft_display_source" field.
+func (m *UsageLogMutation) SetTtftDisplaySource(s string) {
+	m.ttft_display_source = &s
+}
+
+// TtftDisplaySource returns the value of the "ttft_display_source" field in the mutation.
+func (m *UsageLogMutation) TtftDisplaySource() (r string, exists bool) {
+	v := m.ttft_display_source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTtftDisplaySource returns the old "ttft_display_source" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldTtftDisplaySource(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTtftDisplaySource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTtftDisplaySource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTtftDisplaySource: %w", err)
+	}
+	return oldValue.TtftDisplaySource, nil
+}
+
+// ClearTtftDisplaySource clears the value of the "ttft_display_source" field.
+func (m *UsageLogMutation) ClearTtftDisplaySource() {
+	m.ttft_display_source = nil
+	m.clearedFields[usagelog.FieldTtftDisplaySource] = struct{}{}
+}
+
+// TtftDisplaySourceCleared returns if the "ttft_display_source" field was cleared in this mutation.
+func (m *UsageLogMutation) TtftDisplaySourceCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldTtftDisplaySource]
+	return ok
+}
+
+// ResetTtftDisplaySource resets all changes to the "ttft_display_source" field.
+func (m *UsageLogMutation) ResetTtftDisplaySource() {
+	m.ttft_display_source = nil
+	delete(m.clearedFields, usagelog.FieldTtftDisplaySource)
+}
+
+// SetUpstreamTtftSource sets the "upstream_ttft_source" field.
+func (m *UsageLogMutation) SetUpstreamTtftSource(s string) {
+	m.upstream_ttft_source = &s
+}
+
+// UpstreamTtftSource returns the value of the "upstream_ttft_source" field in the mutation.
+func (m *UsageLogMutation) UpstreamTtftSource() (r string, exists bool) {
+	v := m.upstream_ttft_source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpstreamTtftSource returns the old "upstream_ttft_source" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldUpstreamTtftSource(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpstreamTtftSource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpstreamTtftSource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpstreamTtftSource: %w", err)
+	}
+	return oldValue.UpstreamTtftSource, nil
+}
+
+// ClearUpstreamTtftSource clears the value of the "upstream_ttft_source" field.
+func (m *UsageLogMutation) ClearUpstreamTtftSource() {
+	m.upstream_ttft_source = nil
+	m.clearedFields[usagelog.FieldUpstreamTtftSource] = struct{}{}
+}
+
+// UpstreamTtftSourceCleared returns if the "upstream_ttft_source" field was cleared in this mutation.
+func (m *UsageLogMutation) UpstreamTtftSourceCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldUpstreamTtftSource]
+	return ok
+}
+
+// ResetUpstreamTtftSource resets all changes to the "upstream_ttft_source" field.
+func (m *UsageLogMutation) ResetUpstreamTtftSource() {
+	m.upstream_ttft_source = nil
+	delete(m.clearedFields, usagelog.FieldUpstreamTtftSource)
+}
+
+// SetGatewayDurationMs sets the "gateway_duration_ms" field.
+func (m *UsageLogMutation) SetGatewayDurationMs(i int) {
+	m.gateway_duration_ms = &i
+	m.addgateway_duration_ms = nil
+}
+
+// GatewayDurationMs returns the value of the "gateway_duration_ms" field in the mutation.
+func (m *UsageLogMutation) GatewayDurationMs() (r int, exists bool) {
+	v := m.gateway_duration_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGatewayDurationMs returns the old "gateway_duration_ms" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldGatewayDurationMs(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGatewayDurationMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGatewayDurationMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGatewayDurationMs: %w", err)
+	}
+	return oldValue.GatewayDurationMs, nil
+}
+
+// AddGatewayDurationMs adds i to the "gateway_duration_ms" field.
+func (m *UsageLogMutation) AddGatewayDurationMs(i int) {
+	if m.addgateway_duration_ms != nil {
+		*m.addgateway_duration_ms += i
+	} else {
+		m.addgateway_duration_ms = &i
+	}
+}
+
+// AddedGatewayDurationMs returns the value that was added to the "gateway_duration_ms" field in this mutation.
+func (m *UsageLogMutation) AddedGatewayDurationMs() (r int, exists bool) {
+	v := m.addgateway_duration_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearGatewayDurationMs clears the value of the "gateway_duration_ms" field.
+func (m *UsageLogMutation) ClearGatewayDurationMs() {
+	m.gateway_duration_ms = nil
+	m.addgateway_duration_ms = nil
+	m.clearedFields[usagelog.FieldGatewayDurationMs] = struct{}{}
+}
+
+// GatewayDurationMsCleared returns if the "gateway_duration_ms" field was cleared in this mutation.
+func (m *UsageLogMutation) GatewayDurationMsCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldGatewayDurationMs]
+	return ok
+}
+
+// ResetGatewayDurationMs resets all changes to the "gateway_duration_ms" field.
+func (m *UsageLogMutation) ResetGatewayDurationMs() {
+	m.gateway_duration_ms = nil
+	m.addgateway_duration_ms = nil
+	delete(m.clearedFields, usagelog.FieldGatewayDurationMs)
+}
+
 // SetUserAgent sets the "user_agent" field.
 func (m *UsageLogMutation) SetUserAgent(s string) {
 	m.user_agent = &s
@@ -62041,7 +62555,7 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 47)
+	fields := make([]string, 0, 54)
 	if m.user != nil {
 		fields = append(fields, usagelog.FieldUserID)
 	}
@@ -62143,6 +62657,27 @@ func (m *UsageLogMutation) Fields() []string {
 	}
 	if m.first_token_ms != nil {
 		fields = append(fields, usagelog.FieldFirstTokenMs)
+	}
+	if m.display_first_token_ms != nil {
+		fields = append(fields, usagelog.FieldDisplayFirstTokenMs)
+	}
+	if m.upstream_internal_ttft_ms != nil {
+		fields = append(fields, usagelog.FieldUpstreamInternalTtftMs)
+	}
+	if m.first_output_ms != nil {
+		fields = append(fields, usagelog.FieldFirstOutputMs)
+	}
+	if m.upstream_header_ms != nil {
+		fields = append(fields, usagelog.FieldUpstreamHeaderMs)
+	}
+	if m.ttft_display_source != nil {
+		fields = append(fields, usagelog.FieldTtftDisplaySource)
+	}
+	if m.upstream_ttft_source != nil {
+		fields = append(fields, usagelog.FieldUpstreamTtftSource)
+	}
+	if m.gateway_duration_ms != nil {
+		fields = append(fields, usagelog.FieldGatewayDurationMs)
 	}
 	if m.user_agent != nil {
 		fields = append(fields, usagelog.FieldUserAgent)
@@ -62259,6 +62794,20 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.DurationMs()
 	case usagelog.FieldFirstTokenMs:
 		return m.FirstTokenMs()
+	case usagelog.FieldDisplayFirstTokenMs:
+		return m.DisplayFirstTokenMs()
+	case usagelog.FieldUpstreamInternalTtftMs:
+		return m.UpstreamInternalTtftMs()
+	case usagelog.FieldFirstOutputMs:
+		return m.FirstOutputMs()
+	case usagelog.FieldUpstreamHeaderMs:
+		return m.UpstreamHeaderMs()
+	case usagelog.FieldTtftDisplaySource:
+		return m.TtftDisplaySource()
+	case usagelog.FieldUpstreamTtftSource:
+		return m.UpstreamTtftSource()
+	case usagelog.FieldGatewayDurationMs:
+		return m.GatewayDurationMs()
 	case usagelog.FieldUserAgent:
 		return m.UserAgent()
 	case usagelog.FieldIPAddress:
@@ -62362,6 +62911,20 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldDurationMs(ctx)
 	case usagelog.FieldFirstTokenMs:
 		return m.OldFirstTokenMs(ctx)
+	case usagelog.FieldDisplayFirstTokenMs:
+		return m.OldDisplayFirstTokenMs(ctx)
+	case usagelog.FieldUpstreamInternalTtftMs:
+		return m.OldUpstreamInternalTtftMs(ctx)
+	case usagelog.FieldFirstOutputMs:
+		return m.OldFirstOutputMs(ctx)
+	case usagelog.FieldUpstreamHeaderMs:
+		return m.OldUpstreamHeaderMs(ctx)
+	case usagelog.FieldTtftDisplaySource:
+		return m.OldTtftDisplaySource(ctx)
+	case usagelog.FieldUpstreamTtftSource:
+		return m.OldUpstreamTtftSource(ctx)
+	case usagelog.FieldGatewayDurationMs:
+		return m.OldGatewayDurationMs(ctx)
 	case usagelog.FieldUserAgent:
 		return m.OldUserAgent(ctx)
 	case usagelog.FieldIPAddress:
@@ -62635,6 +63198,55 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetFirstTokenMs(v)
 		return nil
+	case usagelog.FieldDisplayFirstTokenMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDisplayFirstTokenMs(v)
+		return nil
+	case usagelog.FieldUpstreamInternalTtftMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpstreamInternalTtftMs(v)
+		return nil
+	case usagelog.FieldFirstOutputMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFirstOutputMs(v)
+		return nil
+	case usagelog.FieldUpstreamHeaderMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpstreamHeaderMs(v)
+		return nil
+	case usagelog.FieldTtftDisplaySource:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTtftDisplaySource(v)
+		return nil
+	case usagelog.FieldUpstreamTtftSource:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpstreamTtftSource(v)
+		return nil
+	case usagelog.FieldGatewayDurationMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGatewayDurationMs(v)
+		return nil
 	case usagelog.FieldUserAgent:
 		v, ok := value.(string)
 		if !ok {
@@ -62788,6 +63400,21 @@ func (m *UsageLogMutation) AddedFields() []string {
 	if m.addfirst_token_ms != nil {
 		fields = append(fields, usagelog.FieldFirstTokenMs)
 	}
+	if m.adddisplay_first_token_ms != nil {
+		fields = append(fields, usagelog.FieldDisplayFirstTokenMs)
+	}
+	if m.addupstream_internal_ttft_ms != nil {
+		fields = append(fields, usagelog.FieldUpstreamInternalTtftMs)
+	}
+	if m.addfirst_output_ms != nil {
+		fields = append(fields, usagelog.FieldFirstOutputMs)
+	}
+	if m.addupstream_header_ms != nil {
+		fields = append(fields, usagelog.FieldUpstreamHeaderMs)
+	}
+	if m.addgateway_duration_ms != nil {
+		fields = append(fields, usagelog.FieldGatewayDurationMs)
+	}
 	if m.addimage_count != nil {
 		fields = append(fields, usagelog.FieldImageCount)
 	}
@@ -62841,6 +63468,16 @@ func (m *UsageLogMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedDurationMs()
 	case usagelog.FieldFirstTokenMs:
 		return m.AddedFirstTokenMs()
+	case usagelog.FieldDisplayFirstTokenMs:
+		return m.AddedDisplayFirstTokenMs()
+	case usagelog.FieldUpstreamInternalTtftMs:
+		return m.AddedUpstreamInternalTtftMs()
+	case usagelog.FieldFirstOutputMs:
+		return m.AddedFirstOutputMs()
+	case usagelog.FieldUpstreamHeaderMs:
+		return m.AddedUpstreamHeaderMs()
+	case usagelog.FieldGatewayDurationMs:
+		return m.AddedGatewayDurationMs()
 	case usagelog.FieldImageCount:
 		return m.AddedImageCount()
 	case usagelog.FieldVideoCount:
@@ -62982,6 +63619,41 @@ func (m *UsageLogMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddFirstTokenMs(v)
 		return nil
+	case usagelog.FieldDisplayFirstTokenMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDisplayFirstTokenMs(v)
+		return nil
+	case usagelog.FieldUpstreamInternalTtftMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUpstreamInternalTtftMs(v)
+		return nil
+	case usagelog.FieldFirstOutputMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFirstOutputMs(v)
+		return nil
+	case usagelog.FieldUpstreamHeaderMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUpstreamHeaderMs(v)
+		return nil
+	case usagelog.FieldGatewayDurationMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddGatewayDurationMs(v)
+		return nil
 	case usagelog.FieldImageCount:
 		v, ok := value.(int)
 		if !ok {
@@ -63049,6 +63721,27 @@ func (m *UsageLogMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(usagelog.FieldFirstTokenMs) {
 		fields = append(fields, usagelog.FieldFirstTokenMs)
+	}
+	if m.FieldCleared(usagelog.FieldDisplayFirstTokenMs) {
+		fields = append(fields, usagelog.FieldDisplayFirstTokenMs)
+	}
+	if m.FieldCleared(usagelog.FieldUpstreamInternalTtftMs) {
+		fields = append(fields, usagelog.FieldUpstreamInternalTtftMs)
+	}
+	if m.FieldCleared(usagelog.FieldFirstOutputMs) {
+		fields = append(fields, usagelog.FieldFirstOutputMs)
+	}
+	if m.FieldCleared(usagelog.FieldUpstreamHeaderMs) {
+		fields = append(fields, usagelog.FieldUpstreamHeaderMs)
+	}
+	if m.FieldCleared(usagelog.FieldTtftDisplaySource) {
+		fields = append(fields, usagelog.FieldTtftDisplaySource)
+	}
+	if m.FieldCleared(usagelog.FieldUpstreamTtftSource) {
+		fields = append(fields, usagelog.FieldUpstreamTtftSource)
+	}
+	if m.FieldCleared(usagelog.FieldGatewayDurationMs) {
+		fields = append(fields, usagelog.FieldGatewayDurationMs)
 	}
 	if m.FieldCleared(usagelog.FieldUserAgent) {
 		fields = append(fields, usagelog.FieldUserAgent)
@@ -63129,6 +63822,27 @@ func (m *UsageLogMutation) ClearField(name string) error {
 		return nil
 	case usagelog.FieldFirstTokenMs:
 		m.ClearFirstTokenMs()
+		return nil
+	case usagelog.FieldDisplayFirstTokenMs:
+		m.ClearDisplayFirstTokenMs()
+		return nil
+	case usagelog.FieldUpstreamInternalTtftMs:
+		m.ClearUpstreamInternalTtftMs()
+		return nil
+	case usagelog.FieldFirstOutputMs:
+		m.ClearFirstOutputMs()
+		return nil
+	case usagelog.FieldUpstreamHeaderMs:
+		m.ClearUpstreamHeaderMs()
+		return nil
+	case usagelog.FieldTtftDisplaySource:
+		m.ClearTtftDisplaySource()
+		return nil
+	case usagelog.FieldUpstreamTtftSource:
+		m.ClearUpstreamTtftSource()
+		return nil
+	case usagelog.FieldGatewayDurationMs:
+		m.ClearGatewayDurationMs()
 		return nil
 	case usagelog.FieldUserAgent:
 		m.ClearUserAgent()
@@ -63266,6 +63980,27 @@ func (m *UsageLogMutation) ResetField(name string) error {
 		return nil
 	case usagelog.FieldFirstTokenMs:
 		m.ResetFirstTokenMs()
+		return nil
+	case usagelog.FieldDisplayFirstTokenMs:
+		m.ResetDisplayFirstTokenMs()
+		return nil
+	case usagelog.FieldUpstreamInternalTtftMs:
+		m.ResetUpstreamInternalTtftMs()
+		return nil
+	case usagelog.FieldFirstOutputMs:
+		m.ResetFirstOutputMs()
+		return nil
+	case usagelog.FieldUpstreamHeaderMs:
+		m.ResetUpstreamHeaderMs()
+		return nil
+	case usagelog.FieldTtftDisplaySource:
+		m.ResetTtftDisplaySource()
+		return nil
+	case usagelog.FieldUpstreamTtftSource:
+		m.ResetUpstreamTtftSource()
+		return nil
+	case usagelog.FieldGatewayDurationMs:
+		m.ResetGatewayDurationMs()
 		return nil
 	case usagelog.FieldUserAgent:
 		m.ResetUserAgent()

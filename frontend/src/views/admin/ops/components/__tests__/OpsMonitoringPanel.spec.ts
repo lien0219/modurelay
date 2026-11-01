@@ -120,6 +120,12 @@ describe('cluster monitoring source and data semantics', () => {
     expect(wrapper.get('[data-testid="monitor-filter-pod"]').text()).toContain('new-pod')
     expect(wrapper.get('[data-testid="monitor-filter-pod"]').text()).not.toContain('stale-pod')
   })
+  it('forwards the dashboard refresh token to billing monitoring', async () => {
+    const wrapper = shallowMount(OpsMonitoringPanel, { props: { refreshToken: 0 } })
+    await flushPromises()
+    await wrapper.setProps({ refreshToken: 3 })
+    expect(wrapper.findComponent({ name: 'OpsBillingHealth' }).props('refreshToken')).toBe(3)
+  })
   it('does not apply the application metrics Service to an external Ingress query', async () => {
     const scope = { cluster: 'west', namespace: 'prod', service: 'modurelay-metrics' }
     getCapabilities.mockResolvedValue({ ...capability, mode: 'kubernetes', kubernetes: true, resource_scope: scope, sources: ['app', 'ingress', 'external_ingress'], external_ingress_adapter: 'nginx' })

@@ -52,6 +52,7 @@ func SkipAudit(c *gin.Context) {
 // scalar, non-secret operation summaries. Request bodies and arbitrary maps
 // are never accepted through this channel.
 var auditExtraAllowedKeys = map[string]struct{}{
+	"mcp_grant_id": {}, "mcp_tool": {},
 	"result": {}, "error_code": {}, "enabled": {}, "blocking_enabled": {},
 	"config_version": {}, "endpoint_count": {}, "scanner_count": {},
 	"all_groups": {}, "group_count": {}, "guard_endpoint_id": {},
@@ -111,19 +112,22 @@ func truncateAuditExtraString(value string, limit int) string {
 
 // auditSensitiveReads 需要审计的敏感 GET 读取（method+FullPath → 动作名）。
 var auditSensitiveReads = map[string]string{
-	"GET /api/v1/admin/invoices/:id/document":     "admin.invoices.document.read",
-	"GET /api/v1/admin/invoices/:id/account":      "admin.invoices.account.read",
-	"GET /api/v1/admin/invoices/export":           "admin.invoices.export",
-	"GET /api/v1/admin/invoices/:id":              "admin.invoices.read",
-	"GET /api/v1/admin/accounts/data":             "admin.accounts.export",
-	"GET /api/v1/admin/proxies/data":              "admin.proxies.export",
-	"GET /api/v1/admin/redeem-codes/export":       "admin.redeem_codes.export",
-	"GET /api/v1/admin/backups/:id/download-url":  "admin.backups.download",
-	"GET /api/v1/admin/settings/admin-api-key":    "admin.admin_api_key.read",
-	"GET /api/v1/admin/users/:id/api-keys":        "admin.users.api_keys.read",
-	"GET /api/v1/admin/groups/:id/api-keys":       "admin.groups.api_keys.read",
-	"GET /api/v1/admin/backups/s3-config":         "admin.backups.s3_config.read",
-	"GET /api/v1/admin/data-management/s3/config": "admin.data_management.s3_config.read",
+	"GET /api/v1/admin/invoices/:id/document":               "admin.invoices.document.read",
+	"GET /api/v1/admin/invoices/:id/account":                "admin.invoices.account.read",
+	"GET /api/v1/admin/invoices/export":                     "admin.invoices.export",
+	"GET /api/v1/admin/invoices/:id":                        "admin.invoices.read",
+	"GET /api/v1/admin/accounts/data":                       "admin.accounts.export",
+	"GET /api/v1/admin/proxies/data":                        "admin.proxies.export",
+	"GET /api/v1/admin/redeem-codes/export":                 "admin.redeem_codes.export",
+	"GET /api/v1/admin/backups/:id/download-url":            "admin.backups.download",
+	"GET /api/v1/admin/settings/admin-api-key":              "admin.admin_api_key.read",
+	"GET /api/v1/admin/users/:id/api-keys":                  "admin.users.api_keys.read",
+	"GET /api/v1/admin/groups/:id/api-keys":                 "admin.groups.api_keys.read",
+	"GET /api/v1/admin/backups/s3-config":                   "admin.backups.s3_config.read",
+	"GET /api/v1/admin/data-management/s3/config":           "admin.data_management.s3_config.read",
+	"GET /api/v1/admin/detection-center/history":            "admin.detection_center.history.list",
+	"GET /api/v1/admin/detection-center/history/:id":        "admin.detection_center.history.read",
+	"GET /api/v1/admin/detection-center/history/:id/export": "admin.detection_center.history.export",
 }
 
 // auditActionOverrides 变更类请求的动作名精确映射（未命中时自动推导）。
@@ -147,6 +151,7 @@ var auditActionOverrides = map[string]string{
 	"PUT /api/v1/admin/settings/login-security":               "admin.login_security.update",
 	"PUT /api/v1/admin/prompt-audit/config":                   "admin.prompt_audit.config.update",
 	"POST /api/v1/admin/prompt-audit/endpoints/probe":         "admin.prompt_audit.endpoint.probe",
+	"POST /api/v1/admin/detection-center/compare":             "admin.detection_center.compare",
 	"DELETE /api/v1/admin/prompt-audit/events/:id":            "admin.prompt_audit.event.delete",
 	"POST /api/v1/admin/prompt-audit/events/batch-delete":     "admin.prompt_audit.events.batch_delete",
 	"POST /api/v1/admin/prompt-audit/events/delete-preview":   "admin.prompt_audit.events.delete_preview",
@@ -167,7 +172,10 @@ var auditBodyOmittedRoutes = map[string]struct{}{
 	"PUT /api/v1/admin/prompt-audit/config":                     {},
 	"POST /api/v1/admin/prompt-audit/endpoints/probe":           {},
 	"POST /api/v1/admin/detection-center/discover":              {},
+	"POST /api/v1/admin/official-pricing/models/discover":       {},
+	"POST /api/v1/admin/official-pricing/xai/sync":              {},
 	"POST /api/v1/admin/detection-center/run":                   {},
+	"POST /api/v1/admin/detection-center/compare":               {},
 	"DELETE /api/v1/admin/prompt-audit/events/:id":              {},
 	"POST /api/v1/admin/prompt-audit/events/batch-delete":       {},
 	"POST /api/v1/admin/prompt-audit/events/delete-preview":     {},
@@ -175,7 +183,7 @@ var auditBodyOmittedRoutes = map[string]struct{}{
 }
 
 // NewAuditLogMiddleware 创建审计中间件。
-// 记录范围：变更类请求（POST/PUT/PATCH/DELETE）+ 白名单内的敏感 GET 读取。
+// 记录范围：变更类请求（POST/PUT/PATCH/DELETE）+ 白名单内的敏感 GET 读取 + MCP OAuth 的全部读取。
 // 挂载位置：admin / user / admin-payment 组挂在各自认证中间件之后（只审计已认证请求，
 // 未过认证的 401/403 不入库）；auth 组（登录/注册/刷新）无前置认证，天然记录失败尝试。
 func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddleware {
@@ -194,6 +202,10 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 			if v, ok := auditSensitiveReads[routeKey]; ok {
 				record = true
 				action = v
+			} else if c.GetString("auth_method") == service.AuditAuthMethodMCPOAuth {
+				// Machine credentials can read user data in bulk; every MCP tool
+				// call is attributable to its grant via audit extra fields.
+				record = true
 			}
 		}
 		if !record {

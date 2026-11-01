@@ -44,6 +44,8 @@ type AdminHandlers struct {
 	Compliance             *admin.ComplianceHandler
 	AuditLog               *admin.AuditLogHandler
 	PlanCatalog            *AdminPlanCatalogHandler
+	DetectionCenter        *admin.DetectionCenterHandler
+	OfficialPricing        *admin.OfficialPricingHandler
 }
 
 // Handlers contains all HTTP handlers
@@ -51,6 +53,7 @@ type Handlers struct {
 	Invoice             *InvoiceHandler
 	Auth                *AuthHandler
 	User                *UserHandler
+	MCPOAuth            *MCPOAuthHandler
 	APIKey              *APIKeyHandler
 	Usage               *UsageHandler
 	Redeem              *RedeemHandler

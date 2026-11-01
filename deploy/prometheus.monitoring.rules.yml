@@ -33,9 +33,9 @@ groups:
           severity: critical
         annotations:
           summary: "ModuRelay 后台监控任务成功心跳已过期"
-          description: "检查 collector/evaluator 和共享数据库；如更改评估间隔，请同步调整阈值。"
+          description: "检查 collector、evaluator、billing reconciliation 和共享数据库；如更改采集或评估间隔，请同步调整阈值。"
       - alert: ModuRelayOpsHeartbeatMissing
-        expr: absent(modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_metrics_collector"}) or absent(modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_alert_evaluator"})
+        expr: absent(modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_metrics_collector"}) or absent(modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_alert_evaluator"}) or absent(modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_billing_reconciliation"})
         for: 2m
         labels:
           severity: critical

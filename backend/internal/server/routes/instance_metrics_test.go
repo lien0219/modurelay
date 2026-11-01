@@ -38,7 +38,7 @@ func (s *monitoringMetricsSourceStub) DatabaseInstanceCapacity(context.Context) 
 	return s.capacity
 }
 func (s *monitoringMetricsSourceStub) MonitoringJobHeartbeats(context.Context) (map[string]float64, error) {
-	return map[string]float64{"ops_metrics_collector": 123, "unexpected_secret_label": 99}, nil
+	return map[string]float64{"ops_metrics_collector": 123, "ops_billing_reconciliation": 456, "unexpected_secret_label": 99}, nil
 }
 
 func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) {
@@ -77,6 +77,7 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	require.NotContains(t, shared, "modurelay_redis_instance_connections", "Unknown capacity must be absent, not zero")
 	require.NotContains(t, shared, "modurelay_db_pool_wait_total")
 	require.Contains(t, shared, `modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_metrics_collector"} 123`)
+	require.Contains(t, shared, `modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_billing_reconciliation"} 456`)
 }
 
 func TestInstanceMetricsAuthenticatedDuringDrainWithoutSharedDependencies(t *testing.T) {

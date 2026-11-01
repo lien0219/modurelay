@@ -7,12 +7,20 @@ const { getBillingHealth, recheckBillingOperation, acknowledgeBillingRecordingGa
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/api/admin/ops', () => ({ opsAPI: { getBillingHealth, recheckBillingOperation, acknowledgeBillingRecordingGap } }))
 enableAutoUnmount(afterEach)
-beforeEach(() => { vi.resetAllMocks() })
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(new Date(resolvedAt))
+})
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 const resolvedAt = '2026-10-22T01:05:00Z'
 function health(resolved: boolean): BillingHealth {
+  const freshness = { server_time: resolvedAt, stale_after_seconds: 180 }
   return {
+    ...freshness,
     state: 'Available', checked_at: resolvedAt, window_start: '2026-10-21T01:00:00Z',
+    operational_checked_at: resolvedAt,
     window_end: '2026-10-22T01:03:00Z', truncated: false,
     missing_usage_logs: resolved ? 0 : 1, amount_mismatches: 0,
     findings: [{ id: 1, settlement_id: 42, request_id: 'request-with-history', kind: 'missing_usage_log',
@@ -82,5 +90,93 @@ describe('billing reconciliation history', () => {
     const wrapper = mount(OpsBillingHealth)
     await flushPromises()
     expect(wrapper.findAll('dd').slice(2).map(cell => cell.text())).toEqual(Array(3).fill('admin.ops.monitoring.states.Unknown'))
+  })
+  it('does not color unavailable reconciliation or operational counts as a successful zero', async () => {
+    getBillingHealth.mockResolvedValue({ ...health(true), state: 'Unknown', findings: [], operational_state: 'Unknown', failed_settlements: 0, compensation_backlog: 0, ledger_mismatches: 0 })
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    expect(wrapper.findAll('dd').map(cell => cell.text())).toEqual(Array(5).fill('admin.ops.monitoring.states.Unknown'))
+  })
+  it('refreshes with the dashboard token and ignores an aborted older response', async () => {
+    getBillingHealth.mockResolvedValue(health(true))
+    const wrapper = mount(OpsBillingHealth, { props: { refreshToken: 0 } })
+    await flushPromises()
+    let resolveOld!: (value: BillingHealth) => void
+    getBillingHealth.mockImplementationOnce(() => new Promise<BillingHealth>(resolve => { resolveOld = resolve }))
+    await wrapper.setProps({ refreshToken: 1 })
+    expect(getBillingHealth).toHaveBeenCalledTimes(2)
+    const oldSignal = getBillingHealth.mock.lastCall![0].signal as AbortSignal
+    getBillingHealth.mockResolvedValueOnce(health(false))
+    await wrapper.setProps({ refreshToken: 2 })
+    await flushPromises()
+    expect(oldSignal.aborted).toBe(true)
+    resolveOld(health(true))
+    await flushPromises()
+    expect(wrapper.findAll('dd').map(cell => cell.text())).toEqual(['1', '0'])
+  })
+  it('expires both groups while the page stays open without another request', async () => {
+    getBillingHealth.mockResolvedValue({ ...health(true), operational_state: 'Available', failed_settlements: 0, compensation_backlog: 0, ledger_mismatches: 0 })
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    expect(wrapper.findAll('dd').map(cell => cell.text())).toEqual(Array(5).fill('0'))
+    await vi.advanceTimersByTimeAsync(180_001)
+    expect(getBillingHealth).toHaveBeenCalledTimes(1)
+    expect(wrapper.findAll('dd').map(cell => cell.text())).toEqual(Array(5).fill('admin.ops.monitoring.states.Unknown'))
+    expect(wrapper.findAll('[data-quality="clear"]')).toHaveLength(0)
+    expect(wrapper.text()).toContain('admin.ops.monitoring.billing.reasons.stale')
+  })
+  it('does not renew a snapshot that spent its validity window in a delayed request', async () => {
+    let resolveResponse!: (value: BillingHealth) => void
+    getBillingHealth.mockImplementationOnce(() => new Promise<BillingHealth>(resolve => { resolveResponse = resolve }))
+    const wrapper = mount(OpsBillingHealth)
+    // The wall clock can advance while a sleeping device pauses performance.now().
+    vi.setSystemTime(new Date(Date.parse(resolvedAt) + 181_000))
+    resolveResponse(health(true))
+    await flushPromises()
+    expect(wrapper.findAll('dd').map(cell => cell.text())).toEqual(Array(2).fill('admin.ops.monitoring.states.Unknown'))
+    expect(wrapper.findAll('[data-quality="clear"]')).toHaveLength(0)
+  })
+  it('ages the operational snapshot independently and uses server time despite client clock skew', async () => {
+    vi.setSystemTime(new Date('2026-10-23T01:05:00Z'))
+    getBillingHealth.mockResolvedValue({ ...health(true), operational_checked_at: '2026-10-22T01:03:30Z', operational_state: 'Available', failed_settlements: 0, compensation_backlog: 0, ledger_mismatches: 0 })
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    expect(wrapper.findAll('dd').map(cell => cell.text())).toEqual(Array(5).fill('0'))
+    await vi.advanceTimersByTimeAsync(91_000)
+    expect(wrapper.findAll('dd').map(cell => cell.text())).toEqual(['0', '0', ...Array(3).fill('admin.ops.monitoring.states.Unknown')])
+  })
+  it.each([
+    { checked_at: null },
+    { checked_at: 'invalid-timestamp' },
+    { checked_at: '2026-10-22T01:15:00Z' },
+    { server_time: 'invalid-server-time' }
+  ])('keeps unverifiable reconciliation timestamps unknown: %o', async (timestamps) => {
+    getBillingHealth.mockResolvedValue({ ...health(true), ...timestamps })
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    expect(wrapper.findAll('dd').map(cell => cell.text())).toEqual(Array(2).fill('admin.ops.monitoring.states.Unknown'))
+    expect(wrapper.findAll('[data-quality="clear"]')).toHaveLength(0)
+  })
+  it('refreshes when returning to the tab and releases its clock and request on unmount', async () => {
+    getBillingHealth.mockResolvedValue(health(true))
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(getBillingHealth).toHaveBeenCalledTimes(2)
+    const signal = getBillingHealth.mock.lastCall![0].signal as AbortSignal
+    wrapper.unmount()
+    expect(signal.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(getBillingHealth).toHaveBeenCalledTimes(2)
+  })
+  it('shows the scan window, processed count and the scope of the checks', async () => {
+    getBillingHealth.mockResolvedValue({ ...health(true), scanned: 23 })
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="billing-coverage"]').text()).toContain('23')
+    expect(wrapper.get('[data-testid="billing-coverage"] time').attributes('datetime')).toBe('2026-10-21T01:00:00Z')
+    expect(wrapper.text()).toContain('admin.ops.monitoring.billing.coverageHint')
   })
 })

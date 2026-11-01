@@ -105,6 +105,7 @@ func TestGeminiForwardNative_ClientDisconnectBillsOnlyDeliveredImages(t *testing
 		require.NoError(t, err)
 		require.True(t, result.ClientDisconnect)
 		require.Equal(t, 1, result.ImageCount)
+		require.True(t, result.ImageEndpoint, "native Gemini image-model endpoints are eligible for image-count billing")
 	})
 
 	t.Run("disconnect before the image arrives", func(t *testing.T) {
@@ -200,7 +201,19 @@ func TestGeminiForwardAsChatCompletions_ClientDisconnectImageCount(t *testing.T)
 		require.NoError(t, err)
 		require.True(t, result.ClientDisconnect)
 		require.Equal(t, 1, result.ImageCount)
+		require.False(t, result.ImageEndpoint, "Chat completions is a mixed endpoint; image-count billing must remain opt-in to dedicated image endpoints")
 	})
+}
+
+func TestGeminiMessagesCompat_ImageModelKeepsMixedEndpointBilling(t *testing.T) {
+	reqBody := []byte(`{"model":"gemini-3-pro-image","max_tokens":16,"stream":true,"messages":[{"role":"user","content":"draw a cat"}]}`)
+	svc, c, _ := newGeminiAbortingStreamService(t, "/v1/messages", reqBody, geminiAbortImageChunk, true)
+
+	result, err := svc.Forward(context.Background(), c, geminiVertexAPIKeyTestAccount(""), reqBody)
+	require.NoError(t, err)
+	require.True(t, result.ClientDisconnect)
+	require.Equal(t, 1, result.ImageCount)
+	require.False(t, result.ImageEndpoint, "Messages compatibility is a mixed endpoint; image-count billing must remain opt-in to dedicated image endpoints")
 }
 
 // geminiFailingResponseWriter 模拟客户端已断开：所有写入失败。

@@ -125,8 +125,14 @@ describe('ChannelsView Bedrock CC persistence', () => {
     expect(compatToggle(refreshed).attributes('aria-checked')).toBe(String(enabled))
   })
 
-  it('persists on/off/on across refresh and editing while preserving other channel settings', async () => {
+  it.each([undefined, false, true])('persists on/off/on while preserving channel settings with OpenAI web search %s', async (openAIWebSearch) => {
     saved = channelFixture(false)
+    if (openAIWebSearch !== undefined) {
+      saved.features_config = {
+        ...saved.features_config,
+        web_search_emulation: { anthropic: true, openai: openAIWebSearch }
+      }
+    }
     const original = clone(saved)
     const wrapper = mountView()
     for (const enabled of [true, false, true]) {
@@ -135,7 +141,15 @@ describe('ChannelsView Bedrock CC persistence', () => {
       await compatToggle(wrapper).trigger('click')
       await save(wrapper)
       expect(saved!.features_config!.bedrock_cc_compat).toBe(enabled)
-      expect(saved).toEqual({ ...original, features_config: { ...original.features_config, bedrock_cc_compat: enabled } })
+      expect(saved).toEqual({
+        ...original,
+        features_config: {
+          ...original.features_config,
+          bedrock_cc_compat: enabled,
+          // Every supported platform now saves its effective value explicitly.
+          web_search_emulation: { anthropic: true, openai: openAIWebSearch ?? false }
+        }
+      })
     }
     await edit(wrapper)
     expect(compatToggle(wrapper).attributes('aria-checked')).toBe('true')

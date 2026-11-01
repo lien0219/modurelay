@@ -420,6 +420,29 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/settings/mcp',
+    name: 'MCP',
+    component: () => import('@/views/user/MCPView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'MCP Connection',
+      titleKey: 'mcp.title',
+      descriptionKey: 'mcp.description'
+    }
+  },
+  {
+    path: '/oauth/mcp/authorize',
+    name: 'MCPOAuthAuthorize',
+    component: () => import('@/views/auth/MCPOAuthAuthorizeView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Authorize MCP Application',
+      titleKey: 'mcp.consentTitle'
+    }
+  },
+  {
     path: '/profile',
     name: 'Profile',
     component: () => import('@/views/user/ProfileView.vue'),
@@ -861,6 +884,12 @@ const routes: RouteRecordRaw[] = [
       titleKey: 'admin.activities.title',
       descriptionKey: 'admin.activities.description'
     }
+  },
+  {
+    path: '/admin/official-pricing',
+    name: 'AdminOfficialPricing',
+    component: () => import('@/views/admin/OfficialPricingView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Official Pricing & Billing', titleKey: 'nav.officialPricing' }
   },
   {
     path: '/admin/detection-center',

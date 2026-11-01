@@ -41,7 +41,21 @@ func RegisterAdminRoutes(
 		registerDashboardRoutes(admin, h)
 
 		// 检测中心：独立 URL + Key API 兼容性/能力检测，仅管理员可访问
-		registerDetectionCenterRoutes(admin)
+		registerDetectionCenterRoutes(admin, h)
+		if h.Admin.OfficialPricing != nil {
+			official := admin.Group("/official-pricing")
+			official.GET("/state", h.Admin.OfficialPricing.State)
+			official.PUT("/state", h.Admin.OfficialPricing.SetState)
+			monitor := official.Group("")
+			monitor.Use(h.Admin.OfficialPricing.RequireEnabled)
+			monitor.GET("", h.Admin.OfficialPricing.List)
+			monitor.GET("/history", h.Admin.OfficialPricing.History)
+			monitor.GET("/azure-meters", h.Admin.OfficialPricing.AzureMeters)
+			monitor.GET("/azure-changes", h.Admin.OfficialPricing.AzureChanges)
+			monitor.GET("/source-changes", h.Admin.OfficialPricing.SourceChanges)
+			monitor.POST("/refresh", h.Admin.OfficialPricing.Refresh)
+			// Advanced billing/price mutation endpoints remain sealed in this release.
+		}
 
 		// 用户管理
 		registerUserManagementRoutes(admin, h)
@@ -1012,11 +1026,23 @@ func channelMonitorModeV2Guard(settingService *service.SettingService) gin.Handl
 	}
 }
 
-func registerDetectionCenterRoutes(admin *gin.RouterGroup) {
-	h := adminhandler.NewDetectionCenterHandler()
+func registerDetectionCenterRoutes(admin *gin.RouterGroup, handlers *handler.Handlers) {
+	var h *adminhandler.DetectionCenterHandler
+	if handlers != nil && handlers.Admin != nil {
+		h = handlers.Admin.DetectionCenter
+	}
+	// Keep route registration safe for focused route tests that construct only
+	// the handlers they exercise. Production Wire injects the SQL-backed store.
+	if h == nil {
+		h = adminhandler.NewDetectionCenterHandler(nil)
+	}
 	detection := admin.Group("/detection-center")
 	{
 		detection.POST("/discover", h.Discover)
 		detection.POST("/run", h.Run)
+		detection.GET("/history", h.History)
+		detection.GET("/history/:id", h.HistoryDetail)
+		detection.GET("/history/:id/export", h.ExportHistory)
+		detection.POST("/compare", h.Compare)
 	}
 }

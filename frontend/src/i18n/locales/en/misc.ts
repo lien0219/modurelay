@@ -65,7 +65,9 @@ export default {
     copied: 'Copied',
     noRollbackVersions: 'No versions available for rollback',
     loadVersionsFailed: 'Failed to load versions',
-    rollbackSourceHint: 'Online rollback is not available for source builds',
+    rollbackSourceHint: 'Select a historical version and copy the commands to roll back a source deployment manually.',
+    sourceDeployCommand: 'Source build and start commands',
+    sourceRollbackWarning: 'Stop the frontend and backend and save local changes first. With your existing configuration loaded, run each line from the repository root and stop if any step fails. The command embeds the frontend and starts the backend; open the backend address when ready.',
     dockerUpdateAvailable: 'Production image {version} is available',
     dockerHostRequired:
       'Docker deployments must be changed on the host; the application container does not control Docker.',

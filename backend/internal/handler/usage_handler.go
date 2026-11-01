@@ -239,10 +239,18 @@ func (h *UsageHandler) List(c *gin.Context) {
 		return
 	}
 
+	sortBy := c.DefaultQuery("sort_by", "created_at")
+	switch strings.ToLower(strings.TrimSpace(sortBy)) {
+	case "model", "created_at", "id":
+	default:
+		// Preserve the existing fallback while keeping diagnostic sorts confined
+		// to the administrator endpoint that exposes those fields.
+		sortBy = "id"
+	}
 	params := pagination.PaginationParams{
 		Page:      page,
 		PageSize:  pageSize,
-		SortBy:    c.DefaultQuery("sort_by", "created_at"),
+		SortBy:    sortBy,
 		SortOrder: c.DefaultQuery("sort_order", "desc"),
 	}
 

@@ -694,6 +694,10 @@ func (r *usageLogRepository) GetStatsWithFilters(ctx context.Context, filters Us
 		conditions = append(conditions, fmt.Sprintf("created_at < $%d", len(args)+1))
 		args = append(args, *filters.EndTime)
 	}
+	conditions, args, performanceErr := appendUsageLogPerformanceWhereConditions(conditions, args, filters)
+	if performanceErr != nil {
+		return nil, performanceErr
+	}
 
 	query := fmt.Sprintf(`
 		WITH scoped AS (

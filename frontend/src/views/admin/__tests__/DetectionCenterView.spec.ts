@@ -131,4 +131,25 @@ describe('DetectionCenterView summary and selection', () => {
 
     expect(wrapper.get('.capability-row.active .capability-name').text()).toBe('failed')
   })
+
+  it('allows a Bedrock model id to be entered when catalog discovery is unavailable', async () => {
+    discoverMock.mockResolvedValueOnce({
+      suggested_protocol: 'bedrock_runtime',
+      protocols: [],
+      models: [],
+      attempts: [{ protocol: 'bedrock_runtime', status: 'unavailable', message: 'select a model id explicitly' }],
+    })
+    const wrapper = mount(DetectionCenterView)
+    await wrapper.get('input[type="url"]').setValue('https://bedrock.example.com')
+    await wrapper.get('input[type="password"]').setValue('test-key')
+    const selects = wrapper.findAll('.config-grid select')
+    await selects[0].setValue('bedrock_runtime')
+    await selects[3].setValue('bedrock_api_key')
+    await wrapper.get('.config-actions .btn-secondary').trigger('click')
+    await flushPromises()
+
+    const modelInput = wrapper.get('[data-testid="bedrock-model-input"]')
+    await modelInput.setValue('anthropic.claude-3-haiku-20240307-v1:0')
+    expect(wrapper.get('.config-actions .btn-primary').attributes('disabled')).toBeUndefined()
+  })
 })

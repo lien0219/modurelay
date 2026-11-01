@@ -2,6 +2,7 @@ package service
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -136,6 +137,7 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 
 			// 转换 Bedrock 特有的 amazon-bedrock-invocationMetrics 为标准 Anthropic usage 格式
 			// 同时移除该字段避免透传给客户端
+			observeBedrockInternalTTFT(ctx, sseData)
 			sseData = transformBedrockInvocationMetrics(sseData)
 
 			// 解析 SSE 事件数据提取 usage
@@ -241,79 +243,114 @@ type bedrockEventStreamDecoder struct {
 	reader *bufio.Reader
 }
 
+// BedrockEventStreamEvent is one validated AWS EventStream frame. Converse
+// emits typed JSON events such as contentBlockDelta, while InvokeModel emits
+// chunk frames whose payload contains base64 encoded provider events.
+type BedrockEventStreamEvent struct {
+	EventType string
+	Payload   []byte
+}
+
 func newBedrockEventStreamDecoder(r io.Reader) *bedrockEventStreamDecoder {
 	return &bedrockEventStreamDecoder{
 		reader: bufio.NewReaderSize(r, 64*1024),
 	}
 }
 
+// DecodeBedrockEventStream decodes AWS EventStream frames and returns the
+// payload for each chunk event. It is shared by the gateway and the detection
+// center so both paths apply the same CRC and framing validation.
+func DecodeBedrockEventStream(data []byte) ([][]byte, error) {
+	decoder := newBedrockEventStreamDecoder(bytes.NewReader(data))
+	var payloads [][]byte
+	for {
+		payload, err := decoder.Decode()
+		if errors.Is(err, io.EOF) {
+			return payloads, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		payloads = append(payloads, payload)
+	}
+}
+
+// DecodeBedrockEventStreamEvents returns every non-exception event from a
+// validated EventStream response. It is used by ConverseStream detection,
+// which needs to inspect typed contentBlockDelta and messageStop events.
+func DecodeBedrockEventStreamEvents(data []byte) ([]BedrockEventStreamEvent, error) {
+	decoder := newBedrockEventStreamDecoder(bytes.NewReader(data))
+	events := make([]BedrockEventStreamEvent, 0, 8)
+	for {
+		event, err := decoder.decodeEvent()
+		if errors.Is(err, io.EOF) {
+			return events, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+}
+
 // Decode 读取下一个 EventStream 帧并返回 chunk 类型事件的 payload
 func (d *bedrockEventStreamDecoder) Decode() ([]byte, error) {
 	for {
-		// 读取 prelude: total_length(4) + headers_length(4) + prelude_crc(4) = 12 bytes
-		prelude := make([]byte, 12)
-		if _, err := io.ReadFull(d.reader, prelude); err != nil {
+		event, err := d.decodeEvent()
+		if err != nil {
 			return nil, err
 		}
-
-		// 验证 prelude CRC（AWS EventStream 使用标准 CRC32 / IEEE）
-		preludeCRC := bedrockReadUint32(prelude[8:12])
-		if crc32.Checksum(prelude[0:8], crc32IEEETable) != preludeCRC {
-			return nil, fmt.Errorf("eventstream prelude CRC mismatch")
+		if event.EventType == "chunk" {
+			return event.Payload, nil
 		}
-
-		totalLength := bedrockReadUint32(prelude[0:4])
-		headersLength := bedrockReadUint32(prelude[4:8])
-
-		if totalLength < 16 { // minimum: 12 prelude + 4 message_crc
-			return nil, fmt.Errorf("invalid eventstream frame: total_length=%d", totalLength)
-		}
-
-		// 读取 headers + payload + message_crc
-		remaining := int(totalLength) - 12
-		if remaining <= 0 {
-			continue
-		}
-		data := make([]byte, remaining)
-		if _, err := io.ReadFull(d.reader, data); err != nil {
-			return nil, err
-		}
-
-		// 验证 message CRC（覆盖 prelude + headers + payload）
-		messageCRC := bedrockReadUint32(data[len(data)-4:])
-		h := crc32.New(crc32IEEETable)
-		_, _ = h.Write(prelude)
-		_, _ = h.Write(data[:len(data)-4])
-		if h.Sum32() != messageCRC {
-			return nil, fmt.Errorf("eventstream message CRC mismatch")
-		}
-
-		// 解析 headers
-		headers := data[:headersLength]
-		payload := data[headersLength : len(data)-4] // 去掉 message_crc
-
-		// 从 headers 中提取 :event-type
-		eventType := extractEventStreamHeaderValue(headers, ":event-type")
-
-		// 只处理 chunk 事件
-		if eventType == "chunk" {
-			// payload 是完整的 JSON，包含 bytes 字段
-			return payload, nil
-		}
-
-		// 检查异常事件
-		exceptionType := extractEventStreamHeaderValue(headers, ":exception-type")
-		if exceptionType != "" {
-			return nil, fmt.Errorf("bedrock exception: %s: %s", exceptionType, string(payload))
-		}
-
-		messageType := extractEventStreamHeaderValue(headers, ":message-type")
-		if messageType == "exception" || messageType == "error" {
-			return nil, fmt.Errorf("bedrock error: %s", string(payload))
-		}
-
-		// 跳过其他事件类型（如 initial-response）
 	}
+}
+
+func (d *bedrockEventStreamDecoder) decodeEvent() (BedrockEventStreamEvent, error) {
+	// 读取 prelude: total_length(4) + headers_length(4) + prelude_crc(4) = 12 bytes
+	prelude := make([]byte, 12)
+	if _, err := io.ReadFull(d.reader, prelude); err != nil {
+		return BedrockEventStreamEvent{}, err
+	}
+	preludeCRC := bedrockReadUint32(prelude[8:12])
+	if crc32.Checksum(prelude[0:8], crc32IEEETable) != preludeCRC {
+		return BedrockEventStreamEvent{}, fmt.Errorf("eventstream prelude CRC mismatch")
+	}
+	totalLength := bedrockReadUint32(prelude[0:4])
+	headersLength := bedrockReadUint32(prelude[4:8])
+	if totalLength < 16 {
+		return BedrockEventStreamEvent{}, fmt.Errorf("invalid eventstream frame: total_length=%d", totalLength)
+	}
+	if headersLength > totalLength-16 {
+		return BedrockEventStreamEvent{}, fmt.Errorf("invalid eventstream headers length: %d", headersLength)
+	}
+	remaining := int(totalLength) - 12
+	data := make([]byte, remaining)
+	if _, err := io.ReadFull(d.reader, data); err != nil {
+		return BedrockEventStreamEvent{}, err
+	}
+	messageCRC := bedrockReadUint32(data[len(data)-4:])
+	h := crc32.New(crc32IEEETable)
+	_, _ = h.Write(prelude)
+	_, _ = h.Write(data[:len(data)-4])
+	if h.Sum32() != messageCRC {
+		return BedrockEventStreamEvent{}, fmt.Errorf("eventstream message CRC mismatch")
+	}
+	headers := data[:headersLength]
+	payload := data[headersLength : len(data)-4]
+	eventType := extractEventStreamHeaderValue(headers, ":event-type")
+	if eventType == "" {
+		eventType = extractEventStreamHeaderValue(headers, ":message-type")
+	}
+	exceptionType := extractEventStreamHeaderValue(headers, ":exception-type")
+	if exceptionType != "" {
+		return BedrockEventStreamEvent{}, fmt.Errorf("bedrock exception: %s: %s", exceptionType, string(payload))
+	}
+	messageType := extractEventStreamHeaderValue(headers, ":message-type")
+	if messageType == "exception" || messageType == "error" {
+		return BedrockEventStreamEvent{}, fmt.Errorf("bedrock error: %s", string(payload))
+	}
+	return BedrockEventStreamEvent{EventType: eventType, Payload: payload}, nil
 }
 
 // extractEventStreamHeaderValue 从 EventStream headers 二进制数据中提取指定 header 的字符串值

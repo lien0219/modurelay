@@ -5398,6 +5398,32 @@
                 </p>
               </div>
 
+              <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-5 dark:border-dark-700 md:col-span-2">
+                <div class="min-w-0">
+                  <label
+                    id="fast-first-token-display-label"
+                    for="fast-first-token-display-enabled"
+                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                  >
+                    {{ t("admin.settings.gatewayForwarding.fastFirstTokenDisplay") }}
+                  </label>
+                  <p
+                    id="fast-first-token-display-hint"
+                    class="mt-0.5 text-xs text-gray-500 dark:text-gray-400"
+                  >
+                    {{ t("admin.settings.gatewayForwarding.fastFirstTokenDisplayHint") }}
+                  </p>
+                </div>
+                <Toggle
+                  id="fast-first-token-display-enabled"
+                  v-model="form.fast_first_token_display_enabled"
+                  :disabled="saving"
+                  aria-labelledby="fast-first-token-display-label"
+                  aria-describedby="fast-first-token-display-hint"
+                  data-testid="fast-first-token-display-enabled"
+                />
+              </div>
+
               <!-- Fingerprint Unification -->
               <div class="flex items-center justify-between">
                 <div>
@@ -10192,6 +10218,7 @@ const form = reactive<SettingsForm>({
   openai_advanced_scheduler_weight_session_sticky: "",
   // Gateway forwarding behavior
   openai_ttft_mode: "semantic",
+  fast_first_token_display_enabled: false,
   enable_fingerprint_unification: true,
   enable_metadata_passthrough: false,
   enable_cch_signing: false,
@@ -11866,6 +11893,7 @@ async function saveSettings() {
       allow_ungrouped_key_scheduling: form.allow_ungrouped_key_scheduling,
       openai_ttft_mode:
         form.openai_ttft_mode === "visible" ? "visible" : "semantic",
+      fast_first_token_display_enabled: form.fast_first_token_display_enabled,
       enable_fingerprint_unification: form.enable_fingerprint_unification,
       enable_metadata_passthrough: form.enable_metadata_passthrough,
       enable_cch_signing: form.enable_cch_signing,

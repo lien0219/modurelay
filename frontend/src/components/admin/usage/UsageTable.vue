@@ -26,6 +26,12 @@
         :default-sort-order="defaultSortOrder"
         @sort="(key, order) => $emit('sort', key, order)"
       >
+        <template v-for="metric in performanceMetrics" :key="metric" #[`header-${metric}`]="{ column }">
+          <button type="button" class="rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+            {{ column.label }}
+          </button>
+        </template>
+
         <template #cell-user="{ row }">
           <div class="text-sm">
             <button
@@ -244,7 +250,7 @@
             ></span>
             <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-xs">
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
-              <span v-if="row.first_token_ms != null" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatDuration(row.first_token_ms) }}</span>
+              <span v-if="firstTokenForDisplay(row) != null" class="font-medium tabular-nums" :class="row.first_token_ms != null ? LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)] : ''">{{ formatDuration(firstTokenForDisplay(row)) }}</span>
               <span v-else class="text-gray-400 dark:text-gray-500">-</span>
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyDuration') }}</span>
               <span class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms ?? 0)]">{{ formatDuration(row.duration_ms) }}</span>
@@ -252,6 +258,12 @@
               <span data-testid="output-tps" class="font-medium tabular-nums text-gray-700 dark:text-gray-300">{{ formatUsageOutputRate(row) }}</span>
             </div>
           </div>
+        </template>
+
+        <template v-for="metric in performanceMetrics" :key="metric" #[`cell-${metric}`]="{ row }">
+          <span class="whitespace-nowrap text-sm tabular-nums text-gray-700 dark:text-gray-300">
+            {{ formatPerformanceSeconds(performanceValue(row, metric)) }}
+          </span>
         </template>
 
         <template #cell-created_at="{ value }">
@@ -602,6 +614,7 @@ interface Props {
   showUnitPrices?: boolean
   showRateMultiplier?: boolean
   showOriginalCost?: boolean
+  useDisplayFirstToken?: boolean
   /** 嵌入统一卡片内使用：去掉自身卡片外观 */
   flat?: boolean
 }
@@ -616,6 +629,7 @@ const props = withDefaults(defineProps<Props>(), {
   showUnitPrices: true,
   showRateMultiplier: true,
   showOriginalCost: true,
+  useDisplayFirstToken: false,
   flat: false
 })
 const emit = defineEmits<{
@@ -631,6 +645,16 @@ const showUpstreamEndpoint = props.showUpstreamEndpoint
 const showUnitPrices = computed(() => props.showUnitPrices)
 const showRateMultiplier = computed(() => props.showRateMultiplier)
 const showOriginalCost = computed(() => props.showOriginalCost)
+const firstTokenForDisplay = (row: AdminUsageLog) => props.useDisplayFirstToken
+  ? row.display_first_token_ms ?? row.first_token_ms
+  : row.first_token_ms
+const performanceMetrics = ['display_first_token_ms', 'upstream_internal_ttft_ms', 'first_output_ms', 'upstream_header_ms', 'gateway_duration_ms'] as const
+const performanceValue = (row: AdminUsageLog, metric: typeof performanceMetrics[number]): number | null | undefined => {
+  if (metric === 'display_first_token_ms') return row.display_first_token_ms ?? row.first_token_ms
+  if (metric === 'gateway_duration_ms') return row.gateway_duration_ms ?? row.duration_ms
+  return row[metric]
+}
+const formatPerformanceSeconds = (ms: number | null | undefined): string => ms == null ? '--' : `${(ms / 1000).toFixed(2)}s`
 const ipGeoBatchLoading = ref(false)
 
 const showIpGeoToolbar = computed(() => props.columns.some((col) => col.key === 'ip_address'))

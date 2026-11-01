@@ -19,7 +19,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
-const usageLogSelectColumns = "id, user_id, api_key_id, account_id, request_id, model, requested_model, upstream_model, upstream_response_model, upstream_model_mismatch, group_id, subscription_id, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, cache_creation_5m_tokens, cache_creation_1h_tokens, image_output_tokens, image_output_cost, image_input_tokens, image_input_cost, input_cost, output_cost, cache_creation_cost, cache_read_cost, total_cost, actual_cost, rate_multiplier, account_rate_multiplier, billing_type, request_type, stream, openai_ws_mode, duration_ms, first_token_ms, user_agent, ip_address, image_count, image_size, image_input_size, image_output_size, image_size_source, image_size_breakdown, video_count, video_resolution, video_duration_seconds, service_tier, reasoning_effort, requested_reasoning_effort, inbound_endpoint, upstream_endpoint, cache_ttl_overridden, long_context_billing_applied, channel_id, model_mapping_chain, billing_tier, billing_mode, account_stats_cost, upstream_request_id, session_id, native_compaction_v2, created_at"
+const usageLogSelectColumns = "id, user_id, api_key_id, account_id, request_id, model, requested_model, upstream_model, upstream_response_model, upstream_model_mismatch, group_id, subscription_id, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, cache_creation_5m_tokens, cache_creation_1h_tokens, image_output_tokens, image_output_cost, image_input_tokens, image_input_cost, input_cost, output_cost, cache_creation_cost, cache_read_cost, total_cost, actual_cost, rate_multiplier, account_rate_multiplier, billing_type, request_type, stream, openai_ws_mode, duration_ms, first_token_ms, user_agent, ip_address, image_count, image_size, image_input_size, image_output_size, image_size_source, image_size_breakdown, video_count, video_resolution, video_duration_seconds, service_tier, reasoning_effort, requested_reasoning_effort, inbound_endpoint, upstream_endpoint, cache_ttl_overridden, long_context_billing_applied, channel_id, model_mapping_chain, billing_tier, billing_mode, account_stats_cost, display_first_token_ms, upstream_internal_ttft_ms, first_output_ms, upstream_header_ms, ttft_display_source, upstream_ttft_source, gateway_duration_ms, upstream_request_id, session_id, native_compaction_v2, created_at"
 
 func (r *usageLogRepository) GetByID(ctx context.Context, id int64) (log *service.UsageLog, err error) {
 	query := "SELECT " + usageLogSelectColumns + " FROM usage_logs WHERE id = $1"
@@ -139,6 +139,10 @@ func (r *usageLogRepository) ListWithFilters(ctx context.Context, params paginat
 		conditions = append(conditions, fmt.Sprintf("created_at < $%d", len(args)+1))
 		args = append(args, *filters.EndTime)
 	}
+	conditions, args, performanceErr := appendUsageLogPerformanceWhereConditions(conditions, args, filters)
+	if performanceErr != nil {
+		return nil, nil, performanceErr
+	}
 
 	whereClause := buildWhere(conditions)
 	var (
@@ -234,6 +238,9 @@ func usageLogOrderBy(params pagination.PaginationParams) string {
 	case "created_at":
 		column = "created_at"
 	default:
+		if metric, ok := usageLogPerformanceColumn(sortBy); ok {
+			return fmt.Sprintf("%s %s NULLS LAST, id %s", metric, sortOrder, sortOrder)
+		}
 		column = "id"
 	}
 
@@ -499,6 +506,13 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 		billingTier               sql.NullString
 		billingMode               sql.NullString
 		accountStatsCost          sql.NullFloat64
+		displayFirstTokenMs       sql.NullInt64
+		upstreamInternalTTFTMs    sql.NullInt64
+		firstOutputMs             sql.NullInt64
+		upstreamHeaderMs          sql.NullInt64
+		ttftDisplaySource         sql.NullString
+		upstreamTTFTSource        sql.NullString
+		gatewayDurationMs         sql.NullInt64
 		upstreamRequestID         sql.NullString
 		sessionID                 sql.NullString
 		nativeCompactionV2        bool
@@ -565,6 +579,13 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 		&billingTier,
 		&billingMode,
 		&accountStatsCost,
+		&displayFirstTokenMs,
+		&upstreamInternalTTFTMs,
+		&firstOutputMs,
+		&upstreamHeaderMs,
+		&ttftDisplaySource,
+		&upstreamTTFTSource,
+		&gatewayDurationMs,
 		&upstreamRequestID,
 		&sessionID,
 		&nativeCompactionV2,
@@ -601,6 +622,11 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 		BillingType:               int8(billingType),
 		RequestType:               service.RequestTypeFromInt16(requestTypeRaw),
 		NativeCompactionV2:        nativeCompactionV2,
+		DisplayFirstTokenMs:       nullableUsageMilliseconds(displayFirstTokenMs),
+		UpstreamInternalTTFTMs:    nullableUsageMilliseconds(upstreamInternalTTFTMs),
+		FirstOutputMs:             nullableUsageMilliseconds(firstOutputMs),
+		UpstreamHeaderMs:          nullableUsageMilliseconds(upstreamHeaderMs),
+		GatewayDurationMs:         nullableUsageMilliseconds(gatewayDurationMs),
 		ImageCount:                imageCount,
 		VideoCount:                videoCount,
 		CacheTTLOverridden:        cacheTTLOverridden,
@@ -631,6 +657,12 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 	if firstTokenMs.Valid {
 		value := int(firstTokenMs.Int64)
 		log.FirstTokenMs = &value
+	}
+	if ttftDisplaySource.Valid {
+		log.TTFTDisplaySource = &ttftDisplaySource.String
+	}
+	if upstreamTTFTSource.Valid {
+		log.UpstreamTTFTSource = &upstreamTTFTSource.String
 	}
 	if userAgent.Valid {
 		log.UserAgent = &userAgent.String
@@ -783,4 +815,12 @@ func setToSlice(set map[int64]struct{}) []int64 {
 		out = append(out, id)
 	}
 	return out
+}
+
+func nullableUsageMilliseconds(value sql.NullInt64) *int {
+	if !value.Valid {
+		return nil
+	}
+	ms := int(value.Int64)
+	return &ms
 }

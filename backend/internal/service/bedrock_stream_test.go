@@ -183,6 +183,22 @@ func TestBedrockEventStreamDecoder(t *testing.T) {
 		assert.Equal(t, chunkPayload, result)
 	})
 
+	t.Run("decode typed Converse events", func(t *testing.T) {
+		var buf bytes.Buffer
+		delta := []byte(`{"contentBlockDelta":{"delta":{"text":"hello"}}}`)
+		stop := []byte(`{"messageStop":{"stopReason":"end_turn"}}`)
+		_, _ = buf.Write(buildFrame("contentBlockDelta", delta))
+		_, _ = buf.Write(buildFrame("messageStop", stop))
+
+		events, err := DecodeBedrockEventStreamEvents(buf.Bytes())
+		require.NoError(t, err)
+		require.Len(t, events, 2)
+		assert.Equal(t, "contentBlockDelta", events[0].EventType)
+		assert.Equal(t, delta, events[0].Payload)
+		assert.Equal(t, "messageStop", events[1].EventType)
+		assert.Equal(t, stop, events[1].Payload)
+	})
+
 	t.Run("EOF on empty input", func(t *testing.T) {
 		decoder := newBedrockEventStreamDecoder(bytes.NewReader(nil))
 		_, err := decoder.Decode()

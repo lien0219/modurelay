@@ -50,6 +50,8 @@ Prometheus 持续产生 `ModuRelayMonitoringWatchdog`，Alertmanager 每分钟�
 
 `billing-observation.rules.yml` 独立观察 `modurelay_billing_observation_unpersisted > 0` 或 `modurelay_billing_observation_missed_total` 的五分钟增量，持续一分钟触发 `ModuRelayBillingObservationGap`。这表示结算观测链路存在缺口，需人工核对；不会补扣款或修改账务。`last_failure_timestamp_seconds` 保留排查时间，业务服务仍以 Unknown 表达未核实状态。
 
+`../prometheus.monitoring.rules.yml` 同时检查 collector、evaluator 和 `ops_billing_reconciliation` 的独立成功心跳。计费核对失败、未完成或存在未确认观察缺口时不会刷新成功时间，即使 collector 仍正常也会单独触发停止告警。默认阈值为成功时间落后 120 秒并持续 2 分钟；调整任务周期时需同步调整。`billing-observation.test.yml` 覆盖观察缺口，以及计费任务独立停止、心跳缺失和三项任务正常的告警场景。
+
 ## 可重复验证
 
 ```sh
@@ -58,7 +60,7 @@ python3 deploy/monitoring/smoke-stack.py --output /tmp/monitoring-stack.json
 python3 deploy/monitoring/smoke-retention.py --output /tmp/monitoring-retention.json
 python3 deploy/monitoring/smoke-downsampling.py --output /tmp/monitoring-downsampling.json
 python3 deploy/monitoring/benchmark-history.py --output /tmp/monitoring-history.json
-docker run --rm --entrypoint /bin/promtool -v "$PWD/deploy/monitoring:/rules:ro" -w /rules prom/prometheus:v3.15.1 test rules billing-observation.test.yml
+docker run --rm --entrypoint /bin/promtool -v "$PWD/deploy:/deploy:ro" -w /deploy/monitoring prom/prometheus:v3.15.1 test rules billing-observation.test.yml
 ```
 
 这些脚本使用自己的临时目录、Compose 项目或容器，退出时删除自己的测试卷/数据。不会停止其他容器，不向真实用户发送消息。磁盘剩余不超过 5 GiB 时拒绝继续生成数据。

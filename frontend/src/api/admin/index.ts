@@ -40,6 +40,7 @@ import activityAdminAPI from './activity'
 import smsAdminAPI from './sms'
 import emailAdminAPI from './email'
 import detectionCenterAPI from './detectionCenter'
+import officialPricingAPI from './officialPricing'
 
 /**
  * Unified admin API object for convenient access
@@ -81,7 +82,8 @@ export const adminAPI = {
   activities: activityAdminAPI,
   sms: smsAdminAPI,
   email: emailAdminAPI,
-  detectionCenter: detectionCenterAPI
+  detectionCenter: detectionCenterAPI,
+  officialPricing: officialPricingAPI
 }
 
 export {
@@ -121,7 +123,8 @@ export {
   activityAdminAPI,
   smsAdminAPI,
   emailAdminAPI,
-  detectionCenterAPI
+  detectionCenterAPI,
+  officialPricingAPI
 }
 
 export default adminAPI

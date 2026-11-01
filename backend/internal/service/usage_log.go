@@ -180,6 +180,17 @@ type UsageLog struct {
 	NativeCompactionV2 bool
 	DurationMs         *int
 	FirstTokenMs       *int
+	// DisplayFirstTokenMs is the immutable request-time display value. Historical
+	// rows remain nil and use FirstTokenMs when presented to a user.
+	DisplayFirstTokenMs    *int
+	UpstreamInternalTTFTMs *int
+	FirstOutputMs          *int
+	UpstreamHeaderMs       *int
+	// GatewayDurationMs includes ingress and forwarding time without changing
+	// the historical DurationMs used for throughput and monitoring.
+	GatewayDurationMs  *int
+	TTFTDisplaySource  *string
+	UpstreamTTFTSource *string
 	UserAgent          *string
 	IPAddress          *string
 	// SessionID is the explicit client-provided request correlation identifier

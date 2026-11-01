@@ -1,6 +1,7 @@
 {
   "rule_files": [
-    "billing-observation.rules.yml"
+    "billing-observation.rules.yml",
+    "../prometheus.monitoring.rules.yml"
   ],
   "evaluation_interval": "15s",
   "tests": [
@@ -85,6 +86,119 @@
         {
           "eval_time": "2m",
           "alertname": "ModuRelayBillingObservationGap",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "billing_stopped_while_other_jobs_succeed",
+      "interval": "15s",
+      "input_series": [
+        {
+          "series": "modurelay_ops_job_last_success_timestamp_seconds{cluster=\"fixture\",job_name=\"ops_metrics_collector\"}",
+          "values": "0+15x28"
+        },
+        {
+          "series": "modurelay_ops_job_last_success_timestamp_seconds{cluster=\"fixture\",job_name=\"ops_alert_evaluator\"}",
+          "values": "0+15x28"
+        },
+        {
+          "series": "modurelay_ops_job_last_success_timestamp_seconds{cluster=\"fixture\",job_name=\"ops_billing_reconciliation\"}",
+          "values": "0+0x28"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "4m",
+          "alertname": "ModuRelayOpsJobStopped",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "6m",
+          "alertname": "ModuRelayOpsJobStopped",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "cluster": "fixture",
+                "job_name": "ops_billing_reconciliation",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "ModuRelay 后台监控任务成功心跳已过期",
+                "description": "检查 collector、evaluator、billing reconciliation 和共享数据库；如更改采集或评估间隔，请同步调整阈值。"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "6m",
+          "alertname": "ModuRelayOpsHeartbeatMissing",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "billing_heartbeat_missing_while_other_jobs_exist",
+      "interval": "15s",
+      "input_series": [
+        {
+          "series": "modurelay_ops_job_last_success_timestamp_seconds{cluster=\"fixture\",job_name=\"ops_metrics_collector\"}",
+          "values": "0+15x28"
+        },
+        {
+          "series": "modurelay_ops_job_last_success_timestamp_seconds{cluster=\"fixture\",job_name=\"ops_alert_evaluator\"}",
+          "values": "0+15x28"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "6m",
+          "alertname": "ModuRelayOpsHeartbeatMissing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job_name": "ops_billing_reconciliation",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "ModuRelay 后台监控任务心跳缺失"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "6m",
+          "alertname": "ModuRelayOpsJobStopped",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "all_monitoring_jobs_have_fresh_success",
+      "interval": "15s",
+      "input_series": [
+        {
+          "series": "modurelay_ops_job_last_success_timestamp_seconds{cluster=\"fixture\",job_name=\"ops_metrics_collector\"}",
+          "values": "0+15x28"
+        },
+        {
+          "series": "modurelay_ops_job_last_success_timestamp_seconds{cluster=\"fixture\",job_name=\"ops_alert_evaluator\"}",
+          "values": "0+15x28"
+        },
+        {
+          "series": "modurelay_ops_job_last_success_timestamp_seconds{cluster=\"fixture\",job_name=\"ops_billing_reconciliation\"}",
+          "values": "0+15x28"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "6m",
+          "alertname": "ModuRelayOpsJobStopped",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "6m",
+          "alertname": "ModuRelayOpsHeartbeatMissing",
           "exp_alerts": []
         }
       ]

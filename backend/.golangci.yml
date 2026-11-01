@@ -123,6 +123,12 @@ linters:
 
   exclusions:
     rules:
+      # The history handler test exercises the concrete SQL-backed report
+      # repository through sqlmock; production handlers depend on the domain
+      # store interface instead.
+      - path: 'internal/handler/admin/detection_center_history_test\.go$'
+        linters: [ depguard ]
+        text: 'import .+internal/repository'
       # x/net v0.60 deprecated the HTTP/2 compatibility adapters. Keep their
       # existing per-protocol idle timeout and PING configuration in this CI fix.
       - path: 'internal/(repository/http_upstream(_http2_keepalive_test)?|server/http)\.go$'

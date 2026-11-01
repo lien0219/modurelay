@@ -3,9 +3,26 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/billingobserve"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/billingobserve"
 )
+
+const opsBillingSnapshotMaxAge = 3 * time.Minute
+
+// A fixed reason vocabulary keeps database details out of the monitoring API.
+func billingSnapshotReason(checkedAt *time.Time, now time.Time) string {
+	if checkedAt == nil {
+		return "not_started"
+	}
+	if checkedAt.After(now.Add(5 * time.Second)) {
+		return "clock_skew"
+	}
+	if now.Sub(*checkedAt) >= opsBillingSnapshotMaxAge {
+		return "stale"
+	}
+	return ""
+}
 
 // OpsBillingReconciliationRepository is an optional read-side capability. It
 // never performs deductions, compensation, or Redis balance reads.
@@ -28,6 +45,9 @@ type OpsBillingFinding struct {
 
 type OpsBillingReconciliation struct {
 	State                  string                    `json:"state"`
+	StateReason            string                    `json:"state_reason,omitempty"`
+	ServerTime             time.Time                 `json:"server_time"`
+	StaleAfterSeconds      int64                     `json:"stale_after_seconds"`
 	CheckedAt              *time.Time                `json:"checked_at"`
 	WindowStart            *time.Time                `json:"window_start"`
 	WindowEnd              *time.Time                `json:"window_end"`
@@ -37,6 +57,7 @@ type OpsBillingReconciliation struct {
 	Truncated              bool                      `json:"truncated"`
 	Findings               []OpsBillingFinding       `json:"findings"`
 	OperationalState       string                    `json:"operational_state"`
+	OperationalStateReason string                    `json:"operational_state_reason,omitempty"`
 	OperationalCheckedAt   *time.Time                `json:"operational_checked_at"`
 	FailedSettlements      *int64                    `json:"failed_settlements"`
 	CompensationBacklog    *int64                    `json:"compensation_backlog"`
@@ -90,7 +111,11 @@ func (s *OpsService) RetryBillingOperation(ctx context.Context, id, actorID int6
 }
 
 func (s *OpsService) GetBillingReconciliation(ctx context.Context) (*OpsBillingReconciliation, error) {
-	unknown := &OpsBillingReconciliation{State: "Unknown", OperationalState: "Unknown", Findings: []OpsBillingFinding{}, RecordingGaps: []OpsBillingRecordingGap{}, ObservationUnpersisted: billingobserve.Pending()}
+	unknown := &OpsBillingReconciliation{
+		State: "Unknown", StateReason: "not_started", OperationalState: "Unknown", OperationalStateReason: "not_started",
+		ServerTime: time.Now().UTC(), StaleAfterSeconds: int64(opsBillingSnapshotMaxAge.Seconds()),
+		Findings: []OpsBillingFinding{}, RecordingGaps: []OpsBillingRecordingGap{}, ObservationUnpersisted: billingobserve.Pending(),
+	}
 	if s == nil {
 		return unknown, nil
 	}
@@ -105,39 +130,55 @@ func (s *OpsService) GetBillingReconciliation(ctx context.Context) (*OpsBillingR
 	defer cancel()
 	result, err := repo.GetBillingReconciliation(ctx)
 	if err != nil || result == nil {
+		unknown.ServerTime = time.Now().UTC()
+		unknown.StateReason, unknown.OperationalStateReason = "query_failed", "query_failed"
 		return unknown, nil
 	}
-	if result.CheckedAt == nil || time.Since(*result.CheckedAt) > 3*time.Minute || result.Truncated {
-		result.State = "Unknown"
-		result.MissingUsageLogs, result.AmountMismatches = nil, nil
-	} else {
-		result.State = "Available"
-	}
+	runtimeUnavailable := false
 	if s.metricsCollector != nil {
 		runtime, runtimeErr := s.metricsCollector.ClusterRuntimeSnapshot(ctx)
 		if runtimeErr != nil {
-			result.OperationalState = "Unknown"
+			runtimeUnavailable = true
 		} else if runtime.BillingObservationUnpersisted > result.ObservationUnpersisted {
 			result.ObservationUnpersisted = runtime.BillingObservationUnpersisted
 		}
 	}
-	if result.OperationalCheckedAt == nil || time.Since(*result.OperationalCheckedAt) > 3*time.Minute || result.OperationalState != "Available" || result.ObservationUnpersisted > 0 {
+	result.ServerTime = time.Now().UTC()
+	result.StaleAfterSeconds = int64(opsBillingSnapshotMaxAge.Seconds())
+	result.StateReason = billingSnapshotReason(result.CheckedAt, result.ServerTime)
+	if result.StateReason == "" && result.Truncated {
+		result.StateReason = "incomplete_scan"
+	}
+	result.State = "Available"
+	if result.StateReason != "" {
+		result.State = "Unknown"
+		result.MissingUsageLogs, result.AmountMismatches = nil, nil
+	}
+	result.OperationalStateReason = billingSnapshotReason(result.OperationalCheckedAt, result.ServerTime)
+	if result.OperationalStateReason == "" {
+		switch {
+		case runtimeUnavailable:
+			result.OperationalStateReason = "runtime_unavailable"
+		case result.ObservationUnpersisted > 0 || billingHasRecordingGap(result):
+			result.OperationalStateReason = "recording_gap"
+		case result.OperationalState != "Available":
+			result.OperationalStateReason = "coverage_incomplete"
+		}
+	}
+	if result.OperationalStateReason != "" {
 		result.OperationalState = "Unknown"
 		result.FailedSettlements, result.CompensationBacklog, result.LedgerMismatches = nil, nil, nil
 	}
 	return result, nil
 }
 
-func (c *OpsMetricsCollector) reconcileBillingUsage() {
-	repo, ok := c.opsRepo.(OpsBillingReconciliationRepository)
-	if !ok {
-		return
+func billingHasRecordingGap(result *OpsBillingReconciliation) bool {
+	for _, gap := range result.RecordingGaps {
+		if gap.MissedCount > gap.AcknowledgedCount {
+			return true
+		}
 	}
-	// Independent deadline and transaction: a failed audit never changes a
-	// gateway settlement, the resource snapshot, or its success heartbeat.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = repo.ReconcileBillingUsage(ctx, time.Now().UTC())
+	return false
 }
 
 type OpsBillingRecordingGapRepository interface {
