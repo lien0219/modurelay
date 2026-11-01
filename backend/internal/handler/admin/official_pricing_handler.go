@@ -19,12 +19,13 @@ import (
 // monitoring service. It never mutates runtime billing or user selling prices.
 type OfficialPricingHandler struct {
  db *sql.DB
+ settings *service.SettingService
  pricing *service.PricingService
  channels *service.ChannelService
  client *http.Client
 }
-func NewOfficialPricingHandler(db *sql.DB, pricing *service.PricingService, channels *service.ChannelService) *OfficialPricingHandler {
- return &OfficialPricingHandler{db:db,pricing:pricing,channels:channels,client:&http.Client{
+func NewOfficialPricingHandler(db *sql.DB, pricing *service.PricingService, channels *service.ChannelService, settings *service.SettingService) *OfficialPricingHandler {
+ return &OfficialPricingHandler{db:db,pricing:pricing,channels:channels,settings:settings,client:&http.Client{
   Timeout:15*time.Second,
   CheckRedirect:func(_ *http.Request,_ []*http.Request) error {return http.ErrUseLastResponse},
  }}
