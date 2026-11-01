@@ -55,6 +55,7 @@ const backendModeDBTimeout = 5 * time.Second
 // cachedGatewayForwardingSettings 缓存网关转发行为设置（进程内缓存，60s TTL）
 type cachedGatewayForwardingSettings struct {
 	openAITTFTMode                   string
+	fastFirstTokenDisplayEnabled     bool
 	fingerprintUnification           bool
 	metadataPassthrough              bool
 	cchSigning                       bool
@@ -858,6 +859,7 @@ func (s *SettingService) IsBackendModeEnabled(ctx context.Context) bool {
 
 type gatewayForwardingSettingsResult struct {
 	openAITTFTMode                                                                        string
+	fastFirstTokenDisplayEnabled                                                          bool
 	fp, mp, cch, claudeOAuthSystemPromptInjection, cacheTTL1h, rewriteMessageCacheControl bool
 	clientDatelineNormalization                                                           bool
 	claudeOAuthSystemPrompt, claudeOAuthSystemPromptBlocks                                string
@@ -868,6 +870,7 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 		if time.Now().UnixNano() < cached.expiresAt {
 			return gatewayForwardingSettingsResult{
 				openAITTFTMode:                   cached.openAITTFTMode,
+				fastFirstTokenDisplayEnabled:     cached.fastFirstTokenDisplayEnabled,
 				fp:                               cached.fingerprintUnification,
 				mp:                               cached.metadataPassthrough,
 				cch:                              cached.cchSigning,
@@ -885,6 +888,7 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 			if time.Now().UnixNano() < cached.expiresAt {
 				return gatewayForwardingSettingsResult{
 					openAITTFTMode:                   cached.openAITTFTMode,
+					fastFirstTokenDisplayEnabled:     cached.fastFirstTokenDisplayEnabled,
 					fp:                               cached.fingerprintUnification,
 					mp:                               cached.metadataPassthrough,
 					cch:                              cached.cchSigning,
@@ -901,6 +905,7 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 		defer cancel()
 		values, err := s.settingRepo.GetMultiple(dbCtx, []string{
 			SettingKeyOpenAITTFTMode,
+			SettingKeyFastFirstTokenDisplayEnabled,
 			SettingKeyEnableFingerprintUnification,
 			SettingKeyEnableMetadataPassthrough,
 			SettingKeyEnableCCHSigning,
@@ -927,6 +932,7 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 			return gatewayForwardingSettingsResult{openAITTFTMode: OpenAITTFTModeSemantic, fp: true, claudeOAuthSystemPromptInjection: true, rewriteMessageCacheControl: s.defaultRewriteMessageCacheControl(), clientDatelineNormalization: true}, nil
 		}
 		ttftMode := normalizeOpenAITTFTMode(values[SettingKeyOpenAITTFTMode])
+		fastDisplay := values[SettingKeyFastFirstTokenDisplayEnabled] == "true"
 		fp := true
 		if v, ok := values[SettingKeyEnableFingerprintUnification]; ok && v != "" {
 			fp = v == "true"
@@ -950,6 +956,7 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 		}
 		gatewayForwardingCache.Store(&cachedGatewayForwardingSettings{
 			openAITTFTMode:                   ttftMode,
+			fastFirstTokenDisplayEnabled:     fastDisplay,
 			fingerprintUnification:           fp,
 			metadataPassthrough:              mp,
 			cchSigning:                       cch,
@@ -963,6 +970,7 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 		})
 		return gatewayForwardingSettingsResult{
 			openAITTFTMode:                   ttftMode,
+			fastFirstTokenDisplayEnabled:     fastDisplay,
 			fp:                               fp,
 			mp:                               mp,
 			cch:                              cch,
@@ -983,6 +991,17 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 // GetOpenAITTFTMode 返回 Responses first_token_ms 的统计口径。
 func (s *SettingService) GetOpenAITTFTMode(ctx context.Context) string {
 	return s.getGatewayForwardingSettingsCached(ctx).openAITTFTMode
+}
+
+// GetFastFirstTokenDisplayEnabled returns the display-only timing switch.
+// Saves refresh this process immediately; other instances reload the shared DB
+// when the existing forwarding cache expires (60 seconds). Read errors default
+// to disabled and use the existing short error-cache TTL.
+func (s *SettingService) GetFastFirstTokenDisplayEnabled(ctx context.Context) bool {
+	if s == nil || s.settingRepo == nil {
+		return false
+	}
+	return s.getGatewayForwardingSettingsCached(ctx).fastFirstTokenDisplayEnabled
 }
 
 // GetGatewayForwardingSettings returns cached gateway forwarding settings.

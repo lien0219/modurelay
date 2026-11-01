@@ -561,6 +561,8 @@ export default {
         openaiTTFTModeSemantic: 'Legacy-compatible (semantic event)',
         openaiTTFTModeVisible: 'Actual visible output',
         openaiTTFTModeHint: 'The default records first_token_ms at the first non-preamble semantic event. Actual visible output records it only when non-empty text, tool arguments, or image content arrives.',
+        fastFirstTokenDisplay: 'Fast first-token display',
+        fastFirstTokenDisplayHint: 'Disabled by default. Eligible streaming requests display upstream header timing, falling back to the original value when unavailable. Applies to new requests; original metrics and historical records stay unchanged.',
         fingerprintUnification: 'Fingerprint Unification',
         fingerprintUnificationHint: 'Unify X-Stainless-* headers across users sharing the same OAuth account. Disabling passes through each client\'s original headers.',
         metadataPassthrough: 'Metadata Passthrough',

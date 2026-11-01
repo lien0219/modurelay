@@ -1550,6 +1550,48 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(payload.grok_cross_client_model_map_enabled).toBe(false);
   });
 
+  it("loads and saves fast first-token display independently of the OpenAI metric mode", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      fast_first_token_display_enabled: true,
+      openai_ttft_mode: "visible",
+    });
+    const wrapper = mountView();
+
+    await flushPromises();
+    await openGatewayTab(wrapper);
+
+    const displayToggle = wrapper.get('[data-testid="fast-first-token-display-enabled"]');
+    expect((displayToggle.element as HTMLInputElement).checked).toBe(true);
+    expect(displayToggle.attributes("aria-labelledby")).toBe("fast-first-token-display-label");
+    expect(displayToggle.attributes("aria-describedby")).toBe("fast-first-token-display-hint");
+
+    await displayToggle.setValue(false);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    const payload = updateSettings.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(payload.fast_first_token_display_enabled).toBe(false);
+    expect(payload.openai_ttft_mode).toBe("visible");
+  });
+
+  it("defaults fast first-token display to disabled for older settings responses", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+
+    const displayToggle = wrapper.get('[data-testid="fast-first-token-display-enabled"]');
+    expect((displayToggle.element as HTMLInputElement).checked).toBe(false);
+    await displayToggle.setValue(true);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({
+      fast_first_token_display_enabled: true,
+      openai_ttft_mode: "semantic",
+    }));
+  });
+
   it("loads and saves the OpenAI Responses first-token metric mode", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,

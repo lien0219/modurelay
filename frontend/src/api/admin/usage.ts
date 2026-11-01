@@ -4,7 +4,7 @@
  */
 
 import { apiClient } from '../client'
-import type { AdminUsageLog, UsageQueryParams, PaginatedResponse, UsageRequestType } from '@/types'
+import type { AdminUsageLog, UsageQueryParams, PaginatedResponse, UsageRequestType, UsagePerformanceMetric, TTFTDisplaySource } from '@/types'
 import type { EndpointStat } from '@/types'
 
 // ==================== Types ====================
@@ -87,6 +87,10 @@ export interface AdminUsageQueryParams extends UsageQueryParams {
   upstream_model_mismatch?: boolean
   sort_by?: string
   sort_order?: 'asc' | 'desc'
+  performance_metric?: UsagePerformanceMetric | null
+  min_performance_ms?: number
+  max_performance_ms?: number
+  ttft_display_source?: TTFTDisplaySource | null
   // 错误请求 tab 专属筛选(仅传给错误列表接口;共用同一 filters 对象)
   error_phase?: string | null
   error_category?: string | null
@@ -126,6 +130,10 @@ export async function getStats(params: {
   stream?: boolean
   native_compaction_v2?: boolean | null
   upstream_model_mismatch?: boolean
+  performance_metric?: UsagePerformanceMetric | null
+  min_performance_ms?: number
+  max_performance_ms?: number
+  ttft_display_source?: TTFTDisplaySource | null
   period?: string
   start_date?: string
   end_date?: string

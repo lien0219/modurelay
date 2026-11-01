@@ -83,7 +83,7 @@
           </button>
         </div>
 
-        <UsageFilters v-model="filters" ref="usageFiltersRef" flat :mode="activeTab" class="border-b border-gray-100 dark:border-dark-700/50" :start-date="startDate" :end-date="endDate" :exporting="exporting" :model-options="modelNameOptions" @change="applyFilters" @refresh="refreshData" @reset="resetFilters" @cleanup="openCleanupDialog" @export="exportToExcel">
+        <UsageFilters v-model="filters" ref="usageFiltersRef" flat :mode="activeTab" class="border-b border-gray-100 dark:border-dark-700/50" :start-date="startDate" :end-date="endDate" :exporting="exporting" :model-options="modelNameOptions" @change="applyFilters" @refresh="refreshData" @reset="resetFilters" @cleanup="openCleanupDialog" @export="exportToExcel" @exportCsv="exportToCSV">
           <template #after-reset>
             <div v-if="activeTab !== 'ranking'" class="relative" ref="columnDropdownRef">
               <button
@@ -572,12 +572,20 @@ const getRequestTypeLabel = (log: AdminUsageLog): string => {
   return t('usage.unknown')
 }
 
-const exportToExcel = async () => {
+const escapeCSVValue = (value: unknown): string => {
+  let text = String(value ?? '')
+  if (/^[\s\uFEFF]*[=+\-@]/.test(text)) text = `'${text}`
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+const exportUsage = async (format: 'xlsx' | 'csv') => {
   if (exporting.value) return; exporting.value = true; exportProgress.show = true
+  Object.assign(exportProgress, { progress: 0, current: 0, total: 0, estimatedTime: '' })
   const c = new AbortController(); exportAbortController = c
+  const exportParams = buildUsageListParams(1, 100, true)
   try {
     let p = 1; let total = pagination.total; let exportedCount = 0
-    const XLSX = await import('xlsx')
+    const XLSX = format === 'xlsx' ? await import('xlsx') : null
     const headers = [
       t('usage.time'), t('admin.usage.user'), t('usage.apiKeyFilter'),
       t('admin.usage.account'), t('usage.requestedModel'), t('usage.sentUpstreamModel'), t('usage.upstreamResponseModel'), t('usage.upstreamModelMismatch'), t('usage.requestedReasoningEffort'), t('usage.reasoningEffort'), t('admin.usage.group'),
@@ -588,13 +596,19 @@ const exportToExcel = async () => {
       t('admin.usage.inputCost'), t('admin.usage.outputCost'),
       t('admin.usage.cacheReadCost'), t('admin.usage.cacheCreationCost'),
       t('usage.rate'), t('usage.accountMultiplier'), t('usage.original'), t('usage.userBilled'), t('usage.accountBilled'),
-      t('usage.firstToken'), t('usage.duration'),
+      t('usage.firstToken'), t('admin.usage.performance.exportForwardDuration'),
+      t('admin.usage.performance.exportDisplayFirstToken'), t('admin.usage.performance.exportUpstreamInternalTtft'),
+      t('admin.usage.performance.exportFirstOutput'), t('admin.usage.performance.exportUpstreamHeader'),
+      t('admin.usage.performance.displaySource'), t('admin.usage.performance.upstreamSource'),
+      t('admin.usage.performance.exportGatewayDuration'),
       t('admin.usage.requestId'), t('admin.usage.upstreamRequestId'), t('usage.userAgent'), t('admin.usage.ipAddress')
     ]
-    const ws = XLSX.utils.aoa_to_sheet([headers])
+    const ws = XLSX?.utils.aoa_to_sheet([headers])
+    const csvLines = format === 'csv' ? [headers.map(escapeCSVValue).join(',')] : []
     while (true) {
+      if (c.signal.aborted) break
       const res = await adminUsageAPI.list(
-        buildUsageListParams(p, 100, true),
+        { ...exportParams, page: p },
         { signal: c.signal }
       )
       if (c.signal.aborted) break; if (p === 1) { total = res.total; exportProgress.total = total }
@@ -608,10 +622,14 @@ const exportToExcel = async () => {
         log.rate_multiplier?.toPrecision(4) || '1.00', (log.account_rate_multiplier ?? 1).toPrecision(4),
         log.total_cost?.toFixed(6) || '0.000000', log.actual_cost?.toFixed(6) || '0.000000',
         (((log.account_stats_cost ?? log.total_cost ?? 0) * (log.account_rate_multiplier ?? 1))).toFixed(6), log.first_token_ms ?? '', log.duration_ms,
+        log.display_first_token_ms ?? log.first_token_ms ?? '', log.upstream_internal_ttft_ms ?? '',
+        log.first_output_ms ?? '', log.upstream_header_ms ?? '', log.ttft_display_source ?? '', log.upstream_ttft_source ?? '',
+        log.gateway_duration_ms ?? '',
         log.request_id || '', log.upstream_request_id || '', log.user_agent || '', log.ip_address || ''
       ])
       if (rows.length) {
-        XLSX.utils.sheet_add_aoa(ws, rows, { origin: -1 })
+        if (XLSX && ws) XLSX.utils.sheet_add_aoa(ws, rows, { origin: -1 })
+        else csvLines.push(...rows.map(row => row.map(escapeCSVValue).join(',')))
       }
       exportedCount += rows.length
       exportProgress.current = exportedCount
@@ -619,14 +637,21 @@ const exportToExcel = async () => {
       if (exportedCount >= total || res.items.length < 100) break; p++
     }
     if(!c.signal.aborted) {
-      const wb = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(wb, ws, 'Usage')
-      saveAs(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `usage_${filters.value.start_date}_to_${filters.value.end_date}.xlsx`)
+      const filename = `usage_${exportParams.start_date}_to_${exportParams.end_date}.${format}`
+      if (XLSX && ws) {
+        const wb = XLSX.utils.book_new()
+        XLSX.utils.book_append_sheet(wb, ws, 'Usage')
+        saveAs(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename)
+      } else {
+        saveAs(new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' }), filename)
+      }
       appStore.showSuccess(t('usage.exportSuccess'))
     }
-  } catch (error) { console.error('Failed to export:', error); appStore.showError('Export Failed') }
+  } catch (error) { if (!c.signal.aborted) { console.error('Failed to export:', error); appStore.showError(t('usage.exportFailed')) } }
   finally { if(exportAbortController === c) { exportAbortController = null; exporting.value = false; exportProgress.show = false } }
 }
+const exportToExcel = () => exportUsage('xlsx')
+const exportToCSV = () => exportUsage('csv')
 
 // Column visibility
 const ALWAYS_VISIBLE = ['user', 'created_at']
@@ -649,6 +674,11 @@ const allColumns = computed(() => [
   { key: 'billing_mode', label: t('admin.usage.billingMode'), sortable: false },
   { key: 'tokens', label: t('usage.tokens'), sortable: false },
   { key: 'cost', label: t('usage.cost'), sortable: false },
+  { key: 'display_first_token_ms', label: t('admin.usage.performance.displayFirstToken'), sortable: true },
+  { key: 'upstream_internal_ttft_ms', label: t('admin.usage.performance.upstreamInternalTtft'), sortable: true },
+  { key: 'first_output_ms', label: t('admin.usage.performance.firstOutput'), sortable: true },
+  { key: 'upstream_header_ms', label: t('admin.usage.performance.upstreamHeader'), sortable: true },
+  { key: 'gateway_duration_ms', label: t('admin.usage.performance.gatewayDuration'), sortable: true },
   { key: 'latency', label: t('usage.latency'), sortable: false },
   { key: 'created_at', label: t('usage.time'), sortable: true },
   { key: 'request_id', label: t('admin.usage.requestId'), sortable: false },

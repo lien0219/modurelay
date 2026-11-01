@@ -82,6 +82,13 @@ var usageLogInsertArgTypes = [...]string{
 	"text",        // billing_tier
 	"text",        // billing_mode
 	"numeric",     // account_stats_cost
+	"integer",     // display_first_token_ms
+	"integer",     // upstream_internal_ttft_ms
+	"integer",     // first_output_ms
+	"integer",     // upstream_header_ms
+	"text",        // ttft_display_source
+	"text",        // upstream_ttft_source
+	"integer",     // gateway_duration_ms
 	"text",        // upstream_request_id
 	"text",        // session_id
 	"boolean",     // native_compaction_v2
@@ -283,6 +290,13 @@ func (r *usageLogRepository) createSingle(ctx context.Context, sqlq sqlExecutor,
 			billing_tier,
 			billing_mode,
 			account_stats_cost,
+			display_first_token_ms,
+			upstream_internal_ttft_ms,
+			first_output_ms,
+			upstream_header_ms,
+			ttft_display_source,
+			upstream_ttft_source,
+			gateway_duration_ms,
 			upstream_request_id,
 			session_id,
 			native_compaction_v2,
@@ -293,7 +307,7 @@ func (r *usageLogRepository) createSingle(ctx context.Context, sqlq sqlExecutor,
 			$12, $13, $14, $15,
 			$16, $17, $18, $19,
 			$20, $21, $22, $23, $24, $25,
-			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62
+			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66, $67, $68, $69
 		)
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
 		RETURNING id, created_at
@@ -743,15 +757,21 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 			billing_tier,
 			billing_mode,
 			account_stats_cost,
+			display_first_token_ms,
+			upstream_internal_ttft_ms,
+			first_output_ms,
+			upstream_header_ms,
+			ttft_display_source,
+			upstream_ttft_source,
+			gateway_duration_ms,
 			upstream_request_id,
 			session_id,
 			native_compaction_v2,
 			created_at
 		) AS (VALUES `)
 
-	// Each batch row prepends the synthetic input_index before the 60
-	// usage-log column values.
-	args := make([]any, 0, len(keys)*61)
+	// Each batch row prepends the synthetic input_index before the usage-log values.
+	args := make([]any, 0, len(keys)*(len(usageLogInsertArgTypes)+1))
 	argPos := 1
 	for idx, key := range keys {
 		if idx > 0 {
@@ -838,6 +858,13 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				billing_tier,
 				billing_mode,
 				account_stats_cost,
+				display_first_token_ms,
+				upstream_internal_ttft_ms,
+				first_output_ms,
+				upstream_header_ms,
+				ttft_display_source,
+				upstream_ttft_source,
+				gateway_duration_ms,
 				upstream_request_id,
 				session_id,
 				native_compaction_v2,
@@ -902,6 +929,13 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				billing_tier,
 				billing_mode,
 				account_stats_cost,
+				display_first_token_ms,
+				upstream_internal_ttft_ms,
+				first_output_ms,
+				upstream_header_ms,
+				ttft_display_source,
+				upstream_ttft_source,
+				gateway_duration_ms,
 				upstream_request_id,
 				session_id,
 				native_compaction_v2,
@@ -1006,13 +1040,20 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			billing_tier,
 			billing_mode,
 			account_stats_cost,
+			display_first_token_ms,
+			upstream_internal_ttft_ms,
+			first_output_ms,
+			upstream_header_ms,
+			ttft_display_source,
+			upstream_ttft_source,
+			gateway_duration_ms,
 			upstream_request_id,
 			session_id,
 			native_compaction_v2,
 			created_at
 		) AS (VALUES `)
 
-	args := make([]any, 0, len(preparedList)*60)
+	args := make([]any, 0, len(preparedList)*len(usageLogInsertArgTypes))
 	argPos := 1
 	for idx, prepared := range preparedList {
 		if idx > 0 {
@@ -1096,6 +1137,13 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			billing_tier,
 			billing_mode,
 			account_stats_cost,
+			display_first_token_ms,
+			upstream_internal_ttft_ms,
+			first_output_ms,
+			upstream_header_ms,
+			ttft_display_source,
+			upstream_ttft_source,
+			gateway_duration_ms,
 			upstream_request_id,
 			session_id,
 			native_compaction_v2,
@@ -1160,6 +1208,13 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			billing_tier,
 			billing_mode,
 			account_stats_cost,
+			display_first_token_ms,
+			upstream_internal_ttft_ms,
+			first_output_ms,
+			upstream_header_ms,
+			ttft_display_source,
+			upstream_ttft_source,
+			gateway_duration_ms,
 			upstream_request_id,
 			session_id,
 			native_compaction_v2,
@@ -1232,6 +1287,13 @@ func execUsageLogInsertNoResult(ctx context.Context, sqlq sqlExecutor, prepared 
 			billing_tier,
 			billing_mode,
 			account_stats_cost,
+			display_first_token_ms,
+			upstream_internal_ttft_ms,
+			first_output_ms,
+			upstream_header_ms,
+			ttft_display_source,
+			upstream_ttft_source,
+			gateway_duration_ms,
 			upstream_request_id,
 			session_id,
 			native_compaction_v2,
@@ -1242,7 +1304,7 @@ func execUsageLogInsertNoResult(ctx context.Context, sqlq sqlExecutor, prepared 
 			$12, $13, $14, $15,
 			$16, $17, $18, $19,
 			$20, $21, $22, $23, $24, $25,
-			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62
+			$26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62, $63, $64, $65, $66, $67, $68, $69
 		)
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
 	`, prepared.args...)
@@ -1363,8 +1425,15 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 			billingTier,
 			billingMode,
 			log.AccountStatsCost, // account_stats_cost
-			upstreamRequestID,    // upstream_request_id
-			sessionID,            // session_id
+			nullInt(log.DisplayFirstTokenMs),
+			nullInt(log.UpstreamInternalTTFTMs),
+			nullInt(log.FirstOutputMs),
+			nullInt(log.UpstreamHeaderMs),
+			nullString(log.TTFTDisplaySource),
+			nullString(log.UpstreamTTFTSource),
+			nullInt(log.GatewayDurationMs),
+			upstreamRequestID, // upstream_request_id
+			sessionID,         // session_id
 			log.NativeCompactionV2,
 			createdAt,
 		},

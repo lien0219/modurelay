@@ -463,6 +463,104 @@ func (_c *UsageLogCreate) SetNillableFirstTokenMs(v *int) *UsageLogCreate {
 	return _c
 }
 
+// SetDisplayFirstTokenMs sets the "display_first_token_ms" field.
+func (_c *UsageLogCreate) SetDisplayFirstTokenMs(v int) *UsageLogCreate {
+	_c.mutation.SetDisplayFirstTokenMs(v)
+	return _c
+}
+
+// SetNillableDisplayFirstTokenMs sets the "display_first_token_ms" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableDisplayFirstTokenMs(v *int) *UsageLogCreate {
+	if v != nil {
+		_c.SetDisplayFirstTokenMs(*v)
+	}
+	return _c
+}
+
+// SetUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field.
+func (_c *UsageLogCreate) SetUpstreamInternalTtftMs(v int) *UsageLogCreate {
+	_c.mutation.SetUpstreamInternalTtftMs(v)
+	return _c
+}
+
+// SetNillableUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableUpstreamInternalTtftMs(v *int) *UsageLogCreate {
+	if v != nil {
+		_c.SetUpstreamInternalTtftMs(*v)
+	}
+	return _c
+}
+
+// SetFirstOutputMs sets the "first_output_ms" field.
+func (_c *UsageLogCreate) SetFirstOutputMs(v int) *UsageLogCreate {
+	_c.mutation.SetFirstOutputMs(v)
+	return _c
+}
+
+// SetNillableFirstOutputMs sets the "first_output_ms" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableFirstOutputMs(v *int) *UsageLogCreate {
+	if v != nil {
+		_c.SetFirstOutputMs(*v)
+	}
+	return _c
+}
+
+// SetUpstreamHeaderMs sets the "upstream_header_ms" field.
+func (_c *UsageLogCreate) SetUpstreamHeaderMs(v int) *UsageLogCreate {
+	_c.mutation.SetUpstreamHeaderMs(v)
+	return _c
+}
+
+// SetNillableUpstreamHeaderMs sets the "upstream_header_ms" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableUpstreamHeaderMs(v *int) *UsageLogCreate {
+	if v != nil {
+		_c.SetUpstreamHeaderMs(*v)
+	}
+	return _c
+}
+
+// SetTtftDisplaySource sets the "ttft_display_source" field.
+func (_c *UsageLogCreate) SetTtftDisplaySource(v string) *UsageLogCreate {
+	_c.mutation.SetTtftDisplaySource(v)
+	return _c
+}
+
+// SetNillableTtftDisplaySource sets the "ttft_display_source" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableTtftDisplaySource(v *string) *UsageLogCreate {
+	if v != nil {
+		_c.SetTtftDisplaySource(*v)
+	}
+	return _c
+}
+
+// SetUpstreamTtftSource sets the "upstream_ttft_source" field.
+func (_c *UsageLogCreate) SetUpstreamTtftSource(v string) *UsageLogCreate {
+	_c.mutation.SetUpstreamTtftSource(v)
+	return _c
+}
+
+// SetNillableUpstreamTtftSource sets the "upstream_ttft_source" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableUpstreamTtftSource(v *string) *UsageLogCreate {
+	if v != nil {
+		_c.SetUpstreamTtftSource(*v)
+	}
+	return _c
+}
+
+// SetGatewayDurationMs sets the "gateway_duration_ms" field.
+func (_c *UsageLogCreate) SetGatewayDurationMs(v int) *UsageLogCreate {
+	_c.mutation.SetGatewayDurationMs(v)
+	return _c
+}
+
+// SetNillableGatewayDurationMs sets the "gateway_duration_ms" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableGatewayDurationMs(v *int) *UsageLogCreate {
+	if v != nil {
+		_c.SetGatewayDurationMs(*v)
+	}
+	return _c
+}
+
 // SetUserAgent sets the "user_agent" field.
 func (_c *UsageLogCreate) SetUserAgent(v string) *UsageLogCreate {
 	_c.mutation.SetUserAgent(v)
@@ -884,6 +982,16 @@ func (_c *UsageLogCreate) check() error {
 	if _, ok := _c.mutation.Stream(); !ok {
 		return &ValidationError{Name: "stream", err: errors.New(`ent: missing required field "UsageLog.stream"`)}
 	}
+	if v, ok := _c.mutation.TtftDisplaySource(); ok {
+		if err := usagelog.TtftDisplaySourceValidator(v); err != nil {
+			return &ValidationError{Name: "ttft_display_source", err: fmt.Errorf(`ent: validator failed for field "UsageLog.ttft_display_source": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.UpstreamTtftSource(); ok {
+		if err := usagelog.UpstreamTtftSourceValidator(v); err != nil {
+			return &ValidationError{Name: "upstream_ttft_source", err: fmt.Errorf(`ent: validator failed for field "UsageLog.upstream_ttft_source": %w`, err)}
+		}
+	}
 	if v, ok := _c.mutation.UserAgent(); ok {
 		if err := usagelog.UserAgentValidator(v); err != nil {
 			return &ValidationError{Name: "user_agent", err: fmt.Errorf(`ent: validator failed for field "UsageLog.user_agent": %w`, err)}
@@ -1082,6 +1190,34 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.FirstTokenMs(); ok {
 		_spec.SetField(usagelog.FieldFirstTokenMs, field.TypeInt, value)
 		_node.FirstTokenMs = &value
+	}
+	if value, ok := _c.mutation.DisplayFirstTokenMs(); ok {
+		_spec.SetField(usagelog.FieldDisplayFirstTokenMs, field.TypeInt, value)
+		_node.DisplayFirstTokenMs = &value
+	}
+	if value, ok := _c.mutation.UpstreamInternalTtftMs(); ok {
+		_spec.SetField(usagelog.FieldUpstreamInternalTtftMs, field.TypeInt, value)
+		_node.UpstreamInternalTtftMs = &value
+	}
+	if value, ok := _c.mutation.FirstOutputMs(); ok {
+		_spec.SetField(usagelog.FieldFirstOutputMs, field.TypeInt, value)
+		_node.FirstOutputMs = &value
+	}
+	if value, ok := _c.mutation.UpstreamHeaderMs(); ok {
+		_spec.SetField(usagelog.FieldUpstreamHeaderMs, field.TypeInt, value)
+		_node.UpstreamHeaderMs = &value
+	}
+	if value, ok := _c.mutation.TtftDisplaySource(); ok {
+		_spec.SetField(usagelog.FieldTtftDisplaySource, field.TypeString, value)
+		_node.TtftDisplaySource = &value
+	}
+	if value, ok := _c.mutation.UpstreamTtftSource(); ok {
+		_spec.SetField(usagelog.FieldUpstreamTtftSource, field.TypeString, value)
+		_node.UpstreamTtftSource = &value
+	}
+	if value, ok := _c.mutation.GatewayDurationMs(); ok {
+		_spec.SetField(usagelog.FieldGatewayDurationMs, field.TypeInt, value)
+		_node.GatewayDurationMs = &value
 	}
 	if value, ok := _c.mutation.UserAgent(); ok {
 		_spec.SetField(usagelog.FieldUserAgent, field.TypeString, value)
@@ -1863,6 +1999,162 @@ func (u *UsageLogUpsert) AddFirstTokenMs(v int) *UsageLogUpsert {
 // ClearFirstTokenMs clears the value of the "first_token_ms" field.
 func (u *UsageLogUpsert) ClearFirstTokenMs() *UsageLogUpsert {
 	u.SetNull(usagelog.FieldFirstTokenMs)
+	return u
+}
+
+// SetDisplayFirstTokenMs sets the "display_first_token_ms" field.
+func (u *UsageLogUpsert) SetDisplayFirstTokenMs(v int) *UsageLogUpsert {
+	u.Set(usagelog.FieldDisplayFirstTokenMs, v)
+	return u
+}
+
+// UpdateDisplayFirstTokenMs sets the "display_first_token_ms" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateDisplayFirstTokenMs() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldDisplayFirstTokenMs)
+	return u
+}
+
+// AddDisplayFirstTokenMs adds v to the "display_first_token_ms" field.
+func (u *UsageLogUpsert) AddDisplayFirstTokenMs(v int) *UsageLogUpsert {
+	u.Add(usagelog.FieldDisplayFirstTokenMs, v)
+	return u
+}
+
+// ClearDisplayFirstTokenMs clears the value of the "display_first_token_ms" field.
+func (u *UsageLogUpsert) ClearDisplayFirstTokenMs() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldDisplayFirstTokenMs)
+	return u
+}
+
+// SetUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field.
+func (u *UsageLogUpsert) SetUpstreamInternalTtftMs(v int) *UsageLogUpsert {
+	u.Set(usagelog.FieldUpstreamInternalTtftMs, v)
+	return u
+}
+
+// UpdateUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateUpstreamInternalTtftMs() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldUpstreamInternalTtftMs)
+	return u
+}
+
+// AddUpstreamInternalTtftMs adds v to the "upstream_internal_ttft_ms" field.
+func (u *UsageLogUpsert) AddUpstreamInternalTtftMs(v int) *UsageLogUpsert {
+	u.Add(usagelog.FieldUpstreamInternalTtftMs, v)
+	return u
+}
+
+// ClearUpstreamInternalTtftMs clears the value of the "upstream_internal_ttft_ms" field.
+func (u *UsageLogUpsert) ClearUpstreamInternalTtftMs() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldUpstreamInternalTtftMs)
+	return u
+}
+
+// SetFirstOutputMs sets the "first_output_ms" field.
+func (u *UsageLogUpsert) SetFirstOutputMs(v int) *UsageLogUpsert {
+	u.Set(usagelog.FieldFirstOutputMs, v)
+	return u
+}
+
+// UpdateFirstOutputMs sets the "first_output_ms" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateFirstOutputMs() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldFirstOutputMs)
+	return u
+}
+
+// AddFirstOutputMs adds v to the "first_output_ms" field.
+func (u *UsageLogUpsert) AddFirstOutputMs(v int) *UsageLogUpsert {
+	u.Add(usagelog.FieldFirstOutputMs, v)
+	return u
+}
+
+// ClearFirstOutputMs clears the value of the "first_output_ms" field.
+func (u *UsageLogUpsert) ClearFirstOutputMs() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldFirstOutputMs)
+	return u
+}
+
+// SetUpstreamHeaderMs sets the "upstream_header_ms" field.
+func (u *UsageLogUpsert) SetUpstreamHeaderMs(v int) *UsageLogUpsert {
+	u.Set(usagelog.FieldUpstreamHeaderMs, v)
+	return u
+}
+
+// UpdateUpstreamHeaderMs sets the "upstream_header_ms" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateUpstreamHeaderMs() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldUpstreamHeaderMs)
+	return u
+}
+
+// AddUpstreamHeaderMs adds v to the "upstream_header_ms" field.
+func (u *UsageLogUpsert) AddUpstreamHeaderMs(v int) *UsageLogUpsert {
+	u.Add(usagelog.FieldUpstreamHeaderMs, v)
+	return u
+}
+
+// ClearUpstreamHeaderMs clears the value of the "upstream_header_ms" field.
+func (u *UsageLogUpsert) ClearUpstreamHeaderMs() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldUpstreamHeaderMs)
+	return u
+}
+
+// SetTtftDisplaySource sets the "ttft_display_source" field.
+func (u *UsageLogUpsert) SetTtftDisplaySource(v string) *UsageLogUpsert {
+	u.Set(usagelog.FieldTtftDisplaySource, v)
+	return u
+}
+
+// UpdateTtftDisplaySource sets the "ttft_display_source" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateTtftDisplaySource() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldTtftDisplaySource)
+	return u
+}
+
+// ClearTtftDisplaySource clears the value of the "ttft_display_source" field.
+func (u *UsageLogUpsert) ClearTtftDisplaySource() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldTtftDisplaySource)
+	return u
+}
+
+// SetUpstreamTtftSource sets the "upstream_ttft_source" field.
+func (u *UsageLogUpsert) SetUpstreamTtftSource(v string) *UsageLogUpsert {
+	u.Set(usagelog.FieldUpstreamTtftSource, v)
+	return u
+}
+
+// UpdateUpstreamTtftSource sets the "upstream_ttft_source" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateUpstreamTtftSource() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldUpstreamTtftSource)
+	return u
+}
+
+// ClearUpstreamTtftSource clears the value of the "upstream_ttft_source" field.
+func (u *UsageLogUpsert) ClearUpstreamTtftSource() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldUpstreamTtftSource)
+	return u
+}
+
+// SetGatewayDurationMs sets the "gateway_duration_ms" field.
+func (u *UsageLogUpsert) SetGatewayDurationMs(v int) *UsageLogUpsert {
+	u.Set(usagelog.FieldGatewayDurationMs, v)
+	return u
+}
+
+// UpdateGatewayDurationMs sets the "gateway_duration_ms" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateGatewayDurationMs() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldGatewayDurationMs)
+	return u
+}
+
+// AddGatewayDurationMs adds v to the "gateway_duration_ms" field.
+func (u *UsageLogUpsert) AddGatewayDurationMs(v int) *UsageLogUpsert {
+	u.Add(usagelog.FieldGatewayDurationMs, v)
+	return u
+}
+
+// ClearGatewayDurationMs clears the value of the "gateway_duration_ms" field.
+func (u *UsageLogUpsert) ClearGatewayDurationMs() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldGatewayDurationMs)
 	return u
 }
 
@@ -2817,6 +3109,188 @@ func (u *UsageLogUpsertOne) UpdateFirstTokenMs() *UsageLogUpsertOne {
 func (u *UsageLogUpsertOne) ClearFirstTokenMs() *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearFirstTokenMs()
+	})
+}
+
+// SetDisplayFirstTokenMs sets the "display_first_token_ms" field.
+func (u *UsageLogUpsertOne) SetDisplayFirstTokenMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetDisplayFirstTokenMs(v)
+	})
+}
+
+// AddDisplayFirstTokenMs adds v to the "display_first_token_ms" field.
+func (u *UsageLogUpsertOne) AddDisplayFirstTokenMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddDisplayFirstTokenMs(v)
+	})
+}
+
+// UpdateDisplayFirstTokenMs sets the "display_first_token_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateDisplayFirstTokenMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateDisplayFirstTokenMs()
+	})
+}
+
+// ClearDisplayFirstTokenMs clears the value of the "display_first_token_ms" field.
+func (u *UsageLogUpsertOne) ClearDisplayFirstTokenMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearDisplayFirstTokenMs()
+	})
+}
+
+// SetUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field.
+func (u *UsageLogUpsertOne) SetUpstreamInternalTtftMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetUpstreamInternalTtftMs(v)
+	})
+}
+
+// AddUpstreamInternalTtftMs adds v to the "upstream_internal_ttft_ms" field.
+func (u *UsageLogUpsertOne) AddUpstreamInternalTtftMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddUpstreamInternalTtftMs(v)
+	})
+}
+
+// UpdateUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateUpstreamInternalTtftMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateUpstreamInternalTtftMs()
+	})
+}
+
+// ClearUpstreamInternalTtftMs clears the value of the "upstream_internal_ttft_ms" field.
+func (u *UsageLogUpsertOne) ClearUpstreamInternalTtftMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearUpstreamInternalTtftMs()
+	})
+}
+
+// SetFirstOutputMs sets the "first_output_ms" field.
+func (u *UsageLogUpsertOne) SetFirstOutputMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetFirstOutputMs(v)
+	})
+}
+
+// AddFirstOutputMs adds v to the "first_output_ms" field.
+func (u *UsageLogUpsertOne) AddFirstOutputMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddFirstOutputMs(v)
+	})
+}
+
+// UpdateFirstOutputMs sets the "first_output_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateFirstOutputMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateFirstOutputMs()
+	})
+}
+
+// ClearFirstOutputMs clears the value of the "first_output_ms" field.
+func (u *UsageLogUpsertOne) ClearFirstOutputMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearFirstOutputMs()
+	})
+}
+
+// SetUpstreamHeaderMs sets the "upstream_header_ms" field.
+func (u *UsageLogUpsertOne) SetUpstreamHeaderMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetUpstreamHeaderMs(v)
+	})
+}
+
+// AddUpstreamHeaderMs adds v to the "upstream_header_ms" field.
+func (u *UsageLogUpsertOne) AddUpstreamHeaderMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddUpstreamHeaderMs(v)
+	})
+}
+
+// UpdateUpstreamHeaderMs sets the "upstream_header_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateUpstreamHeaderMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateUpstreamHeaderMs()
+	})
+}
+
+// ClearUpstreamHeaderMs clears the value of the "upstream_header_ms" field.
+func (u *UsageLogUpsertOne) ClearUpstreamHeaderMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearUpstreamHeaderMs()
+	})
+}
+
+// SetTtftDisplaySource sets the "ttft_display_source" field.
+func (u *UsageLogUpsertOne) SetTtftDisplaySource(v string) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetTtftDisplaySource(v)
+	})
+}
+
+// UpdateTtftDisplaySource sets the "ttft_display_source" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateTtftDisplaySource() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateTtftDisplaySource()
+	})
+}
+
+// ClearTtftDisplaySource clears the value of the "ttft_display_source" field.
+func (u *UsageLogUpsertOne) ClearTtftDisplaySource() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearTtftDisplaySource()
+	})
+}
+
+// SetUpstreamTtftSource sets the "upstream_ttft_source" field.
+func (u *UsageLogUpsertOne) SetUpstreamTtftSource(v string) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetUpstreamTtftSource(v)
+	})
+}
+
+// UpdateUpstreamTtftSource sets the "upstream_ttft_source" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateUpstreamTtftSource() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateUpstreamTtftSource()
+	})
+}
+
+// ClearUpstreamTtftSource clears the value of the "upstream_ttft_source" field.
+func (u *UsageLogUpsertOne) ClearUpstreamTtftSource() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearUpstreamTtftSource()
+	})
+}
+
+// SetGatewayDurationMs sets the "gateway_duration_ms" field.
+func (u *UsageLogUpsertOne) SetGatewayDurationMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetGatewayDurationMs(v)
+	})
+}
+
+// AddGatewayDurationMs adds v to the "gateway_duration_ms" field.
+func (u *UsageLogUpsertOne) AddGatewayDurationMs(v int) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddGatewayDurationMs(v)
+	})
+}
+
+// UpdateGatewayDurationMs sets the "gateway_duration_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateGatewayDurationMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateGatewayDurationMs()
+	})
+}
+
+// ClearGatewayDurationMs clears the value of the "gateway_duration_ms" field.
+func (u *UsageLogUpsertOne) ClearGatewayDurationMs() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearGatewayDurationMs()
 	})
 }
 
@@ -3973,6 +4447,188 @@ func (u *UsageLogUpsertBulk) UpdateFirstTokenMs() *UsageLogUpsertBulk {
 func (u *UsageLogUpsertBulk) ClearFirstTokenMs() *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearFirstTokenMs()
+	})
+}
+
+// SetDisplayFirstTokenMs sets the "display_first_token_ms" field.
+func (u *UsageLogUpsertBulk) SetDisplayFirstTokenMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetDisplayFirstTokenMs(v)
+	})
+}
+
+// AddDisplayFirstTokenMs adds v to the "display_first_token_ms" field.
+func (u *UsageLogUpsertBulk) AddDisplayFirstTokenMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddDisplayFirstTokenMs(v)
+	})
+}
+
+// UpdateDisplayFirstTokenMs sets the "display_first_token_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateDisplayFirstTokenMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateDisplayFirstTokenMs()
+	})
+}
+
+// ClearDisplayFirstTokenMs clears the value of the "display_first_token_ms" field.
+func (u *UsageLogUpsertBulk) ClearDisplayFirstTokenMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearDisplayFirstTokenMs()
+	})
+}
+
+// SetUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field.
+func (u *UsageLogUpsertBulk) SetUpstreamInternalTtftMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetUpstreamInternalTtftMs(v)
+	})
+}
+
+// AddUpstreamInternalTtftMs adds v to the "upstream_internal_ttft_ms" field.
+func (u *UsageLogUpsertBulk) AddUpstreamInternalTtftMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddUpstreamInternalTtftMs(v)
+	})
+}
+
+// UpdateUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateUpstreamInternalTtftMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateUpstreamInternalTtftMs()
+	})
+}
+
+// ClearUpstreamInternalTtftMs clears the value of the "upstream_internal_ttft_ms" field.
+func (u *UsageLogUpsertBulk) ClearUpstreamInternalTtftMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearUpstreamInternalTtftMs()
+	})
+}
+
+// SetFirstOutputMs sets the "first_output_ms" field.
+func (u *UsageLogUpsertBulk) SetFirstOutputMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetFirstOutputMs(v)
+	})
+}
+
+// AddFirstOutputMs adds v to the "first_output_ms" field.
+func (u *UsageLogUpsertBulk) AddFirstOutputMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddFirstOutputMs(v)
+	})
+}
+
+// UpdateFirstOutputMs sets the "first_output_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateFirstOutputMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateFirstOutputMs()
+	})
+}
+
+// ClearFirstOutputMs clears the value of the "first_output_ms" field.
+func (u *UsageLogUpsertBulk) ClearFirstOutputMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearFirstOutputMs()
+	})
+}
+
+// SetUpstreamHeaderMs sets the "upstream_header_ms" field.
+func (u *UsageLogUpsertBulk) SetUpstreamHeaderMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetUpstreamHeaderMs(v)
+	})
+}
+
+// AddUpstreamHeaderMs adds v to the "upstream_header_ms" field.
+func (u *UsageLogUpsertBulk) AddUpstreamHeaderMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddUpstreamHeaderMs(v)
+	})
+}
+
+// UpdateUpstreamHeaderMs sets the "upstream_header_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateUpstreamHeaderMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateUpstreamHeaderMs()
+	})
+}
+
+// ClearUpstreamHeaderMs clears the value of the "upstream_header_ms" field.
+func (u *UsageLogUpsertBulk) ClearUpstreamHeaderMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearUpstreamHeaderMs()
+	})
+}
+
+// SetTtftDisplaySource sets the "ttft_display_source" field.
+func (u *UsageLogUpsertBulk) SetTtftDisplaySource(v string) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetTtftDisplaySource(v)
+	})
+}
+
+// UpdateTtftDisplaySource sets the "ttft_display_source" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateTtftDisplaySource() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateTtftDisplaySource()
+	})
+}
+
+// ClearTtftDisplaySource clears the value of the "ttft_display_source" field.
+func (u *UsageLogUpsertBulk) ClearTtftDisplaySource() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearTtftDisplaySource()
+	})
+}
+
+// SetUpstreamTtftSource sets the "upstream_ttft_source" field.
+func (u *UsageLogUpsertBulk) SetUpstreamTtftSource(v string) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetUpstreamTtftSource(v)
+	})
+}
+
+// UpdateUpstreamTtftSource sets the "upstream_ttft_source" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateUpstreamTtftSource() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateUpstreamTtftSource()
+	})
+}
+
+// ClearUpstreamTtftSource clears the value of the "upstream_ttft_source" field.
+func (u *UsageLogUpsertBulk) ClearUpstreamTtftSource() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearUpstreamTtftSource()
+	})
+}
+
+// SetGatewayDurationMs sets the "gateway_duration_ms" field.
+func (u *UsageLogUpsertBulk) SetGatewayDurationMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetGatewayDurationMs(v)
+	})
+}
+
+// AddGatewayDurationMs adds v to the "gateway_duration_ms" field.
+func (u *UsageLogUpsertBulk) AddGatewayDurationMs(v int) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddGatewayDurationMs(v)
+	})
+}
+
+// UpdateGatewayDurationMs sets the "gateway_duration_ms" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateGatewayDurationMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateGatewayDurationMs()
+	})
+}
+
+// ClearGatewayDurationMs clears the value of the "gateway_duration_ms" field.
+func (u *UsageLogUpsertBulk) ClearGatewayDurationMs() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearGatewayDurationMs()
 	})
 }
 

@@ -691,6 +691,10 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 	if requestedModel == "" {
 		requestedModel = l.Model
 	}
+	displayFirstTokenMs := l.DisplayFirstTokenMs
+	if displayFirstTokenMs == nil {
+		displayFirstTokenMs = l.FirstTokenMs
+	}
 	return UsageLog{
 		ID:                        l.ID,
 		UserID:                    l.UserID,
@@ -724,6 +728,7 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 		NativeCompactionV2:        l.NativeCompactionV2,
 		DurationMs:                l.DurationMs,
 		FirstTokenMs:              l.FirstTokenMs,
+		DisplayFirstTokenMs:       displayFirstTokenMs,
 		ImageCount:                l.ImageCount,
 		ImageSize:                 l.ImageSize,
 		ImageInputSize:            l.ImageInputSize,
@@ -768,6 +773,12 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 	usageLog.UpstreamEndpoint = l.UpstreamEndpoint
 	return &AdminUsageLog{
 		UsageLog:                usageLog,
+		UpstreamInternalTTFTMs:  l.UpstreamInternalTTFTMs,
+		FirstOutputMs:           l.FirstOutputMs,
+		UpstreamHeaderMs:        l.UpstreamHeaderMs,
+		GatewayDurationMs:       gatewayDurationMillis(l),
+		TTFTDisplaySource:       l.TTFTDisplaySource,
+		UpstreamTTFTSource:      l.UpstreamTTFTSource,
 		UpstreamModel:           l.UpstreamModel,
 		UpstreamReasoningEffort: adminUpstreamReasoningEffort(l),
 		UpstreamResponseModel:   l.UpstreamResponseModel,
@@ -781,6 +792,16 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 		IPAddress:               l.IPAddress,
 		Account:                 AccountSummaryFromService(l.Account),
 	}
+}
+
+func gatewayDurationMillis(l *service.UsageLog) *int {
+	if l == nil {
+		return nil
+	}
+	if l.GatewayDurationMs != nil {
+		return l.GatewayDurationMs
+	}
+	return l.DurationMs
 }
 
 func userFacingReasoningEffort(l *service.UsageLog) *string {

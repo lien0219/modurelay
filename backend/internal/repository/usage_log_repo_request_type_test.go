@@ -99,6 +99,13 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			sqlmock.AnyArg(), // billing_tier
 			sqlmock.AnyArg(), // billing_mode
 			sqlmock.AnyArg(), // account_stats_cost
+			sqlmock.AnyArg(), // display_first_token_ms
+			sqlmock.AnyArg(), // upstream_internal_ttft_ms
+			sqlmock.AnyArg(), // first_output_ms
+			sqlmock.AnyArg(), // upstream_header_ms
+			sqlmock.AnyArg(), // ttft_display_source
+			sqlmock.AnyArg(), // upstream_ttft_source
+			sqlmock.AnyArg(), // gateway_duration_ms
 			sqlmock.AnyArg(), // upstream_request_id
 			sqlmock.AnyArg(), // session_id
 			log.NativeCompactionV2,
@@ -194,6 +201,13 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			sqlmock.AnyArg(), // billing_tier
 			sqlmock.AnyArg(), // billing_mode
 			sqlmock.AnyArg(), // account_stats_cost
+			sqlmock.AnyArg(), // display_first_token_ms
+			sqlmock.AnyArg(), // upstream_internal_ttft_ms
+			sqlmock.AnyArg(), // first_output_ms
+			sqlmock.AnyArg(), // upstream_header_ms
+			sqlmock.AnyArg(), // ttft_display_source
+			sqlmock.AnyArg(), // upstream_ttft_source
+			sqlmock.AnyArg(), // gateway_duration_ms
 			sqlmock.AnyArg(), // upstream_request_id
 			sqlmock.AnyArg(), // session_id
 			log.NativeCompactionV2,
@@ -957,6 +971,13 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			sql.NullString{},
 			sql.NullFloat64{},
+			sql.NullInt64{},  // display_first_token_ms
+			sql.NullInt64{},  // upstream_internal_ttft_ms
+			sql.NullInt64{},  // first_output_ms
+			sql.NullInt64{},  // upstream_header_ms
+			sql.NullString{}, // ttft_display_source
+			sql.NullString{}, // upstream_ttft_source
+			sql.NullInt64{},  // gateway_duration_ms
 			sql.NullString{}, // upstream_request_id
 			sql.NullString{},
 			false, // native_compaction_v2
@@ -1037,6 +1058,13 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},  // billing_tier
 			sql.NullString{},  // billing_mode
 			sql.NullFloat64{}, // account_stats_cost
+			sql.NullInt64{},   // display_first_token_ms
+			sql.NullInt64{},   // upstream_internal_ttft_ms
+			sql.NullInt64{},   // first_output_ms
+			sql.NullInt64{},   // upstream_header_ms
+			sql.NullString{},  // ttft_display_source
+			sql.NullString{},  // upstream_ttft_source
+			sql.NullInt64{},   // gateway_duration_ms
 			sql.NullString{},  // upstream_request_id
 			sql.NullString{},  // session_id
 			false,             // native_compaction_v2
@@ -1100,6 +1128,13 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},  // billing_tier
 			sql.NullString{},  // billing_mode
 			sql.NullFloat64{}, // account_stats_cost
+			sql.NullInt64{},   // display_first_token_ms
+			sql.NullInt64{},   // upstream_internal_ttft_ms
+			sql.NullInt64{},   // first_output_ms
+			sql.NullInt64{},   // upstream_header_ms
+			sql.NullString{},  // ttft_display_source
+			sql.NullString{},  // upstream_ttft_source
+			sql.NullInt64{},   // gateway_duration_ms
 			sql.NullString{},  // upstream_request_id
 			sql.NullString{},  // session_id
 			true,              // native_compaction_v2
@@ -1164,6 +1199,13 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},  // billing_tier
 			sql.NullString{},  // billing_mode
 			sql.NullFloat64{}, // account_stats_cost
+			sql.NullInt64{},   // display_first_token_ms
+			sql.NullInt64{},   // upstream_internal_ttft_ms
+			sql.NullInt64{},   // first_output_ms
+			sql.NullInt64{},   // upstream_header_ms
+			sql.NullString{},  // ttft_display_source
+			sql.NullString{},  // upstream_ttft_source
+			sql.NullInt64{},   // gateway_duration_ms
 			sql.NullString{},  // upstream_request_id
 			sql.NullString{},  // session_id
 			false,             // native_compaction_v2

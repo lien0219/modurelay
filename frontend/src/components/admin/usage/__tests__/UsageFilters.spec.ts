@@ -119,6 +119,59 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
+describe('UsageFilters performance controls', () => {
+  it('offers all seven server metrics and only the three recorded display sources', async () => {
+    const SelectStub = {
+      props: ['modelValue', 'options'],
+      template: '<div />',
+    }
+    const wrapper = mount(UsageFilters, {
+      props: { modelValue: defaultFilters(), exporting: false, startDate: '', endDate: '' },
+      global: { stubs: { Select: SelectStub } },
+    })
+    const selects = wrapper.findAllComponents(SelectStub)
+    const metricSelect = selects.find(select => select.props('options').some((option: { value: unknown }) => option.value === 'display_first_token_ms'))
+    expect(metricSelect?.props('options').map((option: { value: unknown }) => option.value)).toEqual([
+      null, 'display_first_token_ms', 'first_token_ms', 'upstream_internal_ttft_ms', 'first_output_ms', 'upstream_header_ms', 'gateway_duration_ms', 'duration_ms',
+    ])
+    const sourceSelect = selects.find(select => select.props('options').some((option: { value: unknown }) => option.value === 'fast_header'))
+    expect(sourceSelect?.props('options').map((option: { value: unknown }) => option.value)).toEqual([null, 'original', 'fast_header', 'original_fallback'])
+    await metricSelect!.vm.$emit('update:modelValue', 'gateway_duration_ms')
+    await metricSelect!.vm.$emit('change', 'gateway_duration_ms')
+    expect(wrapper.props('modelValue').performance_metric).toBe('gateway_duration_ms')
+    expect(wrapper.emitted('change')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('preserves zero bounds, clears empty bounds, and rejects negative millisecond bounds', async () => {
+    const filters = { ...defaultFilters(), performance_metric: 'first_output_ms', min_performance_ms: undefined, max_performance_ms: undefined }
+    const wrapper = mountFilters(filters)
+    const minimum = wrapper.get('#usage-performance-min-ms')
+    await minimum.setValue('0')
+    await minimum.trigger('change')
+    expect(filters.min_performance_ms).toBe(0)
+    await minimum.setValue('')
+    await minimum.trigger('change')
+    expect(filters.min_performance_ms).toBeUndefined()
+    const before = wrapper.emitted('change')!.length
+    await minimum.setValue('-1')
+    await minimum.trigger('change')
+    expect(filters.min_performance_ms).toBeUndefined()
+    expect(wrapper.emitted('change')).toHaveLength(before)
+    wrapper.unmount()
+  })
+
+  it('keeps performance controls out of the error and ranking filters', async () => {
+    const wrapper = mountFilters()
+    for (const mode of ['errors', 'ranking'] as const) {
+      await wrapper.setProps({ mode })
+      expect(wrapper.find('#usage-performance-min-ms').exists()).toBe(false)
+      expect(wrapper.find('#usage-performance-max-ms').exists()).toBe(false)
+    }
+    wrapper.unmount()
+  })
+})
+
 describe('UsageFilters — user search dropdown', () => {
   beforeEach(() => {
     vi.useFakeTimers()

@@ -554,6 +554,8 @@ export default {
         openaiTTFTModeSemantic: '历史兼容（语义事件）',
         openaiTTFTModeVisible: '真实可见输出',
         openaiTTFTModeHint: '默认使用历史兼容口径，首个非预置语义事件即记录 first_token_ms。选择真实可见输出后，仅在首个非空文本、工具参数或图片内容到达时记录。',
+        fastFirstTokenDisplay: '快速首 Token 展示',
+        fastFirstTokenDisplayHint: '默认关闭。开启后，对符合条件的流式请求使用上游响应头耗时展示首 Token；不可用时回退原值。仅影响新请求，原始统计和历史记录保持不变。',
         fingerprintUnification: '指纹统一化',
         fingerprintUnificationHint: '统一共享同一 OAuth 账号的用户的 X-Stainless-* 请求头。关闭后透传客户端原始请求头。',
         metadataPassthrough: 'Metadata 透传',

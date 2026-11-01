@@ -159,7 +159,7 @@ function mountUsageView() {
         DateRangePicker: true,
         Icon: true,
         UsageStatsCards: chartStub,
-        UsageTable: { ...chartStub, props: ['columns'] },
+        UsageTable: { ...chartStub, props: ['columns', 'useDisplayFirstToken'] },
         UserErrorRequestsTable: chartStub,
         ModelDistributionChart: chartStub,
         GroupDistributionChart: chartStub,
@@ -232,6 +232,61 @@ describe('user UsageView', () => {
     expect(list).toHaveBeenCalledTimes(1)
     expect(list).toHaveBeenCalledWith(1, 100)
     expect(getAvailable).toHaveBeenCalled()
+  })
+
+  it('enables the display mapping without adding performance columns or diagnostics to the user table', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+    const table = wrapper.findComponent(UsageTable)
+    expect(table.props('useDisplayFirstToken')).toBe(true)
+    expect((wrapper.vm as any).allColumns.map((column: { key: string }) => column.key)).toEqual([
+      'api_key', 'model', 'reasoning_effort', 'endpoint', 'ip_address', 'group', 'stream',
+      'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'user_agent',
+    ])
+    const keys = table.props('columns').map((column: { key: string }) => column.key)
+    expect(keys).toContain('latency')
+    expect(keys).not.toContain('display_first_token_ms')
+    expect(keys).not.toContain('first_output_ms')
+    expect(keys).not.toContain('upstream_header_ms')
+    expect(keys).not.toContain('upstream_internal_ttft_ms')
+    expect(keys).not.toContain('gateway_duration_ms')
+    expect(wrapper.findAll('[role="dialog"]')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('exports the mapped zero first-token value without exposing administrator diagnostic fields', async () => {
+    query.mockResolvedValue({ items: [{
+      ...usageLog, first_token_ms: 65_000, display_first_token_ms: 0,
+      upstream_internal_ttft_ms: 12345, first_output_ms: 67890, upstream_header_ms: 98765,
+      gateway_duration_ms: 987654,
+      ttft_display_source: 'fast_header', upstream_ttft_source: 'private-provider-metric',
+    }], total: 1, pages: 1 })
+    const wrapper = mountUsageView()
+    await flushPromises()
+    let exportedBlob: Blob | undefined
+    const originalCreate = window.URL.createObjectURL
+    const originalRevoke = window.URL.revokeObjectURL
+    window.URL.createObjectURL = vi.fn((blob: Blob) => { exportedBlob = blob; return 'blob:test' }) as typeof window.URL.createObjectURL
+    window.URL.revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      await (wrapper.vm as any).exportToCSV()
+      const text = await new Promise<string>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.readAsText(exportedBlob!)
+      })
+      expect(text).toContain(',0,345')
+      expect(text).not.toContain('65000')
+      for (const value of ['12345', '67890', '98765', '987654', 'fast_header', 'private-provider-metric']) {
+        expect(text).not.toContain(value)
+      }
+    } finally {
+      window.URL.createObjectURL = originalCreate
+      window.URL.revokeObjectURL = originalRevoke
+      click.mockRestore()
+      wrapper.unmount()
+    }
   })
 
   it('includes API keys after the first page in both record filters and queries by the selected key', async () => {

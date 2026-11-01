@@ -712,6 +712,181 @@ func (_u *UsageLogUpdate) ClearFirstTokenMs() *UsageLogUpdate {
 	return _u
 }
 
+// SetDisplayFirstTokenMs sets the "display_first_token_ms" field.
+func (_u *UsageLogUpdate) SetDisplayFirstTokenMs(v int) *UsageLogUpdate {
+	_u.mutation.ResetDisplayFirstTokenMs()
+	_u.mutation.SetDisplayFirstTokenMs(v)
+	return _u
+}
+
+// SetNillableDisplayFirstTokenMs sets the "display_first_token_ms" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableDisplayFirstTokenMs(v *int) *UsageLogUpdate {
+	if v != nil {
+		_u.SetDisplayFirstTokenMs(*v)
+	}
+	return _u
+}
+
+// AddDisplayFirstTokenMs adds value to the "display_first_token_ms" field.
+func (_u *UsageLogUpdate) AddDisplayFirstTokenMs(v int) *UsageLogUpdate {
+	_u.mutation.AddDisplayFirstTokenMs(v)
+	return _u
+}
+
+// ClearDisplayFirstTokenMs clears the value of the "display_first_token_ms" field.
+func (_u *UsageLogUpdate) ClearDisplayFirstTokenMs() *UsageLogUpdate {
+	_u.mutation.ClearDisplayFirstTokenMs()
+	return _u
+}
+
+// SetUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field.
+func (_u *UsageLogUpdate) SetUpstreamInternalTtftMs(v int) *UsageLogUpdate {
+	_u.mutation.ResetUpstreamInternalTtftMs()
+	_u.mutation.SetUpstreamInternalTtftMs(v)
+	return _u
+}
+
+// SetNillableUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableUpstreamInternalTtftMs(v *int) *UsageLogUpdate {
+	if v != nil {
+		_u.SetUpstreamInternalTtftMs(*v)
+	}
+	return _u
+}
+
+// AddUpstreamInternalTtftMs adds value to the "upstream_internal_ttft_ms" field.
+func (_u *UsageLogUpdate) AddUpstreamInternalTtftMs(v int) *UsageLogUpdate {
+	_u.mutation.AddUpstreamInternalTtftMs(v)
+	return _u
+}
+
+// ClearUpstreamInternalTtftMs clears the value of the "upstream_internal_ttft_ms" field.
+func (_u *UsageLogUpdate) ClearUpstreamInternalTtftMs() *UsageLogUpdate {
+	_u.mutation.ClearUpstreamInternalTtftMs()
+	return _u
+}
+
+// SetFirstOutputMs sets the "first_output_ms" field.
+func (_u *UsageLogUpdate) SetFirstOutputMs(v int) *UsageLogUpdate {
+	_u.mutation.ResetFirstOutputMs()
+	_u.mutation.SetFirstOutputMs(v)
+	return _u
+}
+
+// SetNillableFirstOutputMs sets the "first_output_ms" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableFirstOutputMs(v *int) *UsageLogUpdate {
+	if v != nil {
+		_u.SetFirstOutputMs(*v)
+	}
+	return _u
+}
+
+// AddFirstOutputMs adds value to the "first_output_ms" field.
+func (_u *UsageLogUpdate) AddFirstOutputMs(v int) *UsageLogUpdate {
+	_u.mutation.AddFirstOutputMs(v)
+	return _u
+}
+
+// ClearFirstOutputMs clears the value of the "first_output_ms" field.
+func (_u *UsageLogUpdate) ClearFirstOutputMs() *UsageLogUpdate {
+	_u.mutation.ClearFirstOutputMs()
+	return _u
+}
+
+// SetUpstreamHeaderMs sets the "upstream_header_ms" field.
+func (_u *UsageLogUpdate) SetUpstreamHeaderMs(v int) *UsageLogUpdate {
+	_u.mutation.ResetUpstreamHeaderMs()
+	_u.mutation.SetUpstreamHeaderMs(v)
+	return _u
+}
+
+// SetNillableUpstreamHeaderMs sets the "upstream_header_ms" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableUpstreamHeaderMs(v *int) *UsageLogUpdate {
+	if v != nil {
+		_u.SetUpstreamHeaderMs(*v)
+	}
+	return _u
+}
+
+// AddUpstreamHeaderMs adds value to the "upstream_header_ms" field.
+func (_u *UsageLogUpdate) AddUpstreamHeaderMs(v int) *UsageLogUpdate {
+	_u.mutation.AddUpstreamHeaderMs(v)
+	return _u
+}
+
+// ClearUpstreamHeaderMs clears the value of the "upstream_header_ms" field.
+func (_u *UsageLogUpdate) ClearUpstreamHeaderMs() *UsageLogUpdate {
+	_u.mutation.ClearUpstreamHeaderMs()
+	return _u
+}
+
+// SetTtftDisplaySource sets the "ttft_display_source" field.
+func (_u *UsageLogUpdate) SetTtftDisplaySource(v string) *UsageLogUpdate {
+	_u.mutation.SetTtftDisplaySource(v)
+	return _u
+}
+
+// SetNillableTtftDisplaySource sets the "ttft_display_source" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableTtftDisplaySource(v *string) *UsageLogUpdate {
+	if v != nil {
+		_u.SetTtftDisplaySource(*v)
+	}
+	return _u
+}
+
+// ClearTtftDisplaySource clears the value of the "ttft_display_source" field.
+func (_u *UsageLogUpdate) ClearTtftDisplaySource() *UsageLogUpdate {
+	_u.mutation.ClearTtftDisplaySource()
+	return _u
+}
+
+// SetUpstreamTtftSource sets the "upstream_ttft_source" field.
+func (_u *UsageLogUpdate) SetUpstreamTtftSource(v string) *UsageLogUpdate {
+	_u.mutation.SetUpstreamTtftSource(v)
+	return _u
+}
+
+// SetNillableUpstreamTtftSource sets the "upstream_ttft_source" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableUpstreamTtftSource(v *string) *UsageLogUpdate {
+	if v != nil {
+		_u.SetUpstreamTtftSource(*v)
+	}
+	return _u
+}
+
+// ClearUpstreamTtftSource clears the value of the "upstream_ttft_source" field.
+func (_u *UsageLogUpdate) ClearUpstreamTtftSource() *UsageLogUpdate {
+	_u.mutation.ClearUpstreamTtftSource()
+	return _u
+}
+
+// SetGatewayDurationMs sets the "gateway_duration_ms" field.
+func (_u *UsageLogUpdate) SetGatewayDurationMs(v int) *UsageLogUpdate {
+	_u.mutation.ResetGatewayDurationMs()
+	_u.mutation.SetGatewayDurationMs(v)
+	return _u
+}
+
+// SetNillableGatewayDurationMs sets the "gateway_duration_ms" field if the given value is not nil.
+func (_u *UsageLogUpdate) SetNillableGatewayDurationMs(v *int) *UsageLogUpdate {
+	if v != nil {
+		_u.SetGatewayDurationMs(*v)
+	}
+	return _u
+}
+
+// AddGatewayDurationMs adds value to the "gateway_duration_ms" field.
+func (_u *UsageLogUpdate) AddGatewayDurationMs(v int) *UsageLogUpdate {
+	_u.mutation.AddGatewayDurationMs(v)
+	return _u
+}
+
+// ClearGatewayDurationMs clears the value of the "gateway_duration_ms" field.
+func (_u *UsageLogUpdate) ClearGatewayDurationMs() *UsageLogUpdate {
+	_u.mutation.ClearGatewayDurationMs()
+	return _u
+}
+
 // SetUserAgent sets the "user_agent" field.
 func (_u *UsageLogUpdate) SetUserAgent(v string) *UsageLogUpdate {
 	_u.mutation.SetUserAgent(v)
@@ -1076,6 +1251,16 @@ func (_u *UsageLogUpdate) check() error {
 			return &ValidationError{Name: "billing_mode", err: fmt.Errorf(`ent: validator failed for field "UsageLog.billing_mode": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.TtftDisplaySource(); ok {
+		if err := usagelog.TtftDisplaySourceValidator(v); err != nil {
+			return &ValidationError{Name: "ttft_display_source", err: fmt.Errorf(`ent: validator failed for field "UsageLog.ttft_display_source": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.UpstreamTtftSource(); ok {
+		if err := usagelog.UpstreamTtftSourceValidator(v); err != nil {
+			return &ValidationError{Name: "upstream_ttft_source", err: fmt.Errorf(`ent: validator failed for field "UsageLog.upstream_ttft_source": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.UserAgent(); ok {
 		if err := usagelog.UserAgentValidator(v); err != nil {
 			return &ValidationError{Name: "user_agent", err: fmt.Errorf(`ent: validator failed for field "UsageLog.user_agent": %w`, err)}
@@ -1308,6 +1493,63 @@ func (_u *UsageLogUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.FirstTokenMsCleared() {
 		_spec.ClearField(usagelog.FieldFirstTokenMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.DisplayFirstTokenMs(); ok {
+		_spec.SetField(usagelog.FieldDisplayFirstTokenMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDisplayFirstTokenMs(); ok {
+		_spec.AddField(usagelog.FieldDisplayFirstTokenMs, field.TypeInt, value)
+	}
+	if _u.mutation.DisplayFirstTokenMsCleared() {
+		_spec.ClearField(usagelog.FieldDisplayFirstTokenMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.UpstreamInternalTtftMs(); ok {
+		_spec.SetField(usagelog.FieldUpstreamInternalTtftMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedUpstreamInternalTtftMs(); ok {
+		_spec.AddField(usagelog.FieldUpstreamInternalTtftMs, field.TypeInt, value)
+	}
+	if _u.mutation.UpstreamInternalTtftMsCleared() {
+		_spec.ClearField(usagelog.FieldUpstreamInternalTtftMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.FirstOutputMs(); ok {
+		_spec.SetField(usagelog.FieldFirstOutputMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedFirstOutputMs(); ok {
+		_spec.AddField(usagelog.FieldFirstOutputMs, field.TypeInt, value)
+	}
+	if _u.mutation.FirstOutputMsCleared() {
+		_spec.ClearField(usagelog.FieldFirstOutputMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.UpstreamHeaderMs(); ok {
+		_spec.SetField(usagelog.FieldUpstreamHeaderMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedUpstreamHeaderMs(); ok {
+		_spec.AddField(usagelog.FieldUpstreamHeaderMs, field.TypeInt, value)
+	}
+	if _u.mutation.UpstreamHeaderMsCleared() {
+		_spec.ClearField(usagelog.FieldUpstreamHeaderMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.TtftDisplaySource(); ok {
+		_spec.SetField(usagelog.FieldTtftDisplaySource, field.TypeString, value)
+	}
+	if _u.mutation.TtftDisplaySourceCleared() {
+		_spec.ClearField(usagelog.FieldTtftDisplaySource, field.TypeString)
+	}
+	if value, ok := _u.mutation.UpstreamTtftSource(); ok {
+		_spec.SetField(usagelog.FieldUpstreamTtftSource, field.TypeString, value)
+	}
+	if _u.mutation.UpstreamTtftSourceCleared() {
+		_spec.ClearField(usagelog.FieldUpstreamTtftSource, field.TypeString)
+	}
+	if value, ok := _u.mutation.GatewayDurationMs(); ok {
+		_spec.SetField(usagelog.FieldGatewayDurationMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedGatewayDurationMs(); ok {
+		_spec.AddField(usagelog.FieldGatewayDurationMs, field.TypeInt, value)
+	}
+	if _u.mutation.GatewayDurationMsCleared() {
+		_spec.ClearField(usagelog.FieldGatewayDurationMs, field.TypeInt)
 	}
 	if value, ok := _u.mutation.UserAgent(); ok {
 		_spec.SetField(usagelog.FieldUserAgent, field.TypeString, value)
@@ -2226,6 +2468,181 @@ func (_u *UsageLogUpdateOne) ClearFirstTokenMs() *UsageLogUpdateOne {
 	return _u
 }
 
+// SetDisplayFirstTokenMs sets the "display_first_token_ms" field.
+func (_u *UsageLogUpdateOne) SetDisplayFirstTokenMs(v int) *UsageLogUpdateOne {
+	_u.mutation.ResetDisplayFirstTokenMs()
+	_u.mutation.SetDisplayFirstTokenMs(v)
+	return _u
+}
+
+// SetNillableDisplayFirstTokenMs sets the "display_first_token_ms" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableDisplayFirstTokenMs(v *int) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetDisplayFirstTokenMs(*v)
+	}
+	return _u
+}
+
+// AddDisplayFirstTokenMs adds value to the "display_first_token_ms" field.
+func (_u *UsageLogUpdateOne) AddDisplayFirstTokenMs(v int) *UsageLogUpdateOne {
+	_u.mutation.AddDisplayFirstTokenMs(v)
+	return _u
+}
+
+// ClearDisplayFirstTokenMs clears the value of the "display_first_token_ms" field.
+func (_u *UsageLogUpdateOne) ClearDisplayFirstTokenMs() *UsageLogUpdateOne {
+	_u.mutation.ClearDisplayFirstTokenMs()
+	return _u
+}
+
+// SetUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field.
+func (_u *UsageLogUpdateOne) SetUpstreamInternalTtftMs(v int) *UsageLogUpdateOne {
+	_u.mutation.ResetUpstreamInternalTtftMs()
+	_u.mutation.SetUpstreamInternalTtftMs(v)
+	return _u
+}
+
+// SetNillableUpstreamInternalTtftMs sets the "upstream_internal_ttft_ms" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableUpstreamInternalTtftMs(v *int) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetUpstreamInternalTtftMs(*v)
+	}
+	return _u
+}
+
+// AddUpstreamInternalTtftMs adds value to the "upstream_internal_ttft_ms" field.
+func (_u *UsageLogUpdateOne) AddUpstreamInternalTtftMs(v int) *UsageLogUpdateOne {
+	_u.mutation.AddUpstreamInternalTtftMs(v)
+	return _u
+}
+
+// ClearUpstreamInternalTtftMs clears the value of the "upstream_internal_ttft_ms" field.
+func (_u *UsageLogUpdateOne) ClearUpstreamInternalTtftMs() *UsageLogUpdateOne {
+	_u.mutation.ClearUpstreamInternalTtftMs()
+	return _u
+}
+
+// SetFirstOutputMs sets the "first_output_ms" field.
+func (_u *UsageLogUpdateOne) SetFirstOutputMs(v int) *UsageLogUpdateOne {
+	_u.mutation.ResetFirstOutputMs()
+	_u.mutation.SetFirstOutputMs(v)
+	return _u
+}
+
+// SetNillableFirstOutputMs sets the "first_output_ms" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableFirstOutputMs(v *int) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetFirstOutputMs(*v)
+	}
+	return _u
+}
+
+// AddFirstOutputMs adds value to the "first_output_ms" field.
+func (_u *UsageLogUpdateOne) AddFirstOutputMs(v int) *UsageLogUpdateOne {
+	_u.mutation.AddFirstOutputMs(v)
+	return _u
+}
+
+// ClearFirstOutputMs clears the value of the "first_output_ms" field.
+func (_u *UsageLogUpdateOne) ClearFirstOutputMs() *UsageLogUpdateOne {
+	_u.mutation.ClearFirstOutputMs()
+	return _u
+}
+
+// SetUpstreamHeaderMs sets the "upstream_header_ms" field.
+func (_u *UsageLogUpdateOne) SetUpstreamHeaderMs(v int) *UsageLogUpdateOne {
+	_u.mutation.ResetUpstreamHeaderMs()
+	_u.mutation.SetUpstreamHeaderMs(v)
+	return _u
+}
+
+// SetNillableUpstreamHeaderMs sets the "upstream_header_ms" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableUpstreamHeaderMs(v *int) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetUpstreamHeaderMs(*v)
+	}
+	return _u
+}
+
+// AddUpstreamHeaderMs adds value to the "upstream_header_ms" field.
+func (_u *UsageLogUpdateOne) AddUpstreamHeaderMs(v int) *UsageLogUpdateOne {
+	_u.mutation.AddUpstreamHeaderMs(v)
+	return _u
+}
+
+// ClearUpstreamHeaderMs clears the value of the "upstream_header_ms" field.
+func (_u *UsageLogUpdateOne) ClearUpstreamHeaderMs() *UsageLogUpdateOne {
+	_u.mutation.ClearUpstreamHeaderMs()
+	return _u
+}
+
+// SetTtftDisplaySource sets the "ttft_display_source" field.
+func (_u *UsageLogUpdateOne) SetTtftDisplaySource(v string) *UsageLogUpdateOne {
+	_u.mutation.SetTtftDisplaySource(v)
+	return _u
+}
+
+// SetNillableTtftDisplaySource sets the "ttft_display_source" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableTtftDisplaySource(v *string) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetTtftDisplaySource(*v)
+	}
+	return _u
+}
+
+// ClearTtftDisplaySource clears the value of the "ttft_display_source" field.
+func (_u *UsageLogUpdateOne) ClearTtftDisplaySource() *UsageLogUpdateOne {
+	_u.mutation.ClearTtftDisplaySource()
+	return _u
+}
+
+// SetUpstreamTtftSource sets the "upstream_ttft_source" field.
+func (_u *UsageLogUpdateOne) SetUpstreamTtftSource(v string) *UsageLogUpdateOne {
+	_u.mutation.SetUpstreamTtftSource(v)
+	return _u
+}
+
+// SetNillableUpstreamTtftSource sets the "upstream_ttft_source" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableUpstreamTtftSource(v *string) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetUpstreamTtftSource(*v)
+	}
+	return _u
+}
+
+// ClearUpstreamTtftSource clears the value of the "upstream_ttft_source" field.
+func (_u *UsageLogUpdateOne) ClearUpstreamTtftSource() *UsageLogUpdateOne {
+	_u.mutation.ClearUpstreamTtftSource()
+	return _u
+}
+
+// SetGatewayDurationMs sets the "gateway_duration_ms" field.
+func (_u *UsageLogUpdateOne) SetGatewayDurationMs(v int) *UsageLogUpdateOne {
+	_u.mutation.ResetGatewayDurationMs()
+	_u.mutation.SetGatewayDurationMs(v)
+	return _u
+}
+
+// SetNillableGatewayDurationMs sets the "gateway_duration_ms" field if the given value is not nil.
+func (_u *UsageLogUpdateOne) SetNillableGatewayDurationMs(v *int) *UsageLogUpdateOne {
+	if v != nil {
+		_u.SetGatewayDurationMs(*v)
+	}
+	return _u
+}
+
+// AddGatewayDurationMs adds value to the "gateway_duration_ms" field.
+func (_u *UsageLogUpdateOne) AddGatewayDurationMs(v int) *UsageLogUpdateOne {
+	_u.mutation.AddGatewayDurationMs(v)
+	return _u
+}
+
+// ClearGatewayDurationMs clears the value of the "gateway_duration_ms" field.
+func (_u *UsageLogUpdateOne) ClearGatewayDurationMs() *UsageLogUpdateOne {
+	_u.mutation.ClearGatewayDurationMs()
+	return _u
+}
+
 // SetUserAgent sets the "user_agent" field.
 func (_u *UsageLogUpdateOne) SetUserAgent(v string) *UsageLogUpdateOne {
 	_u.mutation.SetUserAgent(v)
@@ -2603,6 +3020,16 @@ func (_u *UsageLogUpdateOne) check() error {
 			return &ValidationError{Name: "billing_mode", err: fmt.Errorf(`ent: validator failed for field "UsageLog.billing_mode": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.TtftDisplaySource(); ok {
+		if err := usagelog.TtftDisplaySourceValidator(v); err != nil {
+			return &ValidationError{Name: "ttft_display_source", err: fmt.Errorf(`ent: validator failed for field "UsageLog.ttft_display_source": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.UpstreamTtftSource(); ok {
+		if err := usagelog.UpstreamTtftSourceValidator(v); err != nil {
+			return &ValidationError{Name: "upstream_ttft_source", err: fmt.Errorf(`ent: validator failed for field "UsageLog.upstream_ttft_source": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.UserAgent(); ok {
 		if err := usagelog.UserAgentValidator(v); err != nil {
 			return &ValidationError{Name: "user_agent", err: fmt.Errorf(`ent: validator failed for field "UsageLog.user_agent": %w`, err)}
@@ -2852,6 +3279,63 @@ func (_u *UsageLogUpdateOne) sqlSave(ctx context.Context) (_node *UsageLog, err 
 	}
 	if _u.mutation.FirstTokenMsCleared() {
 		_spec.ClearField(usagelog.FieldFirstTokenMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.DisplayFirstTokenMs(); ok {
+		_spec.SetField(usagelog.FieldDisplayFirstTokenMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDisplayFirstTokenMs(); ok {
+		_spec.AddField(usagelog.FieldDisplayFirstTokenMs, field.TypeInt, value)
+	}
+	if _u.mutation.DisplayFirstTokenMsCleared() {
+		_spec.ClearField(usagelog.FieldDisplayFirstTokenMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.UpstreamInternalTtftMs(); ok {
+		_spec.SetField(usagelog.FieldUpstreamInternalTtftMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedUpstreamInternalTtftMs(); ok {
+		_spec.AddField(usagelog.FieldUpstreamInternalTtftMs, field.TypeInt, value)
+	}
+	if _u.mutation.UpstreamInternalTtftMsCleared() {
+		_spec.ClearField(usagelog.FieldUpstreamInternalTtftMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.FirstOutputMs(); ok {
+		_spec.SetField(usagelog.FieldFirstOutputMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedFirstOutputMs(); ok {
+		_spec.AddField(usagelog.FieldFirstOutputMs, field.TypeInt, value)
+	}
+	if _u.mutation.FirstOutputMsCleared() {
+		_spec.ClearField(usagelog.FieldFirstOutputMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.UpstreamHeaderMs(); ok {
+		_spec.SetField(usagelog.FieldUpstreamHeaderMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedUpstreamHeaderMs(); ok {
+		_spec.AddField(usagelog.FieldUpstreamHeaderMs, field.TypeInt, value)
+	}
+	if _u.mutation.UpstreamHeaderMsCleared() {
+		_spec.ClearField(usagelog.FieldUpstreamHeaderMs, field.TypeInt)
+	}
+	if value, ok := _u.mutation.TtftDisplaySource(); ok {
+		_spec.SetField(usagelog.FieldTtftDisplaySource, field.TypeString, value)
+	}
+	if _u.mutation.TtftDisplaySourceCleared() {
+		_spec.ClearField(usagelog.FieldTtftDisplaySource, field.TypeString)
+	}
+	if value, ok := _u.mutation.UpstreamTtftSource(); ok {
+		_spec.SetField(usagelog.FieldUpstreamTtftSource, field.TypeString, value)
+	}
+	if _u.mutation.UpstreamTtftSourceCleared() {
+		_spec.ClearField(usagelog.FieldUpstreamTtftSource, field.TypeString)
+	}
+	if value, ok := _u.mutation.GatewayDurationMs(); ok {
+		_spec.SetField(usagelog.FieldGatewayDurationMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedGatewayDurationMs(); ok {
+		_spec.AddField(usagelog.FieldGatewayDurationMs, field.TypeInt, value)
+	}
+	if _u.mutation.GatewayDurationMsCleared() {
+		_spec.ClearField(usagelog.FieldGatewayDurationMs, field.TypeInt)
 	}
 	if value, ok := _u.mutation.UserAgent(); ok {
 		_spec.SetField(usagelog.FieldUserAgent, field.TypeString, value)

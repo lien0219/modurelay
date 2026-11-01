@@ -82,6 +82,20 @@ const (
 	FieldDurationMs = "duration_ms"
 	// FieldFirstTokenMs holds the string denoting the first_token_ms field in the database.
 	FieldFirstTokenMs = "first_token_ms"
+	// FieldDisplayFirstTokenMs holds the string denoting the display_first_token_ms field in the database.
+	FieldDisplayFirstTokenMs = "display_first_token_ms"
+	// FieldUpstreamInternalTtftMs holds the string denoting the upstream_internal_ttft_ms field in the database.
+	FieldUpstreamInternalTtftMs = "upstream_internal_ttft_ms"
+	// FieldFirstOutputMs holds the string denoting the first_output_ms field in the database.
+	FieldFirstOutputMs = "first_output_ms"
+	// FieldUpstreamHeaderMs holds the string denoting the upstream_header_ms field in the database.
+	FieldUpstreamHeaderMs = "upstream_header_ms"
+	// FieldTtftDisplaySource holds the string denoting the ttft_display_source field in the database.
+	FieldTtftDisplaySource = "ttft_display_source"
+	// FieldUpstreamTtftSource holds the string denoting the upstream_ttft_source field in the database.
+	FieldUpstreamTtftSource = "upstream_ttft_source"
+	// FieldGatewayDurationMs holds the string denoting the gateway_duration_ms field in the database.
+	FieldGatewayDurationMs = "gateway_duration_ms"
 	// FieldUserAgent holds the string denoting the user_agent field in the database.
 	FieldUserAgent = "user_agent"
 	// FieldIPAddress holds the string denoting the ip_address field in the database.
@@ -194,6 +208,13 @@ var Columns = []string{
 	FieldStream,
 	FieldDurationMs,
 	FieldFirstTokenMs,
+	FieldDisplayFirstTokenMs,
+	FieldUpstreamInternalTtftMs,
+	FieldFirstOutputMs,
+	FieldUpstreamHeaderMs,
+	FieldTtftDisplaySource,
+	FieldUpstreamTtftSource,
+	FieldGatewayDurationMs,
 	FieldUserAgent,
 	FieldIPAddress,
 	FieldImageCount,
@@ -268,6 +289,10 @@ var (
 	DefaultBillingType int8
 	// DefaultStream holds the default value on creation for the "stream" field.
 	DefaultStream bool
+	// TtftDisplaySourceValidator is a validator for the "ttft_display_source" field. It is called by the builders before save.
+	TtftDisplaySourceValidator func(string) error
+	// UpstreamTtftSourceValidator is a validator for the "upstream_ttft_source" field. It is called by the builders before save.
+	UpstreamTtftSourceValidator func(string) error
 	// UserAgentValidator is a validator for the "user_agent" field. It is called by the builders before save.
 	UserAgentValidator func(string) error
 	// IPAddressValidator is a validator for the "ip_address" field. It is called by the builders before save.
@@ -468,6 +493,41 @@ func ByDurationMs(opts ...sql.OrderTermOption) OrderOption {
 // ByFirstTokenMs orders the results by the first_token_ms field.
 func ByFirstTokenMs(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldFirstTokenMs, opts...).ToFunc()
+}
+
+// ByDisplayFirstTokenMs orders the results by the display_first_token_ms field.
+func ByDisplayFirstTokenMs(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDisplayFirstTokenMs, opts...).ToFunc()
+}
+
+// ByUpstreamInternalTtftMs orders the results by the upstream_internal_ttft_ms field.
+func ByUpstreamInternalTtftMs(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUpstreamInternalTtftMs, opts...).ToFunc()
+}
+
+// ByFirstOutputMs orders the results by the first_output_ms field.
+func ByFirstOutputMs(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFirstOutputMs, opts...).ToFunc()
+}
+
+// ByUpstreamHeaderMs orders the results by the upstream_header_ms field.
+func ByUpstreamHeaderMs(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUpstreamHeaderMs, opts...).ToFunc()
+}
+
+// ByTtftDisplaySource orders the results by the ttft_display_source field.
+func ByTtftDisplaySource(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTtftDisplaySource, opts...).ToFunc()
+}
+
+// ByUpstreamTtftSource orders the results by the upstream_ttft_source field.
+func ByUpstreamTtftSource(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUpstreamTtftSource, opts...).ToFunc()
+}
+
+// ByGatewayDurationMs orders the results by the gateway_duration_ms field.
+func ByGatewayDurationMs(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldGatewayDurationMs, opts...).ToFunc()
 }
 
 // ByUserAgent orders the results by the user_agent field.

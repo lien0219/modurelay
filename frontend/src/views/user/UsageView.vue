@@ -184,6 +184,7 @@
           :server-side-sort="true"
           :show-account-billing="false"
           :show-upstream-endpoint="false"
+          :use-display-first-token="true"
           :show-unit-prices="appStore.usageDetailShowUnitPrices"
           :show-rate-multiplier="appStore.usageDetailShowRateMultiplier"
           :show-original-cost="appStore.usageDetailShowOriginalCost"
@@ -690,7 +691,7 @@ const exportToCSV = async () => {
       log.rate_multiplier,
       typeof log.actual_cost === 'number' && Number.isFinite(log.actual_cost) ? log.actual_cost.toFixed(8) : '',
       typeof log.total_cost === 'number' && Number.isFinite(log.total_cost) ? log.total_cost.toFixed(8) : '',
-      log.first_token_ms ?? '',
+      log.display_first_token_ms ?? log.first_token_ms ?? '',
       log.duration_ms ?? '',
     ].map(escapeCSVValue))
     const csvContent = [

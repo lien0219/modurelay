@@ -92,6 +92,11 @@ func SetOpsLatencyMs(c *gin.Context, key string, value int64) {
 // consumed by the HTTP metrics middleware. Failed/empty attempts do not supply
 // samples, even when the wire status was already committed as SSE HTTP 200.
 func SetOpsSuccessfulFirstToken(c *gin.Context, firstTokenMs *int, forwardErr error) {
+	if c != nil && c.Request != nil && forwardErr != nil {
+		if performance := GatewayPerformanceFromContext(c.Request.Context()); performance != nil {
+			performance.MarkFailed()
+		}
+	}
 	if c == nil || forwardErr != nil || firstTokenMs == nil || *firstTokenMs < 0 {
 		return
 	}

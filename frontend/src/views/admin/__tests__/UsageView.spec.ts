@@ -800,3 +800,154 @@ describe('admin UsageView model audit export', () => {
 		expect(saveAs).toHaveBeenCalledTimes(1)
 	})
 })
+
+describe('admin UsageView performance diagnostics', () => {
+  const timingRow = {
+    id: 1, created_at: '2026-11-01T00:00:00Z', model: 'test-model',
+    first_token_ms: 65_000, duration_ms: 90_000, gateway_duration_ms: 95_000, display_first_token_ms: 0,
+    upstream_internal_ttft_ms: null, first_output_ms: 65_000, upstream_header_ms: 0,
+    ttft_display_source: 'fast_header', upstream_ttft_source: null,
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    list.mockReset().mockResolvedValue({ items: [], total: 0, pages: 0 })
+    exportList.mockReset().mockResolvedValue({ items: [timingRow], total: 1, pages: 1 })
+    getStats.mockReset().mockResolvedValue({})
+    getSnapshotV2.mockReset().mockResolvedValue({ trend: [], models: [], groups: [] })
+    getModelStats.mockReset().mockResolvedValue({ models: [] })
+    aoaToSheet.mockClear()
+    sheetAddAoa.mockClear()
+    saveAs.mockClear()
+  })
+
+  afterEach(() => {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+  })
+
+  it('shows the five sortable metrics directly in the existing administrator list', async () => {
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    const columns = (wrapper.vm as any).visibleColumns
+    for (const key of ['display_first_token_ms', 'upstream_internal_ttft_ms', 'first_output_ms', 'upstream_header_ms', 'gateway_duration_ms']) {
+      expect(columns).toContainEqual(expect.objectContaining({ key, sortable: true }))
+    }
+    expect(columns).toContainEqual(expect.objectContaining({ key: 'latency' }))
+    wrapper.unmount()
+  })
+
+  it('keeps the performance filter and server sort while resetting pagination on filter and sort changes', async () => {
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    const vm = wrapper.vm as any
+    Object.assign(vm.filters, { performance_metric: 'gateway_duration_ms', min_performance_ms: 0, max_performance_ms: 1000, ttft_display_source: 'fast_header' })
+    vm.pagination.page = 3
+    await vm.applyFilters()
+    await flushPromises()
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 1, performance_metric: 'gateway_duration_ms', min_performance_ms: 0, max_performance_ms: 1000, ttft_display_source: 'fast_header',
+    }), expect.anything())
+    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({
+      performance_metric: 'gateway_duration_ms', min_performance_ms: 0, max_performance_ms: 1000, ttft_display_source: 'fast_header',
+    }))
+    await vm.handleSort('gateway_duration_ms', 'asc')
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 1, sort_by: 'gateway_duration_ms', sort_order: 'asc', min_performance_ms: 0,
+    }), expect.anything())
+    await vm.resetFilters()
+    expect(vm.filters.performance_metric).toBeUndefined()
+    expect(vm.filters.min_performance_ms).toBeUndefined()
+    expect(vm.filters.ttft_display_source).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('exports all seven diagnostic fields alongside the original timing values in Excel', async () => {
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    await (wrapper.vm as any).exportToExcel()
+    const headers: string[] = aoaToSheet.mock.calls[0][0][0]
+    const values = sheetAddAoa.mock.calls[0][1][0]
+    const entry = Object.fromEntries(headers.map((header, index) => [header, values[index]]))
+    expect(entry).toMatchObject({
+      'usage.firstToken': 65_000, 'admin.usage.performance.exportForwardDuration': 90_000,
+      'admin.usage.performance.exportDisplayFirstToken': 0,
+      'admin.usage.performance.exportUpstreamInternalTtft': '',
+      'admin.usage.performance.exportFirstOutput': 65_000,
+      'admin.usage.performance.exportUpstreamHeader': 0,
+      'admin.usage.performance.displaySource': 'fast_header',
+      'admin.usage.performance.upstreamSource': '',
+      'admin.usage.performance.exportGatewayDuration': 95_000,
+    })
+    wrapper.unmount()
+  })
+
+  it('exports the same diagnostics to CSV with formula escaping and historical display fallback', async () => {
+    exportList.mockResolvedValue({ items: [{ ...timingRow, model: '=1+1', display_first_token_ms: null, ttft_display_source: null }], total: 1, pages: 1 })
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    await (wrapper.vm as any).exportToCSV()
+    expect(saveAs).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/\.csv$/))
+    const blob = saveAs.mock.calls[0][0] as Blob
+    wrapper.unmount()
+    vi.clearAllTimers()
+    vi.useRealTimers()
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.readAsText(blob)
+    })
+    expect(text).toContain('admin.usage.performance.exportDisplayFirstToken')
+    expect(text).toContain("'=1+1")
+    expect(text).toContain('65000,90000,65000,,65000,0,,,95000,')
+    expect(text).not.toContain('fast_header')
+    expect(text).not.toContain('original_fallback')
+  })
+
+  it.each(['exportToExcel', 'exportToCSV'])('keeps the first-page filter, sort, and filename throughout %s', async (method) => {
+    let resolvePage!: (result: unknown) => void
+    exportList.mockReturnValueOnce(new Promise(resolve => { resolvePage = resolve }))
+      .mockResolvedValueOnce({ items: [timingRow], total: 101, pages: 2 })
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    const vm = wrapper.vm as any
+    Object.assign(vm.filters, { performance_metric: 'first_output_ms', min_performance_ms: 0, ttft_display_source: 'fast_header' })
+    vm.sortState.sort_by = 'first_output_ms'
+    vm.sortState.sort_order = 'asc'
+    const filenameStart = vm.filters.start_date
+    const filenameEnd = vm.filters.end_date
+    const pending = vm[method]()
+    await flushPromises()
+    Object.assign(vm.filters, { performance_metric: 'duration_ms', min_performance_ms: 3000, ttft_display_source: 'original', start_date: '2027-01-01' })
+    vm.sortState.sort_by = 'duration_ms'
+    resolvePage({ items: Array.from({ length: 100 }, () => timingRow), total: 101, pages: 2 })
+    await pending
+    expect(exportList).toHaveBeenCalledTimes(2)
+    for (let page = 1; page <= 2; page++) {
+      expect(exportList.mock.calls[page - 1][0]).toMatchObject({
+        page, page_size: 100, performance_metric: 'first_output_ms', min_performance_ms: 0,
+        ttft_display_source: 'fast_header', start_date: filenameStart, sort_by: 'first_output_ms', sort_order: 'asc',
+      })
+    }
+    expect(saveAs.mock.calls[0][1]).toBe(`usage_${filenameStart}_to_${filenameEnd}.${method === 'exportToExcel' ? 'xlsx' : 'csv'}`)
+    wrapper.unmount()
+  })
+
+  it('cancels the shared exporter before saving a partial CSV', async () => {
+    let resolvePage!: (result: unknown) => void
+    exportList.mockReturnValueOnce(new Promise(resolve => { resolvePage = resolve }))
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    const vm = wrapper.vm as any
+    const pending = vm.exportToCSV()
+    await flushPromises()
+    vm.cancelExport()
+    expect(exportList.mock.calls[0][1].signal.aborted).toBe(true)
+    resolvePage({ items: [timingRow], total: 1, pages: 1 })
+    await pending
+    expect(saveAs).not.toHaveBeenCalled()
+    expect(vm.exporting).toBe(false)
+    expect(vm.exportProgress.show).toBe(false)
+    wrapper.unmount()
+  })
+})

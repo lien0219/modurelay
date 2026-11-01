@@ -2077,6 +2077,8 @@ export interface CodexSessionImportResult {
 
 export type RedeemCodeType = 'balance' | 'concurrency' | 'subscription' | 'invitation'
 export type UsageRequestType = 'unknown' | 'sync' | 'stream' | 'ws_v2' | 'cyber' | 'live'
+export type UsagePerformanceMetric = 'display_first_token_ms' | 'first_token_ms' | 'upstream_internal_ttft_ms' | 'first_output_ms' | 'upstream_header_ms' | 'gateway_duration_ms' | 'duration_ms'
+export type TTFTDisplaySource = 'original' | 'fast_header' | 'original_fallback'
 export type ImageSizeSource = 'output' | 'input' | 'default' | 'legacy'
 export type ImageSizeBreakdown = Record<string, number>
 
@@ -2118,6 +2120,7 @@ export interface UsageLog {
   native_compaction_v2: boolean
   duration_ms: number | null
   first_token_ms: number | null
+  display_first_token_ms?: number | null
 
   // 图片生成字段
   image_count: number
@@ -2155,6 +2158,13 @@ export interface UsageLogAccountSummary {
 }
 
 export interface AdminUsageLog extends UsageLog {
+  // Request-entry-to-completion timing; legacy duration_ms remains the source for TPS and health.
+  gateway_duration_ms?: number | null
+  upstream_internal_ttft_ms?: number | null
+  first_output_ms?: number | null
+  upstream_header_ms?: number | null
+  ttft_display_source?: TTFTDisplaySource | null
+  upstream_ttft_source?: string | null
   upstream_model?: string | null
   upstream_reasoning_effort?: string | null
   upstream_response_model?: string | null

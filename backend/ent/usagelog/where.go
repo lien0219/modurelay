@@ -225,6 +225,41 @@ func FirstTokenMs(v int) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldFirstTokenMs, v))
 }
 
+// DisplayFirstTokenMs applies equality check predicate on the "display_first_token_ms" field. It's identical to DisplayFirstTokenMsEQ.
+func DisplayFirstTokenMs(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldDisplayFirstTokenMs, v))
+}
+
+// UpstreamInternalTtftMs applies equality check predicate on the "upstream_internal_ttft_ms" field. It's identical to UpstreamInternalTtftMsEQ.
+func UpstreamInternalTtftMs(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldUpstreamInternalTtftMs, v))
+}
+
+// FirstOutputMs applies equality check predicate on the "first_output_ms" field. It's identical to FirstOutputMsEQ.
+func FirstOutputMs(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldFirstOutputMs, v))
+}
+
+// UpstreamHeaderMs applies equality check predicate on the "upstream_header_ms" field. It's identical to UpstreamHeaderMsEQ.
+func UpstreamHeaderMs(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldUpstreamHeaderMs, v))
+}
+
+// TtftDisplaySource applies equality check predicate on the "ttft_display_source" field. It's identical to TtftDisplaySourceEQ.
+func TtftDisplaySource(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldTtftDisplaySource, v))
+}
+
+// UpstreamTtftSource applies equality check predicate on the "upstream_ttft_source" field. It's identical to UpstreamTtftSourceEQ.
+func UpstreamTtftSource(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldUpstreamTtftSource, v))
+}
+
+// GatewayDurationMs applies equality check predicate on the "gateway_duration_ms" field. It's identical to GatewayDurationMsEQ.
+func GatewayDurationMs(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldGatewayDurationMs, v))
+}
+
 // UserAgent applies equality check predicate on the "user_agent" field. It's identical to UserAgentEQ.
 func UserAgent(v string) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldUserAgent, v))
@@ -1783,6 +1818,406 @@ func FirstTokenMsIsNil() predicate.UsageLog {
 // FirstTokenMsNotNil applies the NotNil predicate on the "first_token_ms" field.
 func FirstTokenMsNotNil() predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldNotNull(FieldFirstTokenMs))
+}
+
+// DisplayFirstTokenMsEQ applies the EQ predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldDisplayFirstTokenMs, v))
+}
+
+// DisplayFirstTokenMsNEQ applies the NEQ predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsNEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldDisplayFirstTokenMs, v))
+}
+
+// DisplayFirstTokenMsIn applies the In predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldDisplayFirstTokenMs, vs...))
+}
+
+// DisplayFirstTokenMsNotIn applies the NotIn predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsNotIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldDisplayFirstTokenMs, vs...))
+}
+
+// DisplayFirstTokenMsGT applies the GT predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsGT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldDisplayFirstTokenMs, v))
+}
+
+// DisplayFirstTokenMsGTE applies the GTE predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsGTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldDisplayFirstTokenMs, v))
+}
+
+// DisplayFirstTokenMsLT applies the LT predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsLT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldDisplayFirstTokenMs, v))
+}
+
+// DisplayFirstTokenMsLTE applies the LTE predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsLTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldDisplayFirstTokenMs, v))
+}
+
+// DisplayFirstTokenMsIsNil applies the IsNil predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldDisplayFirstTokenMs))
+}
+
+// DisplayFirstTokenMsNotNil applies the NotNil predicate on the "display_first_token_ms" field.
+func DisplayFirstTokenMsNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldDisplayFirstTokenMs))
+}
+
+// UpstreamInternalTtftMsEQ applies the EQ predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldUpstreamInternalTtftMs, v))
+}
+
+// UpstreamInternalTtftMsNEQ applies the NEQ predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsNEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldUpstreamInternalTtftMs, v))
+}
+
+// UpstreamInternalTtftMsIn applies the In predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldUpstreamInternalTtftMs, vs...))
+}
+
+// UpstreamInternalTtftMsNotIn applies the NotIn predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsNotIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldUpstreamInternalTtftMs, vs...))
+}
+
+// UpstreamInternalTtftMsGT applies the GT predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsGT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldUpstreamInternalTtftMs, v))
+}
+
+// UpstreamInternalTtftMsGTE applies the GTE predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsGTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldUpstreamInternalTtftMs, v))
+}
+
+// UpstreamInternalTtftMsLT applies the LT predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsLT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldUpstreamInternalTtftMs, v))
+}
+
+// UpstreamInternalTtftMsLTE applies the LTE predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsLTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldUpstreamInternalTtftMs, v))
+}
+
+// UpstreamInternalTtftMsIsNil applies the IsNil predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldUpstreamInternalTtftMs))
+}
+
+// UpstreamInternalTtftMsNotNil applies the NotNil predicate on the "upstream_internal_ttft_ms" field.
+func UpstreamInternalTtftMsNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldUpstreamInternalTtftMs))
+}
+
+// FirstOutputMsEQ applies the EQ predicate on the "first_output_ms" field.
+func FirstOutputMsEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldFirstOutputMs, v))
+}
+
+// FirstOutputMsNEQ applies the NEQ predicate on the "first_output_ms" field.
+func FirstOutputMsNEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldFirstOutputMs, v))
+}
+
+// FirstOutputMsIn applies the In predicate on the "first_output_ms" field.
+func FirstOutputMsIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldFirstOutputMs, vs...))
+}
+
+// FirstOutputMsNotIn applies the NotIn predicate on the "first_output_ms" field.
+func FirstOutputMsNotIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldFirstOutputMs, vs...))
+}
+
+// FirstOutputMsGT applies the GT predicate on the "first_output_ms" field.
+func FirstOutputMsGT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldFirstOutputMs, v))
+}
+
+// FirstOutputMsGTE applies the GTE predicate on the "first_output_ms" field.
+func FirstOutputMsGTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldFirstOutputMs, v))
+}
+
+// FirstOutputMsLT applies the LT predicate on the "first_output_ms" field.
+func FirstOutputMsLT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldFirstOutputMs, v))
+}
+
+// FirstOutputMsLTE applies the LTE predicate on the "first_output_ms" field.
+func FirstOutputMsLTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldFirstOutputMs, v))
+}
+
+// FirstOutputMsIsNil applies the IsNil predicate on the "first_output_ms" field.
+func FirstOutputMsIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldFirstOutputMs))
+}
+
+// FirstOutputMsNotNil applies the NotNil predicate on the "first_output_ms" field.
+func FirstOutputMsNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldFirstOutputMs))
+}
+
+// UpstreamHeaderMsEQ applies the EQ predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldUpstreamHeaderMs, v))
+}
+
+// UpstreamHeaderMsNEQ applies the NEQ predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsNEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldUpstreamHeaderMs, v))
+}
+
+// UpstreamHeaderMsIn applies the In predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldUpstreamHeaderMs, vs...))
+}
+
+// UpstreamHeaderMsNotIn applies the NotIn predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsNotIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldUpstreamHeaderMs, vs...))
+}
+
+// UpstreamHeaderMsGT applies the GT predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsGT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldUpstreamHeaderMs, v))
+}
+
+// UpstreamHeaderMsGTE applies the GTE predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsGTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldUpstreamHeaderMs, v))
+}
+
+// UpstreamHeaderMsLT applies the LT predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsLT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldUpstreamHeaderMs, v))
+}
+
+// UpstreamHeaderMsLTE applies the LTE predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsLTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldUpstreamHeaderMs, v))
+}
+
+// UpstreamHeaderMsIsNil applies the IsNil predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldUpstreamHeaderMs))
+}
+
+// UpstreamHeaderMsNotNil applies the NotNil predicate on the "upstream_header_ms" field.
+func UpstreamHeaderMsNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldUpstreamHeaderMs))
+}
+
+// TtftDisplaySourceEQ applies the EQ predicate on the "ttft_display_source" field.
+func TtftDisplaySourceEQ(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceNEQ applies the NEQ predicate on the "ttft_display_source" field.
+func TtftDisplaySourceNEQ(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceIn applies the In predicate on the "ttft_display_source" field.
+func TtftDisplaySourceIn(vs ...string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldTtftDisplaySource, vs...))
+}
+
+// TtftDisplaySourceNotIn applies the NotIn predicate on the "ttft_display_source" field.
+func TtftDisplaySourceNotIn(vs ...string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldTtftDisplaySource, vs...))
+}
+
+// TtftDisplaySourceGT applies the GT predicate on the "ttft_display_source" field.
+func TtftDisplaySourceGT(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceGTE applies the GTE predicate on the "ttft_display_source" field.
+func TtftDisplaySourceGTE(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceLT applies the LT predicate on the "ttft_display_source" field.
+func TtftDisplaySourceLT(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceLTE applies the LTE predicate on the "ttft_display_source" field.
+func TtftDisplaySourceLTE(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceContains applies the Contains predicate on the "ttft_display_source" field.
+func TtftDisplaySourceContains(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldContains(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceHasPrefix applies the HasPrefix predicate on the "ttft_display_source" field.
+func TtftDisplaySourceHasPrefix(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldHasPrefix(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceHasSuffix applies the HasSuffix predicate on the "ttft_display_source" field.
+func TtftDisplaySourceHasSuffix(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldHasSuffix(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceIsNil applies the IsNil predicate on the "ttft_display_source" field.
+func TtftDisplaySourceIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldTtftDisplaySource))
+}
+
+// TtftDisplaySourceNotNil applies the NotNil predicate on the "ttft_display_source" field.
+func TtftDisplaySourceNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldTtftDisplaySource))
+}
+
+// TtftDisplaySourceEqualFold applies the EqualFold predicate on the "ttft_display_source" field.
+func TtftDisplaySourceEqualFold(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEqualFold(FieldTtftDisplaySource, v))
+}
+
+// TtftDisplaySourceContainsFold applies the ContainsFold predicate on the "ttft_display_source" field.
+func TtftDisplaySourceContainsFold(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldContainsFold(FieldTtftDisplaySource, v))
+}
+
+// UpstreamTtftSourceEQ applies the EQ predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceEQ(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceNEQ applies the NEQ predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceNEQ(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceIn applies the In predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceIn(vs ...string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldUpstreamTtftSource, vs...))
+}
+
+// UpstreamTtftSourceNotIn applies the NotIn predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceNotIn(vs ...string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldUpstreamTtftSource, vs...))
+}
+
+// UpstreamTtftSourceGT applies the GT predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceGT(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceGTE applies the GTE predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceGTE(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceLT applies the LT predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceLT(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceLTE applies the LTE predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceLTE(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceContains applies the Contains predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceContains(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldContains(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceHasPrefix applies the HasPrefix predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceHasPrefix(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldHasPrefix(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceHasSuffix applies the HasSuffix predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceHasSuffix(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldHasSuffix(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceIsNil applies the IsNil predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldUpstreamTtftSource))
+}
+
+// UpstreamTtftSourceNotNil applies the NotNil predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldUpstreamTtftSource))
+}
+
+// UpstreamTtftSourceEqualFold applies the EqualFold predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceEqualFold(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEqualFold(FieldUpstreamTtftSource, v))
+}
+
+// UpstreamTtftSourceContainsFold applies the ContainsFold predicate on the "upstream_ttft_source" field.
+func UpstreamTtftSourceContainsFold(v string) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldContainsFold(FieldUpstreamTtftSource, v))
+}
+
+// GatewayDurationMsEQ applies the EQ predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldGatewayDurationMs, v))
+}
+
+// GatewayDurationMsNEQ applies the NEQ predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsNEQ(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldGatewayDurationMs, v))
+}
+
+// GatewayDurationMsIn applies the In predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldGatewayDurationMs, vs...))
+}
+
+// GatewayDurationMsNotIn applies the NotIn predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsNotIn(vs ...int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldGatewayDurationMs, vs...))
+}
+
+// GatewayDurationMsGT applies the GT predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsGT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldGatewayDurationMs, v))
+}
+
+// GatewayDurationMsGTE applies the GTE predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsGTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldGatewayDurationMs, v))
+}
+
+// GatewayDurationMsLT applies the LT predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsLT(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldGatewayDurationMs, v))
+}
+
+// GatewayDurationMsLTE applies the LTE predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsLTE(v int) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldGatewayDurationMs, v))
+}
+
+// GatewayDurationMsIsNil applies the IsNil predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldGatewayDurationMs))
+}
+
+// GatewayDurationMsNotNil applies the NotNil predicate on the "gateway_duration_ms" field.
+func GatewayDurationMsNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldGatewayDurationMs))
 }
 
 // UserAgentEQ applies the EQ predicate on the "user_agent" field.
