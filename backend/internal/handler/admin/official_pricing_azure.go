@@ -15,6 +15,8 @@ import (
  "github.com/gin-gonic/gin"
  "strconv"
  "strings"
+ "sort"
+ "time"
 )
 
 // Azure official Retail Prices API has structured, paginated, region-specific
@@ -52,7 +54,8 @@ func (h *OfficialPricingHandler) refreshAzure(ctx context.Context) (string,strin
  q.Set("$filter","contains(productName,'Azure OpenAI') and priceType eq 'Consumption'")
  q.Set("api-version","2023-01-01-preview")
  next:="https://prices.azure.com/api/retail/prices?"+q.Encode()
- meters:=make([]azureMeter,0,1000)
+ selected:=make(map[string]azureMeter,1000)
+ now:=time.Now().UTC()
  digest:=sha256.New()
  const maxPages=40 // Explicitly partial when more pages exist; do not imply complete model coverage.
  for pageNumber:=0;pageNumber<maxPages && next!="";pageNumber++ {
@@ -73,13 +76,20 @@ func (h *OfficialPricingHandler) refreshAzure(ctx context.Context) (string,strin
    if item.MeterID==""||item.Unit==""||item.Currency!="USD"||item.EffectiveDate==""||item.RetailPrice=="" {continue}
    amount,err:=strconv.ParseFloat(item.RetailPrice.String(),64)
    if err!=nil || amount<0 {continue}
-   meters=append(meters,azureMeter{MeterID:item.MeterID,MeterName:item.MeterName,ProductName:item.ProductName,SKUName:item.SKUName,
-     Region:item.Region,Currency:item.Currency,Unit:item.Unit,EffectiveDate:item.EffectiveDate,Price:item.RetailPrice.String()})
+   effective,parseErr:=time.Parse(time.RFC3339,item.EffectiveDate)
+   if parseErr!=nil {effective,parseErr=time.Parse("2006-01-02",item.EffectiveDate)}
+   if parseErr!=nil || effective.After(now) {continue}
+   m:=azureMeter{MeterID:item.MeterID,MeterName:item.MeterName,ProductName:item.ProductName,SKUName:item.SKUName,
+     Region:item.Region,Currency:item.Currency,Unit:item.Unit,EffectiveDate:item.EffectiveDate,Price:item.RetailPrice.String()}
+   key:=azureMeterKey(m)
+   if old,found:=selected[key];!found || m.EffectiveDate>old.EffectiveDate {selected[key]=m}
   }
   next=payload.NextPageLink
   if pageNumber==maxPages-1 && next!="" {return "","",errors.New("Azure pricing response exceeded page budget: refusing incomplete snapshot")}
  }
- if len(meters)==0 {return "","",errors.New("Azure returned no validated retail meters")}
+ if len(selected)==0 {return "","",errors.New("Azure returned no validated retail meters")}
+ keys:=make([]string,0,len(selected));for key:=range selected {keys=append(keys,key)};sort.Strings(keys)
+ meters:=make([]azureMeter,0,len(keys));for _,key:=range keys {meters=append(meters,selected[key])}
  blob,err:=json.Marshal(meters);if err!=nil{return "","",err}
  fingerprint:=hex.EncodeToString(digest.Sum(nil))
  _,err=h.db.ExecContext(ctx,`INSERT INTO official_pricing_snapshots(provider,source_url,source_sha256,status,records) VALUES($1,$2,$3,$4,$5::jsonb)`,
