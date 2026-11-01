@@ -2,6 +2,8 @@
 package routes
 
 import (
+	"os"
+	"strings"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	adminhandler "github.com/Wei-Shaw/sub2api/internal/handler/admin"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
@@ -42,13 +44,14 @@ func RegisterAdminRoutes(
 
 		// 检测中心：独立 URL + Key API 兼容性/能力检测，仅管理员可访问
 		registerDetectionCenterRoutes(admin, h)
-		if h.Admin.OfficialPricing != nil {
+		if h.Admin.OfficialPricing != nil && strings.EqualFold(strings.TrimSpace(os.Getenv("MODURELAY_OFFICIAL_PRICING_MVP_ENABLED")), "true") {
 			official := admin.Group("/official-pricing")
 			official.GET("", h.Admin.OfficialPricing.List)
 			official.GET("/history", h.Admin.OfficialPricing.History)
 			official.GET("/azure-meters", h.Admin.OfficialPricing.AzureMeters)
 			official.GET("/azure-changes", h.Admin.OfficialPricing.AzureChanges)
 			official.GET("/source-changes", h.Admin.OfficialPricing.SourceChanges)
+			if strings.EqualFold(strings.TrimSpace(os.Getenv("MODURELAY_OFFICIAL_PRICING_ADVANCED_ENABLED")), "true") {
 			official.GET("/quotes", h.Admin.OfficialPricing.Quotes)
 			official.GET("/quotes/changes", h.Admin.OfficialPricing.QuoteChanges)
 			official.GET("/reconciliation/reviewed", h.Admin.OfficialPricing.ReviewedReconciliation)
@@ -56,6 +59,7 @@ func RegisterAdminRoutes(
 			official.POST("/refresh", h.Admin.OfficialPricing.Refresh)
 			official.POST("/models/discover", h.Admin.OfficialPricing.DiscoverModels)
 			official.POST("/xai/sync", h.Admin.OfficialPricing.SyncXAI)
+			}
 		}
 
 		// 用户管理
