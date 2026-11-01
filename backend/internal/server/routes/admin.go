@@ -4,6 +4,7 @@ package routes
 import (
 	"os"
 	"strings"
+
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	adminhandler "github.com/Wei-Shaw/sub2api/internal/handler/admin"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
@@ -53,12 +54,12 @@ func RegisterAdminRoutes(
 			official.GET("/source-changes", h.Admin.OfficialPricing.SourceChanges)
 			official.POST("/refresh", h.Admin.OfficialPricing.Refresh)
 			if strings.EqualFold(strings.TrimSpace(os.Getenv("MODURELAY_OFFICIAL_PRICING_ADVANCED_ENABLED")), "true") {
-			official.GET("/quotes", h.Admin.OfficialPricing.Quotes)
-			official.GET("/quotes/changes", h.Admin.OfficialPricing.QuoteChanges)
-			official.GET("/reconciliation/reviewed", h.Admin.OfficialPricing.ReviewedReconciliation)
-			official.POST("/quotes/review", h.Admin.OfficialPricing.ReviewQuote)
-			official.POST("/models/discover", h.Admin.OfficialPricing.DiscoverModels)
-			official.POST("/xai/sync", h.Admin.OfficialPricing.SyncXAI)
+				official.GET("/quotes", h.Admin.OfficialPricing.Quotes)
+				official.GET("/quotes/changes", h.Admin.OfficialPricing.QuoteChanges)
+				official.GET("/reconciliation/reviewed", h.Admin.OfficialPricing.ReviewedReconciliation)
+				official.POST("/quotes/review", h.Admin.OfficialPricing.ReviewQuote)
+				official.POST("/models/discover", h.Admin.OfficialPricing.DiscoverModels)
+				official.POST("/xai/sync", h.Admin.OfficialPricing.SyncXAI)
 			}
 		}
 
