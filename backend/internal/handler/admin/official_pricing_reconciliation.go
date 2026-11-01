@@ -47,8 +47,8 @@ func compareChannelReference(channel service.Channel, catalog *service.PricingSe
     if delta.Sign()>0 {classification="above_reference"} else if delta.Sign()<0 {classification="below_reference"}
     out=append(out,ChannelReferenceDifference{
      ChannelID:channel.ID,ChannelName:channel.Name,Model:name,Platform:entry.Platform,
-     Metric:f.name,ChannelPerToken:current.FloatString(18),ReferencePerToken:source.FloatString(12),
-     DifferencePerToken:delta.FloatString(12),Classification:classification,
+     Metric:f.name,ChannelPerToken:current.FloatString(18),ReferencePerToken:source.FloatString(18),
+     DifferencePerToken:delta.FloatString(18),Classification:classification,
     })
    }
   }
