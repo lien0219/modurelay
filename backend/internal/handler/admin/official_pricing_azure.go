@@ -50,6 +50,7 @@ func (h *OfficialPricingHandler) refreshAzure(ctx context.Context) (string,strin
  if h==nil || h.db==nil {return "","",errors.New("missing store")}
  q:=url.Values{}
  q.Set("$filter","contains(productName,'Azure OpenAI') and priceType eq 'Consumption'")
+ q.Set("api-version","2023-01-01-preview")
  next:="https://prices.azure.com/api/retail/prices?"+q.Encode()
  meters:=make([]azureMeter,0,1000)
  digest:=sha256.New()
