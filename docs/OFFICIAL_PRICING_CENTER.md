@@ -74,3 +74,17 @@ Quote change detection shows the two latest eligible reviewed submissions with t
 4. Database migrations, real provider endpoint checks, CI tests/lint/build, adversarial testing, legal-source usage and manual UAT.
 
 **Do not deploy the branch as a completed official pricing synchronization service until these blockers are resolved.**
+
+## Official xAI API provider adapter
+
+- `POST /api/v1/admin/official-pricing/xai/sync` accepts a temporary xAI API key in its body. The key is not saved, and the API request body is excluded from the administrator audit payload.
+- Fetches the canonical official `GET https://api.x.ai/v1/language-models` endpoint. Its model list is scoped to that key's access, not guaranteed to be globally exhaustive.
+- Parses the xAI integer unit `USD cents / 100 million tokens` into exact decimal strings in `USD / 1 million tokens` by dividing by 10,000. Saves input, output, cache read and explicitly bracketed long-context prices.
+- A documented zero long-context field means the standard rate also applies to the long-context bracket, not free usage.
+- Stores the raw catalog response hash, an immutable structured source snapshot and dimension-specific `provider_api` observations atomically. Does not change group/channel/user prices.
+- xAI regional endpoints charge separately from global, and priority/batch pricing may differ. These variants are **not** silently inferred from the default model API and must be separately verified.
+- Dedicated tests for integer conversion, long-context threshold, fallback values and malformed price payloads are added but not yet executed in this environment.
+
+Reference: [xAI Inference Models API](https://docs.x.ai/developers/rest-api-reference/inference/models) and [xAI API pricing](https://docs.x.ai/developers/pricing).
+
+**Still a partial implementation:** Other vendor automated official price adapters, user-group effective billing replay, multi-tier charge comparison, deployed database migration and green CI remain unverified or unimplemented.
