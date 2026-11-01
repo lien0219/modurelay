@@ -2,6 +2,7 @@ package admin
 
 import (
  "math/big"
+ "math"
  "strings"
  "time"
 
@@ -46,7 +47,7 @@ func compareReviewedQuoteChannel(channel service.Channel, q officialQuote) []Rev
   case "cache_write":rate=entry.CacheWritePrice
   default:continue
   }
-  if rate==nil||*rate<0 {continue}
+  if rate==nil||*rate<0||math.IsNaN(*rate)||math.IsInf(*rate,0) {continue}
   for _,name:=range entry.Models {
    if !strings.EqualFold(name,q.Model)||strings.ContainsAny(name,"*?") {continue}
    configured:=new(big.Rat).Mul(new(big.Rat).SetFloat64(*rate),big.NewRat(1000000,1))
