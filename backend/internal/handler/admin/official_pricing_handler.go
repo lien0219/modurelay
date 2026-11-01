@@ -7,11 +7,9 @@ import (
  "encoding/hex"
  "io"
  "net/http"
- "sort"
  "strings"
  "time"
 
- "github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
  "github.com/Wei-Shaw/sub2api/internal/pkg/response"
  "github.com/Wei-Shaw/sub2api/internal/service"
  "github.com/gin-gonic/gin"
@@ -73,40 +71,8 @@ func (h *OfficialPricingHandler) List(c *gin.Context) {
  for rows.Next(){var x officialSnapshot;if rows.Scan(&x.ID,&x.Provider,&x.SourceURL,&x.SourceSHA256,&x.Status,&x.CheckedAt)!=nil{response.Error(c,500,"failed to read official pricing snapshots");return};snapshots=append(snapshots,x)}
  if rows.Err()!=nil {response.Error(c,500,"failed to iterate official pricing snapshots");return}
  providers:=make([]officialPriceSource,len(officialPriceSources));copy(providers,officialPriceSources)
- reference:=make([]referencePrice,0)
- // LiteLLM+fallback values are explicitly NOT authenticated official pricing.
- for _, p:=range []struct{key,label string}{{"openai","openai"},{"anthropic","anthropic"},{"gemini","gemini"},{"vertex_ai","gemini"},{"xai","xai"},{"deepseek","deepseek"},{"mistral","mistral"},{"bedrock","bedrock"},{"azure","azure"},{"openrouter","other"}} {
-  for _, name:=range h.pricing.ListModelNamesByProvider(p.key) {
-   item:=h.pricing.GetIdentifiedModelPricing(name); if item==nil {continue}
-   reference=append(reference,referencePrice{Model:name,Provider:p.label,InputPerMTok:item.InputCostPerToken*1e6,OutputPerMTok:item.OutputCostPerToken*1e6,CacheReadPerMTok:item.CacheReadInputTokenCost*1e6,CacheWritePerMTok:item.CacheCreationInputTokenCost*1e6,Status:"third_party_reference_unverified"})
-  }
- }
- sort.Slice(reference,func(i,j int)bool{if reference[i].Provider==reference[j].Provider{return reference[i].Model<reference[j].Model};return reference[i].Provider<reference[j].Provider})
- channelPrices:=make([]gin.H,0)
- referenceDifferences:=make([]ChannelReferenceDifference,0)
- if h.channels!=nil {
-  // A bounded listing: channel prices are configured base rates, NOT final group/user prices.
-  for page:=1;page<=20;page++ {
-   items,pageInfo,listErr:=h.channels.List(ctx,pagination.PaginationParams{Page:page,PageSize:100,SortBy:"created_at",SortOrder:"desc"},"","")
-   if listErr!=nil {response.Error(c,503,"channel billing configuration lookup failed");return}
-   for _,channel:=range items {
-    referenceDifferences=append(referenceDifferences,compareChannelReference(channel,h.pricing)...)
-    for _,entry:=range channel.ModelPricing {
-     for _,model:=range entry.Models {
-      channelPrices=append(channelPrices,gin.H{"channel_id":channel.ID,"channel_name":channel.Name,"channel_status":channel.Status,
-       "platform":entry.Platform,"model":model,"billing_mode":entry.BillingMode,"input_price_per_token":entry.InputPrice,
-       "output_price_per_token":entry.OutputPrice,"cache_write_price_per_token":entry.CacheWritePrice,
-       "cache_read_price_per_token":entry.CacheReadPrice,"per_request_price":entry.PerRequestPrice,
-       "intervals":entry.Intervals,"fast_multiplier":entry.FastMultiplier,"flex_multiplier":entry.FlexMultiplier,
-       "note":"configured channel price only; final rate depends on group/user/context and other rules"})
-     }
-    }
-   }
-   if pageInfo==nil || page>=pageInfo.Pages {break}
-  }
- }
- response.Success(c,gin.H{"sources":providers,"snapshots":snapshots,"reference_prices":reference,
-  "channel_prices":channelPrices,"reference_differences":referenceDifferences,"billing_auto_modified":false,"channel_pricing_completeness":"bounded_to_2000_channels"})
+ response.Success(c,gin.H{"sources":providers,"snapshots":snapshots,
+  "billing_auto_modified":false,"mode":"read_only_mvp"})
 }
 func (h *OfficialPricingHandler) History(c *gin.Context) {
  if h==nil || h.db==nil {response.Error(c,503,"official pricing unavailable");return}
