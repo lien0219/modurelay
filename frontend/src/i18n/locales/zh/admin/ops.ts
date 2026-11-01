@@ -1,6 +1,10 @@
 export default {
     ops: {
       monitoring: {
+  querySettings: '监控查询',
+  trend: '指标趋势',
+  latestSample: '最新采样值',
+  emptyTitle: '暂无趋势数据',
   sharedLogsEnabled: '已启用共享库访问日志：可跨实例按 Request ID 查询。日志为有界异步写入，请同时关注下方丢弃和写入失败计数。外部日志后端需单独接入。',
   sharedLogsLimited: '访问日志能力受限：当前只持久化系统警告、错误及审计日志。可在运行时配置开启访问日志落库，或接入标准 JSON stdout 集中采集器。',
   "httpFilters": "HTTP 明细筛选",
@@ -14,6 +18,8 @@ export default {
   "linkedCursor": "联动游标（支持键盘方向键）",
 
   capacity: {
+    applicationInstance: '应用实例',
+    poolMeterHint: '占用条 =（活跃 + 空闲）/ 当前连接池上限',
     redisNodes: 'Redis Cluster 节点（汇总阈值取最忙节点）',
     pools: '每实例独立 SQL 连接池',
     poolRole: '连接池用途',

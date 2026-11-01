@@ -83,4 +83,10 @@ describe('billing reconciliation history', () => {
     await flushPromises()
     expect(wrapper.findAll('dd').slice(2).map(cell => cell.text())).toEqual(Array(3).fill('admin.ops.monitoring.states.Unknown'))
   })
+  it('does not color unavailable reconciliation or operational counts as a successful zero', async () => {
+    getBillingHealth.mockResolvedValue({ ...health(true), state: 'Unknown', findings: [], operational_state: 'Unknown', failed_settlements: 0, compensation_backlog: 0, ledger_mismatches: 0 })
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    expect(wrapper.findAll('dd').map(cell => cell.text())).toEqual(Array(5).fill('admin.ops.monitoring.states.Unknown'))
+  })
 })

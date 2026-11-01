@@ -1,6 +1,10 @@
 export default {
     ops: {
       monitoring: {
+  querySettings: 'Monitoring query',
+  trend: 'Metric trends',
+  latestSample: 'Latest sample',
+  emptyTitle: 'No trend data',
   sharedLogsEnabled: 'Shared database access logs are enabled. Query across instances by Request ID and monitor the dropped/write-failure counters below. External log backends are configured separately.',
   sharedLogsLimited: 'Access log coverage is limited: only warnings, errors and audit logs are persisted. Enable access-log persistence in runtime settings or connect a standard JSON stdout collector.',
   "httpFilters": "HTTP dimensions",
@@ -14,6 +18,8 @@ export default {
   "linkedCursor": "Linked cursor (arrow keys supported)",
 
   capacity: {
+    applicationInstance: 'Application instance',
+    poolMeterHint: 'Bar = (active + idle) / this pool limit',
     redisNodes: 'Redis Cluster nodes (aggregate threshold uses busiest node)',
     pools: 'SQL pools by application instance',
     poolRole: 'Pool role',

@@ -4,10 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { Chart as ChartJS, CategoryScale, Legend, LineElement, LinearScale, PointElement, Tooltip, type Plugin } from 'chart.js'
 import { Line } from 'vue-chartjs'
+import Icon from '@/components/icons/Icon.vue'
 import { opsAPI, type OpsMonitoringCapabilities, type OpsMonitoringQuery, type OpsMonitoringResult, type OpsMonitoringResources, type OpsMonitoringResourceScope } from '@/api/admin/ops'
 import { getChartSeriesStyle, useChartThemeColors } from '@/utils/chartColors'
 import OpsKubernetesEvents from './OpsKubernetesEvents.vue'
 import OpsBillingHealth from './OpsBillingHealth.vue'
+import './ops-monitoring.css'
 import { httpDimensionKeys, httpDimensionsFor, monitoringProtocols, monitoringRoutes, isHTTPMonitoringMetric } from '../monitoringFilters'
 
 ChartJS.register(CategoryScale, Legend, LineElement, LinearScale, PointElement, Tooltip)
@@ -318,6 +320,7 @@ const chartOptions = computed(() => ({
 }))
 const secondaryChartOptions = computed(() => ({ ...chartOptions.value, scales: { ...chartOptions.value.scales, y: { ...chartOptions.value.scales.y, title: { display: true, text: secondaryUnit.value } } } }))
 const hasValues = computed(() => displayedSeries.value.some(series => series.points.some(point => point.value != null)))
+const latestPoint = computed(() => result.value?.series.length === 1 ? result.value.series[0].points.at(-1) : null)
 watch(metric, value => {
   for (const key of resourceKeys) if (!resourceKeysFor(value).includes(key)) filters[key] = ''
   if (appOnlyMetric(value)) source.value = 'app'
@@ -342,46 +345,50 @@ onBeforeUnmount(() => { sequence++; controller?.abort(); resourcesController?.ab
 
 <template>
   <section class="monitor-panel" aria-labelledby="monitor-title">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h2 id="monitor-title" class="text-lg font-semibold">{{ t('admin.ops.monitoring.title') }}</h2>
-        <p class="mt-1 text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.description') }}</p>
+    <div class="ops-monitor-row monitor-header">
+      <div class="ops-monitor-heading">
+        <span class="ops-monitor-icon" aria-hidden="true"><Icon name="chart" size="md" /></span>
+        <div class="min-w-0">
+          <h2 id="monitor-title" class="ops-monitor-title">{{ t('admin.ops.monitoring.title') }}</h2>
+          <p class="ops-monitor-description">{{ t('admin.ops.monitoring.description') }}</p>
+        </div>
       </div>
-      <span class="rounded-lg bg-[var(--color-surface-soft)] px-3 py-2 text-sm">{{ capabilities ? t(`admin.ops.monitoring.modes.${capabilities.mode}`) : t('admin.ops.monitoring.states.Unknown') }}</span>
+      <span class="ops-monitor-tag"><Icon name="grid" size="sm" aria-hidden="true" />{{ capabilities ? t(`admin.ops.monitoring.modes.${capabilities.mode}`) : t('admin.ops.monitoring.states.Unknown') }}</span>
     </div>
 
-    <form class="mt-4 space-y-4" @submit.prevent="() => load()">
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <label class="monitor-label">{{ t('admin.ops.monitoring.metric') }}
+    <form class="monitor-query" @submit.prevent="() => load()">
+      <div class="monitor-filter-heading"><Icon name="filter" size="sm" aria-hidden="true" />{{ t('admin.ops.monitoring.querySettings') }}</div>
+      <div class="monitor-primary-filters">
+        <label class="monitor-label monitor-label--select">{{ t('admin.ops.monitoring.metric') }}
           <select v-model="metric" class="input" data-testid="monitor-metric">
             <option v-for="item in capabilities?.metrics ?? []" :key="item.id" :value="item.id">{{ labelFor(item.id) }} ({{ item.unit }}){{ item.kubernetes_only && !kubernetes ? ` · ${t('admin.ops.monitoring.states.NotApplicable')}` : '' }}</option>
           </select>
         </label>
-        <label class="monitor-label">{{ t('admin.ops.monitoring.range') }}
+        <label class="monitor-label monitor-label--select">{{ t('admin.ops.monitoring.range') }}
           <select v-model="range" class="input" data-testid="monitor-range"><option v-for="item in allowedRanges" :key="item" :value="item">{{ item === 'custom' ? t('admin.ops.monitoring.custom') : item }}</option></select>
         </label>
-        <label class="monitor-label">{{ t('admin.ops.monitoring.window') }}
+        <label class="monitor-label monitor-label--select">{{ t('admin.ops.monitoring.window') }}
           <select v-model="windowSize" class="input"><option v-for="item in ['1m', '5m', '15m', '60m']" :key="item">{{ item }}</option></select>
         </label>
-        <label class="monitor-label">{{ t('admin.ops.monitoring.filters.source') }}
+        <label class="monitor-label monitor-label--select">{{ t('admin.ops.monitoring.filters.source') }}
           <select v-model="source" class="input" :disabled="!sourceSelectable" data-testid="monitor-source"><option v-for="item in sourceOptions" :key="item" :value="item">{{ t(`admin.ops.monitoring.${item === 'app' ? 'appSource' : item === 'ingress' ? 'ingressSource' : 'externalIngressSource'}`) }}</option></select>
         </label>
       </div>
       <p v-if="!sourceSelectable" class="text-xs text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.fixedSource') }}</p>
-      <label class="monitor-label">{{ t('admin.ops.monitoring.secondaryMetric') }}
+      <label class="monitor-label monitor-label--select">{{ t('admin.ops.monitoring.secondaryMetric') }}
         <select v-model="secondaryMetric" class="input" data-testid="monitor-secondary"><option value="">{{ t('admin.ops.monitoring.noSecondary') }}</option><option v-for="item in secondaryOptions" :key="item.id" :value="item.id">{{ labelFor(item.id) }} ({{ item.unit }})</option></select>
       </label>
       <div v-if="range === 'custom'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label class="monitor-label">{{ t('admin.ops.monitoring.start') }}<input v-model="start" class="input" type="datetime-local" required /></label>
         <label class="monitor-label">{{ t('admin.ops.monitoring.end') }}<input v-model="end" class="input" type="datetime-local" required /></label>
       </div>
-      <fieldset v-if="kubernetes" class="space-y-3">
+      <fieldset v-if="kubernetes" class="monitor-filter-group space-y-3">
         <legend class="mb-2 text-sm font-semibold">{{ t('admin.ops.monitoring.resourceFilters') }}</legend>
         <p class="text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.discoveredScope') }}</p>
         <p v-if="scopeSummary" class="break-all text-sm text-[var(--color-text-secondary)]" data-testid="monitor-resource-scope">{{ scopeSummary }}</p>
         <button v-if="outsideCurrentScope" type="button" class="btn btn-secondary" data-testid="monitor-current-scope" @click="useCurrentScope">{{ t('admin.ops.monitoring.useCurrentScope') }}</button>
         <div v-if="visibleResourceKeys.includes('pod')" class="flex flex-wrap items-end gap-3">
-          <label class="monitor-label min-w-0 flex-1">{{ t('admin.ops.monitoring.filters.pod') }}
+          <label class="monitor-label monitor-label--select min-w-0 flex-1">{{ t('admin.ops.monitoring.filters.pod') }}
             <select v-model="filters.pod" class="input w-full" data-testid="monitor-filter-pod" :disabled="resourcesLoading || (!podOptions.length && !filters.pod)" aria-describedby="monitor-discovery-status" @change="selectPod">
               <option value="">{{ t('admin.ops.monitoring.allPods') }}</option>
               <option v-if="retainedPod" :value="filters.pod">{{ filters.pod }} · {{ t('admin.ops.monitoring.retainedPod') }}</option>
@@ -394,10 +401,10 @@ onBeforeUnmount(() => { sequence++; controller?.abort(); resourcesController?.ab
           {{ resourcesLoading ? t('common.loading') : resourcesFailed ? t('admin.ops.monitoring.podDiscoveryFailed') : !podOptions.length ? t('admin.ops.monitoring.noPods') : t('admin.ops.monitoring.podsDiscovered', { count: podOptions.length }) }}
         </p>
       </fieldset>
-      <p v-else-if="capabilities" class="text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.standaloneHint') }}</p>
-      <fieldset v-if="visibleHTTPDimensions.length" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <p v-else-if="capabilities" class="monitor-scope-hint"><Icon name="grid" size="sm" aria-hidden="true" />{{ t('admin.ops.monitoring.standaloneHint') }}</p>
+      <fieldset v-if="visibleHTTPDimensions.length" class="monitor-filter-group grid grid-cols-1 gap-3 sm:grid-cols-3">
         <legend class="mb-2 text-sm font-semibold">{{ t('admin.ops.monitoring.httpFilters') }}</legend>
-        <label v-for="key in visibleHTTPDimensions" :key="key" class="monitor-label">{{ t(`admin.ops.monitoring.filters.${key}`) }}
+        <label v-for="key in visibleHTTPDimensions" :key="key" class="monitor-label" :class="{ 'monitor-label--select': key !== 'status_code' }">{{ t(`admin.ops.monitoring.filters.${key}`) }}
           <select v-if="key !== 'status_code'" v-model="httpFilters[key]" class="input" :data-testid="`monitor-filter-${key}`">
             <option value="">{{ t('admin.ops.monitoring.allValues') }}</option>
             <option v-for="item in key === 'protocol' ? monitoringProtocols : monitoringRoutes" :key="item" :value="item">{{ item }}</option>
@@ -410,45 +417,57 @@ onBeforeUnmount(() => { sequence++; controller?.abort(); resourcesController?.ab
         <label class="monitor-label">{{ t('admin.ops.alertRules.form.minRequests') }}<input v-model.number="minRequests" class="input" type="number" min="0" max="1000000" step="1" /></label>
         <label class="monitor-label">{{ t('admin.ops.monitoring.threshold') }} ({{ displayUnit }})<input v-model.number="threshold" class="input" type="number" step="any" /></label>
       </div>
-      <div class="flex flex-wrap items-center gap-3">
-        <button type="submit" class="btn btn-primary" :disabled="loading">{{ loading ? t('common.loading') : t('admin.ops.monitoring.query') }}</button>
+      <div class="monitor-query-actions">
+        <button type="submit" class="btn btn-primary" :disabled="loading"><Icon name="search" size="sm" aria-hidden="true" />{{ loading ? t('common.loading') : t('admin.ops.monitoring.query') }}</button>
         <button type="button" class="btn btn-secondary" :disabled="loading || !result" @click="zoom">{{ t('admin.ops.monitoring.zoom') }}</button>
-        <label class="flex items-center gap-2 text-sm"><input v-model="compare" type="checkbox" />{{ t('admin.ops.monitoring.compare') }}</label>
+        <label class="monitor-compare"><input v-model="compare" type="checkbox" />{{ t('admin.ops.monitoring.compare') }}</label>
       </div>
     </form>
 
-    <div class="mt-4 flex flex-wrap items-center gap-2 text-sm" role="status" aria-live="polite">
-      <strong>{{ loading ? t('common.loading') : t(`admin.ops.monitoring.states.${state}`) }}</strong>
-      <span v-if="displayUnit">· {{ displayUnit }}</span>
-      <span v-if="result?.step_seconds">· {{ t('admin.ops.monitoring.actualStep', { value: result.step_seconds }) }}</span>
-      <span>· Prometheus{{ sourceSelectable ? ` / ${source}` : '' }}</span>
+    <div class="monitor-result-heading">
+      <h3 class="monitor-filter-heading"><Icon name="chart" size="sm" aria-hidden="true" />{{ t('admin.ops.monitoring.trend') }}</h3>
+      <div class="monitor-result-status" role="status" aria-live="polite">
+        <span class="ops-monitor-state" :data-state="loading ? 'Unknown' : state">{{ loading ? t('common.loading') : t(`admin.ops.monitoring.states.${state}`) }}</span>
+        <span v-if="displayUnit" class="ops-monitor-meta">{{ displayUnit }}</span>
+        <span v-if="result?.step_seconds" class="ops-monitor-meta">{{ t('admin.ops.monitoring.actualStep', { value: result.step_seconds }) }}</span>
+        <span class="ops-monitor-meta">Prometheus{{ sourceSelectable ? ` / ${source}` : '' }}</span>
+      </div>
     </div>
     <p v-if="error" role="alert" class="mt-2 text-sm text-[var(--color-danger)]">{{ error }}</p>
     <p v-if="result?.reason && result.reason !== 'kubernetes_metrics_unavailable'" class="mt-2 break-words text-sm text-[var(--color-text-secondary)]">{{ result.reason }}</p>
-    <p v-if="capabilities && !capabilities.prometheus_configured" class="mt-2 text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.noPrometheus') }}</p>
+    <div v-if="capabilities && !capabilities.prometheus_configured" class="ops-monitor-notice mt-3"><Icon name="database" size="sm" aria-hidden="true" /><p>{{ t('admin.ops.monitoring.noPrometheus') }}</p></div>
     <p v-if="selectedMetric?.kubernetes_only && !kubernetes" class="mt-2 text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.standaloneHint') }}</p>
     <p v-if="result?.series.some(series => series.labels.limit_source === 'regular_container_sum') || secondaryResult?.series.some(series => series.labels.limit_source === 'regular_container_sum')" class="mt-2 text-sm text-[var(--color-warning)]">{{ t('admin.ops.monitoring.limitFallback') }}</p>
     <label v-if="secondaryResult && timestamps.length" class="monitor-label mt-4">{{ t('admin.ops.monitoring.linkedCursor') }}: {{ cursorIndex >= 0 ? dateText(timestamps[cursorIndex]) : '—' }}
       <input v-model.number="cursorIndex" type="range" min="0" :max="timestamps.length - 1" step="1" class="w-full" data-testid="monitor-cursor" />
     </label>
     <div class="mt-4 grid min-w-0 grid-cols-1 gap-5" :class="secondaryResult ? 'xl:grid-cols-2' : ''">
-      <div v-if="hasValues" class="min-w-0"><h3 class="mb-2 text-sm font-semibold">{{ labelFor(metric) }}</h3><div class="h-80"><Line ref="primaryChart" :data="chartData" :options="chartOptions" :plugins="[linkedCursor]" :aria-label="labelFor(metric)" /></div>
+      <div v-if="hasValues" class="monitor-plot">
+        <div class="ops-monitor-row monitor-plot-heading">
+          <h4 class="text-sm font-semibold">{{ labelFor(metric) }}</h4>
+          <div v-if="latestPoint" class="monitor-latest"><span class="ops-monitor-meta">{{ t('admin.ops.monitoring.latestSample') }}</span><strong>{{ latestPoint.value == null ? t(`admin.ops.monitoring.states.${latestPoint.state ?? 'Unknown'}`) : formatValue(latestPoint.value) }}</strong><span class="ops-monitor-meta">{{ displayUnit }}</span></div>
+        </div>
+        <div class="monitor-plot-canvas"><Line ref="primaryChart" :data="chartData" :options="chartOptions" :plugins="[linkedCursor]" :aria-label="labelFor(metric)" /></div>
         <p v-if="cursorIndex >= 0" class="mt-2 break-words text-xs">{{ displayedSeries.map((series, index) => `${shortSeriesName(series.labels, index)}: ${chartData.datasets[index].data[cursorIndex] == null ? t(`admin.ops.monitoring.states.${pointStateMaps[index].get(timestamps[cursorIndex]) ?? 'Unknown'}`) : Number(chartData.datasets[index].data[cursorIndex]).toLocaleString(undefined, { maximumFractionDigits: 3 })} ${displayUnit}`).join(' · ') }}</p>
       </div>
-      <div v-if="secondaryResult" class="min-w-0"><h3 class="mb-2 text-sm font-semibold">{{ labelFor(secondaryMetric) }} · {{ t(`admin.ops.monitoring.states.${secondaryResult.state}`) }}</h3>
-        <div v-if="secondaryHasValues" class="h-80"><Line ref="secondaryChart" :data="secondaryChartData" :options="secondaryChartOptions" :plugins="[linkedCursor]" :aria-label="labelFor(secondaryMetric)" /></div>
+      <div v-if="secondaryResult" class="monitor-plot"><div class="ops-monitor-row monitor-plot-heading"><h4 class="text-sm font-semibold">{{ labelFor(secondaryMetric) }}</h4><span class="ops-monitor-state" :data-state="secondaryResult.state">{{ t(`admin.ops.monitoring.states.${secondaryResult.state}`) }}</span></div>
+        <div v-if="secondaryHasValues" class="monitor-plot-canvas"><Line ref="secondaryChart" :data="secondaryChartData" :options="secondaryChartOptions" :plugins="[linkedCursor]" :aria-label="labelFor(secondaryMetric)" /></div>
         <p v-else class="py-8 text-sm">{{ t('admin.ops.monitoring.noValues') }}</p>
         <p v-if="cursorIndex >= 0" class="mt-2 break-words text-xs">{{ secondaryChartData.datasets.map((series, index) => `${series.label}: ${series.data[cursorIndex] == null ? t(`admin.ops.monitoring.states.${secondaryPointStateMaps[index].get(timestamps[cursorIndex]) ?? 'Unknown'}`) : Number(series.data[cursorIndex]).toLocaleString(undefined, { maximumFractionDigits: 3 })} ${secondaryUnit}`).join(' · ') }}</p>
         <details class="mt-3 text-sm"><summary class="cursor-pointer py-2">{{ t('admin.ops.monitoring.latestValues') }}</summary><ul class="space-y-2"><li v-for="(series, index) in secondaryResult.series" :key="index" class="break-words font-mono text-xs">{{ index + 1 }}. {{ seriesName(series.labels) }} · {{ series.points.at(-1)?.value ?? t('admin.ops.monitoring.states.Unknown') }} {{ secondaryResult.unit }}</li></ul></details>
       </div>
     </div>
     <p v-if="result?.reason === 'kubernetes_metrics_unavailable'" class="mt-3 text-sm text-[var(--color-warning)]" data-testid="monitor-kubernetes-metrics-hint">{{ t('admin.ops.monitoring.kubernetesMetricsUnavailable') }}</p>
-    <p v-if="!loading && !hasValues" class="py-8 text-center text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.noValues') }}</p>
+    <div v-if="!hasValues" class="monitor-empty" :aria-busy="loading">
+      <span class="monitor-empty-icon" aria-hidden="true"><Icon name="chart" size="lg" /></span>
+      <h4>{{ loading ? t('common.loading') : t('admin.ops.monitoring.emptyTitle') }}</h4>
+      <p v-if="!loading">{{ t('admin.ops.monitoring.noValues') }}</p>
+    </div>
     <p v-if="(result?.series.length ?? 0) > 6" class="mt-2 text-xs text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.seriesLimit') }}</p>
     <p v-if="comparison && comparison.state !== 'Available'" class="mt-2 text-sm">{{ t('admin.ops.monitoring.previousPeriod') }}: {{ t(`admin.ops.monitoring.states.${comparison.state}`) }}</p>
 
-    <div v-if="result?.series.length" class="mt-4 overflow-x-auto rounded-xl border border-[var(--color-border)]">
-      <table class="w-full text-left text-sm">
+    <div v-if="result?.series.length" class="ops-monitor-table-wrap">
+      <table class="ops-monitor-table">
         <caption class="p-3 text-left font-semibold">{{ t('admin.ops.monitoring.latestValues') }}</caption>
         <thead class="bg-[var(--color-surface-soft)]"><tr><th class="p-3">{{ t('admin.ops.monitoring.resource') }}</th><th class="p-3">{{ t('admin.ops.monitoring.timestamp') }}</th><th class="p-3">{{ t('admin.ops.monitoring.value') }}</th><th v-if="kubernetes" class="p-3">{{ t('admin.ops.monitoring.drillDown') }}</th></tr></thead>
         <tbody><tr v-for="(series, index) in result.series" :key="index" class="border-t border-[var(--color-border)]">
@@ -461,15 +480,70 @@ onBeforeUnmount(() => { sequence++; controller?.abort(); resourcesController?.ab
       <div v-if="showSamples" class="max-h-80 overflow-auto"><table class="w-full text-left"><thead><tr><th class="p-2">{{ t('admin.ops.monitoring.timestamp') }}</th><th v-for="(series, i) in displayedSeries" :key="i" class="p-2">{{ seriesName(series.labels) }}</th></tr></thead><tbody><tr v-for="row in sampleRows" :key="row.timestamp"><td class="whitespace-nowrap p-2">{{ dateText(row.timestamp) }}</td><td v-for="(_, j) in displayedSeries" :key="j" class="p-2 font-mono">{{ chartData.datasets[j].data[row.index] == null ? t(`admin.ops.monitoring.states.${pointStateMaps[j].get(row.timestamp) ?? 'Unknown'}`) : Number(chartData.datasets[j].data[row.index]).toLocaleString(undefined, { maximumFractionDigits: 3 }) }}</td></tr></tbody></table></div>
       <div v-if="showSamples && samplePageCount > 1" class="mt-3 flex flex-wrap items-center gap-3"><button class="btn btn-sm btn-secondary" :disabled="samplePage === 0" @click="samplePage--">{{ t('admin.ops.monitoring.previousSamples') }}</button><span>{{ samplePage + 1 }} / {{ samplePageCount }}</span><button class="btn btn-sm btn-secondary" :disabled="samplePage + 1 >= samplePageCount" @click="samplePage++">{{ t('admin.ops.monitoring.nextSamples') }}</button></div>
     </details>
-    <p class="mt-4 border-t border-[var(--color-border)] pt-4 text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.logsHint') }}</p>
+    <div class="ops-monitor-notice mt-5"><Icon name="document" size="sm" aria-hidden="true" /><p>{{ t('admin.ops.monitoring.logsHint') }}</p></div>
     <OpsKubernetesEvents v-if="capabilities?.kubernetes && appliedQuery" :query="appliedQuery" :enabled="capabilities.kubernetes_events === true" />
-    <OpsBillingHealth />
   </section>
+  <OpsBillingHealth class="monitor-panel monitor-billing-panel" />
 </template>
 
 <style scoped>
-.monitor-panel { border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); padding: 20px; color: var(--color-text-primary); min-width: 0; }
-.monitor-label { display: flex; min-width: 0; flex-direction: column; gap: 6px; font-size: 14px; }
-.monitor-panel input, .monitor-panel select { min-width: 0; }
-@media (max-width: 640px) { .monitor-panel { padding: 16px; } .monitor-panel button, .monitor-panel select { min-height: 44px; } }
+.monitor-panel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text-primary);
+}
+.monitor-header { align-items: flex-start; }
+.monitor-billing-panel { margin-top: 24px; }
+.monitor-query {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  background: var(--color-surface-soft);
+}
+.monitor-filter-heading { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.monitor-filter-heading > svg { flex: 0 0 auto; color: var(--color-text-secondary); }
+.monitor-primary-filters { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, .7fr)) minmax(0, 1.3fr); gap: 12px; }
+.monitor-label { position: relative; display: flex; min-width: 0; flex-direction: column; gap: 6px; color: var(--color-text-secondary); font-size: 12px; line-height: 20px; }
+.monitor-label--select::after { position: absolute; right: 14px; bottom: 15px; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); pointer-events: none; content: ''; }
+.monitor-panel .input { min-width: 0; min-height: 36px; padding: 7px 11px; border-radius: 8px; background: var(--color-surface); color: var(--color-text-primary); font-size: 13px; line-height: 20px; }
+.monitor-panel select.input { appearance: none; padding-right: 30px; }
+.monitor-panel .input:disabled { background: var(--color-bg-subtle); color: var(--color-text-disabled); }
+.monitor-filter-group { min-width: 0; padding-top: 12px; border-top: 1px solid var(--color-border); }
+.monitor-filter-group legend { margin-bottom: 0; padding-right: 8px; color: var(--color-text-primary); font-size: 12px; }
+.monitor-scope-hint { display: flex; align-items: flex-start; gap: 8px; color: var(--color-text-secondary); font-size: 12px; line-height: 20px; }
+.monitor-scope-hint > svg { flex: 0 0 auto; margin-top: 2px; }
+.monitor-query-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--color-border-subtle); }
+.monitor-query-actions .btn { min-height: 36px; gap: 7px; padding: 7px 14px; border-radius: 8px; font-size: 13px; }
+.monitor-compare { display: flex; min-height: 36px; align-items: center; gap: 8px; margin-left: auto; color: var(--color-text-secondary); font-size: 13px; cursor: pointer; }
+.monitor-compare input { width: 16px; height: 16px; accent-color: var(--color-primary); }
+.monitor-compare input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.monitor-result-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.monitor-result-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.monitor-plot { min-width: 0; }
+.monitor-plot-heading { min-height: 28px; margin-bottom: 12px; }
+.monitor-plot-canvas { height: 300px; }
+.monitor-latest { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.monitor-latest strong { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.monitor-empty { display: flex; min-height: 200px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
+.monitor-empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-bottom: 4px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-surface-soft); color: var(--color-text-muted); }
+.monitor-empty h4 { color: var(--color-text-secondary); font-size: 14px; font-weight: 600; }
+.monitor-empty p { max-width: 520px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.65; }
+@media (max-width: 1024px) { .monitor-primary-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .monitor-panel { padding: 16px; }
+  .monitor-query { padding: 12px; }
+  .monitor-primary-filters { grid-template-columns: minmax(0, 1fr); }
+  .monitor-panel button, .monitor-panel select, .monitor-panel .input, .monitor-query-actions .btn { min-height: 44px; }
+  .monitor-label--select::after { bottom: 19px; }
+  .monitor-compare { width: 100%; min-height: 44px; margin-left: 0; }
+  .monitor-plot-canvas { height: 260px; }
+}
 </style>

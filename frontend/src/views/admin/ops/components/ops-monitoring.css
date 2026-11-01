@@ -1,0 +1,435 @@
+/* Local to the Ops monitoring components; use the console's semantic tokens. */
+.ops-monitor-heading {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ops-monitor-icon {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 10px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.ops-monitor-title {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 24px;
+}
+
+.ops-monitor-description {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.ops-monitor-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.ops-monitor-state,
+.ops-monitor-tag {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 3px 8px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-soft);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ops-monitor-state::before {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.ops-monitor-state[data-state='Available'] {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.ops-monitor-state[data-state='InsufficientData'] {
+  color: var(--color-warning);
+}
+
+.ops-monitor-meta,
+.ops-monitor-caption-hint {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.ops-monitor-caption-hint {
+  display: block;
+  margin-top: 4px;
+}
+
+.ops-monitor-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 2px;
+  background: var(--color-primary);
+}
+
+.ops-monitor-dot--secondary {
+  background: var(--color-accent);
+}
+
+.ops-monitor-table-wrap {
+  max-width: 100%;
+  margin-top: 20px;
+  overflow: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.ops-monitor-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--color-text-primary);
+  text-align: left;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.ops-monitor-table caption {
+  padding: 12px 16px;
+  color: var(--color-text-primary);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ops-monitor-table th {
+  padding: 10px 16px;
+  border-block: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-soft);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ops-monitor-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: middle;
+}
+
+.ops-monitor-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ops-monitor-table tbody tr:hover {
+  background: var(--color-surface-soft);
+}
+
+.ops-monitor-identifier {
+  min-width: 180px;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 12px;
+}
+
+.ops-capacity {
+  min-width: 0;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-primary);
+}
+
+.ops-capacity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 20px;
+}
+
+.ops-capacity-item {
+  min-width: 0;
+  padding-right: 24px;
+}
+
+.ops-capacity-item + .ops-capacity-item {
+  padding-right: 0;
+  padding-left: 24px;
+  border-left: 1px solid var(--color-border-subtle);
+}
+
+.ops-capacity-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ops-capacity-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-block: 14px 12px;
+}
+
+.ops-capacity-number {
+  font-size: 28px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 36px;
+}
+
+.ops-capacity-number--unknown {
+  color: var(--color-text-secondary);
+  font-size: 24px;
+}
+
+.ops-capacity-limit {
+  color: var(--color-text-secondary);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.ops-capacity-meter {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.ops-capacity-meter__track {
+  display: flex;
+  height: 7px;
+  min-width: 40px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-border-subtle);
+}
+
+.ops-capacity-meter__track--unknown {
+  border: 1px dashed var(--color-border-strong);
+  background: transparent;
+}
+
+.ops-capacity-meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+
+.ops-capacity-meter--secondary .ops-capacity-meter__fill {
+  background: var(--color-accent);
+}
+
+.ops-capacity-meter__value {
+  min-width: 60px;
+  color: var(--color-text-secondary);
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+
+.ops-capacity-budget {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 12px;
+}
+
+.ops-capacity-budget dt {
+  color: var(--color-text-secondary);
+}
+
+.ops-capacity-budget dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-capacity-source {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.ops-capacity-source > :first-child {
+  flex: 0 0 auto;
+}
+
+.ops-capacity-source > :last-child {
+  min-width: 0;
+}
+
+.ops-capacity-pool-cell {
+  min-width: 220px;
+}
+
+.ops-capacity-pool-cell .ops-capacity-meter {
+  max-width: 320px;
+  margin-top: 6px;
+}
+
+.ops-monitor-subsection {
+  min-width: 0;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.ops-monitor-subsection .btn {
+  min-height: 36px;
+  gap: 7px;
+  border-radius: 8px;
+}
+
+.ops-monitor-subsection > .ops-monitor-row:first-child .ops-monitor-heading {
+  align-items: center;
+}
+
+.ops-monitor-section-description {
+  margin-left: 48px;
+}
+
+.ops-monitor-notice {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 8px;
+  background: var(--color-surface-soft);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.ops-monitor-notice > svg {
+  margin-top: 2px;
+  flex: 0 0 auto;
+  color: var(--color-primary);
+}
+
+.ops-billing .ops-monitor-heading {
+  flex: 1;
+}
+
+.ops-monitor-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 16px;
+}
+
+.ops-billing-counters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.ops-billing-counters--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ops-billing-counter {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  background: var(--color-surface-soft);
+}
+
+.ops-billing-counter dt {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.ops-billing-counter dd {
+  margin-top: 6px;
+  font-size: 26px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+}
+
+.ops-billing-counter[data-quality='clear'] dd { color: var(--color-success); }
+.ops-billing-counter[data-quality='issue'] dd { color: var(--color-warning); }
+.ops-billing-counter[data-quality='unknown'] dd { color: var(--color-text-secondary); font-size: 20px; }
+
+@media (max-width: 640px) {
+  .ops-monitor-section-description {
+    margin-top: 12px;
+    margin-left: 0;
+  }
+  .ops-monitor-subsection .btn,
+  .ops-monitor-subsection .input {
+    min-height: 44px;
+  }
+  .ops-billing-counters--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ops-capacity-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .ops-capacity-item {
+    padding-right: 0;
+  }
+
+  .ops-capacity-item + .ops-capacity-item {
+    padding-top: 20px;
+    padding-left: 0;
+    border-top: 1px solid var(--color-border-subtle);
+    border-left: 0;
+  }
+
+  .ops-monitor-title {
+    font-size: 15px;
+  }
+}
