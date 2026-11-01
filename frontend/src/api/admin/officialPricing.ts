@@ -7,6 +7,7 @@ export const officialPricingAPI={
  list:()=>apiClient.get<{data:OfficialDashboard}>('/api/v1/admin/official-pricing'),
  refresh:(provider:string)=>apiClient.post('/api/v1/admin/official-pricing/refresh',{},{params:{provider},timeout:150000}),
  azureMeters:()=>apiClient.get('/api/v1/admin/official-pricing/azure-meters'),
+ azureChanges:()=>apiClient.get('/api/v1/admin/official-pricing/azure-changes'),
  history:(provider?:string)=>apiClient.get<{data:{items:OfficialSnapshot[]}}>('/api/v1/admin/official-pricing/history',{params:{provider}})
 }
 export default officialPricingAPI
