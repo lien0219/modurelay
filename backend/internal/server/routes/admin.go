@@ -51,6 +51,7 @@ func RegisterAdminRoutes(
 			official.GET("/source-changes", h.Admin.OfficialPricing.SourceChanges)
 			official.GET("/quotes", h.Admin.OfficialPricing.Quotes)
 			official.GET("/quotes/changes", h.Admin.OfficialPricing.QuoteChanges)
+			official.GET("/reconciliation/reviewed", h.Admin.OfficialPricing.ReviewedReconciliation)
 			official.POST("/quotes/review", h.Admin.OfficialPricing.ReviewQuote)
 			official.POST("/refresh", h.Admin.OfficialPricing.Refresh)
 			official.POST("/models/discover", h.Admin.OfficialPricing.DiscoverModels)
