@@ -886,6 +886,12 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/official-pricing',
+    name: 'AdminOfficialPricing',
+    component: () => import('@/views/admin/OfficialPricingView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Official Pricing & Billing', titleKey: 'nav.officialPricing' }
+  },
+  {
     path: '/admin/detection-center',
     name: 'AdminDetectionCenter',
     component: () => import('@/views/admin/DetectionCenterView.vue'),
