@@ -100,7 +100,7 @@ func (h *OfficialPricingHandler) Refresh(c *gin.Context) {
  selected:=make([]officialPriceSource,0)
  for _,source:=range officialPriceSources {if provider==""||provider=="all"||source.Provider==provider{selected=append(selected,source)}}
  if len(selected)==0 {response.BadRequest(c,"unsupported provider");return}
- ctx,cancel:=context.WithTimeout(c.Request.Context(),45*time.Second);defer cancel()
+ ctx,cancel:=context.WithTimeout(c.Request.Context(),120*time.Second);defer cancel()
  out:=make([]gin.H,0,len(selected))
  for _,src:=range selected{
   if src.Provider=="azure" { status,digest,azureErr:=h.refreshAzure(ctx); if azureErr!=nil {out=append(out,gin.H{"provider":src.Provider,"status":"fetch_failed"});continue};out=append(out,gin.H{"provider":src.Provider,"status":status,"source_sha256":digest});continue }
