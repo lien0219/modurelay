@@ -205,6 +205,7 @@ export default {
     redeemCodes: '兑换码',
     ops: '运维监控',
     detectionCenter: '检测中心',
+    officialPricing: '官方价格与计费',
     promoCodes: '优惠码',
     settings: '系统设置',
     myAccount: '我的账户',
