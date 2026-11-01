@@ -54,6 +54,29 @@
               </div>
             </div>
           </div>
+          <section class="mt-5 rounded-xl border border-gray-200 p-4 dark:border-dark-700">
+            <h2 class="font-semibold">{{ english?'Review official price evidence (manual)':'官方价格证据人工核验录入' }}</h2>
+            <p class="my-2 text-xs text-amber-600">{{ english?'Manual entries are not provider-certified prices and never update billing. Verify the official source and model tier before saving.':'人工录入不代表厂商认证，绝不会自动修改平台扣费。保存前须核对官方页面、模型与计费档位。' }}</p>
+            <div class="grid gap-2 sm:grid-cols-3">
+              <select v-model="review.provider" class="input" aria-label="Quote provider"><option v-for="s in sources" :key="s.provider" :value="s.provider">{{ s.provider }}</option></select>
+              <input v-model="review.model" class="input" placeholder="model-id" aria-label="Exact model ID"/>
+              <select v-model="review.metric" class="input" aria-label="Price metric">
+                <option v-for="v in ['input','output','cache_read','cache_write','cache_write_1h','image','video','request','web_search','audio_input','audio_output','audio_minute','cache_storage']" :key="v">{{ v }}</option>
+              </select>
+              <select v-model="review.unit" class="input" aria-label="Pricing unit"><option value="1m_tokens">1m_tokens</option><option value="image">image</option><option value="second">second</option><option value="request">request</option><option value="minute">minute</option><option value="1m_token_hour">1m_token_hour</option></select>
+              <select v-model="review.currency" class="input" aria-label="Currency"><option>USD</option><option>CNY</option></select>
+              <input v-model="review.amount_decimal" class="input" placeholder="0.000001" aria-label="Exact decimal price"/>
+              <input v-model="review.region" class="input" placeholder="Region (optional)" aria-label="Region"/>
+              <select v-model="review.service_tier" class="input" aria-label="Tier"><option v-for="v in ['standard','batch','flex','fast','priority','reserved']" :key="v">{{ v }}</option></select>
+              <input v-model="review.review_note" class="input" :placeholder="english?'Review note':'核验说明'" aria-label="Review note" maxlength="500"/>
+            </div>
+            <p class="mt-2 text-xs text-gray-500">{{ english?'Source snapshot':'来源快照' }}: {{ selectedSnapshot?.id||'—' }} · {{ review.effective_at }}</p>
+            <button class="btn btn-secondary mt-3" :disabled="reviewBusy||!selectedSnapshot||!review.model||!review.amount_decimal" @click="submitReview">{{ english?'Save reviewed evidence':'保存人工核验记录' }}</button>
+            <div class="mt-4 max-h-60 overflow-auto"><table class="w-full text-left text-xs">
+              <thead><tr><th class="p-2">{{ english?'Provider / Model':'供应商 / 模型' }}</th><th class="p-2">{{ english?'Metric / Tier':'指标 / 档位' }}</th><th class="p-2">{{ english?'Exact price':'精确价格' }}</th><th class="p-2">{{ english?'Attestation':'核验状态' }}</th></tr></thead>
+              <tbody><tr v-for="q in reviewedQuotes.slice(0,100)" :key="q.id" class="border-b dark:border-dark-700"><td class="p-2">{{ q.provider }} / {{ q.model }}</td><td class="p-2">{{ q.metric }} / {{ q.service_tier }} / {{ q.unit }}</td><td class="p-2"><button class="underline" @click="copy(q.amount_decimal)">{{ q.amount_decimal }} ⧉</button></td><td class="p-2">{{ q.attestation }}</td></tr></tbody>
+            </table></div>
+          </section>
           <div v-if="provider==='azure'||provider==='all'" class="mt-6">
             <h2 class="mb-2 font-semibold">{{ english ? 'Azure official retail meters (USD)' : 'Azure 官方零售计量价格（USD）' }}</h2>
             <p class="mb-3 text-xs text-gray-500">{{ english ? 'Rates are for exact Azure meters, units and regions; do not copy into model token billing without checking mapping.' : '价格对应具体 Azure SKU、单位与区域，未经计费映射核实不可直接写入模型 Token 单价。' }}</p>
@@ -103,6 +126,12 @@
         </template>
         <template v-else>
           <p class="mb-3 text-sm text-gray-500">{{ english?'Source-check history and independently verified Azure meter changes':'官方来源检查历史，以及 Azure 已获取计量价格变更。' }}</p>
+          <div v-if="reviewedChanges.length" class="mb-5 overflow-x-auto">
+            <h2 class="mb-2 font-semibold">{{ english?'Manually reviewed price changes':'人工核验价格涨跌记录' }}</h2>
+            <table class="w-full text-left text-xs"><thead><tr><th class="p-2">{{ english?'Model':'模型' }}</th><th class="p-2">{{ english?'Metric':'指标' }}</th><th class="p-2">{{ english?'Before':'调整前' }}</th><th class="p-2">{{ english?'After':'调整后' }}</th><th class="p-2">{{ english?'Kind':'类型' }}</th></tr></thead>
+              <tbody><tr v-for="r in reviewedChanges.slice(0,150)" :key="r.key" class="border-b dark:border-dark-700"><td class="p-2">{{ r.provider }} / {{ r.model }}</td><td class="p-2">{{ r.metric }}</td><td class="p-2"><button class="underline" @click="copy(r.before)">{{ r.before }} ⧉</button></td><td class="p-2"><button class="underline" @click="copy(r.after)">{{ r.after }} ⧉</button></td><td class="p-2">{{ r.kind }}</td></tr></tbody>
+            </table>
+          </div>
           <div v-if="sourceChanges.length" class="mb-5 overflow-x-auto">
             <h2 class="mb-2 font-semibold">{{ english?'Official source document changes (not price changes)':'官方来源内容变化（不等于价格变化）' }}</h2>
             <table class="w-full text-left text-sm"><thead><tr class="border-b dark:border-dark-700"><th class="p-2">{{ english?'Provider':'厂商' }}</th><th class="p-2">{{ english?'Comparable':'可比较' }}</th><th class="p-2">{{ english?'Document changed':'内容变更' }}</th></tr></thead>
@@ -123,7 +152,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
-import officialPricingAPI, { type OfficialSource,type OfficialSnapshot,type ReferencePrice,type ConfiguredChannelRate,type ReferenceDifference } from '@/api/admin/officialPricing'
+import officialPricingAPI, { type OfficialSource,type OfficialSnapshot,type ReferencePrice,type ConfiguredChannelRate,type ReferenceDifference,type ReviewedQuote,type ReviewedQuoteChange,type ReviewedQuoteInput } from '@/api/admin/officialPricing'
 const { locale } = useI18n()
 const english=computed(()=>locale.value.toLowerCase().startsWith('en'))
 const title=computed(()=>english.value?'Official Pricing & Billing':'官方价格与计费中心')
@@ -136,6 +165,20 @@ interface AzureMeter {meter_id:string;meter_name:string;sku_name:string;region:s
 interface AzureChange {key:string;meter:AzureMeter;previous_price?:string;latest_price?:string;kind:string}
 const sources=ref<OfficialSource[]>([]),snapshots=ref<OfficialSnapshot[]>([]),history=ref<OfficialSnapshot[]>([]),reference=ref<ReferencePrice[]>([]),channelRates=ref<ConfiguredChannelRate[]>([]),differences=ref<ReferenceDifference[]>([]),azureMeters=ref<AzureMeter[]>([]),azureChanges=ref<AzureChange[]>([]),sourceChanges=ref<SourceChange[]>([])
 const unwrap=(v:unknown):any=>{const value=v as any;return value?.data?.data ?? value?.data ?? {}}
+const reviewedQuotes=ref<ReviewedQuote[]>([]),reviewedChanges=ref<ReviewedQuoteChange[]>([]),reviewBusy=ref(false)
+const review=ref<ReviewedQuoteInput>({provider:'openai',model:'',metric:'input',unit:'1m_tokens',currency:'USD',amount_decimal:'',region:'',service_tier:'standard',context_min:0,context_max:0,effective_at:new Date().toISOString(),source_snapshot_id:0,review_note:''})
+const selectedSnapshot=computed(()=>snapshots.value.find(s=>s.provider===review.value.provider))
+async function submitReview(){
+ if(!selectedSnapshot.value){notice.value=english.value?'Check an official source first':'请先检查官方来源';return}
+ reviewBusy.value=true;error.value=''
+ try{
+  review.value.source_snapshot_id=selectedSnapshot.value.id
+  await officialPricingAPI.reviewQuote({...review.value})
+  review.value.amount_decimal='';review.value.model=''
+  notice.value=english.value?'Reviewed record saved. Runtime pricing was not modified.':'已保存人工核验价格记录，平台计费未修改'
+  await load()
+ }catch(e){error.value=e instanceof Error?e.message:String(e)}finally{reviewBusy.value=false}
+}
 const snapshot=(p:string)=>snapshots.value.find(s=>s.provider===p)
 const filteredSources=computed(()=>sources.value.filter(s=>(provider.value==='all'||s.provider===provider.value)&&s.provider.toLowerCase().includes(query.value.toLowerCase())))
 const filteredHistory=computed(()=>history.value.filter(s=>(provider.value==='all'||s.provider===provider.value)&&s.provider.includes(query.value.toLowerCase())))
@@ -147,7 +190,7 @@ const stats=computed(()=>[{label:english.value?'Supported sources':'支持来源
 const fmt=(v:number)=>Number.isFinite(v)?String(v):'—'
 async function copy(v:string){try{await navigator.clipboard.writeText(v);notice.value=english.value?'Copied':'已复制'}catch{notice.value=english.value?'Copy failed':'复制失败'}}
 function copyNumber(v:number){void copy(fmt(v))}
-async function load(){loading.value=true;error.value='';try{const [a,b,m,d,s]=await Promise.all([officialPricingAPI.list(),officialPricingAPI.history(),officialPricingAPI.azureMeters(),officialPricingAPI.azureChanges(),officialPricingAPI.sourceChanges()]);const dashboard=unwrap(a);sources.value=dashboard.sources||[];snapshots.value=dashboard.snapshots||[];reference.value=dashboard.reference_prices||[];channelRates.value=dashboard.channel_prices||[];differences.value=dashboard.reference_differences||[];history.value=unwrap(b).items||[];azureMeters.value=unwrap(m).items||[];azureChanges.value=unwrap(d).items||[];sourceChanges.value=unwrap(s).items||[]}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{loading.value=false}}
+async function load(){loading.value=true;error.value='';try{const [a,b,m,d,s,q,qc]=await Promise.all([officialPricingAPI.list(),officialPricingAPI.history(),officialPricingAPI.azureMeters(),officialPricingAPI.azureChanges(),officialPricingAPI.sourceChanges(),officialPricingAPI.quotes(),officialPricingAPI.quoteChanges()]);const dashboard=unwrap(a);sources.value=dashboard.sources||[];snapshots.value=dashboard.snapshots||[];reference.value=dashboard.reference_prices||[];channelRates.value=dashboard.channel_prices||[];differences.value=dashboard.reference_differences||[];history.value=unwrap(b).items||[];azureMeters.value=unwrap(m).items||[];azureChanges.value=unwrap(d).items||[];sourceChanges.value=unwrap(s).items||[];reviewedQuotes.value=unwrap(q).items||[];reviewedChanges.value=unwrap(qc).items||[]}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{loading.value=false}}
 async function refreshSource(name='all'){loading.value=true;notice.value='';error.value='';try{const r=await officialPricingAPI.refresh(name);const result=unwrap(r);const rows=result.results||[];notice.value=rows.map((x:{provider:string;status:string})=>x.provider+': '+x.status).join(' · ');await load()}catch(e){error.value=e instanceof Error?e.message:String(e);loading.value=false}}
 async function discoverOfficialModels(){
  if(!officialKey.value)return
