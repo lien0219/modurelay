@@ -35,3 +35,14 @@ func TestParseXAIRejectsInvalidFeed(t *testing.T) {
   _,e:=parseXAILanguageRates([]byte(body));require.Error(t,e,body)
  }
 }
+
+func TestParseXAIZeroLongPlaceholderWithoutThreshold(t *testing.T){
+ payload:=[]byte(`{"models":[{"id":"grok-basic","prompt_text_token_price":10000,
+ "completion_text_token_price":20000,"cached_prompt_text_token_price":0,
+ "prompt_text_token_price_long_context":0,"completion_text_token_price_long_context":0,
+ "cached_prompt_text_token_price_long_context":0,"long_context_threshold":0}]}`)
+ rows,err:=parseXAILanguageRates(payload)
+ require.NoError(t,err)
+ require.Len(t,rows,3)
+ require.Equal(t,"1.000000000000000000",rows[0].Price)
+}
