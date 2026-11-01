@@ -769,7 +769,7 @@ export default {
       automation: { title: 'AI 自动化产品', description: '把高频、重复、跨系统的工作交给可控的自动化流程。' },
       productivity: { title: 'AI 提效产品', description: '围绕研发、运营、客服与管理场景，释放团队生产力。' },
       workflow: { title: 'AI 工作流', description: '连接模型、工具与业务规则，形成可观测的任务链路。' },
-      distilledResources: { title: '蒸馏资源服务', description: '提供面向业务场景的资源整理、蒸馏与调用支持。' },
+      knowledgeOrganization: { title: 'AI 知识整理服务', description: '面向具体业务场景整理资料与数据，形成便于检索、维护和复用的知识资源。' },
       tokenAssets: { title: 'Token 资产管理', description: '统一管理密钥、额度、用量与成本，让资产透明可控。' },
       saas: { title: '企业 SaaS 定制', description: '按组织、权限与流程定制稳定易用的企业软件。' },
       knowledgeBase: { title: '企业知识库', description: '沉淀组织知识，构建可检索、可协作、可持续更新的知识体系。' },

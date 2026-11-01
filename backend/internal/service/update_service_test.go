@@ -427,7 +427,58 @@ func TestUpdateServiceSourceBuildRejectsInPlaceMutation(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, versions)
 	require.ErrorIs(t, svc.PerformUpdate(context.Background()), ErrInPlaceUpdateUnavailable)
+	require.ErrorIs(t, svc.Rollback(), ErrInPlaceUpdateUnavailable)
 	require.ErrorIs(t, svc.RollbackToVersion(context.Background(), "0.3.0"), ErrInPlaceUpdateUnavailable)
+}
+
+func TestUpdateServiceSourceBuildListsManualRollbackCommands(t *testing.T) {
+	svc := NewUpdateService(
+		&updateServiceCacheStub{},
+		&updateServiceGitHubClientStub{recentReleases: []*GitHubRelease{
+			{TagName: "v0.4.13"},
+			{TagName: "v0.4.12"},
+			{TagName: "v0.4.11-rc1", Prerelease: true},
+			{TagName: "v0.4.11;echo unsafe"},
+			{TagName: "v0.4.8"},
+			{TagName: "0.4.10"},
+			{TagName: "v0.4.11", PublishedAt: "2026-10-30T00:00:00Z", HTMLURL: "https://github.com/lien0219/modurelay/releases/tag/v0.4.11"},
+			{TagName: "v0.4.11"},
+			{TagName: "v0.4.9", Draft: true},
+			{TagName: "v0.4.9"},
+		}},
+		"0.4.12", "source", "source",
+	)
+
+	versions, err := svc.ListRollbackVersions(context.Background())
+
+	require.NoError(t, err)
+	require.Len(t, versions, 3)
+	require.Equal(t, "0.4.11", versions[0].Version)
+	require.Equal(t, "2026-10-30T00:00:00Z", versions[0].PublishedAt)
+	require.Equal(t, "https://github.com/lien0219/modurelay/releases/tag/v0.4.11", versions[0].HTMLURL)
+	require.Equal(t, "host_command", versions[0].Method)
+	require.Equal(t, "git fetch origin tag v0.4.11\n"+
+		"git switch --detach refs/tags/v0.4.11\n"+
+		"pnpm --dir frontend install --frozen-lockfile\n"+
+		"pnpm --dir frontend run build\n"+
+		"cd backend\n"+
+		"go run -tags embed -ldflags=\"-X main.Version=0.4.11\" ./cmd/server", versions[0].DeployCommand)
+	require.Equal(t, "0.4.10", versions[1].Version)
+	require.Contains(t, versions[1].DeployCommand, "git fetch origin tag 0.4.10\n")
+	require.Contains(t, versions[1].DeployCommand, "git switch --detach refs/tags/0.4.10\n")
+	require.Equal(t, "0.4.9", versions[2].Version)
+}
+
+func TestUpdateServiceSourceBuildPropagatesHistoryFetchError(t *testing.T) {
+	svc := NewUpdateService(
+		&updateServiceCacheStub{},
+		&updateServiceGitHubClientStub{recentErr: errors.New("github unavailable")},
+		"0.4.12", "source", "source",
+	)
+
+	_, err := svc.ListRollbackVersions(context.Background())
+
+	require.EqualError(t, err, "github unavailable")
 }
 
 func TestNormalizeSemanticVersionFromDockerBuildIdentifier(t *testing.T) {

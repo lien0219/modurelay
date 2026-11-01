@@ -770,7 +770,7 @@ export default {
       automation: { title: 'AI automation products', description: 'Turn repetitive, cross-system work into controlled automation flows.' },
       productivity: { title: 'AI productivity products', description: 'Unlock leverage across engineering, operations, support, and management.' },
       workflow: { title: 'AI workflows', description: 'Connect models, tools, and business rules into observable task paths.' },
-      distilledResources: { title: 'Distilled resource services', description: 'Organize, distill, and operationalize resources for business use cases.' },
+      knowledgeOrganization: { title: 'AI knowledge organization', description: 'Organize business materials and data into knowledge that teams can search, maintain, and reuse.' },
       tokenAssets: { title: 'Token asset management', description: 'Manage keys, quotas, usage, and cost with a transparent control plane.' },
       saas: { title: 'Enterprise SaaS customization', description: 'Shape stable software around your organization, permissions, and processes.' },
       knowledgeBase: { title: 'Enterprise knowledge bases', description: 'Build searchable, collaborative, continuously maintained organizational knowledge.' },

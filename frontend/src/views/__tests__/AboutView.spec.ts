@@ -31,6 +31,8 @@ describe('AboutView', () => {
     expect(wrapper.get('[data-testid="about-page"]')).toBeTruthy()
     expect(wrapper.text()).toContain('about.title')
     expect(wrapper.text()).toContain('about.services.aiProduct.title')
+    expect(wrapper.text()).toContain('about.services.knowledgeOrganization.title')
+    expect(wrapper.text()).not.toContain('distilledResources')
     expect(wrapper.text()).toContain('about.industries.ecommerce')
     expect(wrapper.text()).toContain('13017739011')
   })

@@ -4,7 +4,7 @@ import { defineComponent, h, type Component } from 'vue'
 
 import HomeView from '../HomeView.vue'
 
-const { appStore, authStore } = vi.hoisted(() => ({
+const { appStore, authStore, localeState } = vi.hoisted(() => ({
   appStore: {
     cachedPublicSettings: {} as Record<string, unknown>,
     siteName: 'Fallback site',
@@ -19,6 +19,7 @@ const { appStore, authStore } = vi.hoisted(() => ({
     user: null as { email?: string } | null,
     checkAuth: vi.fn(),
   },
+  localeState: { value: 'en' as 'en' | 'zh' },
 }))
 
 vi.mock('@/stores', () => ({
@@ -34,7 +35,7 @@ vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
   return {
     ...actual,
-    useI18n: () => ({ t: (key: string) => key, locale: { value: 'en' } }),
+    useI18n: () => ({ t: (key: string) => key, locale: localeState }),
   }
 })
 
@@ -97,6 +98,7 @@ function modelPlazaDestination(wrapper: ReturnType<typeof mountHome>) {
 
 describe('HomeView compact mode', () => {
   beforeEach(() => {
+    localeState.value = 'en'
     authStore.isAuthenticated = false
     authStore.isAdmin = false
     authStore.user = null
@@ -231,7 +233,8 @@ describe('HomeView compact mode', () => {
     expect(wrapper.findAll('.kinetic-top-nav button')).toHaveLength(3)
     expect(wrapper.findComponent('.kinetic-login-link').props('to')).toBe('/login')
     expect(wrapper.get('.kinetic-about').text()).toContain('From AI capability to digital products')
-    expect(wrapper.get('.kinetic-about').text()).toContain('AI distillation resources')
+    expect(wrapper.get('.kinetic-about').text()).toContain('AI knowledge organization')
+    expect(wrapper.get('.kinetic-about').text()).not.toMatch(/distill/i)
     expect(wrapper.get('.kinetic-about').text()).toContain('Custom enterprise SaaS')
     expect(wrapper.get('.kinetic-about').text()).toContain('Cross-border')
     expect(wrapper.get('.kinetic-canvas').text()).toContain('Infinite canvas')
@@ -239,6 +242,15 @@ describe('HomeView compact mode', () => {
     expect(wrapper.get('.kinetic-footer').text()).not.toContain('Dark mode')
     expect(wrapper.get('.kinetic-footer').text()).not.toContain('Light mode')
     expect(wrapper.get('.kinetic-footer [data-testid="locale-switcher"]').attributes('data-placement')).toBe('top-end')
+  })
+
+  it('uses clear knowledge organization wording in the Chinese homepage', () => {
+    localeState.value = 'zh'
+    const wrapper = mountHome()
+    const aboutText = wrapper.get('.kinetic-about').text()
+
+    expect(aboutText).toContain('AI 知识整理服务')
+    expect(aboutText).not.toContain('蒸馏')
   })
 
   it('does not restart the loader when the scene reports an immediate fallback', async () => {
