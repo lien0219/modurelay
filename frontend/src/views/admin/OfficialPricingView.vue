@@ -36,6 +36,24 @@
             <td class="p-2">{{ english?'Review required':'待人工核验具体价格' }}</td>
             <td class="p-2"><button class="btn btn-secondary btn-sm" :disabled="loading" @click="refreshSource(s.provider)">{{ english?'Check':'检查' }}</button></td>
           </tr></tbody></table></div>
+          <div class="mt-6 rounded-xl border border-gray-200 p-4 dark:border-dark-700">
+            <h2 class="font-semibold">{{ english ? 'Discover new official models (optional key)' : '获取官方最新模型列表（临时 API Key）' }}</h2>
+            <p class="my-2 text-xs text-gray-500">{{ english?'Uses canonical official Models APIs. The key is never saved; visible models do not prove price or invocation access.':'调用官方 Models API，Key 不保存；查询结果只代表当前 Key 可见模型，不代表价格或调用权限已验证。' }}</p>
+            <div class="flex flex-wrap gap-2">
+              <select v-model="discoveryProvider" class="input w-36" aria-label="Official model provider">
+                <option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option>
+              </select>
+              <input v-model="officialKey" type="password" autocomplete="off" class="input min-w-0 flex-1" :placeholder="english?'Temporary official API Key':'临时官方 API Key'" aria-label="Temporary official API Key"/>
+              <button type="button" class="btn btn-secondary" :disabled="discovering||!officialKey" @click="discoverOfficialModels">{{ discovering?(english?'Fetching…':'获取中…'):(english?'Get models':'获取模型') }}</button>
+            </div>
+            <p v-if="discoveryStatus" class="mt-2 text-sm">{{ discoveryStatus }}</p>
+            <div v-if="discoveredModels.length" class="mt-2 max-h-52 overflow-y-auto rounded-lg bg-gray-50 p-3 font-mono text-xs dark:bg-dark-900">
+              <div v-for="name in discoveredModels" :key="name" class="flex items-center justify-between gap-2 py-1">
+                <span>{{ name }} <span v-if="newModels.includes(name)" class="text-amber-600">{{ english?'(new to local catalogue)':'（本地目录尚无）' }}</span></span>
+                <button class="shrink-0 underline" @click="copy(name)">{{ english?'Copy':'复制' }}</button>
+              </div>
+            </div>
+          </div>
           <div v-if="provider==='azure'||provider==='all'" class="mt-6">
             <h2 class="mb-2 font-semibold">{{ english ? 'Azure official retail meters (USD)' : 'Azure 官方零售计量价格（USD）' }}</h2>
             <p class="mb-3 text-xs text-gray-500">{{ english ? 'Rates are for exact Azure meters, units and regions; do not copy into model token billing without checking mapping.' : '价格对应具体 Azure SKU、单位与区域，未经计费映射核实不可直接写入模型 Token 单价。' }}</p>
@@ -92,6 +110,7 @@ const title=computed(()=>english.value?'Official Pricing & Billing':'官方价�
 const subtitle=computed(()=>english.value?'Official source monitoring, platform references and audit history':'官方来源监控、平台参考价格与审计历史（不会自动调整售卖价格）')
 const tabs=computed(()=>[{id:'official',label:english.value?'Official sources':'官方价格监控'},{id:'billing',label:english.value?'Billing references':'平台计费参考'},{id:'history',label:english.value?'Check history':'检查历史'}])
 const active=ref('official'),query=ref(''),provider=ref('all'),loading=ref(false),error=ref(''),notice=ref('')
+const discoveryProvider=ref('openai'),officialKey=ref(''),discovering=ref(false),discoveryStatus=ref(''),discoveredModels=ref<string[]>([]),newModels=ref<string[]>([])
 interface AzureMeter {meter_id:string;meter_name:string;sku_name:string;region:string;unit:string;price:string}
 interface AzureChange {key:string;meter:AzureMeter;previous_price?:string;latest_price?:string;kind:string}
 const sources=ref<OfficialSource[]>([]),snapshots=ref<OfficialSnapshot[]>([]),history=ref<OfficialSnapshot[]>([]),reference=ref<ReferencePrice[]>([]),channelRates=ref<ConfiguredChannelRate[]>([]),azureMeters=ref<AzureMeter[]>([]),azureChanges=ref<AzureChange[]>([])
@@ -108,5 +127,16 @@ async function copy(v:string){try{await navigator.clipboard.writeText(v);notice.
 function copyNumber(v:number){void copy(fmt(v))}
 async function load(){loading.value=true;error.value='';try{const [a,b,m,d]=await Promise.all([officialPricingAPI.list(),officialPricingAPI.history(),officialPricingAPI.azureMeters(),officialPricingAPI.azureChanges()]);const dashboard=unwrap(a);sources.value=dashboard.sources||[];snapshots.value=dashboard.snapshots||[];reference.value=dashboard.reference_prices||[];channelRates.value=dashboard.channel_prices||[];history.value=unwrap(b).items||[];azureMeters.value=unwrap(m).items||[];azureChanges.value=unwrap(d).items||[]}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{loading.value=false}}
 async function refreshSource(name='all'){loading.value=true;notice.value='';error.value='';try{const r=await officialPricingAPI.refresh(name);const result=unwrap(r);const rows=result.results||[];notice.value=rows.map((x:{provider:string;status:string})=>x.provider+': '+x.status).join(' · ');await load()}catch(e){error.value=e instanceof Error?e.message:String(e);loading.value=false}}
+async function discoverOfficialModels(){
+ if(!officialKey.value)return
+ discovering.value=true;discoveryStatus.value='';discoveredModels.value=[];newModels.value=[]
+ try {
+  const data=unwrap(await officialPricingAPI.discoverModels(discoveryProvider.value,officialKey.value))
+  discoveredModels.value=data.models||[];newModels.value=data.new_to_local_catalog||[]
+  discoveryStatus.value=(english.value?'Discovery status: ':'发现状态：')+data.status+' · '+discoveredModels.value.length+(english.value?' models':' 个模型')
+ }catch(e){discoveryStatus.value=e instanceof Error?e.message:String(e)}finally{
+  officialKey.value='';discovering.value=false
+ }
+}
 onMounted(()=>{void load()})
 </script>
