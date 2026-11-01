@@ -177,7 +177,7 @@ func latestReviewedQuoteChanges(quotes []officialQuote,now time.Time) []official
  grouped:=map[string][]officialQuote{}
  for _,q:=range quotes {
   when,e:=time.Parse(time.RFC3339,q.EffectiveAt);if e!=nil||when.After(now) {continue}
-  key:=quoteDimensionKey(q);grouped[key]=append(grouped[key],q)
+  key:=quoteDimensionKey(q)+"|"+q.Attestation;grouped[key]=append(grouped[key],q)
  }
  out:=make([]officialQuoteChange,0)
  for key,revisions:=range grouped {
@@ -190,7 +190,7 @@ func latestReviewedQuoteChanges(quotes []officialQuote,now time.Time) []official
   kind:="price_increase";if a.Cmp(b)<0 {kind="price_decrease"}
   out=append(out,officialQuoteChange{Key:key,Provider:latest.Provider,Model:latest.Model,Metric:latest.Metric,
    Unit:latest.Unit,Region:latest.Region,ServiceTier:latest.ServiceTier,
-   Before:prior.AmountDecimal,After:latest.AmountDecimal,Kind:kind,Attestation:"operator_reviewed"})
+   Before:prior.AmountDecimal,After:latest.AmountDecimal,Kind:kind,Attestation:latest.Attestation})
  }
  return out
 }
@@ -203,5 +203,5 @@ func(h *OfficialPricingHandler) QuoteChanges(c *gin.Context){
  if rows.Err()!=nil{response.Error(c,500,"history read failed");return}
  changes:=latestReviewedQuoteChanges(quotes,time.Now().UTC())
  response.Success(c,gin.H{"items":changes,"attestation":"operator_reviewed","history_limit":1500,
-  "note":"Changes reflect operator-reviewed entries, not authenticated automated vendor price changes."})
+  "note":"Price changes are classified by their source attestation; provider_api covers only models exposed by the authenticated provider API."})
 }
