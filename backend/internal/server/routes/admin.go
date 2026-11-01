@@ -51,12 +51,12 @@ func RegisterAdminRoutes(
 			official.GET("/azure-meters", h.Admin.OfficialPricing.AzureMeters)
 			official.GET("/azure-changes", h.Admin.OfficialPricing.AzureChanges)
 			official.GET("/source-changes", h.Admin.OfficialPricing.SourceChanges)
+			official.POST("/refresh", h.Admin.OfficialPricing.Refresh)
 			if strings.EqualFold(strings.TrimSpace(os.Getenv("MODURELAY_OFFICIAL_PRICING_ADVANCED_ENABLED")), "true") {
 			official.GET("/quotes", h.Admin.OfficialPricing.Quotes)
 			official.GET("/quotes/changes", h.Admin.OfficialPricing.QuoteChanges)
 			official.GET("/reconciliation/reviewed", h.Admin.OfficialPricing.ReviewedReconciliation)
 			official.POST("/quotes/review", h.Admin.OfficialPricing.ReviewQuote)
-			official.POST("/refresh", h.Admin.OfficialPricing.Refresh)
 			official.POST("/models/discover", h.Admin.OfficialPricing.DiscoverModels)
 			official.POST("/xai/sync", h.Admin.OfficialPricing.SyncXAI)
 			}
