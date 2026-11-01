@@ -49,11 +49,11 @@ type azureMeter struct {
 func (h *OfficialPricingHandler) refreshAzure(ctx context.Context) (string,string,error) {
  if h==nil || h.db==nil {return "","",errors.New("missing store")}
  q:=url.Values{}
- q.Set("$filter","productName eq 'Azure OpenAI' and priceType eq 'Consumption'")
+ q.Set("$filter","contains(productName,'Azure OpenAI') and priceType eq 'Consumption'")
  next:="https://prices.azure.com/api/retail/prices?"+q.Encode()
  meters:=make([]azureMeter,0,1000)
  digest:=sha256.New()
- const maxPages=12 // Explicitly partial when more pages exist; do not imply complete model coverage.
+ const maxPages=40 // Explicitly partial when more pages exist; do not imply complete model coverage.
  for pageNumber:=0;pageNumber<maxPages && next!="";pageNumber++ {
   parsed,err:=url.Parse(next)
   if err!=nil || parsed.Scheme!="https" || !strings.EqualFold(parsed.Hostname(),"prices.azure.com") || parsed.Path!="/api/retail/prices" || parsed.User!=nil {
