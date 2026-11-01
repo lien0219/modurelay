@@ -5,8 +5,6 @@ import (
  "crypto/sha256"
  "database/sql"
  "encoding/hex"
- "encoding/json"
- "errors"
  "io"
  "net/http"
  "sort"
@@ -105,6 +103,7 @@ func (h *OfficialPricingHandler) Refresh(c *gin.Context) {
  ctx,cancel:=context.WithTimeout(c.Request.Context(),45*time.Second);defer cancel()
  out:=make([]gin.H,0,len(selected))
  for _,src:=range selected{
+  if src.Provider=="azure" { status,digest,azureErr:=h.refreshAzure(ctx); if azureErr!=nil {out=append(out,gin.H{"provider":src.Provider,"status":"fetch_failed"});continue};out=append(out,gin.H{"provider":src.Provider,"status":status,"source_sha256":digest});continue }
   req,err:=http.NewRequestWithContext(ctx,http.MethodGet,src.URL,nil)
   if err!=nil{out=append(out,gin.H{"provider":src.Provider,"status":"failed"});continue}
   req.Header.Set("Accept","text/html,application/json")
@@ -123,4 +122,3 @@ func (h *OfficialPricingHandler) Refresh(c *gin.Context) {
  }
  response.Success(c,gin.H{"results":out,"note":"Source integrity refreshed; per-model official prices have NOT been automatically verified; billing unchanged"})
 }
-var _ = errors.New
