@@ -27,7 +27,7 @@ func TestNewBedrockSignerFromAccount_DefaultRegion(t *testing.T) {
 }
 
 func TestBedrockSignerCallerIdentityRejectsUnavailableCredentials(t *testing.T) {
-	_, _, err := (*BedrockSigner)(nil).CallerIdentity(nil)
+	_, _, err := (*BedrockSigner)(nil).CallerIdentity(context.TODO())
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "credentials are unavailable")
 }

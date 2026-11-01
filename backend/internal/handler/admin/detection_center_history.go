@@ -17,7 +17,6 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/detection"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
-	"github.com/Wei-Shaw/sub2api/internal/repository"
 	"github.com/gin-gonic/gin"
 )
 
@@ -96,7 +95,7 @@ func (h *DetectionCenterHandler) saveReport(ctx context.Context, report detectio
 		log.Printf("[DetectionCenter] report summary serialization failed: %v", err)
 		return
 	}
-	if err := h.reports.Save(ctx, repository.DetectionReportRecord{
+	if err := h.reports.Save(ctx, detection.DetectionReportRecord{
 		ReportID: report.ReportID, StartedAt: report.StartedAt, CompletedAt: report.CompletedAt,
 		BaseURL: report.BaseURL, Protocol: string(report.Protocol), Model: report.Model, Mode: report.Mode,
 		SourceLevel: string(report.Source.Level), Summary: summary, ReportJSON: data,
@@ -107,7 +106,7 @@ func (h *DetectionCenterHandler) saveReport(ctx context.Context, report detectio
 	}
 }
 
-func decodeStoredReport(record repository.DetectionReportRecord) (detectionReport, error) {
+func decodeStoredReport(record detection.DetectionReportRecord) (detectionReport, error) {
 	var report detectionReport
 	if err := json.Unmarshal(record.ReportJSON, &report); err != nil {
 		return detectionReport{}, fmt.Errorf("decode report: %w", err)
@@ -118,7 +117,7 @@ func decodeStoredReport(record repository.DetectionReportRecord) (detectionRepor
 	return report, nil
 }
 
-func historyItem(record repository.DetectionReportRecord, report detectionReport) detectionHistoryItem {
+func historyItem(record detection.DetectionReportRecord, report detectionReport) detectionHistoryItem {
 	return detectionHistoryItem{
 		ReportID: report.ReportID, StartedAt: report.StartedAt.UTC().Format(time.RFC3339),
 		CompletedAt: report.CompletedAt.UTC().Format(time.RFC3339), BaseURL: report.BaseURL,
@@ -134,7 +133,7 @@ func (h *DetectionCenterHandler) History(c *gin.Context) {
 		return
 	}
 	page, pageSize := response.ParsePagination(c)
-	query := repository.DetectionReportQuery{Page: page, PageSize: pageSize, Protocol: c.Query("protocol"), Model: c.Query("model"), SourceLevel: c.Query("source_level")}
+	query := detection.DetectionReportQuery{Page: page, PageSize: pageSize, Protocol: c.Query("protocol"), Model: c.Query("model"), SourceLevel: c.Query("source_level")}
 	result, err := h.reports.List(c.Request.Context(), query)
 	if err != nil {
 		response.InternalError(c, "failed to load detection history")

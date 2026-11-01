@@ -43,10 +43,6 @@ type detectionHTTPResult struct {
 	Duration   time.Duration
 }
 
-func newDetectionTarget(ctx context.Context, rawBaseURL, apiKey string) (*detectionTarget, error) {
-	return newDetectionTargetWithAuth(ctx, rawBaseURL, detectionAuthConfig{APIKey: apiKey})
-}
-
 func newDetectionTargetWithAuth(ctx context.Context, rawBaseURL string, auth detectionAuthConfig) (*detectionTarget, error) {
 	normalizedAuth, err := normalizeDetectionAuthConfig(auth)
 	if err != nil {
@@ -239,10 +235,6 @@ func (t *detectionTarget) openAIResponsesEndpoint() string {
 		return t.openAIResponsesPath
 	}
 	return "/v1/responses"
-}
-
-func applyDetectionAuth(headers http.Header, protocol, apiKey string) {
-	applyDetectionAuthConfig(headers, protocol, detectionAuthConfig{APIKey: apiKey, AuthType: detectionAuthAPIKey})
 }
 
 func applyDetectionAuthConfig(headers http.Header, protocol string, auth detectionAuthConfig) {
@@ -567,10 +559,6 @@ func detectionID(prefix string) string {
 		return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
 	}
 	return prefix + "-" + hex.EncodeToString(raw[:])
-}
-
-func detectionExcerpt(body []byte, apiKey string, max int) string {
-	return sanitizeDetectionText(string(body), apiKey, max)
 }
 
 func sanitizeDetectionText(value, apiKey string, max int) string {

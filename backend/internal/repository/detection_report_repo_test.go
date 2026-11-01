@@ -24,7 +24,7 @@ func detectionReportRecordForTest() DetectionReportRecord {
 func TestDetectionReportRepositorySaveUsesRedactedJSONB(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO detection_reports")).
 		WithArgs("report-test-1", sqlmock.AnyArg(), sqlmock.AnyArg(), "https://api.example.com/v1", "openai", "gpt-test", "standard", "compatible_unverified", `{"total":1,"success":1}`, `{"report_id":"report-test-1"}`, "verification-engine-test", "abc123", 0.01).
@@ -38,7 +38,7 @@ func TestDetectionReportRepositorySaveUsesRedactedJSONB(t *testing.T) {
 func TestDetectionReportRepositoryListAppliesFiltersAndPagination(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	query := `SELECT COUNT\(\*\) FROM detection_reports WHERE protocol = \$1 AND model = \$2`
 	mock.ExpectQuery(query).WithArgs("openai", "gpt-test").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
@@ -58,7 +58,7 @@ func TestDetectionReportRepositoryListAppliesFiltersAndPagination(t *testing.T) 
 func TestDetectionReportRepositoryCompareRejectsDuplicateIDs(t *testing.T) {
 	db, _, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	_, err = NewDetectionReportRepository(db).Compare(context.Background(), []string{"report-1", "report-1"})
 	require.ErrorContains(t, err, "duplicate")
@@ -67,7 +67,7 @@ func TestDetectionReportRepositoryCompareRejectsDuplicateIDs(t *testing.T) {
 func TestDetectionReportRepositoryGetRejectsInvalidIDBeforeSQL(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	_, err = NewDetectionReportRepository(db).Get(context.Background(), " ")
 	require.Error(t, err)

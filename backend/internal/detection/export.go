@@ -32,16 +32,16 @@ func ExportReport(report VerificationReport, format string) (contentType, filena
 
 func exportCSV(report VerificationReport) []byte {
 	var out strings.Builder
-	out.WriteString("\uFEFFreport_id,probe_id,status,category,summary,reason_code,confidence\r\n")
+	_, _ = out.WriteString("\uFEFFreport_id,probe_id,status,category,summary,reason_code,confidence\r\n")
 	for _, probe := range report.Probes {
 		values := []string{report.ReportID, probe.ID, string(probe.Status), probe.Category, probe.Summary, probe.ReasonCode, fmt.Sprintf("%.4f", probe.Confidence)}
 		for i, value := range values {
 			if i > 0 {
-				out.WriteByte(',')
+				_ = out.WriteByte(',')
 			}
-			out.WriteString(csvEscape(value))
+			_, _ = out.WriteString(csvEscape(value))
 		}
-		out.WriteString("\r\n")
+		_, _ = out.WriteString("\r\n")
 	}
 	return []byte(out.String())
 }
@@ -57,7 +57,7 @@ func exportMarkdown(report VerificationReport) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "# ModuRelay Provider Verification Report\n\n- Report ID: `%s`\n- Rule version: `%s`\n- Protocol: `%s`\n- Model: `%s`\n- Source level: `%s`\n- Integrity SHA-256: `%s`\n\n", report.ReportID, report.RuleVersion, report.Protocol, report.Model, report.Source.Level, report.IntegritySHA256)
 	fmt.Fprintf(&out, "## Summary\n\n| Total | Passed | Failed | Partial | Inconclusive | N/A | Unavailable |\n| ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n| %d | %d | %d | %d | %d | %d | %d |\n\n", report.Summary.Total, report.Summary.Success, report.Summary.Failed, report.Summary.Partial, report.Summary.Inconclusive, report.Summary.NotApplicable, report.Summary.Unavailable)
-	out.WriteString("## Probes\n\n| ID | Status | Category | Summary |\n| --- | --- | --- | --- |\n")
+	_, _ = out.WriteString("## Probes\n\n| ID | Status | Category | Summary |\n| --- | --- | --- | --- |\n")
 	for _, probe := range report.Probes {
 		fmt.Fprintf(&out, "| `%s` | `%s` | %s | %s |\n", probe.ID, probe.Status, strings.ReplaceAll(probe.Category, "|", "\\|"), strings.ReplaceAll(probe.Summary, "|", "\\|"))
 	}
@@ -107,7 +107,7 @@ func exportPDF(report VerificationReport) ([]byte, error) {
 		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream),
 	}
 	var buf bytes.Buffer
-	buf.WriteString("%PDF-1.4\n")
+	_, _ = buf.WriteString("%PDF-1.4\n")
 	offsets := []int{0}
 	for i, object := range objects {
 		offsets = append(offsets, buf.Len())

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -88,7 +89,7 @@ func TestClassifyDetectionSourceRequiresProtocolEvidenceForCompatibilityClaim(t 
 
 func TestClassifyDetectionSourceWithAuthorizationDoesNotProbeWithoutSigV4Signer(t *testing.T) {
 	target := &detectionTarget{baseURL: "https://bedrock-runtime.us-east-1.amazonaws.com"}
-	got := classifyDetectionSourceWithAuthorization(nil, target, target.baseURL, detectionProtocolBedrockRuntime, true, nil)
+	got := classifyDetectionSourceWithAuthorization(context.TODO(), target, target.baseURL, detectionProtocolBedrockRuntime, true, nil)
 	require.Equal(t, "unable_to_confirm", string(got.Level))
 	require.NotEqual(t, "verified_official", string(got.Level))
 }

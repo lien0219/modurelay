@@ -9,7 +9,6 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/detection"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
-	"github.com/Wei-Shaw/sub2api/internal/repository"
 	"github.com/gin-gonic/gin"
 )
 
@@ -36,10 +35,10 @@ const (
 )
 
 type DetectionCenterHandler struct {
-	reports *repository.DetectionReportRepository
+	reports detection.DetectionReportStore
 }
 
-func NewDetectionCenterHandler(reports *repository.DetectionReportRepository) *DetectionCenterHandler {
+func NewDetectionCenterHandler(reports detection.DetectionReportStore) *DetectionCenterHandler {
 	return &DetectionCenterHandler{reports: reports}
 }
 

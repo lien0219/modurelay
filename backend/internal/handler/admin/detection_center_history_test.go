@@ -69,7 +69,7 @@ func detectionHistoryRouter(handler *DetectionCenterHandler, method, path string
 func TestDetectionCenterHistoryDetailVerifiesStoredIntegrity(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	report := storedDetectionReportForTest()
 	expectation := mock.ExpectQuery(regexp.QuoteMeta("SELECT report_id, started_at, completed_at, base_url, protocol, model, mode,"))
 	expectation.WithArgs(report.ReportID).WillReturnRows(reportRowForHistoryTest(report))
@@ -89,7 +89,7 @@ func TestDetectionCenterHistoryDetailVerifiesStoredIntegrity(t *testing.T) {
 func TestDetectionCenterHistoryDetailRejectsTamperedIntegrity(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	report := storedDetectionReportForTest()
 	report.IntegritySHA256 = "tampered"
 	expectation := mock.ExpectQuery(regexp.QuoteMeta("SELECT report_id, started_at, completed_at, base_url, protocol, model, mode,"))

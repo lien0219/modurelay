@@ -7,46 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/detection"
 )
 
-// DetectionReportRecord is the durable, redacted representation of one
-// provider verification run. ReportJSON is intentionally stored as JSONB so
-// the schema can retain new evidence fields without a destructive migration.
-type DetectionReportRecord struct {
-	ReportID        string
-	StartedAt       time.Time
-	CompletedAt     time.Time
-	BaseURL         string
-	Protocol        string
-	Model           string
-	Mode            string
-	SourceLevel     string
-	Summary         json.RawMessage
-	ReportJSON      json.RawMessage
-	RuleVersion     string
-	IntegritySHA256 string
-	EstimatedCost   float64
-	CreatedAt       time.Time
-}
-
-type DetectionReportQuery struct {
-	Page        int
-	PageSize    int
-	Protocol    string
-	Model       string
-	SourceLevel string
-	From        time.Time
-	To          time.Time
-}
-
-type DetectionReportPage struct {
-	Items    []DetectionReportRecord
-	Total    int64
-	Page     int
-	PageSize int
-	Pages    int
-}
+type DetectionReportRecord = detection.DetectionReportRecord
+type DetectionReportQuery = detection.DetectionReportQuery
+type DetectionReportPage = detection.DetectionReportPage
 
 type DetectionReportRepository struct {
 	db *sql.DB
@@ -149,7 +116,7 @@ func (r *DetectionReportRepository) List(ctx context.Context, query DetectionRep
 	if err != nil {
 		return DetectionReportPage{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := make([]DetectionReportRecord, 0, query.PageSize)
 	for rows.Next() {
 		item, scanErr := scanDetectionReport(rows)
