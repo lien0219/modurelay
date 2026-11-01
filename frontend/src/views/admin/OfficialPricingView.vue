@@ -55,6 +55,15 @@
             </div>
           </div>
           <section class="mt-5 rounded-xl border border-gray-200 p-4 dark:border-dark-700">
+            <h2 class="font-semibold">{{ english?'xAI official model price API':'xAI 官方模型价格 API 同步' }}</h2>
+            <p class="my-2 text-xs text-amber-600">{{ english?'Account-visible models on global standard endpoint only. Regional/priority/batch pricing needs separate verification; key is not stored.':'仅获取该 Key 可见的全球标准档位模型价格；区域、优先级和 Batch 需单独核验，Key 不保存。' }}</p>
+            <div class="flex flex-wrap gap-2">
+              <input v-model="xaiKey" type="password" autocomplete="off" class="input min-w-0 flex-1" :placeholder="english?'Temporary xAI API Key':'临时 xAI API Key'" aria-label="Temporary xAI API Key"/>
+              <button class="btn btn-secondary" :disabled="xaiSyncing||!xaiKey" @click="syncXAI">{{ xaiSyncing?(english?'Syncing…':'同步中…'):(english?'Sync official xAI rates':'同步 xAI 官方价格') }}</button>
+            </div>
+            <p v-if="xaiStatus" class="mt-2 text-xs" role="status">{{ xaiStatus }}</p>
+          </section>
+          <section class="mt-5 rounded-xl border border-gray-200 p-4 dark:border-dark-700">
             <h2 class="font-semibold">{{ english?'Review official price evidence (manual)':'官方价格证据人工核验录入' }}</h2>
             <p class="my-2 text-xs text-amber-600">{{ english?'Manual entries are not provider-certified prices and never update billing. Verify the official source and model tier before saving.':'人工录入不代表厂商认证，绝不会自动修改平台扣费。保存前须核对官方页面、模型与计费档位。' }}</p>
             <div class="grid gap-2 sm:grid-cols-3">
@@ -174,6 +183,16 @@ interface AzureMeter {meter_id:string;meter_name:string;sku_name:string;region:s
 interface AzureChange {key:string;meter:AzureMeter;previous_price?:string;latest_price?:string;kind:string}
 const sources=ref<OfficialSource[]>([]),snapshots=ref<OfficialSnapshot[]>([]),history=ref<OfficialSnapshot[]>([]),reference=ref<ReferencePrice[]>([]),channelRates=ref<ConfiguredChannelRate[]>([]),differences=ref<ReferenceDifference[]>([]),azureMeters=ref<AzureMeter[]>([]),azureChanges=ref<AzureChange[]>([]),sourceChanges=ref<SourceChange[]>([])
 const unwrap=(v:unknown):any=>{const value=v as any;return value?.data?.data ?? value?.data ?? {}}
+const xaiKey=ref(''),xaiSyncing=ref(false),xaiStatus=ref('')
+async function syncXAI(){
+ if(!xaiKey.value)return
+ xaiSyncing.value=true;xaiStatus.value=''
+ try{
+  const result=unwrap(await officialPricingAPI.syncXAI(xaiKey.value))
+  xaiStatus.value=(english.value?'Price rows saved: ':'已保存官方 API 价格行：')+result.price_rows
+  await load()
+ }catch(e){xaiStatus.value=e instanceof Error?e.message:String(e)}finally{xaiKey.value='';xaiSyncing.value=false}
+}
 const reviewedQuotes=ref<ReviewedQuote[]>([]),reviewedChanges=ref<ReviewedQuoteChange[]>([]),reviewedMatches=ref<ReviewedMatch[]>([]),reviewBusy=ref(false)
 const review=ref<ReviewedQuoteInput>({provider:'openai',model:'',metric:'input',unit:'1m_tokens',currency:'USD',amount_decimal:'',region:'',service_tier:'standard',context_min:0,context_max:0,effective_at:new Date().toISOString(),source_snapshot_id:0,review_note:''})
 const selectedSnapshot=computed(()=>snapshots.value.find(s=>s.provider===review.value.provider))
