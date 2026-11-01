@@ -103,6 +103,14 @@
         </template>
         <template v-else>
           <p class="mb-3 text-sm text-gray-500">{{ english?'Source-check history and independently verified Azure meter changes':'官方来源检查历史，以及 Azure 已获取计量价格变更。' }}</p>
+          <div v-if="sourceChanges.length" class="mb-5 overflow-x-auto">
+            <h2 class="mb-2 font-semibold">{{ english?'Official source document changes (not price changes)':'官方来源内容变化（不等于价格变化）' }}</h2>
+            <table class="w-full text-left text-sm"><thead><tr class="border-b dark:border-dark-700"><th class="p-2">{{ english?'Provider':'厂商' }}</th><th class="p-2">{{ english?'Comparable':'可比较' }}</th><th class="p-2">{{ english?'Document changed':'内容变更' }}</th></tr></thead>
+            <tbody><tr v-for="r in sourceChanges" :key="r.provider" class="border-b dark:border-dark-700">
+              <td class="p-2">{{ r.provider }}</td><td class="p-2">{{ r.comparable?(english?'Yes':'是'):(english?'No':'否') }}</td>
+              <td class="p-2">{{ !r.comparable?'—':r.content_changed?(english?'Changed – verify prices':'已变化，需复核价格'):(english?'Unchanged':'未变化') }}</td>
+            </tr></tbody></table>
+          </div>
           <div v-if="azureChanges.length" class="mb-5 overflow-x-auto"><h2 class="mb-2 font-semibold">{{ english?'Azure meter changes':'Azure 计量价格变更' }}</h2><table class="w-full text-left text-sm"><thead><tr><th class="p-2">SKU / Region</th><th class="p-2">{{ english?'Before':'调整前' }}</th><th class="p-2">{{ english?'After':'调整后' }}</th><th class="p-2">{{ english?'Type':'变更类型' }}</th></tr></thead><tbody><tr v-for="r in azureChanges.slice(0,150)" :key="r.key" class="border-b dark:border-dark-700"><td class="p-2">{{ r.meter.sku_name }} / {{ r.meter.region }} / {{ r.meter.unit }}</td><td class="p-2"><button @click="copy(r.previous_price||'')" class="underline">{{ r.previous_price||'—' }} ⧉</button></td><td class="p-2"><button @click="copy(r.latest_price||'')" class="underline">{{ r.latest_price||'—' }} ⧉</button></td><td class="p-2">{{ r.kind }}</td></tr></tbody></table></div>
           <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b dark:border-dark-600"><th class="p-2">ID</th><th class="p-2">{{ english?'Provider':'厂商' }}</th><th class="p-2">{{ english?'Date':'日期' }}</th><th class="p-2">SHA-256</th><th class="p-2">{{ english?'Status':'状态' }}</th></tr></thead>
           <tbody><tr v-for="r in filteredHistory" :key="r.id" class="border-b dark:border-dark-700"><td class="p-2">{{ r.id }}</td><td class="p-2">{{ r.provider }}</td><td class="p-2">{{ new Date(r.checked_at).toLocaleString() }}</td><td class="p-2"><button class="font-mono text-xs underline" @click="copy(r.source_sha256)">{{ r.source_sha256.slice(0,12) }}… ⧉</button></td><td class="p-2">{{ r.status }}</td></tr></tbody></table></div>
@@ -123,9 +131,10 @@ const subtitle=computed(()=>english.value?'Official source monitoring, platform 
 const tabs=computed(()=>[{id:'official',label:english.value?'Official sources':'官方价格监控'},{id:'billing',label:english.value?'Billing references':'平台计费参考'},{id:'history',label:english.value?'Check history':'检查历史'}])
 const active=ref('official'),query=ref(''),provider=ref('all'),loading=ref(false),error=ref(''),notice=ref('')
 const discoveryProvider=ref('openai'),officialKey=ref(''),discovering=ref(false),discoveryStatus=ref(''),discoveredModels=ref<string[]>([]),newModels=ref<string[]>([])
+interface SourceChange {provider:string;comparable:boolean;content_changed:boolean;current_hash:string;previous_hash?:string;current_status:string}
 interface AzureMeter {meter_id:string;meter_name:string;sku_name:string;region:string;unit:string;price:string}
 interface AzureChange {key:string;meter:AzureMeter;previous_price?:string;latest_price?:string;kind:string}
-const sources=ref<OfficialSource[]>([]),snapshots=ref<OfficialSnapshot[]>([]),history=ref<OfficialSnapshot[]>([]),reference=ref<ReferencePrice[]>([]),channelRates=ref<ConfiguredChannelRate[]>([]),differences=ref<ReferenceDifference[]>([]),azureMeters=ref<AzureMeter[]>([]),azureChanges=ref<AzureChange[]>([])
+const sources=ref<OfficialSource[]>([]),snapshots=ref<OfficialSnapshot[]>([]),history=ref<OfficialSnapshot[]>([]),reference=ref<ReferencePrice[]>([]),channelRates=ref<ConfiguredChannelRate[]>([]),differences=ref<ReferenceDifference[]>([]),azureMeters=ref<AzureMeter[]>([]),azureChanges=ref<AzureChange[]>([]),sourceChanges=ref<SourceChange[]>([])
 const unwrap=(v:unknown):any=>{const value=v as any;return value?.data?.data ?? value?.data ?? {}}
 const snapshot=(p:string)=>snapshots.value.find(s=>s.provider===p)
 const filteredSources=computed(()=>sources.value.filter(s=>(provider.value==='all'||s.provider===provider.value)&&s.provider.toLowerCase().includes(query.value.toLowerCase())))
@@ -138,7 +147,7 @@ const stats=computed(()=>[{label:english.value?'Supported sources':'支持来源
 const fmt=(v:number)=>Number.isFinite(v)?String(v):'—'
 async function copy(v:string){try{await navigator.clipboard.writeText(v);notice.value=english.value?'Copied':'已复制'}catch{notice.value=english.value?'Copy failed':'复制失败'}}
 function copyNumber(v:number){void copy(fmt(v))}
-async function load(){loading.value=true;error.value='';try{const [a,b,m,d]=await Promise.all([officialPricingAPI.list(),officialPricingAPI.history(),officialPricingAPI.azureMeters(),officialPricingAPI.azureChanges()]);const dashboard=unwrap(a);sources.value=dashboard.sources||[];snapshots.value=dashboard.snapshots||[];reference.value=dashboard.reference_prices||[];channelRates.value=dashboard.channel_prices||[];differences.value=dashboard.reference_differences||[];history.value=unwrap(b).items||[];azureMeters.value=unwrap(m).items||[];azureChanges.value=unwrap(d).items||[]}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{loading.value=false}}
+async function load(){loading.value=true;error.value='';try{const [a,b,m,d,s]=await Promise.all([officialPricingAPI.list(),officialPricingAPI.history(),officialPricingAPI.azureMeters(),officialPricingAPI.azureChanges(),officialPricingAPI.sourceChanges()]);const dashboard=unwrap(a);sources.value=dashboard.sources||[];snapshots.value=dashboard.snapshots||[];reference.value=dashboard.reference_prices||[];channelRates.value=dashboard.channel_prices||[];differences.value=dashboard.reference_differences||[];history.value=unwrap(b).items||[];azureMeters.value=unwrap(m).items||[];azureChanges.value=unwrap(d).items||[];sourceChanges.value=unwrap(s).items||[]}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{loading.value=false}}
 async function refreshSource(name='all'){loading.value=true;notice.value='';error.value='';try{const r=await officialPricingAPI.refresh(name);const result=unwrap(r);const rows=result.results||[];notice.value=rows.map((x:{provider:string;status:string})=>x.provider+': '+x.status).join(' · ');await load()}catch(e){error.value=e instanceof Error?e.message:String(e);loading.value=false}}
 async function discoverOfficialModels(){
  if(!officialKey.value)return
