@@ -77,6 +77,7 @@ func (h *OfficialPricingHandler) refreshAzure(ctx context.Context) (string,strin
    amount,err:=strconv.ParseFloat(item.RetailPrice.String(),64)
    if err!=nil || amount<0 {continue}
    effective,parseErr:=time.Parse(time.RFC3339,item.EffectiveDate)
+   if parseErr!=nil {effective,parseErr=time.Parse("2006-01-02T15:04:05",item.EffectiveDate)}
    if parseErr!=nil {effective,parseErr=time.Parse("2006-01-02",item.EffectiveDate)}
    if parseErr!=nil || effective.After(now) {continue}
    m:=azureMeter{MeterID:item.MeterID,MeterName:item.MeterName,ProductName:item.ProductName,SKUName:item.SKUName,
