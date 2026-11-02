@@ -19,6 +19,7 @@ import { nextTick } from 'vue'
 import en from '@/i18n/locales/en/admin/resources'
 import zh from '@/i18n/locales/zh/admin/resources'
 import UsageTable from '../UsageTable.vue'
+import type { AdminUsageLog } from '@/types'
 
 let locale: 'en' | 'zh' = 'en'
 const localizedMessages: Record<'en' | 'zh', Record<string, string>> = {
@@ -143,6 +144,71 @@ const baseImageRow = {
   image_size_source: null,
   image_size_breakdown: null,
 }
+
+describe('admin UsageTable latency colors', () => {
+  const mountLatency = (rows: Array<Record<string, unknown>>, useDisplayFirstToken: boolean) => mount(UsageTable, {
+    props: {
+      data: rows as unknown as AdminUsageLog[],
+      loading: false,
+      columns: [{ key: 'latency', label: 'Latency' }],
+      useDisplayFirstToken,
+    },
+    global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+  })
+
+  it.each([
+    ['46.06s', 46_060],
+    ['23.48s', 23_480],
+  ])('colors both first token and full bar green for displayed 3.46s / duration %s', (_label, durationMs) => {
+    const wrapper = mountLatency([{
+      ...baseImageRow, request_id: 'req-fast-green',
+      first_token_ms: 40_000, display_first_token_ms: 3_460, duration_ms: durationMs,
+    }], true)
+    const cell = wrapper.get('[data-request-id="req-fast-green"]')
+    expect(cell.text()).toContain('3.46s')
+    expect(cell.find('.text-emerald-600').exists()).toBe(true)
+    const bar = cell.get('.bg-gradient-to-b')
+    expect(bar.classes()).toContain('from-emerald-500')
+    expect(bar.classes()).toContain('to-emerald-500')
+  })
+
+  it('uses fast first-token green with total-duration amber on a 96-second request', () => {
+    const wrapper = mountLatency([{
+      ...baseImageRow, request_id: 'req-fast-warn',
+      first_token_ms: 40_000, display_first_token_ms: 2_020, duration_ms: 96_000,
+    }], true)
+    const cell = wrapper.get('[data-request-id="req-fast-warn"]')
+    expect(cell.text()).toContain('2.02s')
+    expect(cell.find('.text-emerald-600').exists()).toBe(true)
+    const bar = cell.get('.bg-gradient-to-b')
+    expect(bar.classes()).toContain('from-emerald-500')
+    expect(bar.classes()).toContain('to-amber-400')
+  })
+
+  it('retains the original TTFT and original color when fast display is disabled', () => {
+    const wrapper = mountLatency([{
+      ...baseImageRow, request_id: 'req-legacy',
+      first_token_ms: 40_000, display_first_token_ms: 3_460, duration_ms: 46_060,
+    }], false)
+    const cell = wrapper.get('[data-request-id="req-legacy"]')
+    expect(cell.text()).toContain('40.00s')
+    expect(cell.find('.text-orange-600').exists()).toBe(true)
+    const bar = cell.get('.bg-gradient-to-b')
+    expect(bar.classes()).toContain('from-orange-500')
+    expect(bar.classes()).toContain('to-emerald-500')
+  })
+
+  it('handles a missing fast value, a valid zero value, and a missing TTFT', () => {
+    const wrapper = mountLatency([
+      { ...baseImageRow, request_id: 'req-fallback', first_token_ms: 12_000, display_first_token_ms: null, duration_ms: 30_000 },
+      { ...baseImageRow, request_id: 'req-zero', first_token_ms: 40_000, display_first_token_ms: 0, duration_ms: 30_000 },
+      { ...baseImageRow, request_id: 'req-none', first_token_ms: null, display_first_token_ms: null, duration_ms: 30_000 },
+    ], true)
+    expect(wrapper.get('[data-request-id="req-fallback"] .bg-gradient-to-b').classes()).toContain('from-amber-400')
+    expect(wrapper.get('[data-request-id="req-zero"] .bg-gradient-to-b').classes()).toContain('from-emerald-500')
+    expect(wrapper.get('[data-request-id="req-none"] .bg-emerald-500').exists()).toBe(true)
+  })
+})
 
 describe('admin UsageTable tooltip', () => {
   it('shows output TPS in the latency cell using total duration', () => {
