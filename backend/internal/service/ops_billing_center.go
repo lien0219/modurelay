@@ -323,15 +323,15 @@ func (s *OpsService) ListBillingCenterReviewHistory(ctx context.Context, page, s
 	return repo.ListBillingCenterReviewHistory(ctx, page, size)
 }
 
-
 // Billing center is part of Ops Monitoring and is available by default.
 // No separate feature flag is necessary: migrations are applied at startup.
 // Readiness is measured from the actual PostgreSQL schema, never guessed from
- // an environment variable or a frontend build version.
+// an environment variable or a frontend build version.
 type OpsBillingCenterAvailability struct {
 	Enabled bool   `json:"enabled"`
 	Reason  string `json:"reason,omitempty"`
 }
+
 func (s *OpsService) GetBillingCenterAvailability(ctx context.Context) (*OpsBillingCenterAvailability, error) {
 	repo, err := s.billingCenterRepo(ctx)
 	if err != nil {
