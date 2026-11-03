@@ -55,3 +55,16 @@ func (h *OpsHandler) ListBillingCenterRecordingGaps(c *gin.Context) {
 	}
 	response.Success(c, result)
 }
+
+
+func (h *OpsHandler) GetBillingCenterHealth(c *gin.Context) {
+	if !h.billingCenterReady(c) {
+		return
+	}
+	result, err := h.opsService.GetBillingCenterHealth(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, result)
+}

@@ -9,6 +9,7 @@ import (
 // OpsBillingHistoryRepository powers pageable, read-only full history. The
 // monitoring snapshot is intentionally not used as a list data source.
 type OpsBillingHistoryRepository interface {
+	GetBillingCenterHealth(context.Context) (*OpsBillingCenterHealth, error)
 	ListBillingCenterLedgerFindings(context.Context, int, int) (*OpsBillingLedgerPage, error)
 	ListBillingCenterRecordingGaps(context.Context, int, int) (*OpsBillingGapPage, error)
 }
@@ -62,4 +63,58 @@ func (s *OpsService) ListBillingCenterRecordingGaps(ctx context.Context, page, s
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	return repo.ListBillingCenterRecordingGaps(ctx, page, size)
+}
+
+
+// OpsBillingCenterHealth is an inexpensive, bounded summary. It does not
+// materialize the legacy history arrays, which were limited to 100 entries.
+type OpsBillingCenterHealth struct {
+	State                  string    `json:"state"`
+	StateReason            string    `json:"state_reason,omitempty"`
+	CheckedAt              *time.Time `json:"checked_at"`
+	WindowStart            *time.Time `json:"window_start"`
+	WindowEnd              *time.Time `json:"window_end"`
+	Scanned                int64      `json:"scanned"`
+	Truncated              bool       `json:"truncated"`
+	MissingUsageLogs       *int64     `json:"missing_usage_logs"`
+	AmountMismatches       *int64     `json:"amount_mismatches"`
+	OperationalState       string     `json:"operational_state"`
+	OperationalReason      string     `json:"operational_state_reason,omitempty"`
+	OperationalCheckedAt   *time.Time `json:"operational_checked_at"`
+	FailedSettlements      *int64     `json:"failed_settlements"`
+	CompensationBacklog    *int64     `json:"compensation_backlog"`
+	LedgerMismatches       *int64     `json:"ledger_mismatches"`
+	UnacknowledgedGapCount int64      `json:"unacknowledged_gap_count"`
+}
+func (s *OpsService) GetBillingCenterHealth(ctx context.Context) (*OpsBillingCenterHealth, error) {
+	repo, err := s.billingHistoryRepository(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	result, err := repo.GetBillingCenterHealth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	result.StateReason = billingSnapshotReason(result.CheckedAt, now)
+	if result.StateReason == "" && result.Truncated {
+		result.StateReason = "incomplete_scan"
+	}
+	result.State = "Available"
+	if result.StateReason != "" {
+		result.State = "Unknown"
+		result.MissingUsageLogs, result.AmountMismatches = nil, nil
+	}
+	result.OperationalReason = billingSnapshotReason(result.OperationalCheckedAt, now)
+	if result.OperationalReason == "" && result.UnacknowledgedGapCount > 0 {
+		result.OperationalReason = "recording_gap"
+	}
+	result.OperationalState = "Available"
+	if result.OperationalReason != "" {
+		result.OperationalState = "Unknown"
+		result.FailedSettlements, result.CompensationBacklog, result.LedgerMismatches = nil, nil, nil
+	}
+	return result, nil
 }
