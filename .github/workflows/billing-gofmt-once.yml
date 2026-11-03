@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   gofmt:
-    if: github.event.head_commit.message == 'chore(ops): run one-time formatting'
+    if: github.ref == 'refs/heads/sync-upstream'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
