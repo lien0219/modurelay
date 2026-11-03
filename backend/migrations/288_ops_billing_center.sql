@@ -1,11 +1,5 @@
 -- Read-side billing incident review and indexed lookups.
 -- No triggers, no writes to balances, subscriptions, dedup or usage logs.
-CREATE INDEX IF NOT EXISTS idx_ops_billing_findings_request
-  ON ops_billing_reconciliation_findings (request_id, id DESC);
-CREATE INDEX IF NOT EXISTS idx_ops_billing_findings_kind_open
-  ON ops_billing_reconciliation_findings (kind, last_seen_at DESC, id DESC)
-  WHERE resolved_at IS NULL;
-
 -- Append-only financial assessments. An attestation is NOT an automatic debit,
 -- refund, upstream invoice verification, or adjustment to a customer's balance.
 CREATE TABLE IF NOT EXISTS ops_billing_financial_reviews (

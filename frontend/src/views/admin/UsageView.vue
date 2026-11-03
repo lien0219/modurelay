@@ -122,6 +122,10 @@
           </template>
         </UsageFilters>
 
+        <div v-if="filters.request_id" class="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary-200 bg-primary-50 p-3 text-sm text-primary-800 dark:border-primary-800 dark:bg-primary-900/20 dark:text-primary-200">
+          <span class="break-all font-mono">Request ID: {{ filters.request_id }}</span>
+          <button type="button" class="btn btn-secondary btn-sm" @click="filters.request_id = undefined; applyFilters()">×</button>
+        </div>
         <div v-show="activeTab === 'usage'" class="overflow-hidden rounded-b-2xl">
           <UsageTable
             flat

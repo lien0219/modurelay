@@ -187,6 +187,7 @@ const reviewMessage = ref('')
 const review = reactive({ state: 'needs_review', note: '', evidence_ref: '', confirmed_loss_usd: '0', recovered_usd: '0' })
 let controller: AbortController | null = null
 let sequence = 0
+let detailSequence = 0
 function safeAmount(value: string | number | null | undefined) {
   return value == null ? '—' : String(value)
 }
@@ -280,14 +281,16 @@ function changeTab(next: Tab) {
 function applySearch() { appliedSearch.value = search.value; page.value = 1; void reload() }
 function gotoPage(next: number) { page.value = next; void reload() }
 async function openDetail(id: number) {
+  const requestSeq = ++detailSequence
   detail.value = null;reviews.value=[];detailLoading.value=true;reviewMessage.value=''
   try {
     const [d, history] = await Promise.all([billingCenterAPI.detail(id),billingCenterAPI.reviews(id)])
+    if (requestSeq!==detailSequence) return
     detail.value=d; reviews.value=history
-  } catch { reviewMessage.value=t('billingCenter.failed') }
-  finally { detailLoading.value=false }
+  } catch { if (requestSeq===detailSequence) reviewMessage.value=t('billingCenter.failed') }
+  finally { if (requestSeq===detailSequence) detailLoading.value=false }
 }
-function closeDetail() { detail.value=null;detailLoading.value=false;reviews.value=[] }
+function closeDetail() { detailSequence++; detail.value=null;detailLoading.value=false;reviews.value=[] }
 async function saveReview() {
   if (!detail.value || reviewSaving.value) return
   reviewSaving.value = true; reviewMessage.value = ''
