@@ -1752,3 +1752,48 @@ export async function listBillingReviewHistory(page: number, pageSize = 20, sign
   const { data } = await apiClient.get<BillingCenterPage<BillingCenterReviewHistoryItem>>('/admin/ops/billing/reviews', { params: { page, page_size: pageSize }, signal })
   return data
 }
+
+export type BillingHealthStatus = {
+  state: 'Available' | 'Unknown'
+  state_reason?: string
+  checked_at: string | null
+  window_start: string | null
+  window_end: string | null
+  scanned: number
+  truncated: boolean
+  missing_usage_logs: number | null
+  amount_mismatches: number | null
+  operational_state: 'Available' | 'Unknown'
+  operational_state_reason?: string
+  operational_checked_at: string | null
+  failed_settlements: number | null
+  compensation_backlog: number | null
+  ledger_mismatches: number | null
+  unacknowledged_gap_count: number
+}
+export type BillingLedgerFinding = {
+  account_type: string; account_id: number; field: string
+  opening_amount: string; expected_amount: string; actual_amount: string | null
+}
+export type BillingRecordingGap = {
+  instance_id: string; missed_count: number; acknowledged_count: number
+  first_missed_at: string; last_missed_at: string
+}
+export const billingHealthAPI = {
+  async summary(signal?: AbortSignal): Promise<BillingHealthStatus> {
+    const { data } = await apiClient.get<BillingHealthStatus>('/admin/ops/billing/health', { signal })
+    return data
+  },
+  async ledger(page: number, pageSize: number, signal?: AbortSignal): Promise<BillingCenterPage<BillingLedgerFinding>> {
+    const { data } = await apiClient.get<BillingCenterPage<BillingLedgerFinding>>('/admin/ops/billing/ledger-findings', {
+      params: { page, page_size: pageSize }, signal
+    })
+    return data
+  },
+  async gaps(page: number, pageSize: number, signal?: AbortSignal): Promise<BillingCenterPage<BillingRecordingGap>> {
+    const { data } = await apiClient.get<BillingCenterPage<BillingRecordingGap>>('/admin/ops/billing/recording-gaps', {
+      params: { page, page_size: pageSize }, signal
+    })
+    return data
+  },
+}
