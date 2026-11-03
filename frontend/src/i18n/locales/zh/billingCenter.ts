@@ -84,7 +84,6 @@ export default {
   next: '下一页',
   finance: '财务损益',
   history: '审计历史',
-  reviewState: '复核状态',
   acknowledge: '核查后确认',
   exportPage: '导出当前页 CSV',
   requestedModel: '请求模型',

@@ -44,7 +44,7 @@ func (r *opsRepository) ListBillingCenterFindings(ctx context.Context, f service
     q:=fmt.Sprintf("SELECT %s FROM ops_billing_reconciliation_findings f WHERE %s ORDER BY (f.resolved_at IS NULL) DESC,f.last_seen_at DESC,f.id DESC LIMIT $%d OFFSET $%d",centerFindingColumns,where,len(args)-1,len(args))
     rows,err:=r.db.QueryContext(ctx,q,args...)
     if err!=nil{return nil,err}
-    defer rows.Close()
+    defer func(){_ = rows.Close()}()
     for rows.Next(){x,e:=scanBillingCenterFinding(rows);if e!=nil{return nil,e};result.Items=append(result.Items,x)}
     return result,rows.Err()
 }
@@ -60,7 +60,7 @@ func (r *opsRepository) GetBillingCenterFinding(ctx context.Context,id int64) (*
         WHERE f.id=$1`
     rows,err:=r.db.QueryContext(ctx,q,id)
     if err!=nil{return nil,err}
-    defer rows.Close()
+    defer func(){_ = rows.Close()}()
     if !rows.Next(){if err=rows.Err();err!=nil{return nil,err};return nil,sql.ErrNoRows}
     x:=&service.OpsBillingFindingDetail{}
     var requestCreatedAt sql.NullTime
@@ -97,7 +97,7 @@ func (r *opsRepository) ListBillingCenterOperations(ctx context.Context,f servic
     args=append(args,f.PageSize,(f.Page-1)*f.PageSize)
     q:=fmt.Sprintf(`SELECT o.id,i.id,i.request_id,i.user_id,i.api_key_id,i.operation,o.state,i.error_code,o.attempts,i.created_at,o.checked_at
         %s ORDER BY (o.state='resolved'),i.updated_at DESC,o.id DESC LIMIT $%d OFFSET $%d`,from,len(args)-1,len(args))
-    rows,err:=r.db.QueryContext(ctx,q,args...);if err!=nil{return nil,err};defer rows.Close()
+    rows,err:=r.db.QueryContext(ctx,q,args...);if err!=nil{return nil,err};defer func(){_ = rows.Close()}()
     for rows.Next(){var x service.OpsBillingOperationRow;err=rows.Scan(&x.ID,&x.IntentID,&x.RequestID,&x.UserID,&x.APIKeyID,&x.Operation,&x.State,&x.ErrorCode,&x.Attempts,&x.CreatedAt,&x.CheckedAt);if err!=nil{return nil,err};result.Items=append(result.Items,x)}
     return result,rows.Err()
 }
@@ -123,7 +123,7 @@ func (r *opsRepository) GetBillingCenterSummary(ctx context.Context)(*service.Op
 func (r *opsRepository) ListBillingCenterReviews(ctx context.Context,id int64)([]service.OpsBillingFinancialReview,error){
     rows,err:=r.db.QueryContext(ctx,`SELECT id,finding_id,state,note,evidence_ref,confirmed_loss_usd::text,recovered_usd::text,reviewer_id,created_at
       FROM ops_billing_financial_reviews WHERE finding_id=$1 ORDER BY id DESC LIMIT 100`,id)
-    if err!=nil{return nil,err};defer rows.Close()
+    if err!=nil{return nil,err};defer func(){_ = rows.Close()}()
     out:=[]service.OpsBillingFinancialReview{}
     for rows.Next(){var x service.OpsBillingFinancialReview;err=rows.Scan(&x.ID,&x.FindingID,&x.State,&x.Note,&x.EvidenceRef,&x.ConfirmedLossUSD,&x.RecoveredUSD,&x.ReviewerID,&x.CreatedAt);if err!=nil{return nil,err};out=append(out,x)}
     return out,rows.Err()
@@ -149,7 +149,7 @@ func (r *opsRepository) ListBillingCenterReviewHistory(ctx context.Context,page,
        JOIN ops_billing_reconciliation_findings f ON f.id=r.finding_id
        ORDER BY r.id DESC LIMIT $1 OFFSET $2`,size,(page-1)*size)
     if err!=nil{return nil,err}
-    defer rows.Close()
+    defer func(){_ = rows.Close()}()
     for rows.Next(){
         var x service.OpsBillingReviewHistoryItem
         err=rows.Scan(&x.ID,&x.FindingID,&x.State,&x.Note,&x.EvidenceRef,&x.ConfirmedLossUSD,

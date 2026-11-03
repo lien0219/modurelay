@@ -364,7 +364,7 @@ function exportCurrentPage() {
   const csvEscape=(value: string|number|null|undefined) => {
     const raw=String(value ?? '')
     const safe=/^[=+@\-\t\r]/.test(raw) ? "'"+raw : raw
-    return '"' + safe.replaceAll('"','""') + '"'
+    return '"' + safe.replace(/"/g,'""') + '"'
   }
   const rows: Array<Array<string|number|null|undefined>> =
     tab.value==='findings' ? [

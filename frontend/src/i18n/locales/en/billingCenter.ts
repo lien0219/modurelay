@@ -84,7 +84,6 @@ export default {
   next: 'Next',
   finance: 'Financial impact',
   history: 'Audit history',
-  reviewState: 'Review status',
   acknowledge: 'Acknowledge after review',
   exportPage: 'Export current page CSV',
   requestedModel: 'Requested model',
