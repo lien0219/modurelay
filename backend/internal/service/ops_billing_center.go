@@ -12,6 +12,7 @@ import (
 // The billing center is an optional READ-SIDE projection. It must never write
 // balances, replay settlements, or change deduplication/usage-log semantics.
 type OpsBillingCenterRepository interface {
+	BillingCenterSchemaReady(context.Context) (bool, error)
 	ListBillingCenterFindings(context.Context, OpsBillingFindingFilter) (*OpsBillingFindingPage, error)
 	GetBillingCenterFinding(context.Context, int64) (*OpsBillingFindingDetail, error)
 	ListBillingCenterOperations(context.Context, OpsBillingOperationFilter) (*OpsBillingOperationPage, error)
@@ -320,4 +321,30 @@ func (s *OpsService) ListBillingCenterReviewHistory(ctx context.Context, page, s
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	return repo.ListBillingCenterReviewHistory(ctx, page, size)
+}
+
+
+// Billing center is part of Ops Monitoring and is available by default.
+// No separate feature flag is necessary: migrations are applied at startup.
+// Readiness is measured from the actual PostgreSQL schema, never guessed from
+ // an environment variable or a frontend build version.
+type OpsBillingCenterAvailability struct {
+	Enabled bool   `json:"enabled"`
+	Reason  string `json:"reason,omitempty"`
+}
+func (s *OpsService) GetBillingCenterAvailability(ctx context.Context) (*OpsBillingCenterAvailability, error) {
+	repo, err := s.billingCenterRepo(ctx)
+	if err != nil {
+		return &OpsBillingCenterAvailability{Enabled: false, Reason: "monitoring_unavailable"}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	ready, err := repo.BillingCenterSchemaReady(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !ready {
+		return &OpsBillingCenterAvailability{Enabled: false, Reason: "migration_pending"}, nil
+	}
+	return &OpsBillingCenterAvailability{Enabled: true}, nil
 }

@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 
@@ -14,23 +13,32 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// The capability preflight is always available to authenticated administrators.
-// It lets disabled deployments avoid a cascade of failing detail calls.
+// The center is always enabled when Ops Monitoring and its schema are ready.
 func (h *OpsHandler) GetBillingCenterCapabilities(c *gin.Context) {
-	response.Success(c, gin.H{"enabled": os.Getenv("OPS_BILLING_CENTER_ENABLED") == "true"})
+	availability, err := h.opsService.GetBillingCenterAvailability(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, availability)
 }
 
-// Feature is off by default. Enable after migration/CI/canary verification.
-// Requests on disabled installations do not touch the reconciliation tables.
-func billingCenterEnabled(c *gin.Context) bool {
-	if os.Getenv("OPS_BILLING_CENTER_ENABLED") == "true" {
-		return true
+// Missing migrations return a clear transient status. They never alter the
+// original monitoring/settlement endpoints or cause retry storms in the UI.
+func (h *OpsHandler) billingCenterReady(c *gin.Context) bool {
+	availability, err := h.opsService.GetBillingCenterAvailability(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return false
 	}
-	response.Error(c, http.StatusNotFound, "Billing center disabled")
-	return false
+	if !availability.Enabled {
+		response.Error(c, http.StatusServiceUnavailable, "Billing center is not ready: "+availability.Reason)
+		return false
+	}
+	return true
 }
 func (h *OpsHandler) ListBillingCenterFindings(c *gin.Context) {
-	if !billingCenterEnabled(c) {
+	if !h.billingCenterReady(c) {
 		return
 	}
 	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -54,7 +62,7 @@ func (h *OpsHandler) ListBillingCenterFindings(c *gin.Context) {
 	response.Success(c, result)
 }
 func (h *OpsHandler) GetBillingCenterFinding(c *gin.Context) {
-	if !billingCenterEnabled(c) {
+	if !h.billingCenterReady(c) {
 		return
 	}
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -74,7 +82,7 @@ func (h *OpsHandler) GetBillingCenterFinding(c *gin.Context) {
 	response.Success(c, result)
 }
 func (h *OpsHandler) ListBillingCenterOperations(c *gin.Context) {
-	if !billingCenterEnabled(c) {
+	if !h.billingCenterReady(c) {
 		return
 	}
 	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -98,7 +106,7 @@ func (h *OpsHandler) ListBillingCenterOperations(c *gin.Context) {
 	response.Success(c, result)
 }
 func (h *OpsHandler) GetBillingCenterSummary(c *gin.Context) {
-	if !billingCenterEnabled(c) {
+	if !h.billingCenterReady(c) {
 		return
 	}
 	result, err := h.opsService.GetBillingCenterSummary(c.Request.Context())
@@ -109,7 +117,7 @@ func (h *OpsHandler) GetBillingCenterSummary(c *gin.Context) {
 	response.Success(c, result)
 }
 func (h *OpsHandler) ListBillingCenterReviews(c *gin.Context) {
-	if !billingCenterEnabled(c) {
+	if !h.billingCenterReady(c) {
 		return
 	}
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -125,7 +133,7 @@ func (h *OpsHandler) ListBillingCenterReviews(c *gin.Context) {
 	response.Success(c, result)
 }
 func (h *OpsHandler) RecordBillingCenterReview(c *gin.Context) {
-	if !billingCenterEnabled(c) {
+	if !h.billingCenterReady(c) {
 		return
 	}
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -159,7 +167,7 @@ func (h *OpsHandler) RecordBillingCenterReview(c *gin.Context) {
 }
 
 func (h *OpsHandler) ListBillingCenterReviewHistory(c *gin.Context) {
-	if !billingCenterEnabled(c) {
+	if !h.billingCenterReady(c) {
 		return
 	}
 	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))

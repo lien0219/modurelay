@@ -16,7 +16,7 @@
 1. PostgreSQL 备份及迁移预演。执行迁移 288_ops_billing_center.sql 创建附加式审计表，以及 289_ops_billing_center_indexes_notx.sql 使用 CONCURRENTLY 构建索引。无需变更计费触发器或历史账目。
 2. 全量 Go、前端、数据库集成与安全 CI 通过。特别关注已有账务幂等、Usage Log、运营监控和旧版页面测试。
 3. 在与生产一致的 K8s/PG 测试环境核查不同规模查询耗时、索引计划及连接池压力；测试数据库必须是隔离的可丢弃实例，不能使用生产 DSN。设置 MODURELAY_MONITORING_TEST_DSN 可以运行 PostgreSQL 集成测试。
-4. 保持 OPS_ENABLED=true 和 OPS_METRICS_ENABLED=true，然后在灰度 Pod 上设置 OPS_BILLING_CENTER_ENABLED=true。此开关默认关闭；建议先灰度，再全量启用。新页面：/admin/ops/billing。未启用的 API 返回 404，不会访问新数据库表。
+4. 保持 OPS_ENABLED=true 和 OPS_METRICS_ENABLED=true，计费对账中心默认启用，无需 OPS_BILLING_CENTER_ENABLED 环境变量；迁移未就绪时能力接口返回 migration_pending，明细接口返回 503，不影响原运维监控。仍建议先灰度，再全量升级。新页面：/admin/ops/billing。未启用的 API 返回 404，不会访问新数据库表。
 5. 验证指标覆盖时间和快照新鲜度：过期/不完整时状态为 Unknown，不能视作 0 异常。与现有 ops_billing_reconciliation heartbeat 联动监控。
 
 ## 回归验收样例
@@ -34,7 +34,7 @@
 
 若出现性能或数据异常：
 
-1. 优先将所有 Pod 上的 OPS_BILLING_CENTER_ENABLED 设回 false，保留原有 /admin/ops/monitoring/billing 接口和计费逻辑。
+1. 回退新前端/后端镜像至上一个已验证版本，保留原有 /admin/ops/monitoring/billing 接口和计费逻辑；无需设置计费中心环境变量。
 2. 回退新前端镜像/功能入口。保留审计表和数据库索引以便调查；不要删除或清空审计、余额及结算证据表。
 3. 对比原有计费、余额、Usage Log、请求延迟及监控覆盖状态，确认恢复后再决定是否重试灰度。
 4. 不要依靠人工已确认按钮执行余额修复；必要退款/追收须由既有独立授权流程完成并留存凭证。

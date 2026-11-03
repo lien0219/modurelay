@@ -264,3 +264,21 @@ func (r *opsRepository) ListBillingCenterReviewHistory(ctx context.Context, page
 	}
 	return result, rows.Err()
 }
+
+// BillingCenterSchemaReady is a constant-cost, read-only probe. The migration
+// runner applies embedded SQL at startup; on mismatched/degraded deployments
+// the handler returns a single actionable 503 instead of repeated 404s.
+func (r *opsRepository) BillingCenterSchemaReady(ctx context.Context) (bool, error) {
+	var ready bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT to_regclass('ops_billing_financial_reviews') IS NOT NULL
+		AND to_regclass('ops_billing_reconciliation_findings') IS NOT NULL
+		AND to_regclass('ops_billing_reconciliation_snapshot') IS NOT NULL
+		AND to_regclass('ops_billing_recording_gaps') IS NOT NULL
+		AND to_regclass('ops_billing_compensation_outbox') IS NOT NULL
+		AND to_regclass('ops_billing_intents') IS NOT NULL
+		AND to_regclass('usage_billing_dedup') IS NOT NULL
+		AND to_regclass('usage_logs') IS NOT NULL
+	`).Scan(&ready)
+	return ready, err
+}
