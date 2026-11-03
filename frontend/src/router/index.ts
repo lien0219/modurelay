@@ -640,6 +640,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/ops/billing',
+    name: 'AdminBillingCenter',
+    component: () => import('@/views/admin/ops/BillingCenterView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Billing Reconciliation',
+      titleKey: 'billingCenter.title'
+    }
+  },
+  {
     path: '/admin/ops',
     name: 'AdminOps',
     component: () => import('@/views/admin/ops/OpsDashboard.vue'),
