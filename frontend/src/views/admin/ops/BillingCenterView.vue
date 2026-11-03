@@ -7,7 +7,7 @@
             <h1 class="billing-heading">{{ t('billingCenter.title') }}</h1>
           </div>
           <div class="billing-actions">
-            <button v-if="tab==='findings'||tab==='operations'||tab==='history'" class="btn btn-secondary btn-sm" type="button" :disabled="loading||unavailable" @click="exportCurrentPage">{{ t('billingCenter.exportPage') }}</button>
+            <button v-if="tab==='findings'||tab==='operations'||tab==='history'" class="btn btn-secondary btn-sm" type="button" :disabled="!canExportCurrentPage" :title="canExportCurrentPage ? t('billingCenter.exportScope') : t('billingCenter.exportUnavailable')" @click="exportCurrentPage">{{ t('billingCenter.exportPage') }}</button>
             <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="refreshPage"><span aria-hidden="true">↻</span> {{ t('billingCenter.refresh') }}</button>
           </div>
         </div>
@@ -28,6 +28,7 @@
         </div>
         <router-link to="/admin/ops" class="btn btn-secondary btn-sm">{{ t('billingCenter.opsOverview') }}</router-link>
       </section>
+      <div v-if="exportError" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300" role="alert">{{ t('billingCenter.exportFailed') }}</div>
       <div v-if="error" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300" role="alert">
         {{ t('billingCenter.failed') }}
       </div>
@@ -219,6 +220,10 @@ import { useI18n } from 'vue-i18n'
 import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary } from '@/api/admin/ops'
 import BillingMonitoringHealth from './BillingMonitoringHealth.vue'
 import Pagination from '@/components/common/Pagination.vue'
+import {
+  billingCsvFilename, buildBillingCurrentPageCsv,
+  type BillingExportContext, type BillingExportView,
+} from './billingCsvExport'
 
 const { t } = useI18n()
 const metricMarks = ['!', '≈', '∑', 'USD', '+', '−']
@@ -241,6 +246,10 @@ const loading = ref(false)
 const unavailable = ref(false)
 const capabilityState = ref<'unchecked' | 'enabled' | 'disabled' | 'outdated'>('unchecked')
 const error = ref(false)
+const exportError = ref(false)
+const loadedPageKey = ref('')
+const loadedAt = ref('')
+const lastPageReady = ref(false)
 const summary = ref<BillingCenterSummary | null>(null)
 const healthRefreshToken = ref(0)
 const findings = ref<BillingCenterPage<BillingCenterFinding>>({ items: [], total: 0, page: 1, page_size: pageSize.value })
@@ -270,6 +279,18 @@ const stats = computed(() => [
   { label: t('billingCenter.titleOutstanding'), value: summary.value?.manually_unrecovered_loss_usd ?? '—' }
 ])
 const count = computed(() => tab.value==='findings' ? findings.value.total : tab.value==='history' ? history.value.total : operations.value.total)
+const currentPageKey = computed(() =>
+  JSON.stringify([tab.value, page.value, pageSize.value, state.value,
+    tab.value === 'findings' ? kind.value : '', appliedSearch.value])
+)
+const currentRows = computed(() => tab.value === 'findings' ? findings.value.items
+  : tab.value === 'operations' ? operations.value.items
+  : tab.value === 'history' ? history.value.items : [])
+const canExportCurrentPage = computed(() =>
+  !loading.value && !error.value && !unavailable.value &&
+  lastPageReady.value && loadedPageKey.value === currentPageKey.value &&
+  currentRows.value.length > 0 && currentRows.value.length <= pageSize.value
+)
 const detailFields = computed(() => {
   const d = detail.value
   if (!d) return []
@@ -316,6 +337,10 @@ async function reload() {
   controller = new AbortController()
   const signal = controller.signal
   error.value = false
+  exportError.value = false
+  loadedPageKey.value = ''
+  lastPageReady.value = false
+  const requestedKey = currentPageKey.value
   loading.value = true
   try {
     // Capability preflight avoids requests against unmigrated or older backends.
@@ -347,6 +372,16 @@ async function reload() {
     else if (tab.value==='operations') operations.value = pageData as BillingCenterPage<BillingCenterOperation>
     else if (tab.value==='history') history.value = pageData as BillingCenterPage<BillingCenterReviewHistoryItem>
     unavailable.value = false
+    if ((tab.value === 'findings' || tab.value === 'operations' || tab.value === 'history') &&
+        requestedKey === currentPageKey.value && pageData != null) {
+      const data = pageData as BillingCenterPage<BillingCenterFinding>
+      if (data.page === page.value && data.page_size === pageSize.value &&
+          Number.isSafeInteger(data.total) && data.total >= data.items.length) {
+        loadedPageKey.value = requestedKey
+        loadedAt.value = new Date().toISOString()
+        lastPageReady.value = true
+      }
+    }
   } catch (err: unknown) {
     if (signal.aborted || seq!==sequence) return
     const httpError = err as { response?: { status?: number } }
@@ -369,27 +404,39 @@ async function recheckOperation(id: number) {
   finally { pendingOperation.value=null }
 }
 function exportCurrentPage() {
-  const csvEscape=(value: string|number|null|undefined) => {
-    const raw=String(value ?? '')
-    const safe=/^[=+@\-\t\r]/.test(raw) ? "'"+raw : raw
-    return '"' + safe.replace(/"/g,'""') + '"'
+  if (!canExportCurrentPage.value) return
+  const viewName = tab.value
+  if (viewName !== 'findings' && viewName !== 'operations' && viewName !== 'history') return
+  exportError.value = false
+  const exportedAt = new Date().toISOString()
+  const context: BillingExportContext = {
+    page: page.value, pageSize: pageSize.value, total: count.value,
+    fetchedAt: loadedAt.value, exportedAt, state: viewName === 'history' ? 'all' : state.value,
+    kind: viewName === 'findings' ? kind.value : 'all',
+    requestId: viewName === 'history' ? '' : appliedSearch.value,
   }
-  const rows: Array<Array<string|number|null|undefined>> =
-    tab.value==='findings' ? [
-      ['Request ID','Settlement ID','Type','Classification','Expected USD','Usage USD','Difference USD','Resolved'],
-      ...findings.value.items.map(x=>[x.request_id,x.settlement_id,x.kind,x.classification,x.expected_cost,x.actual_cost,x.difference,x.resolved_at])
-    ] : tab.value==='operations' ? [
-      ['Request ID','Operation','State','Error Code','Attempts','Created'],
-      ...operations.value.items.map(x=>[x.request_id,x.operation,x.state,x.error_code,x.attempts,x.created_at])
-    ] : [
-      ['Request ID','Settlement ID','State','Reviewer ID','Confirmed Loss USD','Recovered USD','Created'],
-      ...history.value.items.map(x=>[x.request_id,x.settlement_id,x.state,x.reviewer_id,x.confirmed_loss_usd,x.recovered_usd,x.created_at])
-    ]
-  const csv='\uFEFF'+rows.map(row=>row.map(csvEscape).join(',')).join('\r\n')
-  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
-  const link=document.createElement('a')
-  link.href=url;link.download='modurelay-billing-'+tab.value+'-page-'+page.value+'.csv'
-  document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url)
+  try {
+    const rows = viewName === 'findings' ? findings.value.items
+      : viewName === 'operations' ? operations.value.items
+      : history.value.items
+    // The data and filters have already been verified against the active page.
+    const csv = buildBillingCurrentPageCsv(viewName as BillingExportView, rows, context)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = billingCsvFilename(viewName, page.value, exportedAt)
+    document.body.appendChild(link)
+    try {
+      link.click()
+    } finally {
+      link.remove()
+      // Revoking synchronously can interrupt some browsers' downloads.
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000)
+    }
+  } catch {
+    exportError.value = true
+  }
 }
 function refreshPage() {
   if (tab.value === 'health' && !unavailable.value) healthRefreshToken.value++
