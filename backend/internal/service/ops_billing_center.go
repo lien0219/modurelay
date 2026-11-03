@@ -126,7 +126,7 @@ type OpsBillingFinancialReview struct {
 }
 
 func NormalizeBillingCenterPage(page, pageSize int) (int, int, error) {
-	if page < 0 || pageSize < 0 || page > 1000 {
+	if page < 0 || pageSize < 0 {
 		return 0, 0, errors.New("invalid pagination")
 	}
 	if page == 0 {
@@ -137,6 +137,10 @@ func NormalizeBillingCenterPage(page, pageSize int) (int, int, error) {
 	}
 	if pageSize > 100 {
 		pageSize = 100
+	}
+	// Do not silently cap history at page 1000; only reject integer overflow.
+	if page > 1 && page-1 > int(^uint(0)>>1)/pageSize {
+		return 0, 0, errors.New("pagination offset overflow")
 	}
 	return page, pageSize, nil
 }
