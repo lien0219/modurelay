@@ -99,6 +99,12 @@ export function buildBillingCurrentPageCsv(
     throw new Error('Invalid billing page metadata')
   }
   const table = billingCsvTable(view, data)
+  // JSON integers beyond 2^53 can already be rounded by the browser.
+  // Reject, rather than export a plausible-looking but incorrect ledger ID.
+  if (table.rows.some(row => row.some(cell =>
+    typeof cell === 'number' && !Number.isSafeInteger(cell)))) {
+    throw new Error('Unsafe numeric billing identifier')
+  }
   const exported = billingCsvIsoDate(context.exportedAt)
   const fetched = billingCsvIsoDate(context.fetchedAt)
   if (!exported || !fetched) throw new Error('Invalid export timestamps')

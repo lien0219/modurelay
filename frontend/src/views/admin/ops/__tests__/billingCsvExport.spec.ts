@@ -59,6 +59,10 @@ describe('billing CSV export snapshots', () => {
     expect(() => buildBillingCurrentPageCsv('findings', [finding], {...context,page:3})).toThrow()
     expect(() => buildBillingCurrentPageCsv('findings', [finding], {...context,total:0})).toThrow()
   })
+  it('refuses to silently round unsafe 64-bit JSON identifiers', () => {
+    expect(() => buildBillingCurrentPageCsv('findings',
+      [{ ...finding, settlement_id: Number.MAX_SAFE_INTEGER + 1 }], context)).toThrow('Unsafe')
+  })
   it('uses collision-resistant UTC-stamped names', () => {
     expect(billingCsvFilename('findings', 2, now)).toBe('modurelay-billing-findings-page-2-20261104_001000000Z.csv')
   })
