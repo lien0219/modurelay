@@ -49,7 +49,7 @@ export function billingCsvIsoDate(value: string | null | undefined): string {
 }
 
 function billingCsvTable(view: BillingExportView,
-  data: BillingCenterFinding[] | BillingCenterOperation[] | BillingCenterReviewHistoryItem[],
+  data: BillingData[BillingExportView][],
 ): ExportTable {
   if (view === 'findings') return {
     headers: ['Finding ID','Request ID','Settlement ID','Anomaly Type','Classification',
