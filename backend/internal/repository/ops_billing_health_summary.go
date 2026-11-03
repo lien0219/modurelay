@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"database/sql"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
