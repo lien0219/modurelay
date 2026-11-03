@@ -1,12 +1,10 @@
 <template>
   <div>
-    <div class="billing-workspace mx-auto max-w-[1700px] space-y-5 pb-10">
+    <div class="billing-workspace w-full min-w-0 max-w-none space-y-4 pb-8">
       <header class="billing-hero">
         <div class="billing-hero-top">
           <div class="min-w-0">
-            <p class="billing-eyebrow">{{ t('billingCenter.workspace') }}</p>
             <h1 class="billing-heading">{{ t('billingCenter.title') }}</h1>
-            <p class="billing-subtitle">{{ t('billingCenter.subtitle') }}</p>
           </div>
           <div class="billing-actions">
             <button v-if="tab==='findings'||tab==='operations'||tab==='history'" class="btn btn-secondary btn-sm" type="button" :disabled="loading||unavailable" @click="exportCurrentPage">{{ t('billingCenter.exportPage') }}</button>
@@ -19,7 +17,6 @@
             {{ loading ? t('common.loading') : capabilityState === 'enabled' ? t('billingCenter.available') : t('billingCenter.checking') }}
           </span>
           <span class="billing-status-time">{{ t('billingCenter.lastReconciled') }}: {{ formatTime(summary?.checked_at) }}</span>
-          <span class="billing-hero-safety">{{ t('billingCenter.safeNotice') }}</span>
         </div>
       </header>
       <section v-if="unavailable" class="billing-unavailable" role="status">
@@ -31,10 +28,7 @@
         </div>
         <router-link to="/admin/ops" class="btn btn-secondary btn-sm">{{ t('billingCenter.opsOverview') }}</router-link>
       </section>
-      <div v-if="unavailable" class="billing-health-fallback mt-4">
-        <OpsBillingHealth class="billing-health-detail" />
-      </div>
-      <div v-else-if="error" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300" role="alert">
+      <div v-if="error" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300" role="alert">
         {{ t('billingCenter.failed') }}
       </div>
       <template v-if="!unavailable">
@@ -45,14 +39,12 @@
               <span class="billing-metric-mark" aria-hidden="true">{{ metricMarks[index] }}</span>
             </div>
             <div class="billing-metric-value" :aria-busy="loading">{{ loading && summary==null ? '…' : stat.value }}</div>
-            <div class="billing-metric-foot">{{ metricFootnotes[index] }}</div>
           </div>
         </div>
         <div class="billing-table-card">
           <div class="billing-section-top">
             <div>
               <h2 class="billing-section-title">{{ t('billingCenter.exploreTitle') }}</h2>
-              <p class="billing-section-subtitle">{{ t('billingCenter.exploreSubtitle') }}</p>
             </div>
             <span class="billing-record-count" v-if="tab!=='finance' && tab!=='health'">{{ count }} {{ t('billingCenter.records') }}</span>
           </div>
@@ -96,7 +88,7 @@
                   <td class="p-3 whitespace-nowrap text-xs">{{ formatTime(item.last_seen_at) }}</td>
                   <td class="p-3 text-xs"><span class="billing-classification" :class="item.resolved_at ? 'billing-classification--good' : 'billing-classification--warning'">{{ item.resolved_at ? t('billingCenter.resolved') : t('billingCenter.open') }}</span></td>
                 </tr>
-                <tr v-if="!loading && findings.items.length===0"><td colspan="7" class="billing-table-empty"><strong>{{ t('billingCenter.noData') }}</strong><span>{{ t('billingCenter.emptyHint') }}</span></td></tr>
+                <tr v-if="!loading && findings.items.length===0"><td colspan="7" class="billing-table-empty"><strong>{{ t('billingCenter.noData') }}</strong></td></tr>
               </tbody>
             </table>
           </div>
@@ -122,7 +114,7 @@
                     <span v-else>—</span>
                   </td>
                 </tr>
-                <tr v-if="!loading && operations.items.length===0"><td colspan="7" class="billing-table-empty"><strong>{{ t('billingCenter.noData') }}</strong><span>{{ t('billingCenter.emptyHint') }}</span></td></tr>
+                <tr v-if="!loading && operations.items.length===0"><td colspan="7" class="billing-table-empty"><strong>{{ t('billingCenter.noData') }}</strong></td></tr>
               </tbody>
             </table>
           </div>
@@ -142,7 +134,7 @@
                   <td class="p-3">{{ item.reviewer_id }}</td>
                   <td class="p-3 whitespace-nowrap">{{ formatTime(item.created_at) }}</td>
                 </tr>
-                <tr v-if="!loading && history.items.length===0"><td colspan="6" class="billing-table-empty"><strong>{{ t('billingCenter.noData') }}</strong><span>{{ t('billingCenter.emptyHint') }}</span></td></tr>
+                <tr v-if="!loading && history.items.length===0"><td colspan="6" class="billing-table-empty"><strong>{{ t('billingCenter.noData') }}</strong></td></tr>
               </tbody>
             </table>
           </div>
@@ -159,20 +151,13 @@
               <p class="text-xs text-gray-500">{{ t('billingCenter.titleOutstanding') }}</p>
               <p class="mt-2 text-xl font-semibold tabular-nums">{{ summary?.manually_unrecovered_loss_usd ?? '—' }} USD</p>
             </div>
-            <p class="md:col-span-3 text-sm text-gray-500">{{ t('billingCenter.reviewHelp') }}</p>
           </div>
           <div v-else-if="tab==='health'" class="billing-health-wrap p-4">
-            <OpsBillingHealth class="billing-health-detail" :refresh-token="healthRefreshToken" />
+            <BillingMonitoringHealth :refresh-token="healthRefreshToken" />
           </div>
-          <div v-if="tab!=='health' && tab!=='finance'" class="flex items-center justify-between border-t border-gray-200 p-3 text-sm dark:border-dark-600">
-            <span class="text-gray-500">{{ count }} · {{ t('billingCenter.page') }} {{ page }} / {{ maxPage }}</span>
-            <div class="flex gap-2">
-              <button class="btn btn-secondary btn-sm" type="button" :disabled="page<=1||loading" @click="gotoPage(page-1)">{{ t('billingCenter.prev') }}</button>
-              <button class="btn btn-secondary btn-sm" type="button" :disabled="page>=maxPage||loading" @click="gotoPage(page+1)">{{ t('billingCenter.next') }}</button>
-            </div>
-          </div>
+          <Pagination v-if="tab!=='health' && tab!=='finance'" :page="page" :page-size="pageSize" :total="count"
+            @update:page="gotoPage" @update:pageSize="changePageSize" />
         </div>
-        <div class="billing-footnote"><span aria-hidden="true">ⓘ</span><p>{{ t('billingCenter.lossDisclaimer') }}</p></div>
       </template>
       <div v-if="detail || detailLoading" class="fixed inset-0 z-[90] flex justify-end bg-black/45" @click.self="closeDetail">
         <section role="dialog" aria-modal="true" :aria-label="t('billingCenter.view')" class="h-full w-full max-w-2xl overflow-y-auto bg-white p-5 shadow-xl dark:bg-dark-800">
@@ -232,7 +217,8 @@
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary } from '@/api/admin/ops'
-import OpsBillingHealth from './components/OpsBillingHealth.vue'
+import BillingMonitoringHealth from './BillingMonitoringHealth.vue'
+import Pagination from '@/components/common/Pagination.vue'
 
 const { t } = useI18n()
 const metricMarks = ['!', '≈', '∑', 'USD', '+', '−']
@@ -250,15 +236,15 @@ const kind = ref('all')
 const search = ref('')
 const appliedSearch = ref('')
 const page = ref(1)
-const pageSize = 20
+const pageSize = ref(20)
 const loading = ref(false)
 const unavailable = ref(false)
 const capabilityState = ref<'unchecked' | 'enabled' | 'disabled' | 'outdated'>('unchecked')
 const error = ref(false)
 const summary = ref<BillingCenterSummary | null>(null)
 const healthRefreshToken = ref(0)
-const findings = ref<BillingCenterPage<BillingCenterFinding>>({ items: [], total: 0, page: 1, page_size: pageSize })
-const operations = ref<BillingCenterPage<BillingCenterOperation>>({ items: [], total: 0, page: 1, page_size: pageSize })
+const findings = ref<BillingCenterPage<BillingCenterFinding>>({ items: [], total: 0, page: 1, page_size: pageSize.value })
+const operations = ref<BillingCenterPage<BillingCenterOperation>>({ items: [], total: 0, page: 1, page_size: pageSize.value })
 const history = ref<BillingCenterPage<BillingCenterReviewHistoryItem>>({items: [], total: 0, page: 1, page_size: pageSize})
 const operationNotes = reactive<Record<number, string>>({})
 const pendingOperation = ref<number | null>(null)
@@ -275,14 +261,6 @@ function safeAmount(value: string | number | null | undefined) {
   return value == null ? '—' : String(value)
 }
 function formatTime(value?: string | null) { return value ? new Date(value).toLocaleString() : '—' }
-const metricFootnotes = computed(() => [
-  t('billingCenter.metricHintMismatch'),
-  t('billingCenter.metricHintMicro'),
-  t('billingCenter.metricHintGap'),
-  t('billingCenter.metricHintLoss'),
-  t('billingCenter.metricHintRecovery'),
-  t('billingCenter.metricHintOutstanding')
-])
 const stats = computed(() => [
   { label: t('billingCenter.titleIssues'), value: safeAmount(summary.value?.amount_mismatches) },
   { label: t('billingCenter.titleMicro'), value: safeAmount(summary.value?.micro_variances) },
@@ -292,7 +270,6 @@ const stats = computed(() => [
   { label: t('billingCenter.titleOutstanding'), value: summary.value?.manually_unrecovered_loss_usd ?? '—' }
 ])
 const count = computed(() => tab.value==='findings' ? findings.value.total : tab.value==='history' ? history.value.total : operations.value.total)
-const maxPage = computed(() => Math.max(1, Math.ceil(count.value/pageSize)))
 const detailFields = computed(() => {
   const d = detail.value
   if (!d) return []
@@ -341,8 +318,7 @@ async function reload() {
   error.value = false
   loading.value = true
   try {
-    // One backend capability request first; never fan out into multiple 404s
-    // when the schema is not ready or the UI is newer than the running backend.
+    // Capability preflight avoids requests against unmigrated or older backends.
     if (capabilityState.value !== 'enabled') {
       const capabilities = await billingCenterAPI.capabilities(signal)
       if (signal.aborted || seq !== sequence) return
@@ -358,11 +334,11 @@ async function reload() {
     const [newSummary, pageData] = await Promise.all([
       billingCenterAPI.summary(signal),
       tab.value === 'findings'
-        ? billingCenterAPI.findings({page:page.value,page_size:pageSize,state:state.value,kind:kind.value,request_id:appliedSearch.value},signal)
+        ? billingCenterAPI.findings({page:page.value,page_size:pageSize.value,state:state.value,kind:kind.value,request_id:appliedSearch.value},signal)
         : tab.value === 'operations'
-          ? billingCenterAPI.operations({page:page.value,page_size:pageSize,state:state.value,request_id:appliedSearch.value},signal)
+          ? billingCenterAPI.operations({page:page.value,page_size:pageSize.value,state:state.value,request_id:appliedSearch.value},signal)
           : tab.value === 'history'
-            ? listBillingReviewHistory(page.value, pageSize, signal)
+            ? listBillingReviewHistory(page.value, pageSize.value, signal)
             : Promise.resolve(null)
     ])
     if (signal.aborted || seq!==sequence) return
@@ -424,7 +400,8 @@ function changeTab(next: Tab) {
   void reload()
 }
 function applySearch() { appliedSearch.value = search.value; page.value = 1; void reload() }
-function gotoPage(next: number) { page.value = next; void reload() }
+function gotoPage(next: number) { if (next===page.value) return; page.value = next; void reload() }
+function changePageSize(size: number) { pageSize.value = size; page.value=1; void reload() }
 async function openDetail(id: number) {
   const requestSeq = ++detailSequence
   Object.assign(review, { state: 'needs_review', note: '', evidence_ref: '', confirmed_loss_usd: '0', recovered_usd: '0' })
@@ -537,4 +514,10 @@ onBeforeUnmount(() => { controller?.abort();sequence++ })
   background: transparent;
 }
 .billing-health-fallback { border-radius: 14px; overflow: hidden; }
+.billing-hero { padding: 16px 20px; }
+.billing-status-line { padding-top: 12px; margin-top: 12px; }
+.billing-metric { padding: 14px 16px; }
+.billing-metric-value { margin-top: 8px; }
+.billing-section-top { padding: 16px 20px 12px; }
+.billing-table-wrap { min-height: 170px; }
 </style>
