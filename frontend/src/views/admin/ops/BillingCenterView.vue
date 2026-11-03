@@ -245,7 +245,7 @@ import { useI18n } from 'vue-i18n'
 import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary, type OpsBillingHealth } from '@/api/admin/ops'
 
 const { t } = useI18n()
-const metricMarks = ['!', '≈', '∑', '
+const metricMarks = ['!', '≈', '∑', 'USD', '+', '−']
 type Tab = 'findings' | 'operations' | 'finance' | 'history' | 'health'
 const tabs = computed((): Array<{ key: Tab; title: string }> => [
   { key: 'findings', title: t('billingCenter.findings') },
