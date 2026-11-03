@@ -107,7 +107,9 @@ func (s *OpsService) GetBillingCenterHealth(ctx context.Context) (*OpsBillingCen
 		result.State = "Unknown"
 		result.MissingUsageLogs, result.AmountMismatches = nil, nil
 	}
-	result.OperationalReason = billingSnapshotReason(result.OperationalCheckedAt, now)
+	if reason := billingSnapshotReason(result.OperationalCheckedAt, now); reason != "" {
+		result.OperationalReason = reason
+	}
 	if result.OperationalReason == "" && result.UnacknowledgedGapCount > 0 {
 		result.OperationalReason = "recording_gap"
 	}
