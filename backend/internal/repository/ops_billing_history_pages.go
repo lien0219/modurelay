@@ -53,8 +53,8 @@ func (r *opsRepository) ListBillingCenterRecordingGaps(ctx context.Context, page
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var item service.OpsBillingRecordingGap
-		if err := rows.Scan(&item.InstanceID,&item.MissedCount,&item.AcknowledgedCount,
-			&item.FirstMissedAt,&item.LastMissedAt); err != nil {
+		if err := rows.Scan(&item.InstanceID, &item.MissedCount, &item.AcknowledgedCount,
+			&item.FirstMissedAt, &item.LastMissedAt); err != nil {
 			return nil, err
 		}
 		out.Items = append(out.Items, item)

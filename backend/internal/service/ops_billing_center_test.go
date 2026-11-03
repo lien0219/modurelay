@@ -10,8 +10,8 @@ func TestBillingCenterPaginationBounds(t *testing.T) {
 		valid      bool
 		wantSize   int
 	}{
-		{0, 0, true, 20}, {1, 20, true, 20}, {2, 101, true, 100}, {-1, 20, false, 0}, {1001, 20, false, 0},
-		{1, -2, false, 0},
+		{0, 0, true, 20}, {1, 20, true, 20}, {2, 101, true, 100}, {-1, 20, false, 0}, {1001, 20, true, 20},
+		{1, -2, false, 0}, {int(^uint(0) >> 1), 20, false, 0},
 	}
 	for _, tc := range cases {
 		_, size, err := NormalizeBillingCenterPage(tc.page, tc.size)

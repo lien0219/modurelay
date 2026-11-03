@@ -23,7 +23,7 @@ type OpsBillingLedgerPage struct {
 type OpsBillingGapPage struct {
 	Items    []OpsBillingRecordingGap `json:"items"`
 	Total    int64                    `json:"total"`
-	Page     int                     `json:"page"`
+	Page     int                    `json:"page"`
 	PageSize int                     `json:"page_size"`
 }
 
