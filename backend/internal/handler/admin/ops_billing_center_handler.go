@@ -15,9 +15,9 @@ import (
 )
 
 // The capability preflight is always available to authenticated administrators.
- // It lets disabled and older deployments avoid a cascade of failing detail calls.
+// It lets disabled deployments avoid a cascade of failing detail calls.
 func (h *OpsHandler) GetBillingCenterCapabilities(c *gin.Context) {
-    response.Success(c, gin.H{"enabled": os.Getenv("OPS_BILLING_CENTER_ENABLED") == "true"})
+	response.Success(c, gin.H{"enabled": os.Getenv("OPS_BILLING_CENTER_ENABLED") == "true"})
 }
 
 // Feature is off by default. Enable after migration/CI/canary verification.
