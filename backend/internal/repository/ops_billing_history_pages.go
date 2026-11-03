@@ -34,6 +34,7 @@ func (r *opsRepository) ListBillingCenterLedgerFindings(ctx context.Context, pag
 	}
 	return out, rows.Err()
 }
+
 func (r *opsRepository) ListBillingCenterRecordingGaps(ctx context.Context, page, size int) (*service.OpsBillingGapPage, error) {
 	out := &service.OpsBillingGapPage{
 		Items: []service.OpsBillingRecordingGap{}, Page: page, PageSize: size,

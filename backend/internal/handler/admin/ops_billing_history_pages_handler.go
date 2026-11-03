@@ -40,6 +40,7 @@ func (h *OpsHandler) ListBillingCenterLedgerFindings(c *gin.Context) {
 	}
 	response.Success(c, result)
 }
+
 func (h *OpsHandler) ListBillingCenterRecordingGaps(c *gin.Context) {
 	if !h.billingCenterReady(c) {
 		return
@@ -55,7 +56,6 @@ func (h *OpsHandler) ListBillingCenterRecordingGaps(c *gin.Context) {
 	}
 	response.Success(c, result)
 }
-
 
 func (h *OpsHandler) GetBillingCenterHealth(c *gin.Context) {
 	if !h.billingCenterReady(c) {

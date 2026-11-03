@@ -22,7 +22,7 @@ type OpsBillingLedgerPage struct {
 }
 type OpsBillingGapPage struct {
 	Items    []OpsBillingRecordingGap `json:"items"`
-	Total    int64                   `json:"total"`
+	Total    int64                    `json:"total"`
 	Page     int                     `json:"page"`
 	PageSize int                     `json:"page_size"`
 }
@@ -38,6 +38,7 @@ func (s *OpsService) billingHistoryRepository(ctx context.Context) (OpsBillingHi
 	}
 	return pager, nil
 }
+
 func (s *OpsService) ListBillingCenterLedgerFindings(ctx context.Context, page, size int) (*OpsBillingLedgerPage, error) {
 	page, size, err := NormalizeBillingCenterPage(page, size)
 	if err != nil {
@@ -51,6 +52,7 @@ func (s *OpsService) ListBillingCenterLedgerFindings(ctx context.Context, page, 
 	defer cancel()
 	return repo.ListBillingCenterLedgerFindings(ctx, page, size)
 }
+
 func (s *OpsService) ListBillingCenterRecordingGaps(ctx context.Context, page, size int) (*OpsBillingGapPage, error) {
 	page, size, err := NormalizeBillingCenterPage(page, size)
 	if err != nil {
@@ -65,12 +67,11 @@ func (s *OpsService) ListBillingCenterRecordingGaps(ctx context.Context, page, s
 	return repo.ListBillingCenterRecordingGaps(ctx, page, size)
 }
 
-
 // OpsBillingCenterHealth is an inexpensive, bounded summary. It does not
 // materialize the legacy history arrays, which were limited to 100 entries.
 type OpsBillingCenterHealth struct {
-	State                  string    `json:"state"`
-	StateReason            string    `json:"state_reason,omitempty"`
+	State                  string     `json:"state"`
+	StateReason            string     `json:"state_reason,omitempty"`
 	CheckedAt              *time.Time `json:"checked_at"`
 	WindowStart            *time.Time `json:"window_start"`
 	WindowEnd              *time.Time `json:"window_end"`
@@ -86,6 +87,7 @@ type OpsBillingCenterHealth struct {
 	LedgerMismatches       *int64     `json:"ledger_mismatches"`
 	UnacknowledgedGapCount int64      `json:"unacknowledged_gap_count"`
 }
+
 func (s *OpsService) GetBillingCenterHealth(ctx context.Context) (*OpsBillingCenterHealth, error) {
 	repo, err := s.billingHistoryRepository(ctx)
 	if err != nil {
