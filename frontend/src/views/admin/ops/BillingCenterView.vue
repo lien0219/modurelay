@@ -7,7 +7,10 @@
           <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">{{ t('billingCenter.title') }}</h1>
           <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('billingCenter.subtitle') }}</p>
         </div>
-        <button class="btn btn-secondary" type="button" :disabled="loading" @click="reload">{{ t('billingCenter.refresh') }}</button>
+        <div class="flex gap-2">
+          <button v-if="tab==='findings'||tab==='operations'||tab==='history'" class="btn btn-secondary" type="button" :disabled="loading" @click="exportCurrentPage">{{ t('billingCenter.exportPage') }}</button>
+          <button class="btn btn-secondary" type="button" :disabled="loading" @click="reload">{{ t('billingCenter.refresh') }}</button>
+        </div>
       </div>
       <div v-if="unavailable" class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200" role="alert">{{ t('billingCenter.disabled') }}</div>
       <div v-else-if="error" class="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:bg-red-900/20 dark:text-red-300" role="alert">{{ t('billingCenter.failed') }}</div>
@@ -70,6 +73,7 @@
                 <th class="p-3">{{ t('billingCenter.request') }}</th><th class="p-3">{{ t('billingCenter.operation') }}</th>
                 <th class="p-3">{{ t('billingCenter.opState') }}</th><th class="p-3">{{ t('billingCenter.errorCode') }}</th>
                 <th class="p-3">{{ t('billingCenter.attempts') }}</th><th class="p-3">{{ t('billingCenter.created') }}</th>
+                <th class="p-3">{{ t('billingCenter.recheck') }}</th>
               </tr></thead>
               <tbody>
                 <tr v-for="item in operations.items" :key="item.id" class="border-t border-gray-100 dark:border-dark-700">
@@ -77,20 +81,71 @@
                   <td class="p-3">{{ item.operation }}</td><td class="p-3">{{ item.state }}</td>
                   <td class="p-3">{{ item.error_code || '—' }}</td><td class="p-3">{{ item.attempts }}</td>
                   <td class="p-3 whitespace-nowrap">{{ formatTime(item.created_at) }}</td>
+                  <td class="p-3">
+                    <form v-if="item.state==='manual_required'" class="flex min-w-52 flex-col gap-2" @submit.prevent="recheckOperation(item.id)">
+                      <input v-model="operationNotes[item.id]" class="input w-full text-xs" maxlength="1000" :placeholder="t('billingCenter.recheckNote')" required />
+                      <button type="submit" class="btn btn-secondary btn-sm" :disabled="pendingOperation!==null||!operationNotes[item.id]?.trim()">{{ t('billingCenter.recheck') }}</button>
+                    </form>
+                    <span v-else>—</span>
+                  </td>
                 </tr>
-                <tr v-if="!loading && operations.items.length===0"><td colspan="6" class="p-8 text-center text-gray-500">{{ t('billingCenter.noData') }}</td></tr>
+                <tr v-if="!loading && operations.items.length===0"><td colspan="7" class="p-8 text-center text-gray-500">{{ t('billingCenter.noData') }}</td></tr>
               </tbody>
             </table>
+          </div>
+          <div v-else-if="tab==='history'" class="overflow-x-auto">
+            <table class="w-full min-w-[780px] text-left text-sm">
+              <thead class="bg-gray-50 text-xs text-gray-500 dark:bg-dark-900 dark:text-gray-400">
+                <tr><th class="p-3">{{ t('billingCenter.request') }}</th><th class="p-3">{{ t('billingCenter.reviewState') }}</th>
+                  <th class="p-3">{{ t('billingCenter.loss') }}</th><th class="p-3">{{ t('billingCenter.recovered') }}</th>
+                  <th class="p-3">{{ t('billingCenter.reviewer') }}</th><th class="p-3">{{ t('billingCenter.created') }}</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in history.items" :key="item.id" class="border-t border-gray-100 dark:border-dark-700">
+                  <td class="p-3"><button type="button" class="max-w-56 truncate font-mono text-xs text-primary-600 hover:underline" :title="item.request_id" @click="openDetail(item.finding_id)">{{ item.request_id }}</button><div class="text-xs text-gray-500">#{{ item.settlement_id }}</div></td>
+                  <td class="p-3">{{ item.state }}<div class="mt-1 max-w-56 truncate text-xs text-gray-500" :title="item.note">{{ item.note }}</div></td>
+                  <td class="p-3 font-mono">{{ item.confirmed_loss_usd }}</td>
+                  <td class="p-3 font-mono">{{ item.recovered_usd }}</td>
+                  <td class="p-3">{{ item.reviewer_id }}</td>
+                  <td class="p-3 whitespace-nowrap">{{ formatTime(item.created_at) }}</td>
+                </tr>
+                <tr v-if="!loading && history.items.length===0"><td colspan="6" class="p-8 text-center text-gray-500">{{ t('billingCenter.noData') }}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else-if="tab==='finance'" class="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
+            <div class="rounded-lg bg-gray-50 p-4 dark:bg-dark-900">
+              <p class="text-xs text-gray-500">{{ t('billingCenter.titleLoss') }}</p>
+              <p class="mt-2 text-xl font-semibold tabular-nums">{{ summary?.manually_confirmed_loss_usd ?? '—' }} USD</p>
+            </div>
+            <div class="rounded-lg bg-gray-50 p-4 dark:bg-dark-900">
+              <p class="text-xs text-gray-500">{{ t('billingCenter.titleRecovery') }}</p>
+              <p class="mt-2 text-xl font-semibold tabular-nums">{{ summary?.manually_recorded_recovery_usd ?? '—' }} USD</p>
+            </div>
+            <div class="rounded-lg bg-gray-50 p-4 dark:bg-dark-900">
+              <p class="text-xs text-gray-500">{{ t('billingCenter.titleOutstanding') }}</p>
+              <p class="mt-2 text-xl font-semibold tabular-nums">{{ summary?.manually_unrecovered_loss_usd ?? '—' }} USD</p>
+            </div>
+            <p class="md:col-span-3 text-sm text-gray-500">{{ t('billingCenter.reviewHelp') }}</p>
           </div>
           <div v-else-if="tab==='health'" class="space-y-4 p-4">
             <p class="text-sm text-gray-500">{{ t('billingCenter.readOnly') }}</p>
             <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div v-for="item in healthItems" :key="item.label" class="rounded-lg bg-gray-50 p-3 dark:bg-dark-900"><dt class="text-xs text-gray-500">{{ item.label }}</dt><dd class="mt-1 font-semibold">{{ item.value }}</dd></div>
             </dl>
+            <div v-if="health?.recording_gaps?.length" class="space-y-2">
+              <div v-for="gap in health.recording_gaps" :key="gap.instance_id" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 p-3 text-sm dark:border-dark-700">
+                <div class="min-w-0"><div class="break-all font-mono text-xs">{{ gap.instance_id }}</div>
+                  <p class="text-xs text-gray-500">{{ gap.missed_count }} / {{ gap.acknowledged_count }} · {{ formatTime(gap.last_missed_at) }}</p></div>
+                <form v-if="gap.missed_count>gap.acknowledged_count" class="flex flex-1 flex-wrap justify-end gap-2" @submit.prevent="acknowledgeGap(gap.instance_id)">
+                  <input v-model="gapNotes[gap.instance_id]" class="input w-64 text-xs" maxlength="1000" required :placeholder="t('billingCenter.recheckNote')" />
+                  <button type="submit" class="btn btn-secondary btn-sm" :disabled="pendingGap!==null||!gapNotes[gap.instance_id]?.trim()">{{ t('billingCenter.acknowledge') }}</button>
+                </form>
+              </div>
+            </div>
             <router-link to="/admin/ops" class="text-sm text-primary-600 hover:underline">{{ t('billingCenter.back') }}</router-link>
           </div>
-          <div v-else class="p-5 text-sm text-gray-500">{{ t('billingCenter.lossDisclaimer') }}</div>
-          <div v-if="tab!=='health'" class="flex items-center justify-between border-t border-gray-200 p-3 text-sm dark:border-dark-600">
+           <div v-if="tab!=='health' && tab!=='finance'" class="flex items-center justify-between border-t border-gray-200 p-3 text-sm dark:border-dark-600">
             <span class="text-gray-500">{{ count }} · {{ t('billingCenter.page') }} {{ page }} / {{ maxPage }}</span>
             <div class="flex gap-2">
               <button class="btn btn-secondary btn-sm" type="button" :disabled="page<=1||loading" @click="gotoPage(page-1)">{{ t('billingCenter.prev') }}</button>
@@ -158,12 +213,16 @@
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
-import { billingCenterAPI, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterSummary, type OpsBillingHealth } from '@/api/admin/ops'
+import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary, type OpsBillingHealth } from '@/api/admin/ops'
 
 const { t } = useI18n()
-type Tab = 'findings' | 'operations' | 'health'
+type Tab = 'findings' | 'operations' | 'finance' | 'history' | 'health'
 const tabs = computed((): Array<{ key: Tab; title: string }> => [
-  { key: 'findings', title: t('billingCenter.findings') }, { key: 'operations', title: t('billingCenter.operations') }, { key: 'health', title: t('billingCenter.health') }
+  { key: 'findings', title: t('billingCenter.findings') },
+  { key: 'operations', title: t('billingCenter.operations') },
+  { key: 'finance', title: t('billingCenter.finance') },
+  { key: 'history', title: t('billingCenter.history') },
+  { key: 'health', title: t('billingCenter.health') }
 ])
 const tab = ref<Tab>('findings')
 const state = ref('open')
@@ -179,6 +238,11 @@ const summary = ref<BillingCenterSummary | null>(null)
 const health = ref<OpsBillingHealth | null>(null)
 const findings = ref<BillingCenterPage<BillingCenterFinding>>({ items: [], total: 0, page: 1, page_size: pageSize })
 const operations = ref<BillingCenterPage<BillingCenterOperation>>({ items: [], total: 0, page: 1, page_size: pageSize })
+const history = ref<BillingCenterPage<BillingCenterReviewHistoryItem>>({items: [], total: 0, page: 1, page_size: pageSize})
+const operationNotes = reactive<Record<number, string>>({})
+const gapNotes = reactive<Record<string, string>>({})
+const pendingOperation = ref<number | null>(null)
+const pendingGap = ref<string | null>(null)
 const detail = ref<BillingCenterDetail | null>(null)
 const detailLoading = ref(false)
 const reviews = ref<BillingCenterReview[]>([])
@@ -206,7 +270,7 @@ const healthItems = computed(() => [
   { label: t('billingCenter.titleGap'), value: safeAmount(summary.value?.unacknowledged_gaps) },
   { label: t('billingCenter.status'), value: health.value?.state ?? t('billingCenter.unknown') },
 ])
-const count = computed(() => tab.value==='findings' ? findings.value.total : operations.value.total)
+const count = computed(() => tab.value==='findings' ? findings.value.total : tab.value==='history' ? history.value.total : operations.value.total)
 const maxPage = computed(() => Math.max(1, Math.ceil(count.value/pageSize)))
 const detailFields = computed(() => {
   const d = detail.value
@@ -220,6 +284,7 @@ const detailFields = computed(() => {
     { label: t('billingCenter.key'), value: d.api_key_id },
     { label: t('billingCenter.account'), value: d.account_id },
     { label: t('billingCenter.model'), value: d.model },
+    { label: t('billingCenter.requestedModel'), value: d.requested_model },
     { label: t('billingCenter.upstream'), value: d.upstream_model },
     { label: t('billingCenter.input'), value: d.input_tokens },
     { label: t('billingCenter.output'), value: d.output_tokens },
@@ -259,13 +324,18 @@ async function reload() {
         ? billingCenterAPI.findings({page:page.value,page_size:pageSize,state:state.value,kind:kind.value,request_id:appliedSearch.value},signal)
         : tab.value === 'operations'
           ? billingCenterAPI.operations({page:page.value,page_size:pageSize,state:state.value,request_id:appliedSearch.value},signal)
-          : opsAPI.getBillingHealth({ signal })
+          : tab.value === 'history'
+            ? listBillingReviewHistory(page.value, pageSize, signal)
+            : tab.value === 'health'
+              ? opsAPI.getBillingHealth({ signal })
+              : Promise.resolve(null)
     ])
     if (signal.aborted || seq!==sequence) return
     summary.value = newSummary
     if (tab.value==='findings') findings.value = pageData as BillingCenterPage<BillingCenterFinding>
     else if (tab.value==='operations') operations.value = pageData as BillingCenterPage<BillingCenterOperation>
-    else health.value = pageData as OpsBillingHealth
+    else if (tab.value==='history') history.value = pageData as BillingCenterPage<BillingCenterReviewHistoryItem>
+    else if (tab.value==='health') health.value = pageData as OpsBillingHealth
     unavailable.value = false
   } catch (err: unknown) {
     if (signal.aborted || seq!==sequence) return
@@ -273,6 +343,45 @@ async function reload() {
     unavailable.value = httpError.response?.status === 404
     error.value = !unavailable.value
   } finally { if (seq===sequence) loading.value = false }
+}
+async function recheckOperation(id: number) {
+  const note = operationNotes[id]?.trim()
+  if (!note || pendingOperation.value!==null) return
+  pendingOperation.value = id
+  try { await opsAPI.recheckBillingOperation(id,note); operationNotes[id]=''; await reload() }
+  catch { error.value=true }
+  finally { pendingOperation.value=null }
+}
+async function acknowledgeGap(instanceId: string) {
+  const note=gapNotes[instanceId]?.trim()
+  if (!note || pendingGap.value!==null) return
+  pendingGap.value=instanceId
+  try { await opsAPI.acknowledgeBillingRecordingGap(instanceId,note);gapNotes[instanceId]='';await reload() }
+  catch { error.value=true }
+  finally { pendingGap.value=null }
+}
+function exportCurrentPage() {
+  const csvEscape=(value: string|number|null|undefined) => {
+    const raw=String(value ?? '')
+    const safe=/^[=+@\-\t\r]/.test(raw) ? "'"+raw : raw
+    return '"' + safe.replaceAll('"','""') + '"'
+  }
+  const rows: Array<Array<string|number|null|undefined>> =
+    tab.value==='findings' ? [
+      ['Request ID','Settlement ID','Type','Classification','Expected USD','Usage USD','Difference USD','Resolved'],
+      ...findings.value.items.map(x=>[x.request_id,x.settlement_id,x.kind,x.classification,x.expected_cost,x.actual_cost,x.difference,x.resolved_at])
+    ] : tab.value==='operations' ? [
+      ['Request ID','Operation','State','Error Code','Attempts','Created'],
+      ...operations.value.items.map(x=>[x.request_id,x.operation,x.state,x.error_code,x.attempts,x.created_at])
+    ] : [
+      ['Request ID','Settlement ID','State','Reviewer ID','Confirmed Loss USD','Recovered USD','Created'],
+      ...history.value.items.map(x=>[x.request_id,x.settlement_id,x.state,x.reviewer_id,x.confirmed_loss_usd,x.recovered_usd,x.created_at])
+    ]
+  const csv='\uFEFF'+rows.map(row=>row.map(csvEscape).join(',')).join('\r\n')
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
+  const link=document.createElement('a')
+  link.href=url;link.download='modurelay-billing-'+tab.value+'-page-'+page.value+'.csv'
+  document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url)
 }
 function changeTab(next: Tab) {
   tab.value = next; page.value = 1; state.value = next==='findings' ? 'open' : 'all'

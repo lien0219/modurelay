@@ -82,5 +82,11 @@ export default {
   page: '第',
   prev: '上一页',
   next: '下一页',
+  finance: '财务损益',
+  history: '审计历史',
+  reviewState: '复核状态',
+  acknowledge: '核查后确认',
+  exportPage: '导出当前页 CSV',
+  requestedModel: '请求模型',
   lossDisclaimer: '财务金额基于人工记录，并非自动验证的供应商实际成本。',
 } as const

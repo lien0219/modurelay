@@ -82,5 +82,11 @@ export default {
   page: 'Page',
   prev: 'Previous',
   next: 'Next',
+  finance: 'Financial impact',
+  history: 'Audit history',
+  reviewState: 'Review status',
+  acknowledge: 'Acknowledge after review',
+  exportPage: 'Export current page CSV',
+  requestedModel: 'Requested model',
   lossDisclaimer: 'Amounts are manually attested, not automatic proof of provider expenses.',
 } as const
