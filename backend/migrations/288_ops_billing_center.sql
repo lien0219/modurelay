@@ -4,7 +4,9 @@
 -- refund, upstream invoice verification, or adjustment to a customer's balance.
 CREATE TABLE IF NOT EXISTS ops_billing_financial_reviews (
   id BIGSERIAL PRIMARY KEY,
-  finding_id BIGINT NOT NULL REFERENCES ops_billing_reconciliation_findings(id) ON DELETE RESTRICT,
+  finding_id BIGINT NOT NULL,
+  request_id VARCHAR(255) NOT NULL,
+  settlement_id BIGINT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('needs_review','precision_variance','no_financial_loss','confirmed_loss')),
   note TEXT NOT NULL,
   evidence_ref TEXT NOT NULL DEFAULT '',

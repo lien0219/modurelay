@@ -102,7 +102,7 @@
               </thead>
               <tbody>
                 <tr v-for="item in history.items" :key="item.id" class="border-t border-gray-100 dark:border-dark-700">
-                  <td class="p-3"><button type="button" class="max-w-56 truncate font-mono text-xs text-primary-600 hover:underline" :title="item.request_id" @click="openDetail(item.finding_id)">{{ item.request_id }}</button><div class="text-xs text-gray-500">#{{ item.settlement_id }}</div></td>
+                  <td class="p-3"><button v-if="item.source_available" type="button" class="max-w-56 truncate font-mono text-xs text-primary-600 hover:underline" :title="item.request_id" @click="openDetail(item.finding_id)">{{ item.request_id }}</button><span v-else class="font-mono text-xs" :title="t('billingCenter.evidenceArchived')">{{ item.request_id }}</span><div class="text-xs text-gray-500">#{{ item.settlement_id }}</div></td>
                   <td class="p-3">{{ item.state }}<div class="mt-1 max-w-56 truncate text-xs text-gray-500" :title="item.note">{{ item.note }}</div></td>
                   <td class="p-3 font-mono">{{ item.confirmed_loss_usd }}</td>
                   <td class="p-3 font-mono">{{ item.recovered_usd }}</td>

@@ -227,8 +227,9 @@ func (r *opsRepository) ListBillingCenterReviews(ctx context.Context, id int64) 
 func (r *opsRepository) InsertBillingCenterReview(ctx context.Context, id, reviewer int64, in service.OpsBillingReviewInput) error {
 	// Inserts are append-only, and never mutate any ledger/balance or settlement.
 	q := `INSERT INTO ops_billing_financial_reviews
-      (finding_id,state,note,evidence_ref,confirmed_loss_usd,recovered_usd,reviewer_id)
-      SELECT f.id,$2,$3,$4,$5::numeric,$6::numeric,$7 FROM ops_billing_reconciliation_findings f WHERE f.id=$1 RETURNING id`
+      (finding_id,request_id,settlement_id,state,note,evidence_ref,confirmed_loss_usd,recovered_usd,reviewer_id)
+      SELECT f.id,f.request_id,f.settlement_id,$2,$3,$4,$5::numeric,$6::numeric,$7
+      FROM ops_billing_reconciliation_findings f WHERE f.id=$1 RETURNING id`
 	var recorded int64
 	err := r.db.QueryRowContext(ctx, q, id, in.State, in.Note, in.EvidenceRef, in.ConfirmedLossUSD, in.RecoveredUSD, reviewer).Scan(&recorded)
 	if err != nil {
@@ -244,9 +245,9 @@ func (r *opsRepository) ListBillingCenterReviewHistory(ctx context.Context, page
 	}
 	rows, err := r.db.QueryContext(ctx, `
        SELECT r.id,r.finding_id,r.state,r.note,r.evidence_ref,r.confirmed_loss_usd::text,
-         r.recovered_usd::text,r.reviewer_id,r.created_at,f.request_id,f.settlement_id
+         r.recovered_usd::text,r.reviewer_id,r.created_at,r.request_id,r.settlement_id,
+         EXISTS(SELECT 1 FROM ops_billing_reconciliation_findings f WHERE f.id=r.finding_id)
        FROM ops_billing_financial_reviews r
-       JOIN ops_billing_reconciliation_findings f ON f.id=r.finding_id
        ORDER BY r.id DESC LIMIT $1 OFFSET $2`, size, (page-1)*size)
 	if err != nil {
 		return nil, err
@@ -255,7 +256,7 @@ func (r *opsRepository) ListBillingCenterReviewHistory(ctx context.Context, page
 	for rows.Next() {
 		var x service.OpsBillingReviewHistoryItem
 		err = rows.Scan(&x.ID, &x.FindingID, &x.State, &x.Note, &x.EvidenceRef, &x.ConfirmedLossUSD,
-			&x.RecoveredUSD, &x.ReviewerID, &x.CreatedAt, &x.RequestID, &x.SettlementID)
+			&x.RecoveredUSD, &x.ReviewerID, &x.CreatedAt, &x.RequestID, &x.SettlementID, &x.SourceAvailable)
 		if err != nil {
 			return nil, err
 		}

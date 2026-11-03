@@ -87,5 +87,6 @@ export default {
   acknowledge: 'Acknowledge after review',
   exportPage: 'Export current page CSV',
   requestedModel: 'Requested model',
+  evidenceArchived: 'Original finding archived; immutable review snapshot retained',
   lossDisclaimer: 'Amounts are manually attested, not automatic proof of provider expenses.',
 } as const

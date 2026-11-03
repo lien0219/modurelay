@@ -87,5 +87,6 @@ export default {
   acknowledge: '核查后确认',
   exportPage: '导出当前页 CSV',
   requestedModel: '请求模型',
+  evidenceArchived: '原始异常已归档，审计请求快照仍保留',
   lossDisclaimer: '财务金额基于人工记录，并非自动验证的供应商实际成本。',
 } as const

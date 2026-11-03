@@ -299,6 +299,7 @@ type OpsBillingReviewHistoryItem struct {
 	OpsBillingFinancialReview
 	RequestID    string `json:"request_id"`
 	SettlementID int64  `json:"settlement_id"`
+	SourceAvailable bool `json:"source_available"`
 }
 type OpsBillingReviewHistoryPage struct {
 	Items    []OpsBillingReviewHistoryItem `json:"items"`

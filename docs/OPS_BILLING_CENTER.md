@@ -2,7 +2,7 @@
 
 ## 安全边界
 
-此功能属于管理员只读对账和人工审计。它没有补扣、余额更改、退款、自动修账或调用上游 API 的代码路径。原有的 UsageBillingRepository.Apply、请求指纹、余额更新、结算幂等及 Redis 缓存均不变。人工核查只写入 ops_billing_financial_reviews 独立附加式审计表。
+此功能属于管理员只读对账和人工审计。它没有补扣、余额更改、退款、自动修账或调用上游 API 的代码路径。原有的 UsageBillingRepository.Apply、请求指纹、余额更新、结算幂等及 Redis 缓存均不变。人工核查只写入 ops_billing_financial_reviews 独立附加式审计表，并快照 Request ID 和结算 ID。审计表不对原异常表设置限制删除的外键，避免阻塞原有清理任务。
 
 - usage_billing_dedup.expected_usage_cost 是结算时写入的证据，不是完整供应商发票。
 - usage_logs.actual_cost 是使用日志中的金额，不代表另一笔真实资金划转。
