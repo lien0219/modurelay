@@ -14,7 +14,24 @@ export type BillingExportContext = {
 }
 type Cell = string | number | boolean | null | undefined
 type ExportTable = { headers: string[]; rows: Cell[][] }
-const injectionPrefix = /^[\s\u0000-\u001f\u007f\u00a0\u2000-\u200f\u2028-\u202e\u2060-\u206f\uFEFF]*[=+@\-]/
+// Scan the leading bytes instead of a control-character regex (ESLint
+// no-control-regex); Excel treats whitespace/bidi marks before '=' as unsafe.
+function isSpreadsheetFormula(raw: string): boolean {
+  let index = 0
+  while (index < raw.length) {
+    const code = raw.charCodeAt(index)
+    if (code <= 32 || code === 127 || code === 160 ||
+        (code >= 0x2000 && code <= 0x200f) ||
+        (code >= 0x2028 && code <= 0x202e) ||
+        (code >= 0x2060 && code <= 0x206f) || code === 0xfeff) {
+      index++
+      continue
+    }
+    break
+  }
+  return raw[index] === '=' || raw[index] === '+' ||
+    raw[index] === '-' || raw[index] === '@'
+}
 
 // Strings may contain quotes, newlines, Unicode controls and spreadsheet formulas.
 // Numeric amount strings stay byte-for-byte exact (never converted via Number).
@@ -22,7 +39,7 @@ export function escapeBillingCsvCell(value: Cell): string {
   const raw = value == null ? '' : String(value)
   const isNumber = typeof value === 'number' && Number.isFinite(value)
   const signedDecimal = typeof value === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw)
-  const safe = !isNumber && !signedDecimal && injectionPrefix.test(raw) ? "'" + raw : raw
+  const safe = !isNumber && !signedDecimal && isSpreadsheetFormula(raw) ? "'" + raw : raw
   return '"' + safe.replace(/"/g, '""') + '"'
 }
 export function billingCsvIsoDate(value: string | null | undefined): string {
