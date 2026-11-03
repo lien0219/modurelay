@@ -303,7 +303,9 @@ function classification(code: string) {
 }
 function usageLink(requestId: string, userId: number | null, at: string, keyId?: number | null) {
   const time = new Date(at)
-  const date = Number.isFinite(time.getTime()) ? time.toISOString().slice(0, 10) : ''
+  const date = Number.isFinite(time.getTime())
+    ? [time.getFullYear(), String(time.getMonth() + 1).padStart(2, '0'), String(time.getDate()).padStart(2, '0')].join('-')
+    : ''
   const params = new URLSearchParams({ request_id: requestId })
   if (userId) params.set('user_id', String(userId))
   if (keyId) params.set('api_key_id', String(keyId))
@@ -391,15 +393,25 @@ function applySearch() { appliedSearch.value = search.value; page.value = 1; voi
 function gotoPage(next: number) { page.value = next; void reload() }
 async function openDetail(id: number) {
   const requestSeq = ++detailSequence
+  Object.assign(review, { state: 'needs_review', note: '', evidence_ref: '', confirmed_loss_usd: '0', recovered_usd: '0' })
   detail.value = null;reviews.value=[];detailLoading.value=true;reviewMessage.value=''
   try {
     const [d, history] = await Promise.all([billingCenterAPI.detail(id),billingCenterAPI.reviews(id)])
     if (requestSeq!==detailSequence) return
     detail.value=d; reviews.value=history
-  } catch { if (requestSeq===detailSequence) reviewMessage.value=t('billingCenter.failed') }
+  } catch {
+    if (requestSeq===detailSequence) {
+      reviewMessage.value=t('billingCenter.failed')
+      error.value=true
+    }
+  }
   finally { if (requestSeq===detailSequence) detailLoading.value=false }
 }
-function closeDetail() { detailSequence++; detail.value=null;detailLoading.value=false;reviews.value=[] }
+function closeDetail() {
+  detailSequence++
+  detail.value=null;detailLoading.value=false;reviews.value=[]
+  Object.assign(review, { state: 'needs_review', note: '', evidence_ref: '', confirmed_loss_usd: '0', recovered_usd: '0' })
+}
 async function saveReview() {
   if (!detail.value || reviewSaving.value) return
   reviewSaving.value = true; reviewMessage.value = ''
