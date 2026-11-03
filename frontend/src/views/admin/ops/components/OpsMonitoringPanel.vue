@@ -8,7 +8,6 @@ import Icon from '@/components/icons/Icon.vue'
 import { opsAPI, type OpsMonitoringCapabilities, type OpsMonitoringQuery, type OpsMonitoringResult, type OpsMonitoringResources, type OpsMonitoringResourceScope } from '@/api/admin/ops'
 import { getChartSeriesStyle, useChartThemeColors } from '@/utils/chartColors'
 import OpsKubernetesEvents from './OpsKubernetesEvents.vue'
-import OpsBillingHealth from './OpsBillingHealth.vue'
 import './ops-monitoring.css'
 import { httpDimensionKeys, httpDimensionsFor, monitoringProtocols, monitoringRoutes, isHTTPMonitoringMetric } from '../monitoringFilters'
 
@@ -483,7 +482,6 @@ onBeforeUnmount(() => { sequence++; controller?.abort(); resourcesController?.ab
     <div class="ops-monitor-notice mt-5"><Icon name="document" size="sm" aria-hidden="true" /><p>{{ t('admin.ops.monitoring.logsHint') }}</p></div>
     <OpsKubernetesEvents v-if="capabilities?.kubernetes && appliedQuery" :query="appliedQuery" :enabled="capabilities.kubernetes_events === true" />
   </section>
-  <OpsBillingHealth class="monitor-panel monitor-billing-panel" :refresh-token="props.refreshToken" />
 </template>
 
 <style scoped>
@@ -497,7 +495,6 @@ onBeforeUnmount(() => { sequence++; controller?.abort(); resourcesController?.ab
   color: var(--color-text-primary);
 }
 .monitor-header { align-items: flex-start; }
-.monitor-billing-panel { margin-top: 24px; }
 .monitor-query {
   display: flex;
   flex-direction: column;

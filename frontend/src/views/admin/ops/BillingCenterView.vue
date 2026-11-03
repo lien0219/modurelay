@@ -10,7 +10,7 @@
           </div>
           <div class="billing-actions">
             <button v-if="tab==='findings'||tab==='operations'||tab==='history'" class="btn btn-secondary btn-sm" type="button" :disabled="loading||unavailable" @click="exportCurrentPage">{{ t('billingCenter.exportPage') }}</button>
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="reload"><span aria-hidden="true">↻</span> {{ t('billingCenter.refresh') }}</button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="refreshPage"><span aria-hidden="true">↻</span> {{ t('billingCenter.refresh') }}</button>
           </div>
         </div>
         <div class="billing-status-line">
@@ -31,6 +31,9 @@
         </div>
         <router-link to="/admin/ops" class="btn btn-secondary btn-sm">{{ t('billingCenter.opsOverview') }}</router-link>
       </section>
+      <div v-if="unavailable" class="billing-health-fallback mt-4">
+        <OpsBillingHealth class="billing-health-detail" />
+      </div>
       <div v-else-if="error" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300" role="alert">
         {{ t('billingCenter.failed') }}
       </div>
@@ -158,22 +161,8 @@
             </div>
             <p class="md:col-span-3 text-sm text-gray-500">{{ t('billingCenter.reviewHelp') }}</p>
           </div>
-          <div v-else-if="tab==='health'" class="space-y-4 p-4">
-            <p class="text-sm text-gray-500">{{ t('billingCenter.readOnly') }}</p>
-            <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <div v-for="item in healthItems" :key="item.label" class="rounded-lg bg-gray-50 p-3 dark:bg-dark-900"><dt class="text-xs text-gray-500">{{ item.label }}</dt><dd class="mt-1 font-semibold">{{ item.value }}</dd></div>
-            </dl>
-            <div v-if="health?.recording_gaps?.length" class="space-y-2">
-              <div v-for="gap in health.recording_gaps" :key="gap.instance_id" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 p-3 text-sm dark:border-dark-700">
-                <div class="min-w-0"><div class="break-all font-mono text-xs">{{ gap.instance_id }}</div>
-                  <p class="text-xs text-gray-500">{{ gap.missed_count }} / {{ gap.acknowledged_count }} · {{ formatTime(gap.last_missed_at) }}</p></div>
-                <form v-if="gap.missed_count>gap.acknowledged_count" class="flex flex-1 flex-wrap justify-end gap-2" @submit.prevent="acknowledgeGap(gap.instance_id)">
-                  <input v-model="gapNotes[gap.instance_id]" class="input w-64 text-xs" maxlength="1000" required :placeholder="t('billingCenter.recheckNote')" />
-                  <button type="submit" class="btn btn-secondary btn-sm" :disabled="pendingGap!==null||!gapNotes[gap.instance_id]?.trim()">{{ t('billingCenter.acknowledge') }}</button>
-                </form>
-              </div>
-            </div>
-            <router-link to="/admin/ops" class="text-sm text-primary-600 hover:underline">{{ t('billingCenter.back') }}</router-link>
+          <div v-else-if="tab==='health'" class="billing-health-wrap p-4">
+            <OpsBillingHealth class="billing-health-detail" :refresh-token="healthRefreshToken" />
           </div>
           <div v-if="tab!=='health' && tab!=='finance'" class="flex items-center justify-between border-t border-gray-200 p-3 text-sm dark:border-dark-600">
             <span class="text-gray-500">{{ count }} · {{ t('billingCenter.page') }} {{ page }} / {{ maxPage }}</span>
@@ -242,7 +231,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary, type OpsBillingHealth } from '@/api/admin/ops'
+import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary } from '@/api/admin/ops'
+import OpsBillingHealth from './components/OpsBillingHealth.vue'
 
 const { t } = useI18n()
 const metricMarks = ['!', '≈', '∑', 'USD', '+', '−']
@@ -266,14 +256,12 @@ const unavailable = ref(false)
 const capabilityState = ref<'unchecked' | 'enabled' | 'disabled' | 'outdated'>('unchecked')
 const error = ref(false)
 const summary = ref<BillingCenterSummary | null>(null)
-const health = ref<OpsBillingHealth | null>(null)
+const healthRefreshToken = ref(0)
 const findings = ref<BillingCenterPage<BillingCenterFinding>>({ items: [], total: 0, page: 1, page_size: pageSize })
 const operations = ref<BillingCenterPage<BillingCenterOperation>>({ items: [], total: 0, page: 1, page_size: pageSize })
 const history = ref<BillingCenterPage<BillingCenterReviewHistoryItem>>({items: [], total: 0, page: 1, page_size: pageSize})
 const operationNotes = reactive<Record<number, string>>({})
-const gapNotes = reactive<Record<string, string>>({})
 const pendingOperation = ref<number | null>(null)
-const pendingGap = ref<string | null>(null)
 const detail = ref<BillingCenterDetail | null>(null)
 const detailLoading = ref(false)
 const reviews = ref<BillingCenterReview[]>([])
@@ -302,12 +290,6 @@ const stats = computed(() => [
   { label: t('billingCenter.titleLoss'), value: summary.value?.manually_confirmed_loss_usd ?? '—' },
   { label: t('billingCenter.titleRecovery'), value: summary.value?.manually_recorded_recovery_usd ?? '—' },
   { label: t('billingCenter.titleOutstanding'), value: summary.value?.manually_unrecovered_loss_usd ?? '—' }
-])
-const healthItems = computed(() => [
-  { label: t('billingCenter.titleIssues'), value: safeAmount(health.value?.amount_mismatches) },
-  { label: t('billingCenter.missingLog'), value: safeAmount(health.value?.missing_usage_logs) },
-  { label: t('billingCenter.titleGap'), value: safeAmount(summary.value?.unacknowledged_gaps) },
-  { label: t('billingCenter.status'), value: health.value?.state ?? t('billingCenter.unknown') },
 ])
 const count = computed(() => tab.value==='findings' ? findings.value.total : tab.value==='history' ? history.value.total : operations.value.total)
 const maxPage = computed(() => Math.max(1, Math.ceil(count.value/pageSize)))
@@ -360,7 +342,7 @@ async function reload() {
   loading.value = true
   try {
     // One backend capability request first; never fan out into multiple 404s
-    // when the feature flag is off or the UI is newer than the running backend.
+    // when the schema is not ready or the UI is newer than the running backend.
     if (capabilityState.value !== 'enabled') {
       const capabilities = await billingCenterAPI.capabilities(signal)
       if (signal.aborted || seq !== sequence) return
@@ -381,16 +363,13 @@ async function reload() {
           ? billingCenterAPI.operations({page:page.value,page_size:pageSize,state:state.value,request_id:appliedSearch.value},signal)
           : tab.value === 'history'
             ? listBillingReviewHistory(page.value, pageSize, signal)
-            : tab.value === 'health'
-              ? opsAPI.getBillingHealth({ signal })
-              : Promise.resolve(null)
+            : Promise.resolve(null)
     ])
     if (signal.aborted || seq!==sequence) return
     summary.value = newSummary
     if (tab.value==='findings') findings.value = pageData as BillingCenterPage<BillingCenterFinding>
     else if (tab.value==='operations') operations.value = pageData as BillingCenterPage<BillingCenterOperation>
     else if (tab.value==='history') history.value = pageData as BillingCenterPage<BillingCenterReviewHistoryItem>
-    else if (tab.value==='health') health.value = pageData as OpsBillingHealth
     unavailable.value = false
   } catch (err: unknown) {
     if (signal.aborted || seq!==sequence) return
@@ -412,14 +391,6 @@ async function recheckOperation(id: number) {
   try { await opsAPI.recheckBillingOperation(id,note); operationNotes[id]=''; await reload() }
   catch { error.value=true }
   finally { pendingOperation.value=null }
-}
-async function acknowledgeGap(instanceId: string) {
-  const note=gapNotes[instanceId]?.trim()
-  if (!note || pendingGap.value!==null) return
-  pendingGap.value=instanceId
-  try { await opsAPI.acknowledgeBillingRecordingGap(instanceId,note);gapNotes[instanceId]='';await reload() }
-  catch { error.value=true }
-  finally { pendingGap.value=null }
 }
 function exportCurrentPage() {
   const csvEscape=(value: string|number|null|undefined) => {
@@ -443,6 +414,10 @@ function exportCurrentPage() {
   const link=document.createElement('a')
   link.href=url;link.download='modurelay-billing-'+tab.value+'-page-'+page.value+'.csv'
   document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url)
+}
+function refreshPage() {
+  if (tab.value === 'health' && !unavailable.value) healthRefreshToken.value++
+  void reload()
 }
 function changeTab(next: Tab) {
   tab.value = next; page.value = 1; state.value = next==='findings' ? 'open' : 'all'
@@ -552,4 +527,14 @@ onBeforeUnmount(() => { controller?.abort();sequence++ })
 :global(.dark) .billing-classification--warning { background:rgba(154,52,18,.25); color:#fdba74; }
 :global(.dark) .billing-classification--good { background:rgba(22,101,52,.25); color:#86efac; }
 :global(.dark) .billing-metric--alert { border-color:rgba(245,158,11,.4); }
+
+.billing-health-wrap { background: var(--color-surface); }
+.billing-health-wrap :deep(.ops-monitor-subsection) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 4px;
+  background: transparent;
+}
+.billing-health-fallback { border-radius: 14px; overflow: hidden; }
 </style>

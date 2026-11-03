@@ -126,12 +126,8 @@ onBeforeUnmount(() => {
       <dl class="ops-billing-counters ops-billing-counters--three"><div v-for="counter in operationCounters" :key="counter.label" class="ops-billing-counter" :data-quality="counter.value == null ? 'unknown' : counter.value === 0 ? 'clear' : 'issue'"><dt>{{ counter.label }}</dt><dd>{{ counter.value ?? t('admin.ops.monitoring.states.Unknown') }}</dd></div></dl>
     </template>
     <p v-if="data?.observation_unpersisted" role="alert" class="mt-3 text-sm text-[var(--color-warning)]">{{ t('admin.ops.monitoring.billing.unpersisted', { count: data.observation_unpersisted }) }}</p>
-    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] p-3">
-      <span class="text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.billing.history') }}</span>
-      <router-link to="/admin/ops?view=billing" class="btn btn-sm btn-primary">{{ t('billingCenter.openCenter') }}</router-link>
-    </div>
-    <details class="mt-3 rounded-lg border border-[var(--color-border)] p-3">
-      <summary class="cursor-pointer text-sm font-medium">{{ t('billingCenter.legacyDetails') }}</summary>
+    <details class="mt-4 rounded-xl border border-[var(--color-border)] p-3">
+      <summary class="cursor-pointer text-sm font-medium">{{ t('admin.ops.monitoring.billing.history') }}</summary>
     <div v-if="data?.recording_gaps?.length" class="ops-monitor-table-wrap"><table class="ops-monitor-table">
       <caption class="pb-2 text-left">{{ t('admin.ops.monitoring.billing.gapHint') }}</caption>
       <thead><tr><th scope="col" class="p-2">{{ t('admin.ops.monitoring.billing.instance') }}</th><th scope="col" class="p-2">{{ t('admin.ops.monitoring.billing.missed') }}</th><th scope="col" class="p-2">{{ t('admin.ops.monitoring.billing.acknowledged') }}</th><th scope="col" class="p-2">{{ t('admin.ops.monitoring.billing.acknowledge') }}</th></tr></thead>
