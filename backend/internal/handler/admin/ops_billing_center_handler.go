@@ -85,3 +85,14 @@ func (h *OpsHandler) RecordBillingCenterReview(c *gin.Context) {
     }
     response.Success(c, gin.H{"state": "recorded"})
 }
+
+func (h *OpsHandler) ListBillingCenterReviewHistory(c *gin.Context){
+    if !billingCenterEnabled(c){return}
+    page,err:=strconv.Atoi(c.DefaultQuery("page","1"))
+    if err!=nil{response.BadRequest(c,"Invalid page");return}
+    size,err:=strconv.Atoi(c.DefaultQuery("page_size","20"))
+    if err!=nil{response.BadRequest(c,"Invalid page size");return}
+    result,err:=h.opsService.ListBillingCenterReviewHistory(c.Request.Context(),page,size)
+    if err!=nil{response.ErrorFrom(c,err);return}
+    response.Success(c,result)
+}

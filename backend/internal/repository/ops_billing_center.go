@@ -138,3 +138,24 @@ func (r *opsRepository) InsertBillingCenterReview(ctx context.Context,id,reviewe
     if err!=nil{return err}
     return nil
 }
+
+func (r *opsRepository) ListBillingCenterReviewHistory(ctx context.Context,page,size int)(*service.OpsBillingReviewHistoryPage,error){
+    result:=&service.OpsBillingReviewHistoryPage{Items:[]service.OpsBillingReviewHistoryItem{},Page:page,PageSize:size}
+    if err:=r.db.QueryRowContext(ctx,`SELECT COUNT(*) FROM ops_billing_financial_reviews`).Scan(&result.Total);err!=nil{return nil,err}
+    rows,err:=r.db.QueryContext(ctx,`
+       SELECT r.id,r.finding_id,r.state,r.note,r.evidence_ref,r.confirmed_loss_usd::text,
+         r.recovered_usd::text,r.reviewer_id,r.created_at,f.request_id,f.settlement_id
+       FROM ops_billing_financial_reviews r
+       JOIN ops_billing_reconciliation_findings f ON f.id=r.finding_id
+       ORDER BY r.id DESC LIMIT $1 OFFSET $2`,size,(page-1)*size)
+    if err!=nil{return nil,err}
+    defer rows.Close()
+    for rows.Next(){
+        var x service.OpsBillingReviewHistoryItem
+        err=rows.Scan(&x.ID,&x.FindingID,&x.State,&x.Note,&x.EvidenceRef,&x.ConfirmedLossUSD,
+             &x.RecoveredUSD,&x.ReviewerID,&x.CreatedAt,&x.RequestID,&x.SettlementID)
+        if err!=nil{return nil,err}
+        result.Items=append(result.Items,x)
+    }
+    return result,rows.Err()
+}

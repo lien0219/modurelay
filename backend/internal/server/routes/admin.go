@@ -308,6 +308,7 @@ func registerOpsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
         ops.GET("/billing/findings", h.Admin.Ops.ListBillingCenterFindings)
         ops.GET("/billing/findings/:id", h.Admin.Ops.GetBillingCenterFinding)
         ops.GET("/billing/operations", h.Admin.Ops.ListBillingCenterOperations)
+        ops.GET("/billing/reviews", h.Admin.Ops.ListBillingCenterReviewHistory)
         ops.GET("/billing/findings/:id/reviews", h.Admin.Ops.ListBillingCenterReviews)
         ops.POST("/billing/findings/:id/reviews", h.Admin.Ops.RecordBillingCenterReview)
 		ops.POST("/monitoring/billing/operations/:id/recheck", h.Admin.Ops.RecheckBillingOperation)

@@ -17,6 +17,7 @@ type OpsBillingCenterRepository interface {
     ListBillingCenterOperations(context.Context, OpsBillingOperationFilter) (*OpsBillingOperationPage, error)
     GetBillingCenterSummary(context.Context) (*OpsBillingCenterSummary, error)
     ListBillingCenterReviews(context.Context, int64) ([]OpsBillingFinancialReview, error)
+    ListBillingCenterReviewHistory(context.Context, int, int) (*OpsBillingReviewHistoryPage, error)
     InsertBillingCenterReview(context.Context, int64, int64, OpsBillingReviewInput) error
 }
 
@@ -222,4 +223,25 @@ func (s *OpsService) RecordBillingCenterReview(ctx context.Context, findingID, a
     repo, err := s.billingCenterRepo(ctx); if err != nil { return err }
     ctx, cancel := context.WithTimeout(ctx, 4*time.Second); defer cancel()
     return repo.InsertBillingCenterReview(ctx, findingID, actorID, in)
+}
+
+type OpsBillingReviewHistoryItem struct {
+    OpsBillingFinancialReview
+    RequestID string `json:"request_id"`
+    SettlementID int64 `json:"settlement_id"`
+}
+type OpsBillingReviewHistoryPage struct {
+    Items []OpsBillingReviewHistoryItem `json:"items"`
+    Total int64 `json:"total"`
+    Page int `json:"page"`
+    PageSize int `json:"page_size"`
+}
+func (s *OpsService) ListBillingCenterReviewHistory(ctx context.Context, page, size int) (*OpsBillingReviewHistoryPage,error) {
+    page,size,err:=NormalizeBillingCenterPage(page,size)
+    if err!=nil{return nil,err}
+    repo,err:=s.billingCenterRepo(ctx)
+    if err!=nil{return nil,err}
+    ctx,cancel:=context.WithTimeout(ctx,4*time.Second)
+    defer cancel()
+    return repo.ListBillingCenterReviewHistory(ctx,page,size)
 }

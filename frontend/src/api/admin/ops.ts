@@ -1741,3 +1741,9 @@ export const billingCenterAPI = {
     await apiClient.post(`/admin/ops/billing/findings/${id}/reviews`, payload)
   },
 }
+
+export type BillingCenterReviewHistoryItem = BillingCenterReview & { request_id: string; settlement_id: number }
+export async function listBillingReviewHistory(page: number, pageSize = 20, signal?: AbortSignal): Promise<BillingCenterPage<BillingCenterReviewHistoryItem>> {
+  const { data } = await apiClient.get<BillingCenterPage<BillingCenterReviewHistoryItem>>('/admin/ops/billing/reviews', { params: { page, page_size: pageSize }, signal })
+  return data
+}
