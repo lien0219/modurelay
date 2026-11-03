@@ -155,7 +155,7 @@
           <div v-else-if="tab==='health'" class="billing-health-wrap p-4">
             <BillingMonitoringHealth :refresh-token="healthRefreshToken" />
           </div>
-          <Pagination v-if="tab!=='health' && tab!=='finance'" :page="page" :page-size="pageSize" :total="count"
+          <Pagination v-if="tab!=='health' && tab!=='finance'" :page-size-options="[10, 20, 50, 100]" :page="page" :page-size="pageSize" :total="count"
             @update:page="gotoPage" @update:pageSize="changePageSize" />
         </div>
       </template>
@@ -231,7 +231,7 @@ const tabs = computed((): Array<{ key: Tab; title: string }> => [
   { key: 'health', title: t('billingCenter.health') }
 ])
 const tab = ref<Tab>('findings')
-const state = ref('open')
+const state = ref('all')
 const kind = ref('all')
 const search = ref('')
 const appliedSearch = ref('')
@@ -396,7 +396,7 @@ function refreshPage() {
   void reload()
 }
 function changeTab(next: Tab) {
-  tab.value = next; page.value = 1; state.value = next==='findings' ? 'open' : 'all'
+  tab.value = next; page.value = 1; state.value = 'all'
   void reload()
 }
 function applySearch() { appliedSearch.value = search.value; page.value = 1; void reload() }

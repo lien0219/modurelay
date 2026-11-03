@@ -61,7 +61,7 @@
         </tbody>
       </table>
     </div>
-    <Pagination :total="mode==='ledger'?ledger.total:gaps.total" :page="page" :page-size="pageSize" @update:page="changePage" @update:pageSize="changeSize" />
+    <Pagination :page-size-options="[10, 20, 50, 100]" :total="mode==='ledger'?ledger.total:gaps.total" :page="page" :page-size="pageSize" @update:page="changePage" @update:pageSize="changeSize" />
   </section>
 </template>
 
