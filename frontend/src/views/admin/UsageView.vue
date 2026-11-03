@@ -321,6 +321,8 @@ const applyRouteQueryFilters = () => {
   const queryStartDate = getSingleQueryValue(route.query.start_date)
   const queryEndDate = getSingleQueryValue(route.query.end_date)
   const queryUserId = getNumericQueryValue(route.query.user_id)
+  const queryAPIKeyId = getNumericQueryValue(route.query.api_key_id)
+  const queryRequestID = getSingleQueryValue(route.query.request_id)
 
   if (queryStartDate) {
     startDate.value = queryStartDate
@@ -332,6 +334,8 @@ const applyRouteQueryFilters = () => {
   filters.value = {
     ...filters.value,
     user_id: queryUserId,
+    api_key_id: queryAPIKeyId,
+    request_id: queryRequestID,
     start_date: startDate.value,
     end_date: endDate.value
   }

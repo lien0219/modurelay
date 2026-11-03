@@ -117,7 +117,7 @@
             </div>
             <div class="mt-4 rounded-lg bg-gray-50 p-3 text-sm dark:bg-dark-900">
               <p>{{ t('billingCenter.readOnly') }}</p>
-              <router-link v-if="detail.usage_log_id" class="mt-2 inline-block text-primary-600 hover:underline" :to="usageLink(detail.request_id, detail.user_id, detail.first_seen_at, detail.api_key_id)">{{ t('billingCenter.usage') }}</router-link>
+              <router-link v-if="detail.usage_log_id" class="mt-2 inline-block text-primary-600 hover:underline" :to="usageLink(detail.request_id, detail.user_id, detail.request_created_at ?? detail.first_seen_at, detail.api_key_id)">{{ t('billingCenter.usage') }}</router-link>
               <p v-else class="mt-2 text-amber-700 dark:text-amber-300">{{ t('billingCenter.emptyRecord') }}</p>
             </div>
             <div class="mt-5 space-y-3 border-t border-gray-200 pt-4 dark:border-dark-700">
@@ -237,7 +237,7 @@ function classification(code: string) {
 }
 function usageLink(requestId: string, userId: number | null, at: string, keyId?: number | null) {
   const time = new Date(at)
-  const date = Number.isFinite(time.getTime()) ? time.toLocaleDateString('en-CA') : ''
+  const date = Number.isFinite(time.getTime()) ? time.toISOString().slice(0, 10) : ''
   const params = new URLSearchParams({ request_id: requestId })
   if (userId) params.set('user_id', String(userId))
   if (keyId) params.set('api_key_id', String(keyId))

@@ -48,6 +48,7 @@ type OpsBillingFindingPage struct {
 }
 type OpsBillingFindingDetail struct {
     OpsBillingFindingRow
+    RequestCreatedAt *time.Time `json:"request_created_at"`
     APIKeyID *int64 `json:"api_key_id"`
     UsageLogID *int64 `json:"usage_log_id"`
     UserID *int64 `json:"user_id"`

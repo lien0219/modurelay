@@ -1687,7 +1687,7 @@ export type BillingCenterFinding = {
   resolved_at: string | null
 }
 export type BillingCenterDetail = BillingCenterFinding & {
-  api_key_id: number | null; usage_log_id: number | null; user_id: number | null
+  request_created_at: string | null; api_key_id: number | null; usage_log_id: number | null; user_id: number | null
   account_id: number | null; model: string | null; requested_model: string | null
   upstream_model: string | null; input_tokens: number | null; output_tokens: number | null
   cache_creation_tokens: number | null; cache_read_tokens: number | null

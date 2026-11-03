@@ -50,7 +50,7 @@ func (r *opsRepository) ListBillingCenterFindings(ctx context.Context, f service
 }
 func (r *opsRepository) GetBillingCenterFinding(ctx context.Context,id int64) (*service.OpsBillingFindingDetail,error) {
     q:=`SELECT `+centerFindingColumns+`,
-        d.api_key_id,u.id,u.user_id,u.account_id,u.model,u.requested_model,
+        d.created_at,d.api_key_id,u.id,u.user_id,u.account_id,u.model,u.requested_model,
         u.upstream_model,u.input_tokens,u.output_tokens,u.cache_creation_tokens,
         u.cache_read_tokens,u.rate_multiplier,u.billing_type,
         d.balance_cost::text,d.subscription_cost::text,u.account_stats_cost::text
@@ -63,17 +63,19 @@ func (r *opsRepository) GetBillingCenterFinding(ctx context.Context,id int64) (*
     defer rows.Close()
     if !rows.Next(){if err=rows.Err();err!=nil{return nil,err};return nil,sql.ErrNoRows}
     x:=&service.OpsBillingFindingDetail{}
+    var requestCreatedAt sql.NullTime
     var apiKeyID,logID,userID,accountID sql.NullInt64
     var model,requested,upstream,rate,balance,subscription,stats sql.NullString
     var in,out,cc,cr sql.NullInt64
     var billType sql.NullInt16
     err=rows.Scan(&x.ID,&x.SettlementID,&x.RequestID,&x.Kind,&x.ExpectedCost,&x.ActualCost,
         &x.FirstSeenAt,&x.LastSeenAt,&x.ResolvedAt,&x.Classification,&x.Difference,
-        &apiKeyID,&logID,&userID,&accountID,&model,&requested,&upstream,
+        &requestCreatedAt,&apiKeyID,&logID,&userID,&accountID,&model,&requested,&upstream,
         &in,&out,&cc,&cr,&rate,&billType,&balance,&subscription,&stats)
     if err!=nil{return nil,err}
     ptrLong:=func(n sql.NullInt64)*int64{if n.Valid{return &n.Int64};return nil}
     ptrString:=func(s sql.NullString)*string{if s.Valid{return &s.String};return nil}
+    if requestCreatedAt.Valid { x.RequestCreatedAt=&requestCreatedAt.Time }
     x.APIKeyID=ptrLong(apiKeyID);x.UsageLogID=ptrLong(logID);x.UserID=ptrLong(userID);x.AccountID=ptrLong(accountID)
     x.Model=ptrString(model);x.RequestedModel=ptrString(requested);x.UpstreamModel=ptrString(upstream)
     x.InputTokens=ptrLong(in);x.OutputTokens=ptrLong(out);x.CacheCreationTokens=ptrLong(cc);x.CacheReadTokens=ptrLong(cr)
