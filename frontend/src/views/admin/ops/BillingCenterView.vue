@@ -1,5 +1,5 @@
 <template>
-  <AppLayout>
+  <div>
     <div class="mx-auto max-w-[1700px] space-y-5 pb-10">
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="space-y-1">
@@ -12,7 +12,7 @@
           <button class="btn btn-secondary" type="button" :disabled="loading" @click="reload">{{ t('billingCenter.refresh') }}</button>
         </div>
       </div>
-      <div v-if="unavailable" class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200" role="alert">{{ t('billingCenter.disabled') }}</div>
+      <div v-if="unavailable" class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200" role="alert">{{ capabilityState === 'outdated' ? t('billingCenter.outdated') : t('billingCenter.disabled') }}</div>
       <div v-else-if="error" class="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:bg-red-900/20 dark:text-red-300" role="alert">{{ t('billingCenter.failed') }}</div>
       <template v-if="!unavailable">
         <div class="grid grid-cols-2 gap-3 xl:grid-cols-6">
@@ -206,13 +206,12 @@
         </section>
       </div>
     </div>
-  </AppLayout>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppLayout from '@/components/layout/AppLayout.vue'
 import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary, type OpsBillingHealth } from '@/api/admin/ops'
 
 const { t } = useI18n()
@@ -233,6 +232,7 @@ const page = ref(1)
 const pageSize = 20
 const loading = ref(false)
 const unavailable = ref(false)
+const capabilityState = ref<'unchecked' | 'enabled' | 'disabled' | 'outdated'>('unchecked')
 const error = ref(false)
 const summary = ref<BillingCenterSummary | null>(null)
 const health = ref<OpsBillingHealth | null>(null)
@@ -320,6 +320,20 @@ async function reload() {
   error.value = false
   loading.value = true
   try {
+    // One backend capability request first; never fan out into multiple 404s
+    // when the feature flag is off or the UI is newer than the running backend.
+    if (capabilityState.value !== 'enabled') {
+      const capabilities = await billingCenterAPI.capabilities(signal)
+      if (signal.aborted || seq !== sequence) return
+      if (!capabilities.enabled) {
+        capabilityState.value = 'disabled'
+        unavailable.value = true
+        summary.value = null
+        return
+      }
+      capabilityState.value = 'enabled'
+    }
+    unavailable.value = false
     const [newSummary, pageData] = await Promise.all([
       billingCenterAPI.summary(signal),
       tab.value === 'findings'
@@ -342,8 +356,14 @@ async function reload() {
   } catch (err: unknown) {
     if (signal.aborted || seq!==sequence) return
     const httpError = err as { response?: { status?: number } }
-    unavailable.value = httpError.response?.status === 404
-    error.value = !unavailable.value
+    if (httpError.response?.status === 404) {
+      // A missing capability endpoint means backend/UI version skew; a 404
+      // after capability success means its feature state changed meanwhile.
+      capabilityState.value = 'outdated'
+      unavailable.value = true
+    } else {
+      error.value = true
+    }
   } finally { if (seq===sequence) loading.value = false }
 }
 async function recheckOperation(id: number) {

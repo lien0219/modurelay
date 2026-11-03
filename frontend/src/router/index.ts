@@ -640,14 +640,15 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    // Legacy deep links remain valid, but billing lives inside Ops Monitoring.
     path: '/admin/ops/billing',
-    name: 'AdminBillingCenter',
-    component: () => import('@/views/admin/ops/BillingCenterView.vue'),
+    name: 'AdminBillingCenterLegacy',
+    redirect: to => ({ path: '/admin/ops', query: { ...to.query, view: 'billing' }, hash: to.hash }),
     meta: {
       requiresAuth: true,
       requiresAdmin: true,
-      title: 'Billing Reconciliation',
-      titleKey: 'billingCenter.title'
+      title: 'Ops Monitoring',
+      titleKey: 'admin.ops.title'
     }
   },
   {

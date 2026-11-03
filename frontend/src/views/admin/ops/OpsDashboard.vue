@@ -1,6 +1,12 @@
 <template>
   <component :is="isFullscreen ? 'div' : AppLayout" :class="isFullscreen ? 'flex min-h-screen flex-col justify-center bg-gray-50 dark:bg-dark-950' : ''">
     <div :class="[isFullscreen ? 'p-4 md:p-6' : '', 'space-y-6 pb-12']">
+      <nav v-if="opsEnabled && !isFullscreen" aria-label="Ops section navigation" class="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2">
+        <router-link :to="{path:'/admin/ops',query:{...route.query,view:undefined}}" class="rounded-lg px-4 py-2 text-sm font-medium" :class="!isBillingSubview ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700'" :aria-current="!isBillingSubview ? 'page' : undefined">{{ t('billingCenter.opsOverview') }}</router-link>
+        <router-link :to="{path:'/admin/ops',query:{...route.query,view:'billing'}}" class="rounded-lg px-4 py-2 text-sm font-medium" :class="isBillingSubview ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700'" :aria-current="isBillingSubview ? 'page' : undefined">{{ t('billingCenter.opsSubpage') }}</router-link>
+      </nav>
+      <BillingCenterView v-if="opsEnabled && isBillingSubview" />
+      <template v-else>
       <div
         v-if="errorMessage"
         class="rounded-2xl bg-red-50 p-4 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400"
@@ -138,6 +144,7 @@
           @openErrorDetail="openError"
         />
       </template>
+      </template>
     </div>
   </component>
 </template>
@@ -160,6 +167,7 @@ import {
 } from '@/api/admin/ops'
 import { useAdminSettingsStore, useAppStore } from '@/stores'
 import OpsMonitoringPanel from './components/OpsMonitoringPanel.vue'
+import BillingCenterView from './BillingCenterView.vue'
 import OpsDashboardHeader from './components/OpsDashboardHeader.vue'
 import OpsDashboardSkeleton from './components/OpsDashboardSkeleton.vue'
 import OpsConcurrencyCard from './components/OpsConcurrencyCard.vue'
@@ -184,6 +192,7 @@ const adminSettingsStore = useAdminSettingsStore()
 const { t } = useI18n()
 
 const opsEnabled = computed(() => adminSettingsStore.opsMonitoringEnabled)
+const isBillingSubview = computed(() => route.query.view === 'billing')
 
 type TimeRange = '5m' | '30m' | '1h' | '6h' | '24h' | 'custom'
 const allowedTimeRanges = new Set<TimeRange>(['5m', '30m', '1h', '6h', '24h', 'custom'])
@@ -226,7 +235,7 @@ const isSyncingRouteQuery = ref(false)
 // Fullscreen mode
 const isFullscreen = computed(() => {
   const val = route.query[QUERY_KEYS.fullscreen]
-  return val === '1' || val === 'true'
+  return !isBillingSubview.value && (val === '1' || val === 'true')
 })
 
 function exitFullscreen() {
@@ -408,7 +417,7 @@ const dashboardRefreshToken = ref(0)
 const { pause: pauseCountdown, resume: resumeCountdown } = useIntervalFn(
   () => {
     if (!autoRefreshEnabled.value) return
-    if (!opsEnabled.value) return
+    if (!opsEnabled.value || isBillingSubview.value) return
     if (loading.value) return
 
     if (autoRefreshCountdown.value <= 0) {
@@ -776,7 +785,7 @@ watch(
   () => [timeRange.value, platform.value, groupId.value, queryMode.value] as const,
   () => {
     if (isApplyingRouteQuery.value) return
-    if (opsEnabled.value) {
+    if (opsEnabled.value && !isBillingSubview.value) {
       fetchData()
     }
     syncQueryToRoute()
@@ -799,7 +808,7 @@ watch(
     const changed =
       prevTimeRange !== timeRange.value || prevPlatform !== platform.value || prevGroupId !== groupId.value
     if (changed) {
-      if (opsEnabled.value) {
+      if (opsEnabled.value && !isBillingSubview.value) {
         fetchData()
       }
     }
@@ -813,6 +822,14 @@ onMounted(async () => {
   await adminSettingsStore.fetch()
   if (!adminSettingsStore.opsMonitoringEnabled) {
     await router.replace('/admin/settings')
+    return
+  }
+
+  // The billing workspace is an Ops subview, not an independent dashboard.
+  // Do not poll dashboard charts while it is being viewed.
+  if (isBillingSubview.value) {
+    loading.value = false
+    hasLoadedOnce.value = true
     return
   }
 
@@ -848,9 +865,21 @@ onUnmounted(() => {
   pauseCountdown()
 })
 
+watch(isBillingSubview, async (billing, previous) => {
+  if (billing) {
+    abortDashboardFetch()
+    pauseCountdown()
+  } else if (previous && opsEnabled.value) {
+    loadThresholds()
+    await loadDashboardAdvancedSettings()
+    void fetchData()
+    if (autoRefreshEnabled.value) resumeCountdown()
+  }
+})
+
 // Watch auto refresh settings changes
 watch(autoRefreshEnabled, (enabled) => {
-  if (enabled) {
+  if (enabled && !isBillingSubview.value) {
     autoRefreshCountdown.value = Math.floor(autoRefreshIntervalMs.value / 1000)
     resumeCountdown()
   } else {

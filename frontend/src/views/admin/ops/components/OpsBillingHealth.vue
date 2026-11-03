@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
     <p v-if="data?.observation_unpersisted" role="alert" class="mt-3 text-sm text-[var(--color-warning)]">{{ t('admin.ops.monitoring.billing.unpersisted', { count: data.observation_unpersisted }) }}</p>
     <div class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] p-3">
       <span class="text-sm text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.billing.history') }}</span>
-      <router-link to="/admin/ops/billing" class="btn btn-sm btn-primary">{{ t('billingCenter.openCenter') }}</router-link>
+      <router-link to="/admin/ops?view=billing" class="btn btn-sm btn-primary">{{ t('billingCenter.openCenter') }}</router-link>
     </div>
     <details class="mt-3 rounded-lg border border-[var(--color-border)] p-3">
       <summary class="cursor-pointer text-sm font-medium">{{ t('billingCenter.legacyDetails') }}</summary>

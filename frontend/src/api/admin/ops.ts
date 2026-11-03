@@ -1716,7 +1716,12 @@ export type BillingReviewPayload = {
   state: string; note: string; evidence_ref: string
   confirmed_loss_usd: string; recovered_usd: string
 }
+export type BillingCenterCapabilities = { enabled: boolean }
 export const billingCenterAPI = {
+  async capabilities(signal?: AbortSignal): Promise<BillingCenterCapabilities> {
+    const { data } = await apiClient.get<BillingCenterCapabilities>('/admin/ops/billing/capabilities', { signal })
+    return data
+  },
   async summary(signal?: AbortSignal): Promise<BillingCenterSummary> {
     const { data } = await apiClient.get<BillingCenterSummary>('/admin/ops/billing/summary', { signal })
     return data

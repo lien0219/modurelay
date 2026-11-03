@@ -14,6 +14,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// The capability preflight is always available to authenticated administrators.
+ // It lets disabled and older deployments avoid a cascade of failing detail calls.
+func (h *OpsHandler) GetBillingCenterCapabilities(c *gin.Context) {
+    response.Success(c, gin.H{"enabled": os.Getenv("OPS_BILLING_CENTER_ENABLED") == "true"})
+}
+
 // Feature is off by default. Enable after migration/CI/canary verification.
 // Requests on disabled installations do not touch the reconciliation tables.
 func billingCenterEnabled(c *gin.Context) bool {
