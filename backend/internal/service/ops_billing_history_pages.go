@@ -23,8 +23,8 @@ type OpsBillingLedgerPage struct {
 type OpsBillingGapPage struct {
 	Items    []OpsBillingRecordingGap `json:"items"`
 	Total    int64                    `json:"total"`
-	Page     int                    `json:"page"`
-	PageSize int                     `json:"page_size"`
+	Page     int                      `json:"page"`
+	PageSize int                      `json:"page_size"`
 }
 
 func (s *OpsService) billingHistoryRepository(ctx context.Context) (OpsBillingHistoryRepository, error) {
