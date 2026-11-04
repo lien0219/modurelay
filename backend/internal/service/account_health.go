@@ -80,7 +80,7 @@ type AccountHealthResetter interface {
 // high QPS. A local admin edit explicitly invalidates its entry; other
 // instances observe the change within the small TTL.
 type accountHealthEnabledEntry struct {
-	enabled bool
+	enabled   bool
 	expiresAt time.Time
 }
 
