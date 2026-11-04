@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Wei-Shaw/sub2api/internal/config"
 )
 
@@ -72,6 +74,58 @@ type AccountHealthCache interface {
 // separate avoids forcing test and alternative health-cache backends to reset.
 type AccountHealthResetter interface {
 	ResetHealth(ctx context.Context, accountID int64, ttl time.Duration) (*AccountHealthSnapshot, error)
+}
+
+// Short-lived switch cache prevents one database read per health event at
+// high QPS. A local admin edit explicitly invalidates its entry; other
+// instances observe the change within the small TTL.
+type accountHealthEnabledEntry struct {
+	enabled bool
+	expiresAt time.Time
+}
+
+var accountHealthEnabledSF singleflight.Group
+
+const accountHealthEnabledCacheTTL = time.Second
+
+func (s *RateLimitService) invalidateAccountHealthEnabled(accountID int64) {
+	if s != nil {
+		s.accountHealthEnabledLocal.Delete(accountID)
+	}
+}
+
+func (s *RateLimitService) accountHealthEnabled(ctx context.Context, accountID int64) bool {
+	if s == nil || accountID <= 0 {
+		return false
+	}
+	if item, ok := s.accountHealthEnabledLocal.Load(accountID); ok {
+		if entry, ok := item.(accountHealthEnabledEntry); ok && time.Now().Before(entry.expiresAt) {
+			return entry.enabled
+		}
+	}
+	if s.accountRepo == nil {
+		// Test-only and uninitialized services retain their previous behavior.
+		return true
+	}
+	key := fmt.Sprintf("%p:%d", s, accountID)
+	value, err, _ := accountHealthEnabledSF.Do(key, func() (any, error) {
+		account, err := s.accountRepo.GetByID(ctx, accountID)
+		if err != nil || account == nil {
+			return false, err
+		}
+		enabled := account.HealthScoreEnabled()
+		s.accountHealthEnabledLocal.Store(accountID, accountHealthEnabledEntry{
+			enabled: enabled,
+			expiresAt: time.Now().Add(accountHealthEnabledCacheTTL),
+		})
+		return enabled, nil
+	})
+	if err != nil {
+		slog.Warn("account_health_switch_lookup_failed", "account_id", accountID, "error", err)
+		return false // do not record samples when the switch cannot be verified
+	}
+	enabled, _ := value.(bool)
+	return enabled
 }
 
 type accountHealthLocalEntry struct {
@@ -242,7 +296,7 @@ func (s *RateLimitService) ResetAccountHealth(ctx context.Context, accountID int
 
 func (s *RateLimitService) recordAccountHealth(ctx context.Context, event AccountHealthEvent) {
 	policy, enabled, _ := s.accountHealthPolicy()
-	if !enabled || event.AccountID <= 0 {
+	if !enabled || event.AccountID <= 0 || !s.accountHealthEnabled(ctx, event.AccountID) {
 		return
 	}
 	if len(event.FailureReason) > 256 {
@@ -346,6 +400,11 @@ func (s *RateLimitService) annotateAccountsWithHealth(ctx context.Context, accou
 	annotated := make([]Account, len(accounts))
 	copy(annotated, accounts)
 	for i := range annotated {
+		if !annotated[i].HealthScoreEnabled() {
+			// Disabled accounts have a neutral ranking and are never excluded.
+			annotated[i].setSchedulingHealth(defaultAccountHealthSnapshot(), false)
+			continue
+		}
 		snapshot := snapshots[annotated[i].ID]
 		if snapshot == nil {
 			snapshot = defaultAccountHealthSnapshot()
