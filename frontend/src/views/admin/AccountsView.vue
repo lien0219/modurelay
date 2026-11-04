@@ -2609,6 +2609,7 @@ const handleRecoverState = async (a: Account) => {
 }
 const resettingHealth = reactive(new Set<number>())
 const handleResetHealth = async (a: Account) => {
+  if (a.extra?.health_score_enabled === false) return
   if (resettingHealth.has(a.id)) return
   if (!window.confirm(t('admin.accounts.resetHealthConfirm', { name: a.name }))) return
   resettingHealth.add(a.id)
