@@ -1680,6 +1680,12 @@ export interface AccountHealthSnapshot {
   open_count: number
   open_until_unix?: number
   last_failure_reason?: string
+  window_sample_count?: number
+  window_failure_count?: number
+  window_error_rate?: number
+  window_started_at_unix?: number
+  last_failure_at_unix?: number
+  last_success_at_unix?: number
   updated_at_unix: number
 }
 
