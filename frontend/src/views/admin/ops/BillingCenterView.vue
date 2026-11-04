@@ -221,7 +221,7 @@
               <h3 class="mb-2 font-semibold">{{ t('billingCenter.reviews') }}</h3>
               <p v-if="reviews.length===0" class="text-sm text-gray-500">{{ t('billingCenter.noData') }}</p>
               <div v-for="item in reviews" :key="item.id" class="mb-2 rounded-lg border border-gray-200 p-3 text-xs dark:border-dark-700">
-                <div class="flex justify-between"><strong>{{ item.state }}</strong><time>{{ formatTime(item.created_at) }}</time></div>
+                <div class="flex flex-wrap items-center justify-between gap-2"><strong>{{ billingDisplayValue(item.state, exportLanguage) }}</strong><time>{{ formatTime(item.created_at) }}</time></div>
                 <p class="mt-1 whitespace-pre-wrap">{{ item.note }}</p>
                 <p class="mt-1 text-gray-500">{{ t('billingCenter.reviewer') }}: {{ item.reviewer_id }} · {{ item.confirmed_loss_usd }} USD · {{ item.recovered_usd }} USD</p>
               </div>
@@ -237,7 +237,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary } from '@/api/admin/ops'
 import BillingMonitoringHealth from './BillingMonitoringHealth.vue'
@@ -290,6 +290,7 @@ const review = reactive({ state: 'needs_review', note: '', evidence_ref: '', con
 let controller: AbortController | null = null
 let sequence = 0
 let detailSequence = 0
+let detailPreviouslyFocused: HTMLElement | null = null
 function safeAmount(value: string | number | null | undefined) {
   return value == null ? '—' : String(value)
 }
@@ -479,7 +480,11 @@ function changePageSize(size: number) { pageSize.value = size; page.value=1; voi
 async function openDetail(id: number) {
   const requestSeq = ++detailSequence
   Object.assign(review, { state: 'needs_review', note: '', evidence_ref: '', confirmed_loss_usd: '0', recovered_usd: '0' })
+  detailPreviouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
   detail.value = null;reviews.value=[];detailLoading.value=true;reviewMessage.value=''
+  await nextTick()
+  if (requestSeq !== detailSequence) return
+  detailDialog.value?.focus()
   try {
     const [d, history] = await Promise.all([billingCenterAPI.detail(id),billingCenterAPI.reviews(id)])
     if (requestSeq!==detailSequence) return
@@ -495,6 +500,8 @@ async function openDetail(id: number) {
 function closeDetail() {
   detailSequence++
   detail.value=null;detailLoading.value=false;reviews.value=[]
+  detailPreviouslyFocused?.focus()
+  detailPreviouslyFocused = null
   Object.assign(review, { state: 'needs_review', note: '', evidence_ref: '', confirmed_loss_usd: '0', recovered_usd: '0' })
 }
 async function saveReview() {
