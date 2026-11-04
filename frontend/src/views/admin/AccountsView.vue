@@ -1046,14 +1046,28 @@ const formatHealthDetails = (health: AccountHealthSnapshot, schedulable = true):
     t('admin.accounts.healthScore.consecutiveFailures', { count: health.consecutive_failures }),
     t('admin.accounts.healthScore.latency', { value: Math.round(health.latency_ewma_ms) })
   )
+  if (typeof health.window_sample_count === 'number') {
+    details.push(t('admin.accounts.healthScore.windowStats', {
+      failures: health.window_failure_count ?? 0,
+      samples: health.window_sample_count,
+      rate: `${((health.window_error_rate ?? 0) * 100).toFixed(1)}%`
+    }))
+  }
   if (health.state === 'open' && schedulable) {
     details.push(t('admin.accounts.healthScore.fallbackHint'))
   }
+  if (health.last_failure_at_unix) {
+    details.push(t('admin.accounts.healthScore.lastFailureAt', {
+      time: formatDateTime(new Date(health.last_failure_at_unix * 1000))
+    }))
+  }
+  if (health.last_success_at_unix) {
+    details.push(t('admin.accounts.healthScore.lastSuccessAt', {
+      time: formatDateTime(new Date(health.last_success_at_unix * 1000))
+    }))
+  }
   if (health.last_failure_reason) {
     details.push(t('admin.accounts.healthScore.lastFailure', { reason: health.last_failure_reason }))
-  }
-  if (health.open_until_unix) {
-    details.push(t('admin.accounts.healthScore.retryAt', { time: formatDateTime(new Date(health.open_until_unix * 1000)) }))
   }
   return details.join(' · ')
 }
