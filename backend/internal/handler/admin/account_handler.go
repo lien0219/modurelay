@@ -2617,6 +2617,32 @@ func (h *AccountHandler) GetUsage(c *gin.Context) {
 	response.Success(c, usage)
 }
 
+// ResetHealth manually resets the health circuit to the warming state.
+// POST /api/v1/admin/accounts/:id/reset-health
+func (h *AccountHandler) ResetHealth(c *gin.Context) {
+	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || accountID <= 0 {
+		response.BadRequest(c, "Invalid account ID")
+		return
+	}
+	// Resolve the account first; resetting a nonexistent ID must not write
+	// orphaned Redis state or disclose cross-tenant account information.
+	if _, err := h.adminService.GetAccount(c.Request.Context(), accountID); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if h.rateLimitService == nil {
+		response.ErrorFrom(c, fmt.Errorf("account health service unavailable"))
+		return
+	}
+	snapshot, err := h.rateLimitService.ResetAccountHealth(c.Request.Context(), accountID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, snapshot)
+}
+
 // ClearRateLimit handles clearing account rate limit status
 // POST /api/v1/admin/accounts/:id/clear-rate-limit
 func (h *AccountHandler) ClearRateLimit(c *gin.Context) {
