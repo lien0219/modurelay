@@ -291,6 +291,12 @@ export default {
       },
       healthScore: {
         hint: 'Health score only influences ordering among eligible accounts. Low scores never disable routing or limit request concurrency. Admin pauses, real rate limits, quotas, and capability requirements remain independent hard gates. Scoring uses enough observations in a one-minute error-rate window.',
+        toggle: 'Health scoring strategy',
+        disabled: 'Strategy disabled',
+        enableHint: 'Enable health sampling and health-based scheduling preference (default). Scoring does not block requests.',
+        disableHint: 'Disable health sampling and health-based scheduling preference without affecting account availability or quota.',
+        toggleSuccess: 'Account health scoring strategy updated',
+        toggleFailed: 'Failed to update account health scoring strategy',
         states: {
           warming: 'Warming',
           healthy: 'Healthy',
