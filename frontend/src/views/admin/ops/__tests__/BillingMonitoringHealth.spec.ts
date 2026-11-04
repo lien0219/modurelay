@@ -48,7 +48,7 @@ describe('paginated billing monitoring health', () => {
   it('switches to recording-gap history and leaves data loading to its API', async () => {
     const wrapper = render()
     await flushPromises()
-    await wrapper.getAll('button').find(button => button.text().includes('billingCenter.recordingGaps'))!.trigger('click')
+    await wrapper.findAll('button').find(button => button.text().includes('billingCenter.recordingGaps'))!.trigger('click')
     await flushPromises()
     expect(gaps).toHaveBeenCalledWith(1, 20, expect.anything())
     expect(wrapper.get('[data-testid="pager"]').text()).toContain('174|1|20')

@@ -290,14 +290,25 @@ export default {
         hint: 'Displayed as "group / base score / sticky bonus". The base score is computed within the current filtered candidate set and includes priority, load, queue depth, error rate, first-token latency, reset window, quota headroom, billing rate, and related factors. The sticky bonus applies only when sticky weighting is enabled for previous_response_id or session_hash. Higher scores are preferred.'
       },
       healthScore: {
-        hint: 'Unified health score from 0 to 100. Higher scores are preferred only among schedulable accounts in the same group and priority tier; rate limits, quota, model capability, and channel pricing still take precedence.',
+        hint: 'Health score only influences ordering among eligible accounts. Low scores never disable routing or limit request concurrency. Admin pauses, real rate limits, quotas, and capability requirements remain independent hard gates. Scoring uses enough observations in a one-minute error-rate window.',
+        toggle: 'Health scoring strategy',
+        disabled: 'Strategy disabled',
+        enableHint: 'Enable health sampling and health-based scheduling preference (default). Scoring does not block requests.',
+        disableHint: 'Disable health sampling and health-based scheduling preference without affecting account availability or quota.',
+        toggleSuccess: 'Account health scoring strategy updated',
+        toggleFailed: 'Failed to update account health scoring strategy',
+        resetDisabledHint: 'Health scoring is disabled. Enable it before resetting the health score.',
         states: {
           warming: 'Warming',
           healthy: 'Healthy',
           degraded: 'Degraded',
-          open: 'Circuit open',
-          half_open: 'Recovery probe'
+          open: 'Health degraded',
+          half_open: 'Observing'
         },
+        fallbackHint: 'An unhealthy score changes routing preference only; it never pauses the account or caps request concurrency.',
+        windowStats: 'Last-minute sample: {failures}/{samples} failures ({rate})',
+        lastFailureAt: 'Most recent failure at: {time}',
+        lastSuccessAt: 'Most recent success at: {time}',
         samplingPaused: 'Sampling paused',
         samplingPausedHint: 'Scheduling is disabled, so normal traffic no longer produces health samples; the score shown is the last health snapshot from before scheduling was disabled.',
         samples: 'Samples: {count}',
@@ -668,6 +679,10 @@ export default {
       bulkDeleteSuccess: 'Deleted {count} account(s)',
       bulkDeletePartial: 'Partially deleted: {success} succeeded, {failed} failed',
       bulkDeleteFailed: 'Bulk delete failed',
+      resetHealth: 'Reset Health Score',
+      resetHealthConfirm: 'Reset the health score and circuit history of "{name}"? Sampling restarts at 100 (Warming). Real rate limits, quotas, and disabled status are not bypassed.',
+      resetHealthSuccess: 'Health score reset. Automatic sampling has restarted.',
+      resetHealthFailed: 'Failed to reset health score',
       recoverState: 'Recover State',
       recoverStateHint: 'Used to recover error, rate-limit, and temporary unschedulable runtime state.',
       recoverStateSuccess: 'Account state recovered successfully',
@@ -795,6 +810,10 @@ export default {
         imagesUrlToB64Json: 'Image result URL to base64',
         imagesUrlToB64JsonDesc:
           'Only applies to non-streaming Images responses of OpenAI API Key accounts. When an upstream image item has a url but no b64_json, the gateway downloads the url and fills b64_json with its base64 content (url is kept) for clients built on the official API; the response is returned unchanged if the download fails.',
+        imageSizeTiers: 'Image size tiers',
+        imageSizeTiersDesc:
+          'Limits the image size tiers this account serves, using the billing tiers: longest edge ≤1024 is 1K, ≤2048 is 2K, larger is 4K (2560x1440 is 4K). Requests with an explicit size are only scheduled to accounts allowing that tier; requests without a size or with auto prefer accounts without a tier limit, then accounts allowing 4K, 2K and 1K in that order. Selecting all tiers means no limit. Applies to the Images API and the Responses image generation tool.',
+        imageSizeTiersAtLeastOne: 'Keep at least one tier',
         endpointCapabilities: 'Endpoint capabilities',
         endpointCapabilitiesDesc:
           'Used by account routing. Text follows the Responses API setting above; Embeddings controls /v1/embeddings; Videos enables the OpenAI-compatible /v1/videos adapter. Grok media keeps its dedicated path.',

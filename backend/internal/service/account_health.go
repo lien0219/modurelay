@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Wei-Shaw/sub2api/internal/config"
 )
 
@@ -40,6 +42,12 @@ type AccountHealthSnapshot struct {
 	OpenCount           int                `json:"open_count"`
 	OpenUntilUnix       int64              `json:"open_until_unix,omitempty"`
 	LastFailureReason   string             `json:"last_failure_reason,omitempty"`
+	LastFailureAtUnix   int64              `json:"last_failure_at_unix,omitempty"`
+	LastSuccessAtUnix   int64              `json:"last_success_at_unix,omitempty"`
+	WindowSampleCount   int64              `json:"window_sample_count"`
+	WindowFailureCount  int64              `json:"window_failure_count"`
+	WindowErrorRate     float64            `json:"window_error_rate"`
+	WindowStartedAtUnix int64              `json:"window_started_at_unix"`
 	UpdatedAtUnix       int64              `json:"updated_at_unix"`
 }
 
@@ -60,6 +68,65 @@ type AccountHealthCache interface {
 	GetBatch(ctx context.Context, accountIDs []int64) (map[int64]*AccountHealthSnapshot, error)
 	AcquireProbe(ctx context.Context, accountID int64, limit int, ttl time.Duration) (token string, acquired bool, err error)
 	ReleaseProbe(ctx context.Context, accountID int64, token string) error
+}
+
+// AccountHealthResetter is an optional administrative extension. Keeping it
+// separate avoids forcing test and alternative health-cache backends to reset.
+type AccountHealthResetter interface {
+	ResetHealth(ctx context.Context, accountID int64, ttl time.Duration) (*AccountHealthSnapshot, error)
+}
+
+// Short-lived switch cache prevents one database read per health event at
+// high QPS. A local admin edit explicitly invalidates its entry; other
+// instances observe the change within the small TTL.
+type accountHealthEnabledEntry struct {
+	enabled   bool
+	expiresAt time.Time
+}
+
+var accountHealthEnabledSF singleflight.Group
+
+const accountHealthEnabledCacheTTL = time.Second
+
+// InvalidateAccountHealthEnabled immediately drops this instance's cached switch.
+func (s *RateLimitService) InvalidateAccountHealthEnabled(accountID int64) {
+	if s != nil {
+		s.accountHealthEnabledLocal.Delete(accountID)
+	}
+}
+
+func (s *RateLimitService) accountHealthEnabled(ctx context.Context, accountID int64) bool {
+	if s == nil || accountID <= 0 {
+		return false
+	}
+	if item, ok := s.accountHealthEnabledLocal.Load(accountID); ok {
+		if entry, ok := item.(accountHealthEnabledEntry); ok && time.Now().Before(entry.expiresAt) {
+			return entry.enabled
+		}
+	}
+	if s.accountRepo == nil {
+		// Test-only and uninitialized services retain their previous behavior.
+		return true
+	}
+	key := fmt.Sprintf("%p:%d", s, accountID)
+	value, err, _ := accountHealthEnabledSF.Do(key, func() (any, error) {
+		account, err := s.accountRepo.GetByID(ctx, accountID)
+		if err != nil || account == nil {
+			return false, err
+		}
+		enabled := account.HealthScoreEnabled()
+		s.accountHealthEnabledLocal.Store(accountID, accountHealthEnabledEntry{
+			enabled:   enabled,
+			expiresAt: time.Now().Add(accountHealthEnabledCacheTTL),
+		})
+		return enabled, nil
+	})
+	if err != nil {
+		slog.Warn("account_health_switch_lookup_failed", "account_id", accountID, "error", err)
+		return false // do not record samples when the switch cannot be verified
+	}
+	enabled, _ := value.(bool)
+	return enabled
 }
 
 type accountHealthLocalEntry struct {
@@ -126,9 +193,8 @@ func normalizeAccountHealthSnapshot(snapshot *AccountHealthSnapshot, now time.Ti
 	}
 	copy := *snapshot
 	copy.Score = math.Max(0, math.Min(100, copy.Score))
-	if copy.State == AccountHealthStateOpen && copy.OpenUntilUnix > 0 && now.Unix() >= copy.OpenUntilUnix {
-		copy.State = AccountHealthStateHalfOpen
-	}
+	// Old Redis snapshots may carry a cooling-until timestamp. In the new
+	// advisory scoring model it is diagnostic only, never an eligibility gate.
 	if copy.State == "" {
 		copy.State = AccountHealthStateWarming
 	}
@@ -205,9 +271,33 @@ func (s *RateLimitService) GetAccountHealthSnapshots(ctx context.Context, accoun
 	return result
 }
 
+// ResetAccountHealth manually restarts health sampling for an existing account.
+// It never clears hard scheduling guards (disabled, quota, rate limit, etc.).
+func (s *RateLimitService) ResetAccountHealth(ctx context.Context, accountID int64) (*AccountHealthSnapshot, error) {
+	if accountID <= 0 {
+		return nil, fmt.Errorf("invalid account ID")
+	}
+	policy, enabled, _ := s.accountHealthPolicy()
+	if !enabled {
+		return nil, fmt.Errorf("account health tracking is disabled")
+	}
+	resetter, ok := s.accountHealthCache.(AccountHealthResetter)
+	if !ok {
+		return nil, fmt.Errorf("account health reset is unavailable")
+	}
+	snapshot, err := resetter.ResetHealth(ctx, accountID, policy.StateTTL)
+	if err != nil {
+		return nil, err
+	}
+	// Drop the local snapshot immediately. Other instances have at most the
+	// configured short local TTL before observing the reset Redis state.
+	s.accountHealthLocal.Delete(accountID)
+	return snapshot, nil
+}
+
 func (s *RateLimitService) recordAccountHealth(ctx context.Context, event AccountHealthEvent) {
 	policy, enabled, _ := s.accountHealthPolicy()
-	if !enabled || event.AccountID <= 0 {
+	if !enabled || event.AccountID <= 0 || !s.accountHealthEnabled(ctx, event.AccountID) {
 		return
 	}
 	if len(event.FailureReason) > 256 {
@@ -291,8 +381,10 @@ func accountHealthFailureReason(observedErr error) string {
 	return "upstream_failure"
 }
 
+// Health scoring is advisory. It may reorder eligible accounts but never
+// changes their eligibility, disables a group, or creates per-request probes.
 func (s *RateLimitService) annotateAccountsWithHealth(ctx context.Context, accounts []Account) []Account {
-	_, enabled, enforce := s.accountHealthPolicy()
+	_, enabled, rankByHealth := s.accountHealthPolicy()
 	if !enabled || len(accounts) == 0 {
 		return accounts
 	}
@@ -304,78 +396,36 @@ func (s *RateLimitService) annotateAccountsWithHealth(ctx context.Context, accou
 	if len(snapshots) == 0 {
 		return accounts
 	}
-	filtered := make([]Account, 0, len(accounts))
-	for i := range accounts {
-		account := accounts[i]
-		snapshot := snapshots[account.ID]
+	// Always retain every input candidate. Manual pause, quota, model,
+	// channel, and rate-limit checks are applied independently upstream.
+	annotated := make([]Account, len(accounts))
+	copy(annotated, accounts)
+	for i := range annotated {
+		if !annotated[i].HealthScoreEnabled() {
+			// Disabled accounts have a neutral ranking and are never excluded.
+			annotated[i].setSchedulingHealth(defaultAccountHealthSnapshot(), false)
+			continue
+		}
+		snapshot := snapshots[annotated[i].ID]
 		if snapshot == nil {
 			snapshot = defaultAccountHealthSnapshot()
 		}
-		account.setSchedulingHealth(snapshot, enforce)
-		if enforce && snapshot.State == AccountHealthStateOpen {
-			continue
-		}
-		filtered = append(filtered, account)
+		annotated[i].setSchedulingHealth(snapshot, rankByHealth)
 	}
-	return filtered
+	return annotated
 }
 
-func (s *RateLimitService) accountHealthAllowsWait(account *Account) bool {
-	if account == nil || !account.schedulingHealthEnforced {
-		return true
-	}
-	return account.schedulingHealthState != AccountHealthStateHalfOpen
+// Preserve the gateway's slot-acquisition interface, but health no longer
+// blocks waiting or probes. Existing hard concurrency limits remain active.
+func (s *RateLimitService) accountHealthAllowsWait(_ *Account) bool {
+	return true
 }
 
-func (s *RateLimitService) acquireAccountHealthProbe(ctx context.Context, account *Account) (string, bool) {
-	policy, enabled, enforce := s.accountHealthPolicy()
-	if !enabled || !enforce || account == nil {
-		return "", true
-	}
-	state := account.schedulingHealthState
-	if !account.schedulingHealthKnown {
-		snapshot := s.GetAccountHealthSnapshots(ctx, []int64{account.ID})[account.ID]
-		if snapshot == nil {
-			return "", true
-		}
-		account.setSchedulingHealth(snapshot, true)
-		state = snapshot.State
-	}
-	if state == AccountHealthStateOpen {
-		return "", false
-	}
-	if state != AccountHealthStateHalfOpen {
-		return "", true
-	}
-	token, acquired, err := s.accountHealthCache.AcquireProbe(ctx, account.ID, policy.HalfOpenMaxProbes, s.accountHealthProbeLeaseTTL(policy))
-	if err != nil {
-		slog.Warn("account_health_probe_acquire_failed", "account_id", account.ID, "error", err)
-		return "", true
-	}
-	return token, acquired
+func (s *RateLimitService) acquireAccountHealthProbe(_ context.Context, _ *Account) (string, bool) {
+	return "", true
 }
 
-func (s *RateLimitService) accountHealthProbeLeaseTTL(policy AccountHealthPolicy) time.Duration {
-	ttl := policy.BaseCooldown
-	if s != nil && s.cfg != nil && s.cfg.Gateway.ConcurrencySlotTTLMinutes > 0 {
-		slotTTL := time.Duration(s.cfg.Gateway.ConcurrencySlotTTLMinutes) * time.Minute
-		if slotTTL > ttl {
-			ttl = slotTTL
-		}
-	}
-	return ttl
-}
-
-func (s *RateLimitService) releaseAccountHealthProbe(_ context.Context, accountID int64, token string) {
-	if s == nil || s.accountHealthCache == nil || token == "" {
-		return
-	}
-	releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := s.accountHealthCache.ReleaseProbe(releaseCtx, accountID, token); err != nil {
-		slog.Warn("account_health_probe_release_failed", "account_id", accountID, "error", err)
-	}
-}
+func (s *RateLimitService) releaseAccountHealthProbe(_ context.Context, _ int64, _ string) {}
 
 func (a *Account) setSchedulingHealth(snapshot *AccountHealthSnapshot, enforce bool) {
 	if a == nil || snapshot == nil {

@@ -99,15 +99,15 @@ describe('usage performance timings', () => {
     expect(wrapper.findAll('tbody td')[4].text()).toBe('3600.00s')
   })
 
-  it('changes only the user first-token text while keeping raw health colors and the existing latency layout', () => {
+  it('uses the displayed user first-token value for text and colors while keeping the latency layout', () => {
     const wrapper = mountTable({ gateway_duration_ms: 3_600_001 }, true)
     expect(wrapper.findAll('thead th')).toHaveLength(1)
     const cell = wrapper.get('tbody td')
     expect(cell.find('.grid').classes()).toContain('grid-cols-[max-content_max-content]')
     expect(cell.text()).toContain('0ms')
     expect(cell.text()).not.toContain('1m 5s')
-    expect(cell.find('.text-red-600').text()).toBe('0ms')
-    expect(cell.find('.from-red-500').exists()).toBe(true)
+    expect(cell.find('.text-emerald-600').text()).toBe('0ms')
+    expect(cell.find('.from-emerald-500').exists()).toBe(true)
     expect(cell.text()).toContain('2m 3s')
     expect(cell.find('.to-amber-400').exists()).toBe(true)
     expect(cell.find('.text-amber-600').text()).toBe('2m 3s')

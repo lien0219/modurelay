@@ -136,14 +136,25 @@ export default {
         hint: '显示格式为“分组名 / 基础分 / 粘性加分”。基础分按当前筛选条件限定的候选账号计算，包含优先级、负载、排队、错误率、首包延迟、重置窗口、额度余量、计费倍率等因子；粘性加分只在开启粘性加权时用于 previous_response_id 或 session_hash。分数越大越优先。'
       },
       healthScore: {
-        hint: '统一健康分范围为 0～100。仅在同一分组、同一优先级的可调度账号中优先选择高分账号；限流、配额、模型能力和渠道定价规则仍优先生效。',
+        hint: '健康分仅用于同一优先级账号的调度排序，不会因低健康分、异常或历史熔断而停止正常调用。只有管理员停用、真实额度/限流、模型能力等独立规则会阻止调度。评分依据最近一分钟有足够样本的失败率。',
+        toggle: '启用健康分策略',
+        disabled: '策略已关闭',
+        enableHint: '启用健康采样和调度健康分排序。默认开启，健康分不会阻断业务调用。',
+        disableHint: '关闭健康分采样和健康分调度排序，不影响账号正常调用、额度或限流。',
+        toggleSuccess: '账号健康分策略已更新',
+        toggleFailed: '更新账号健康分策略失败',
+        resetDisabledHint: '健康分策略已关闭，请先开启策略再重置健康评分。',
         states: {
           warming: '采样中',
           healthy: '健康',
           degraded: '降级',
-          open: '熔断',
-          half_open: '恢复探测'
+          open: '异常降权',
+          half_open: '观察中'
         },
+        fallbackHint: '健康异常只影响调度偏好，不会限制账号请求并发或触发自动停用。',
+        windowStats: '近一分钟观察窗口：{failures}/{samples} 次失败（{rate}）',
+        lastFailureAt: '最近失败时间：{time}',
+        lastSuccessAt: '最近成功时间：{time}',
         samplingPaused: '已暂停采样',
         samplingPausedHint: '调度已关闭，正常业务请求不再产生健康采样；当前分数保留停止调度前的最后健康快照。',
         samples: '样本数：{count}',
@@ -787,6 +798,10 @@ export default {
       bulkDeleteSuccess: '成功删除 {count} 个账号',
       bulkDeletePartial: '部分删除成功：成功 {success} 个，失败 {failed} 个',
       bulkDeleteFailed: '批量删除失败',
+      resetHealth: '重置健康评分',
+      resetHealthConfirm: '确定重置「{name}」的健康评分和熔断记录吗？系统会从采样中（初始分 100）重新评估健康状态。此操作不会解除真实限流、额度限制或管理员禁用。',
+      resetHealthSuccess: '健康评分已重置，系统将重新采样评估',
+      resetHealthFailed: '重置健康评分失败',
       recoverState: '恢复状态',
       recoverStateHint: '用于恢复错误、限流和临时不可调度等可恢复状态。',
       recoverStateSuccess: '账号状态已恢复',
@@ -907,6 +922,10 @@ export default {
         imagesUrlToB64Json: '生图结果 URL 转 base64',
         imagesUrlToB64JsonDesc:
           '仅对 OpenAI API Key 的 Images 非流式响应生效。上游返回的图片缺少 b64_json 但带 url 时，网关下载该 url 并以 base64 回填 b64_json（url 保留），兼容按官方接口实现的客户端；下载失败则原样返回。',
+        imageSizeTiers: '生图尺寸档位',
+        imageSizeTiersDesc:
+          '限制本账号承接的生图尺寸档位，档位与计费一致：最长边 ≤1024 为 1K，≤2048 为 2K，更大为 4K（2560x1440 属于 4K）。指定了尺寸的请求只会调度到允许该档位的账号；未传尺寸或 auto 的请求优先调度到不限档位的账号，没有时依次选允许 4K、2K、1K 的账号。全选即不限，对 Images 接口与 Responses 生图工具生效。',
+        imageSizeTiersAtLeastOne: '至少保留一个档位',
         endpointCapabilities: '端点能力',
         endpointCapabilitiesDesc:
           '用于调度筛选。文本端点跟随上方 Responses API 设置；Embeddings 控制 /v1/embeddings；Videos 启用 OpenAI 兼容的 /v1/videos 适配。Grok 媒体仍保留专用链路。',

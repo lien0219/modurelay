@@ -63,6 +63,8 @@ func testAccountHealthPolicy() service.AccountHealthPolicy {
 	}
 }
 
+// Health is an advisory scheduling signal: a burst of failures cannot park an
+// account, and diagnostic severity requires enough observations in the window.
 func TestAccountHealthCacheCircuitBreakerLifecycle(t *testing.T) {
 	server := miniredis.RunT(t)
 	now := time.Unix(1_700_000_000, 0)
@@ -83,35 +85,53 @@ func TestAccountHealthCacheCircuitBreakerLifecycle(t *testing.T) {
 		}, policy)
 		require.NoError(t, err)
 	}
-	require.Equal(t, service.AccountHealthStateOpen, snapshot.State)
-	require.Equal(t, policy.ConsecutiveFailures, snapshot.ConsecutiveFailures)
-	require.Equal(t, 1, snapshot.OpenCount)
-	require.Equal(t, now.Add(policy.BaseCooldown).Unix(), snapshot.OpenUntilUnix)
-	require.Equal(t, "upstream_http_502", snapshot.LastFailureReason)
-
-	server.FastForward(policy.BaseCooldown + time.Second)
-	snapshot, err := store.Record(ctx, service.AccountHealthEvent{
-		AccountID:     77,
-		FailureReason: "transport_timeout",
-	}, policy)
-	require.NoError(t, err)
-	require.Equal(t, service.AccountHealthStateOpen, snapshot.State)
-	require.Equal(t, 2, snapshot.OpenCount)
-	require.Equal(t, now.Add(2*policy.BaseCooldown).Unix(), snapshot.OpenUntilUnix)
-
-	server.FastForward(2*policy.BaseCooldown + time.Second)
-	snapshot, err = store.Record(ctx, service.AccountHealthEvent{
-		AccountID: 77,
-		Success:   true,
-		LatencyMs: 250,
-	}, policy)
-	require.NoError(t, err)
+	// Three concurrent failures alone must not degrade a high-volume account.
 	require.Equal(t, service.AccountHealthStateWarming, snapshot.State)
 	require.Equal(t, 100.0, snapshot.Score)
-	require.Zero(t, snapshot.ConsecutiveFailures)
-	require.Zero(t, snapshot.OpenCount)
+	require.Equal(t, policy.ConsecutiveFailures, snapshot.ConsecutiveFailures)
+	require.EqualValues(t, policy.ConsecutiveFailures, snapshot.WindowFailureCount)
+	require.Equal(t, "upstream_http_502", snapshot.LastFailureReason)
+	require.Equal(t, now.Unix(), snapshot.LastFailureAtUnix)
 	require.Zero(t, snapshot.OpenUntilUnix)
-	require.Empty(t, snapshot.LastFailureReason)
+
+	// Require 30 samples plus at least 10 attributable errors (>=25%).
+	for attempt := 4; attempt <= 10; attempt++ {
+		var err error
+		snapshot, err = store.Record(ctx, service.AccountHealthEvent{AccountID: 77, FailureReason: "transport_timeout"}, policy)
+		require.NoError(t, err)
+	}
+	for attempt := 11; attempt <= 30; attempt++ {
+		var err error
+		snapshot, err = store.Record(ctx, service.AccountHealthEvent{AccountID: 77, Success: true, LatencyMs: 250}, policy)
+		require.NoError(t, err)
+	}
+	require.Equal(t, service.AccountHealthStateOpen, snapshot.State)
+	require.InDelta(t, 66.6667, snapshot.Score, 0.01)
+	require.EqualValues(t, 30, snapshot.WindowSampleCount)
+	require.EqualValues(t, 10, snapshot.WindowFailureCount)
+	require.InDelta(t, 1.0/3, snapshot.WindowErrorRate, 0.0001)
+	require.Equal(t, "transport_timeout", snapshot.LastFailureReason)
+	require.Equal(t, now.Unix(), snapshot.LastSuccessAtUnix)
+	require.Zero(t, snapshot.OpenCount)
+	require.Zero(t, snapshot.OpenUntilUnix, "advisory health state does not create a cooldown")
+
+	// With enough successful requests the same account becomes healthy again.
+	for attempt := 0; attempt < 22; attempt++ {
+		var err error
+		snapshot, err = store.Record(ctx, service.AccountHealthEvent{AccountID: 77, Success: true}, policy)
+		require.NoError(t, err)
+	}
+	require.Equal(t, service.AccountHealthStateHealthy, snapshot.State)
+	require.Greater(t, snapshot.Score, policy.DegradedScore)
+	require.Zero(t, snapshot.ConsecutiveFailures)
+
+	server.SetTime(now.Add(61 * time.Second))
+	snapshot, err := store.Record(ctx, service.AccountHealthEvent{AccountID: 77, Success: true}, policy)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, snapshot.WindowSampleCount)
+	require.Zero(t, snapshot.WindowFailureCount)
+	require.Equal(t, service.AccountHealthStateWarming, snapshot.State)
+	require.Zero(t, snapshot.OpenUntilUnix)
 }
 
 func TestAccountHealthCacheLimitsHalfOpenProbesAcrossCallers(t *testing.T) {

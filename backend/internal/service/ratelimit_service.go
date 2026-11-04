@@ -36,10 +36,11 @@ type RateLimitService struct {
 	// injected via SetOllamaCloudUsageProbeScheduler. See
 	// ratelimit_service_ollama_429.go for how real-Ollama 429s schedule an async
 	// probe to learn the true usage-window reset.
-	ollamaCloudUsageProbe ollamaCloudUsageProbeScheduler
-	usageCacheMu          sync.RWMutex
-	usageCache            map[int64]*geminiUsageCacheEntry
-	accountHealthLocal    sync.Map
+	ollamaCloudUsageProbe     ollamaCloudUsageProbeScheduler
+	usageCacheMu              sync.RWMutex
+	usageCache                map[int64]*geminiUsageCacheEntry
+	accountHealthLocal        sync.Map
+	accountHealthEnabledLocal sync.Map
 
 	// OpenAI Team 联动熔断的进程内去重：teamID → 去重窗口截止时间
 	openaiTeamLinkedMu     sync.Mutex

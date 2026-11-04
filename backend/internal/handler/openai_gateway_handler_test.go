@@ -1934,6 +1934,7 @@ type openAIResponsesWSUsageLogCase struct {
 	simpleModeRejectAtRead int64
 	compositeResolver      *service.CompositeRouteResolver
 	accountPlatform        string
+	accountImageSizeTiers  []string
 	closeReason            string
 	closeStatus            coderws.StatusCode
 	firstPayload           string
@@ -2968,6 +2969,9 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	}
 	if tc.accountPlatform != "" {
 		account.Platform = tc.accountPlatform
+	}
+	if tc.accountImageSizeTiers != nil {
+		account.Extra[service.AccountExtraOpenAIImageSizeTiers] = tc.accountImageSizeTiers
 	}
 	account.RateMultiplier = tc.accountRateMultiplier
 	if strings.TrimSpace(tc.ingressMode) != "" {

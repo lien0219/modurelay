@@ -36,6 +36,7 @@ export default {
   checked: '最近检测',
   result: '状态',
   view: '查看详情',
+  close: '关闭',
   emptyRecord: '使用记录不可用（可能已归档或清理）',
   usage: '打开原始使用记录',
   readOnly: '只读核对证据，不会自动补扣或退款',
