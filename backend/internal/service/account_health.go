@@ -116,7 +116,7 @@ func (s *RateLimitService) accountHealthEnabled(ctx context.Context, accountID i
 		}
 		enabled := account.HealthScoreEnabled()
 		s.accountHealthEnabledLocal.Store(accountID, accountHealthEnabledEntry{
-			enabled: enabled,
+			enabled:   enabled,
 			expiresAt: time.Now().Add(accountHealthEnabledCacheTTL),
 		})
 		return enabled, nil
