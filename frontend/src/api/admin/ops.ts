@@ -1676,3 +1676,124 @@ export const opsAPI = {
 }
 
 export default opsAPI
+
+
+// Independent, opt-in billing-center read APIs. No financial writes are performed
+// by any request except append-only manual review attestations.
+export type BillingCenterFinding = {
+  id: number; settlement_id: number; request_id: string; kind: string
+  classification: string; expected_cost: string; actual_cost: string | null
+  difference: string | null; first_seen_at: string; last_seen_at: string
+  resolved_at: string | null
+}
+export type BillingCenterDetail = BillingCenterFinding & {
+  request_created_at: string | null; api_key_id: number | null; usage_log_id: number | null; user_id: number | null
+  account_id: number | null; model: string | null; requested_model: string | null
+  upstream_model: string | null; input_tokens: number | null; output_tokens: number | null
+  cache_creation_tokens: number | null; cache_read_tokens: number | null
+  rate_multiplier: string | null; billing_type: number | null; balance_cost: string | null
+  subscription_cost: string | null; account_stats_cost: string | null
+  evidence_status: string
+}
+export type BillingCenterPage<T> = { items: T[]; total: number; page: number; page_size: number }
+export type BillingCenterOperation = {
+  id: number; intent_id: number; request_id: string; user_id: number; api_key_id: number
+  operation: string; state: string; error_code: string; attempts: number
+  created_at: string; checked_at: string | null
+}
+export type BillingCenterSummary = {
+  state: 'Available' | 'Unknown'; checked_at: string | null
+  amount_mismatches: number | null; missing_usage_logs: number | null
+  micro_variances: number; unacknowledged_gaps: number
+  manually_confirmed_loss_usd: string; manually_recorded_recovery_usd: string
+  manually_unrecovered_loss_usd: string; confirmed_review_count: number
+}
+export type BillingCenterReview = {
+  id: number; finding_id: number; state: string; note: string; evidence_ref: string
+  confirmed_loss_usd: string; recovered_usd: string; reviewer_id: number; created_at: string
+}
+export type BillingReviewPayload = {
+  state: string; note: string; evidence_ref: string
+  confirmed_loss_usd: string; recovered_usd: string
+}
+export type BillingCenterCapabilities = { enabled: boolean; reason?: 'migration_pending' | 'monitoring_unavailable' }
+export const billingCenterAPI = {
+  async capabilities(signal?: AbortSignal): Promise<BillingCenterCapabilities> {
+    const { data } = await apiClient.get<BillingCenterCapabilities>('/admin/ops/billing/capabilities', { signal })
+    return data
+  },
+  async summary(signal?: AbortSignal): Promise<BillingCenterSummary> {
+    const { data } = await apiClient.get<BillingCenterSummary>('/admin/ops/billing/summary', { signal })
+    return data
+  },
+  async findings(params: { page: number; page_size: number; state: string; kind?: string; request_id?: string }, signal?: AbortSignal): Promise<BillingCenterPage<BillingCenterFinding>> {
+    const { data } = await apiClient.get<BillingCenterPage<BillingCenterFinding>>('/admin/ops/billing/findings', { params, signal })
+    return data
+  },
+  async detail(id: number): Promise<BillingCenterDetail> {
+    const { data } = await apiClient.get<BillingCenterDetail>(`/admin/ops/billing/findings/${id}`)
+    return data
+  },
+  async operations(params: { page: number; page_size: number; state?: string; request_id?: string }, signal?: AbortSignal): Promise<BillingCenterPage<BillingCenterOperation>> {
+    const { data } = await apiClient.get<BillingCenterPage<BillingCenterOperation>>('/admin/ops/billing/operations', { params, signal })
+    return data
+  },
+  async reviews(id: number): Promise<BillingCenterReview[]> {
+    const { data } = await apiClient.get<BillingCenterReview[]>(`/admin/ops/billing/findings/${id}/reviews`)
+    return data
+  },
+  async review(id: number, payload: BillingReviewPayload): Promise<void> {
+    await apiClient.post(`/admin/ops/billing/findings/${id}/reviews`, payload)
+  },
+}
+
+export type BillingCenterReviewHistoryItem = BillingCenterReview & { request_id: string; settlement_id: number; source_available: boolean }
+export async function listBillingReviewHistory(page: number, pageSize = 20, signal?: AbortSignal): Promise<BillingCenterPage<BillingCenterReviewHistoryItem>> {
+  const { data } = await apiClient.get<BillingCenterPage<BillingCenterReviewHistoryItem>>('/admin/ops/billing/reviews', { params: { page, page_size: pageSize }, signal })
+  return data
+}
+
+export type BillingHealthStatus = {
+  state: 'Available' | 'Unknown'
+  state_reason?: string
+  checked_at: string | null
+  window_start: string | null
+  window_end: string | null
+  scanned: number
+  truncated: boolean
+  missing_usage_logs: number | null
+  amount_mismatches: number | null
+  operational_state: 'Available' | 'Unknown'
+  operational_state_reason?: string
+  operational_checked_at: string | null
+  failed_settlements: number | null
+  compensation_backlog: number | null
+  ledger_mismatches: number | null
+  unacknowledged_gap_count: number
+}
+export type BillingLedgerFinding = {
+  account_type: string; account_id: number; field: string
+  opening_amount: string; expected_amount: string; actual_amount: string | null
+}
+export type BillingRecordingGap = {
+  instance_id: string; missed_count: number; acknowledged_count: number
+  first_missed_at: string; last_missed_at: string
+}
+export const billingHealthAPI = {
+  async summary(signal?: AbortSignal): Promise<BillingHealthStatus> {
+    const { data } = await apiClient.get<BillingHealthStatus>('/admin/ops/billing/health', { signal })
+    return data
+  },
+  async ledger(page: number, pageSize: number, signal?: AbortSignal): Promise<BillingCenterPage<BillingLedgerFinding>> {
+    const { data } = await apiClient.get<BillingCenterPage<BillingLedgerFinding>>('/admin/ops/billing/ledger-findings', {
+      params: { page, page_size: pageSize }, signal
+    })
+    return data
+  },
+  async gaps(page: number, pageSize: number, signal?: AbortSignal): Promise<BillingCenterPage<BillingRecordingGap>> {
+    const { data } = await apiClient.get<BillingCenterPage<BillingRecordingGap>>('/admin/ops/billing/recording-gaps', {
+      params: { page, page_size: pageSize }, signal
+    })
+    return data
+  },
+}

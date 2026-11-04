@@ -12,6 +12,7 @@ import distribution from './distribution'
 import canvas from './canvas'
 import tools from './tools'
 import invoices from './invoices'
+import billingCenter from './billingCenter'
 
 export default {
   adminAccessKeys,
@@ -28,6 +29,7 @@ export default {
   ...canvas,
   ...tools,
   invoices,
+  billingCenter,
   nav: {
     ...common.nav,
     ...tools.nav,

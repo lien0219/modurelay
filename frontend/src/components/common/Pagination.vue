@@ -164,8 +164,8 @@ const toItem = computed(() => {
 const pageSizeSelectOptions = computed(() => {
   const options = Array.from(
     new Set([
-      ...getConfiguredTablePageSizeOptions(),
-      normalizeTablePageSize(props.pageSize)
+      ...props.pageSizeOptions,
+      props.pageSize
     ])
   ).sort((a, b) => a - b)
 
@@ -224,7 +224,9 @@ const goToPage = (newPage: number) => {
 
 const handlePageSizeChange = (value: string | number | boolean | null) => {
   if (value === null || typeof value === 'boolean') return
-  const newPageSize = normalizeTablePageSize(typeof value === 'string' ? parseInt(value, 10) : value)
+  const parsed = typeof value === 'string' ? Number.parseInt(value, 10) : value
+  const available = pageSizeSelectOptions.value.map(option => Number(option.value))
+  const newPageSize = available.includes(parsed) ? parsed : normalizeTablePageSize(parsed)
   setPersistedPageSize(newPageSize)
   emit('update:pageSize', newPageSize)
 }
