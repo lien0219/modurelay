@@ -104,7 +104,7 @@
               <tbody>
                 <tr v-for="item in operations.items" :key="item.id" class="border-t border-gray-100 dark:border-dark-700">
                   <td class="p-3"><router-link :to="usageLink(item.request_id, item.user_id, item.created_at)" class="font-mono text-xs text-primary-600 hover:underline">{{ item.request_id }}</router-link></td>
-                  <td class="p-3">{{ item.operation }}</td><td class="p-3">{{ item.state }}</td>
+                  <td class="p-3">{{ billingDisplayValue(item.operation, exportLanguage) }}</td><td class="p-3">{{ billingDisplayValue(item.state, exportLanguage) }}</td>
                   <td class="p-3">{{ item.error_code || '—' }}</td><td class="p-3">{{ item.attempts }}</td>
                   <td class="p-3 whitespace-nowrap">{{ formatTime(item.created_at) }}</td>
                   <td class="p-3">
@@ -129,7 +129,7 @@
               <tbody>
                 <tr v-for="item in history.items" :key="item.id" class="border-t border-gray-100 dark:border-dark-700">
                   <td class="p-3"><button v-if="item.source_available" type="button" class="max-w-56 truncate font-mono text-xs text-primary-600 hover:underline" :title="item.request_id" @click="openDetail(item.finding_id)">{{ item.request_id }}</button><span v-else class="font-mono text-xs" :title="t('billingCenter.evidenceArchived')">{{ item.request_id }}</span><div class="text-xs text-gray-500">#{{ item.settlement_id }}</div></td>
-                  <td class="p-3">{{ item.state }}<div class="mt-1 max-w-56 truncate text-xs text-gray-500" :title="item.note">{{ item.note }}</div></td>
+                  <td class="p-3">{{ billingDisplayValue(item.state, exportLanguage) }}<div class="mt-1 max-w-56 truncate text-xs text-gray-500" :title="item.note">{{ item.note }}</div></td>
                   <td class="p-3 font-mono">{{ item.confirmed_loss_usd }}</td>
                   <td class="p-3 font-mono">{{ item.recovered_usd }}</td>
                   <td class="p-3">{{ item.reviewer_id }}</td>
@@ -160,19 +160,36 @@
             @update:page="gotoPage" @update:pageSize="changePageSize" />
         </div>
       </template>
-      <div v-if="detail || detailLoading" class="fixed inset-0 z-[90] flex justify-end bg-black/45" @click.self="closeDetail">
-        <section role="dialog" aria-modal="true" :aria-label="t('billingCenter.view')" class="h-full w-full max-w-2xl overflow-y-auto bg-white p-5 shadow-xl dark:bg-dark-800">
-          <div class="flex items-center justify-between gap-3">
-            <h2 class="text-lg font-semibold">{{ t('billingCenter.view') }}</h2>
-            <button class="btn btn-secondary btn-sm" type="button" @click="closeDetail">×</button>
-          </div>
-          <p v-if="detailLoading" class="mt-5 text-sm text-gray-500">{{ t('common.loading') }}</p>
-          <template v-if="detail">
+      <Teleport to="body">
+        <div
+          v-if="detail || detailLoading"
+          class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 p-3 sm:p-6"
+          @click.self="closeDetail"
+        >
+          <section
+            ref="detailDialog"
+            role="dialog"
+            aria-modal="true"
+            :aria-label="t('billingCenter.view')"
+            tabindex="-1"
+            class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white text-gray-900 shadow-2xl dark:bg-dark-800 dark:text-gray-100 sm:max-h-[calc(100dvh-3rem)]"
+            @keydown.esc.stop.prevent="closeDetail"
+          >
+            <header class="flex shrink-0 items-center justify-between gap-4 border-b border-gray-200 px-5 py-4 dark:border-dark-700 sm:px-7">
+              <h2 class="text-lg font-semibold">{{ t('billingCenter.view') }}</h2>
+              <button class="btn btn-secondary btn-sm" type="button" :aria-label="t('billingCenter.close')" @click="closeDetail">
+                {{ t('billingCenter.close') }}
+              </button>
+            </header>
+            <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6">
+              <div class="mx-auto w-full max-w-4xl">
+                <p v-if="detailLoading" class="text-sm text-gray-500">{{ t('common.loading') }}</p>
+                <template v-if="detail">
             <p class="mt-3 break-all font-mono text-xs text-gray-500">{{ detail.request_id }}</p>
-            <p class="mt-2 text-sm">{{ classification(detail.classification) }} · {{ detail.evidence_status }}</p>
-            <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <p class="mt-2 text-sm">{{ classification(detail.classification) }} · {{ evidenceStatus(detail.evidence_status) }}</p>
+            <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in detailFields" :key="field.label" class="rounded-lg border border-gray-100 p-3 dark:border-dark-700">
-                <div class="text-xs text-gray-500">{{ field.label }}</div><div class="mt-1 break-all font-mono text-xs">{{ field.value ?? '—' }}</div>
+                <div class="text-xs text-gray-500">{{ field.label }}</div><div class="mt-1 break-words font-mono text-sm tabular-nums">{{ field.value ?? '—' }}</div>
               </div>
             </div>
             <div class="mt-4 rounded-lg bg-gray-50 p-3 text-sm dark:bg-dark-900">
@@ -183,7 +200,7 @@
             <div class="mt-5 space-y-3 border-t border-gray-200 pt-4 dark:border-dark-700">
               <h3 class="font-semibold">{{ t('billingCenter.review') }}</h3>
               <p class="text-xs text-gray-500">{{ t('billingCenter.reviewHelp') }}</p>
-              <select v-model="review.state" class="input w-full">
+              <select v-model="review.state" class="input w-full sm:max-w-sm">
                 <option value="needs_review">{{ t('billingCenter.needsReview') }}</option>
                 <option value="precision_variance">{{ t('billingCenter.precision') }}</option>
                 <option value="no_financial_loss">{{ t('billingCenter.noLoss') }}</option>
@@ -191,12 +208,14 @@
               </select>
               <textarea v-model="review.note" class="input w-full" rows="3" maxlength="1000" :placeholder="t('billingCenter.reviewNote')" />
               <input v-model.trim="review.evidence_ref" class="input w-full" maxlength="200" :placeholder="t('billingCenter.evidence')" />
-              <div v-if="review.state==='confirmed_loss'" class="grid grid-cols-2 gap-2">
+              <div v-if="review.state==='confirmed_loss'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label class="text-xs">{{ t('billingCenter.loss') }}<input v-model.trim="review.confirmed_loss_usd" class="input mt-1 w-full" inputmode="decimal" /></label>
                 <label class="text-xs">{{ t('billingCenter.recovered') }}<input v-model.trim="review.recovered_usd" class="input mt-1 w-full" inputmode="decimal" /></label>
               </div>
-              <button type="button" class="btn btn-primary" :disabled="reviewSaving||review.note.trim().length<10" @click="saveReview">{{ t('billingCenter.save') }}</button>
-              <p v-if="reviewMessage" class="text-xs text-gray-500">{{ reviewMessage }}</p>
+              <div class="flex flex-wrap items-center justify-end gap-3">
+                <p v-if="reviewMessage" class="mr-auto text-xs text-gray-500" role="status">{{ reviewMessage }}</p>
+                <button type="button" class="btn btn-primary" :disabled="reviewSaving||review.note.trim().length<10" @click="saveReview">{{ t('billingCenter.save') }}</button>
+              </div>
             </div>
             <div class="mt-5 border-t border-gray-200 pt-4 dark:border-dark-700">
               <h3 class="mb-2 font-semibold">{{ t('billingCenter.reviews') }}</h3>
@@ -207,9 +226,12 @@
                 <p class="mt-1 text-gray-500">{{ t('billingCenter.reviewer') }}: {{ item.reviewer_id }} · {{ item.confirmed_loss_usd }} USD · {{ item.recovered_usd }} USD</p>
               </div>
             </div>
-          </template>
-        </section>
-      </div>
+                </template>
+              </div>
+            </div>
+          </section>
+        </div>
+      </Teleport>
     </div>
   </div>
 </template>
@@ -221,11 +243,12 @@ import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterD
 import BillingMonitoringHealth from './BillingMonitoringHealth.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import {
-  billingCsvFilename, buildBillingCurrentPageCsv,
-  type BillingExportContext, type BillingExportView,
+  billingCsvFilename, buildBillingCurrentPageCsv, billingDisplayValue,
+  type BillingExportContext, type BillingExportView, type BillingCsvLanguage,
 } from './billingCsvExport'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const exportLanguage = computed((): BillingCsvLanguage => locale.value.startsWith('zh') ? 'zh' : 'en')
 const metricMarks = ['!', '≈', '∑', 'USD', '+', '−']
 type Tab = 'findings' | 'operations' | 'finance' | 'history' | 'health'
 const tabs = computed((): Array<{ key: Tab; title: string }> => [
@@ -258,6 +281,7 @@ const history = ref<BillingCenterPage<BillingCenterReviewHistoryItem>>({items: [
 const operationNotes = reactive<Record<number, string>>({})
 const pendingOperation = ref<number | null>(null)
 const detail = ref<BillingCenterDetail | null>(null)
+const detailDialog = ref<HTMLElement | null>(null)
 const detailLoading = ref(false)
 const reviews = ref<BillingCenterReview[]>([])
 const reviewSaving = ref(false)
@@ -315,6 +339,9 @@ const detailFields = computed(() => {
     { label: t('billingCenter.costEstimate'), value: d.account_stats_cost }
   ]
 })
+function evidenceStatus(code: string) {
+  return billingDisplayValue(code, exportLanguage.value)
+}
 function classification(code: string) {
   if (code === 'micro_variance') return t('billingCenter.micro')
   if (code === 'missing_usage_log') return t('billingCenter.missingLog')
@@ -420,7 +447,7 @@ function exportCurrentPage() {
       : viewName === 'operations' ? operations.value.items
       : history.value.items
     // The data and filters have already been verified against the active page.
-    const csv = buildBillingCurrentPageCsv(viewName as BillingExportView, rows, context)
+    const csv = buildBillingCurrentPageCsv(viewName as BillingExportView, rows, context, exportLanguage.value)
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
