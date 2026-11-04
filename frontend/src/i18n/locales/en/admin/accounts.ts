@@ -295,7 +295,7 @@ export default {
           warming: 'Warming',
           healthy: 'Healthy',
           degraded: 'Degraded',
-          open: 'Circuit open',
+          open: 'Circuit open · guarded fallback',
           half_open: 'Recovery probe'
         },
         samplingPaused: 'Sampling paused',
