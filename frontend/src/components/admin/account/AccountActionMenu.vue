@@ -51,7 +51,20 @@
               <Icon name="sync" size="sm" />
               {{ t('admin.accounts.recoverState') }}
             </button>
-            <button v-if="account.extra?.health_score_enabled !== false && account.health && account.health.state !== 'healthy' && account.health.state !== 'warming'" @click="$emit('reset-health', account); $emit('close')" class="flex w-full items-center gap-2 px-4 py-2 text-sm text-cyan-600 hover:bg-gray-100 dark:hover:bg-dark-700">
+            <button
+              v-if="account.extra?.health_score_enabled === false || (account.health && account.health.state !== 'healthy' && account.health.state !== 'warming')"
+              type="button"
+              :disabled="account.extra?.health_score_enabled === false"
+              :title="account.extra?.health_score_enabled === false ? t('admin.accounts.healthScore.resetDisabledHint') : t('admin.accounts.resetHealth')"
+              :aria-label="t('admin.accounts.resetHealth')"
+              :class="[
+                'flex w-full items-center gap-2 px-4 py-2 text-sm',
+                account.extra?.health_score_enabled === false
+                  ? 'cursor-not-allowed text-gray-400 opacity-60 dark:text-dark-400'
+                  : 'text-cyan-600 hover:bg-gray-100 dark:hover:bg-dark-700'
+              ]"
+              @click="$emit('reset-health', account); $emit('close')"
+            >
               <Icon name="refresh" size="sm" />
               {{ t('admin.accounts.resetHealth') }}
             </button>
