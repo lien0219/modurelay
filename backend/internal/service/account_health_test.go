@@ -86,6 +86,36 @@ func TestAccountHealthOptOutKeepsEligibilityAndNeutralRanking(t *testing.T) {
 	require.True(t, allowed)
 }
 
+type accountHealthSwitchAccountRepoStub struct {
+	AccountRepository
+	account *Account
+}
+
+func (s *accountHealthSwitchAccountRepoStub) GetByID(_ context.Context, _ int64) (*Account, error) {
+	return s.account, nil
+}
+
+func TestHealthSamplingOptOutAndReenable(t *testing.T) {
+	ctx := context.Background()
+	cache := &accountHealthCacheStub{snapshots: map[int64]*AccountHealthSnapshot{}}
+	svc := newAccountHealthRateLimitService(cache, true)
+	account := &Account{ID: 42, Extra: map[string]any{AccountHealthScoreEnabledExtraKey: false}}
+	svc.accountRepo = &accountHealthSwitchAccountRepoStub{account: account}
+	svc.ObserveAccountHealthSuccess(ctx, account, 12*time.Millisecond)
+	svc.ObserveAccountHealthFailure(ctx, account.ID, errors.New("upstream timeout"))
+	require.Empty(t, cache.records, "disabled health strategy must not record samples")
+
+	account.Extra[AccountHealthScoreEnabledExtraKey] = true
+	svc.InvalidateAccountHealthEnabled(account.ID)
+	svc.ObserveAccountHealthSuccess(ctx, account, 12*time.Millisecond)
+	require.Len(t, cache.records, 1, "re-enabling must resume sampling")
+
+	account.Extra[AccountHealthScoreEnabledExtraKey] = false
+	svc.InvalidateAccountHealthEnabled(account.ID)
+	svc.ObserveAccountHealthFailure(ctx, account.ID, errors.New("upstream timeout"))
+	require.Len(t, cache.records, 1, "disabling again must stop sampling")
+}
+
 func TestManualResetAccountHealthRestartsAutomaticSampling(t *testing.T) {
 	cache := &accountHealthCacheStub{snapshots: map[int64]*AccountHealthSnapshot{
 		9: {Score: 17, State: AccountHealthStateOpen, SampleCount: 20, ConsecutiveFailures: 3},
