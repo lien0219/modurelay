@@ -117,56 +117,48 @@ func TestAccountHealthFailureReasonDoesNotPersistRawErrorDetails(t *testing.T) {
 	require.Equal(t, "upstream_http_502", accountHealthFailureReason(&UpstreamFailoverError{StatusCode: http.StatusBadGateway}))
 }
 
-func TestAnnotateAccountsWithHealthFiltersOnlyOpenCircuit(t *testing.T) {
+func TestAnnotateAccountsWithHealthNeverRemovesOpenCircuit(t *testing.T) {
 	cache := &accountHealthCacheStub{snapshots: map[int64]*AccountHealthSnapshot{
 		1: {Score: 92, State: AccountHealthStateHealthy},
-		2: {Score: 30, State: AccountHealthStateOpen, OpenUntilUnix: time.Now().Add(time.Minute).Unix()},
+		2: {Score: 30, State: AccountHealthStateOpen, LastFailureReason: "upstream_http_503"},
 		3: {Score: 55, State: AccountHealthStateDegraded},
 	}}
 	svc := newAccountHealthRateLimitService(cache, true)
 	accounts := svc.annotateAccountsWithHealth(context.Background(), []Account{{ID: 1}, {ID: 2}, {ID: 3}})
 
-	require.Len(t, accounts, 2)
-	require.Equal(t, []int64{1, 3}, []int64{accounts[0].ID, accounts[1].ID})
-	require.Equal(t, 92.0, accountSchedulingHealthScore(&accounts[0]))
-	require.Equal(t, 55.0, accountSchedulingHealthScore(&accounts[1]))
+	require.Len(t, accounts, 3, "health scoring must not eliminate usable accounts")
+	require.Equal(t, []int64{1, 2, 3}, []int64{accounts[0].ID, accounts[1].ID, accounts[2].ID})
+	require.Equal(t, 30.0, accountSchedulingHealthScore(&accounts[1]))
+	require.Equal(t, AccountHealthStateOpen, accounts[1].schedulingHealthState)
+	require.True(t, svc.accountHealthAllowsWait(&accounts[1]))
+	_, allowed := svc.acquireAccountHealthProbe(context.Background(), &accounts[1])
+	require.True(t, allowed, "health must not block account slot acquisition")
 }
 
-// An explicitly disabled account must not become usable through health fallback.
-// Hard schedulability is evaluated independently of the health annotation.
-func TestHealthCircuitFallbackOnlyOnExplicitSecondPass(t *testing.T) {
-	cache := &accountHealthCacheStub{acquired: true, snapshots: map[int64]*AccountHealthSnapshot{
-		1: {Score: 17, State: AccountHealthStateOpen, OpenUntilUnix: time.Now().Add(time.Minute).Unix()},
+func TestHealthDiagnosticNeverOverridesManualScheduling(t *testing.T) {
+	cache := &accountHealthCacheStub{snapshots: map[int64]*AccountHealthSnapshot{
+		1: {Score: 17, State: AccountHealthStateOpen},
 		2: {Score: 100, State: AccountHealthStateHealthy},
 	}}
 	svc := newAccountHealthRateLimitService(cache, true)
-	ctx := context.Background()
-	accounts := []Account{{ID: 1, Status: StatusActive, Schedulable: true}, {ID: 2, Status: StatusActive, Schedulable: true}}
-	normal := svc.annotateAccountsWithHealth(ctx, accounts)
-	require.Len(t, normal, 1)
-	require.Equal(t, int64(2), normal[0].ID)
-	fallback := svc.annotateAccountsWithHealth(withHealthCircuitFallback(ctx), accounts)
-	require.Len(t, fallback, 2)
-	require.True(t, fallback[0].schedulingHealthFallback)
-	require.False(t, fallback[1].schedulingHealthFallback)
-	require.False(t, svc.accountHealthAllowsWait(&fallback[0]))
-	probeToken, allowed := svc.acquireAccountHealthProbe(ctx, &fallback[0])
-	require.True(t, allowed)
-	require.Empty(t, probeToken, "fallback probe must not release its rate-limit lease early")
-	// A manual admin pause remains a hard exclusion, even during fallback.
-	fallback[0].Schedulable = false
-	require.False(t, fallback[0].IsSchedulable())
+	accounts := svc.annotateAccountsWithHealth(context.Background(), []Account{
+		{ID: 1, Status: StatusActive, Schedulable: true},
+		{ID: 2, Status: StatusActive, Schedulable: false},
+	})
+	require.Len(t, accounts, 2)
+	require.True(t, accounts[0].IsSchedulable(), "open diagnostic circuit alone must not block sole eligible account")
+	require.False(t, accounts[1].IsSchedulable(), "manual pause must still block a healthy account")
 }
 
-func TestOpenCircuitWithoutFallbackIsBlocked(t *testing.T) {
-	svc := newAccountHealthRateLimitService(&accountHealthCacheStub{acquired: true}, true)
+func TestHealthSlotAcquisitionNeverUsesProbeLimit(t *testing.T) {
+	svc := newAccountHealthRateLimitService(&accountHealthCacheStub{acquired: false}, true)
 	acc := &Account{ID: 5}
 	acc.setSchedulingHealth(&AccountHealthSnapshot{Score: 10, State: AccountHealthStateOpen}, true)
 	_, allowed := svc.acquireAccountHealthProbe(context.Background(), acc)
-	require.False(t, allowed)
-	acc.schedulingHealthFallback = true
+	require.True(t, allowed, "score must never introduce a hard probe limit")
+	acc.setSchedulingHealth(&AccountHealthSnapshot{Score: 20, State: AccountHealthStateHalfOpen}, true)
 	_, allowed = svc.acquireAccountHealthProbe(context.Background(), acc)
-	require.True(t, allowed)
+	require.True(t, allowed, "legacy half-open snapshots must not gate traffic")
 }
 
 func TestAnnotateAccountsWithHealthFailsOpenOnCacheError(t *testing.T) {
@@ -193,33 +185,6 @@ func TestFilterByMaxHealthStaysInsidePriorityTier(t *testing.T) {
 	healthTier := filterByMaxHealth(priorityTier)
 	require.Len(t, healthTier, 1)
 	require.Equal(t, int64(2), healthTier[0].account.ID)
-}
-
-func TestHalfOpenProbeFailureFailsOpenButBusyProbeDoesNot(t *testing.T) {
-	account := &Account{ID: 9}
-	account.setSchedulingHealth(&AccountHealthSnapshot{Score: 40, State: AccountHealthStateHalfOpen}, true)
-
-	cache := &accountHealthCacheStub{acquireErr: errors.New("redis unavailable")}
-	svc := newAccountHealthRateLimitService(cache, true)
-	_, allowed := svc.acquireAccountHealthProbe(context.Background(), account)
-	require.True(t, allowed)
-
-	cache.acquireErr = nil
-	cache.acquired = false
-	_, allowed = svc.acquireAccountHealthProbe(context.Background(), account)
-	require.False(t, allowed)
-}
-
-func TestHalfOpenProbeLeaseMatchesLongerConcurrencySlotTTL(t *testing.T) {
-	account := &Account{ID: 9}
-	account.setSchedulingHealth(&AccountHealthSnapshot{Score: 40, State: AccountHealthStateHalfOpen}, true)
-	cache := &accountHealthCacheStub{acquired: true}
-	svc := newAccountHealthRateLimitService(cache, true)
-	svc.cfg.Gateway.ConcurrencySlotTTLMinutes = 30
-
-	_, allowed := svc.acquireAccountHealthProbe(context.Background(), account)
-	require.True(t, allowed)
-	require.Equal(t, 30*time.Minute, cache.probeTTL)
 }
 
 func TestAccountHealthPolicyKeepsMaxCooldownAtLeastBase(t *testing.T) {
