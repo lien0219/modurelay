@@ -428,6 +428,12 @@ export async function recoverState(id: number): Promise<Account> {
  * @param id - Account ID
  * @returns Updated account
  */
+/** Restart account health sampling and clear the health circuit only. */
+export async function resetAccountHealth(id: number): Promise<import('@/types').AccountHealthSnapshot> {
+  const { data } = await apiClient.post<import('@/types').AccountHealthSnapshot>(`/admin/accounts/${id}/reset-health`)
+  return data
+}
+
 export async function resetAccountQuota(id: number): Promise<Account> {
   const { data } = await apiClient.post<Account>(
     `/admin/accounts/${id}/reset-quota`
@@ -1161,6 +1167,7 @@ export const accountsAPI = {
   clearRateLimit,
   recoverState,
   resetAccountQuota,
+  resetAccountHealth,
   getTempUnschedulableStatus,
   resetTempUnschedulable,
   setSchedulable,
