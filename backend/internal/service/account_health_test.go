@@ -135,7 +135,7 @@ func TestAnnotateAccountsWithHealthFiltersOnlyOpenCircuit(t *testing.T) {
 // An explicitly disabled account must not become usable through health fallback.
 // Hard schedulability is evaluated independently of the health annotation.
 func TestHealthCircuitFallbackOnlyOnExplicitSecondPass(t *testing.T) {
-	cache := &accountHealthCacheStub{snapshots: map[int64]*AccountHealthSnapshot{
+	cache := &accountHealthCacheStub{acquired: true, snapshots: map[int64]*AccountHealthSnapshot{
 		1: {Score: 17, State: AccountHealthStateOpen, OpenUntilUnix: time.Now().Add(time.Minute).Unix()},
 		2: {Score: 100, State: AccountHealthStateHealthy},
 	}}
