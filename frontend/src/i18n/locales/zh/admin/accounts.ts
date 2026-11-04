@@ -141,7 +141,7 @@ export default {
           warming: '采样中',
           healthy: '健康',
           degraded: '降级',
-          open: '熔断',
+          open: '熔断·受控探测',
           half_open: '恢复探测'
         },
         samplingPaused: '已暂停采样',
