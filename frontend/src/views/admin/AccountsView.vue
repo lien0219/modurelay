@@ -414,28 +414,45 @@
             </div>
           </template>
           <template #cell-health_score="{ row }">
-            <div v-if="row.health" class="flex min-w-[8rem] items-center gap-1.5">
-              <span
-                class="font-mono text-sm font-semibold tabular-nums"
-                :class="row.schedulable ? 'text-gray-800 dark:text-gray-100' : 'text-gray-400 dark:text-dark-400'"
+            <div class="flex min-w-[13rem] items-center gap-2">
+              <button
+                type="button"
+                role="switch"
+                :aria-checked="isHealthScoreEnabled(row)"
+                :aria-label="t('admin.accounts.healthScore.toggle')"
+                :title="isHealthScoreEnabled(row) ? t('admin.accounts.healthScore.disableHint') : t('admin.accounts.healthScore.enableHint')"
+                :disabled="togglingHealthScore === row.id"
+                class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
+                :class="isHealthScoreEnabled(row) ? 'bg-primary-500' : 'bg-gray-300 dark:bg-dark-600'"
+                @click.stop="handleToggleHealthScore(row)"
               >
-                {{ formatHealthScore(row.health.score) }}
-              </span>
-              <AccountHealthLiquidGauge
-                :score="row.health.score"
-                :state="row.health.state"
-                :class="{ 'grayscale opacity-60': !row.schedulable }"
-              />
-              <span
-                data-testid="account-health-state"
-                class="inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium"
-                :class="healthStateClass(row.health.state, row.schedulable)"
-              >
-                {{ healthStateLabel(row.health.state, row.schedulable) }}
-              </span>
-              <HelpTooltip :content="formatHealthDetails(row.health, row.schedulable)" width-class="w-80" />
+                <span
+                  class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200"
+                  :class="isHealthScoreEnabled(row) ? 'translate-x-4' : 'translate-x-0'"
+                />
+              </button>
+              <template v-if="isHealthScoreEnabled(row)">
+                <div v-if="row.health" class="flex items-center gap-1.5">
+                  <span
+                    class="font-mono text-sm font-semibold tabular-nums"
+                    :class="row.schedulable ? 'text-gray-800 dark:text-gray-100' : 'text-gray-400 dark:text-dark-400'"
+                  >{{ formatHealthScore(row.health.score) }}</span>
+                  <AccountHealthLiquidGauge
+                    :score="row.health.score"
+                    :state="row.health.state"
+                    :class="{ 'grayscale opacity-60': !row.schedulable }"
+                  />
+                  <span
+                    data-testid="account-health-state"
+                    class="inline-flex whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium"
+                    :class="healthStateClass(row.health.state, row.schedulable)"
+                  >{{ healthStateLabel(row.health.state, row.schedulable) }}</span>
+                  <HelpTooltip :content="formatHealthDetails(row.health, row.schedulable)" width-class="w-80" />
+                </div>
+                <span v-else class="text-sm text-gray-400 dark:text-dark-500">-</span>
+              </template>
+              <span v-else class="whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.healthScore.disabled') }}</span>
             </div>
-            <span v-else class="text-sm text-gray-400 dark:text-dark-500">-</span>
           </template>
           <template #header-scheduler_score="{ column }">
             <div class="flex items-center">
@@ -675,6 +692,7 @@ const showSchedulePanel = ref(false)
 const scheduleAcc = ref<Account | null>(null)
 const scheduleModelOptions = ref<SelectOption[]>([])
 const togglingSchedulable = ref<number | null>(null)
+const togglingHealthScore = ref<number | null>(null)
 const menu = reactive<{show:boolean, acc:Account|null, anchorRect:DOMRect|null}>({ show: false, acc: null, anchorRect: null })
 const exportingData = ref(false)
 const probingUpstreamBilling = reactive(new Set<number>())
@@ -2686,6 +2704,26 @@ const confirmCreateSparkShadow = async () => {
 }
 const handleDelete = (a: Account) => { deletingAcc.value = a; showDeleteDialog.value = true }
 const confirmDelete = async () => { if(!deletingAcc.value) return; try { await adminAPI.accounts.delete(deletingAcc.value.id); showDeleteDialog.value = false; deletingAcc.value = null; reload() } catch (error) { console.error('Failed to delete account:', error) } }
+// Missing extra key means enabled for all historical and newly created accounts.
+const isHealthScoreEnabled = (account: Account): boolean => account.extra?.health_score_enabled !== false
+
+const handleToggleHealthScore = async (account: Account) => {
+  if (togglingHealthScore.value !== null) return
+  const enabled = !isHealthScoreEnabled(account)
+  togglingHealthScore.value = account.id
+  try {
+    await adminAPI.accounts.setHealthScoreEnabled(account.id, enabled)
+    enterAutoRefreshSilentWindow()
+    await reload()
+    appStore.showSuccess(t('admin.accounts.healthScore.toggleSuccess'))
+  } catch (error: any) {
+    console.error('Failed to toggle health scoring:', error)
+    appStore.showError(extractApiErrorMessage(error, t('admin.accounts.healthScore.toggleFailed')))
+  } finally {
+    togglingHealthScore.value = null
+  }
+}
+
 const handleToggleSchedulable = async (a: Account) => {
   const nextSchedulable = !a.schedulable
   togglingSchedulable.value = a.id
