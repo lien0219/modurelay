@@ -2617,6 +2617,43 @@ func (h *AccountHandler) GetUsage(c *gin.Context) {
 	response.Success(c, usage)
 }
 
+// SetHealthScoreEnabled toggles advisory scoring for one account. The opt-out
+// lives in accounts.extra; legacy rows without the key default to enabled.
+// POST /api/v1/admin/accounts/:id/health-score-enabled
+func (h *AccountHandler) SetHealthScoreEnabled(c *gin.Context) {
+	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || accountID <= 0 {
+		response.BadRequest(c, "Invalid account ID")
+		return
+	}
+	var req struct {
+		Enabled *bool `json:"enabled" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.Enabled == nil {
+		response.BadRequest(c, "enabled must be a boolean")
+		return
+	}
+	if _, err := h.adminService.GetAccount(c.Request.Context(), accountID); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if err := h.adminService.UpdateAccountExtra(c.Request.Context(), accountID, map[string]any{
+		service.AccountHealthScoreEnabledExtraKey: *req.Enabled,
+	}); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if h.rateLimitService != nil {
+		h.rateLimitService.InvalidateAccountHealthEnabled(accountID)
+	}
+	account, err := h.adminService.GetAccount(c.Request.Context(), accountID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, h.buildAccountResponseWithRuntime(c.Request.Context(), account))
+}
+
 // ResetHealth manually resets the health circuit to the warming state.
 // POST /api/v1/admin/accounts/:id/reset-health
 func (h *AccountHandler) ResetHealth(c *gin.Context) {
