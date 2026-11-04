@@ -290,15 +290,18 @@ export default {
         hint: 'Displayed as "group / base score / sticky bonus". The base score is computed within the current filtered candidate set and includes priority, load, queue depth, error rate, first-token latency, reset window, quota headroom, billing rate, and related factors. The sticky bonus applies only when sticky weighting is enabled for previous_response_id or session_hash. Higher scores are preferred.'
       },
       healthScore: {
-        hint: 'Unified health score from 0 to 100. Higher scores are preferred only among schedulable accounts in the same group and priority tier; rate limits, quota, model capability, and channel pricing still take precedence.',
+        hint: 'Health score only influences ordering among eligible accounts. Low scores never disable routing or limit request concurrency. Admin pauses, real rate limits, quotas, and capability requirements remain independent hard gates. Scoring uses enough observations in a one-minute error-rate window.',
         states: {
           warming: 'Warming',
           healthy: 'Healthy',
           degraded: 'Degraded',
-          open: 'Circuit open',
-          half_open: 'Recovery probe'
+          open: 'Health degraded',
+          half_open: 'Observing'
         },
-        fallbackHint: 'If no eligible healthy account remains, a circuit-open account may receive one bounded attempt per 10 seconds. Admin pauses, quota and model restrictions are never bypassed.',
+        fallbackHint: 'An unhealthy score changes routing preference only; it never pauses the account or caps request concurrency.',
+        windowStats: 'Last-minute sample: {failures}/{samples} failures ({rate})',
+        lastFailureAt: 'Most recent failure at: {time}',
+        lastSuccessAt: 'Most recent success at: {time}',
         samplingPaused: 'Sampling paused',
         samplingPausedHint: 'Scheduling is disabled, so normal traffic no longer produces health samples; the score shown is the last health snapshot from before scheduling was disabled.',
         samples: 'Samples: {count}',
