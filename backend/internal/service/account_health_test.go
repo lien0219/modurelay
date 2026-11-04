@@ -48,6 +48,34 @@ func (s *accountHealthCacheStub) AcquireProbe(_ context.Context, _ int64, _ int,
 
 func (s *accountHealthCacheStub) ReleaseProbe(context.Context, int64, string) error { return nil }
 
+func (s *accountHealthCacheStub) ResetHealth(_ context.Context, id int64, _ time.Duration) (*AccountHealthSnapshot, error) {
+	if s.snapshots == nil {
+		s.snapshots = make(map[int64]*AccountHealthSnapshot)
+	}
+	snapshot := &AccountHealthSnapshot{Score: 100, State: AccountHealthStateWarming}
+	s.snapshots[id] = snapshot
+	return snapshot, nil
+}
+
+func TestManualResetAccountHealthRestartsAutomaticSampling(t *testing.T) {
+	cache := &accountHealthCacheStub{snapshots: map[int64]*AccountHealthSnapshot{
+		9: {Score: 17, State: AccountHealthStateOpen, SampleCount: 20, ConsecutiveFailures: 3},
+	}}
+	svc := newAccountHealthRateLimitService(cache, true)
+	old := svc.GetAccountHealthSnapshots(context.Background(), []int64{9})[9]
+	require.Equal(t, AccountHealthStateOpen, old.State)
+	snapshot, err := svc.ResetAccountHealth(context.Background(), 9)
+	require.NoError(t, err)
+	require.Equal(t, float64(100), snapshot.Score)
+	require.Equal(t, AccountHealthStateWarming, snapshot.State)
+	require.Zero(t, snapshot.SampleCount)
+	require.Zero(t, snapshot.ConsecutiveFailures)
+	fresh := svc.GetAccountHealthSnapshots(context.Background(), []int64{9})[9]
+	require.Equal(t, AccountHealthStateWarming, fresh.State, "local cached circuit must be invalidated")
+	_, err = svc.ResetAccountHealth(context.Background(), 0)
+	require.Error(t, err)
+}
+
 func newAccountHealthRateLimitService(cache AccountHealthCache, enforce bool) *RateLimitService {
 	cfg := &config.Config{Gateway: config.GatewayConfig{AccountHealth: config.GatewayAccountHealthConfig{
 		Enabled:             true,
