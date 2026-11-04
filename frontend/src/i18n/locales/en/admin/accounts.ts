@@ -295,9 +295,10 @@ export default {
           warming: 'Warming',
           healthy: 'Healthy',
           degraded: 'Degraded',
-          open: 'Circuit open · guarded fallback',
+          open: 'Circuit open',
           half_open: 'Recovery probe'
         },
+        fallbackHint: 'If no eligible healthy account remains, a circuit-open account may receive one bounded attempt per 10 seconds. Admin pauses, quota and model restrictions are never bypassed.',
         samplingPaused: 'Sampling paused',
         samplingPausedHint: 'Scheduling is disabled, so normal traffic no longer produces health samples; the score shown is the last health snapshot from before scheduling was disabled.',
         samples: 'Samples: {count}',
