@@ -143,6 +143,7 @@ export default {
         disableHint: '关闭健康分采样和健康分调度排序，不影响账号正常调用、额度或限流。',
         toggleSuccess: '账号健康分策略已更新',
         toggleFailed: '更新账号健康分策略失败',
+        resetDisabledHint: '健康分策略已关闭，请先开启策略再重置健康评分。',
         states: {
           warming: '采样中',
           healthy: '健康',
