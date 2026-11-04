@@ -28,21 +28,34 @@ describe('billing CSV export snapshots', () => {
   it('keeps exact recorded decimal values, scope, filters, UTC date and full pagination metadata', () => {
     const csv = buildBillingCurrentPageCsv('findings', [finding], context)
     expect(csv.charCodeAt(0)).toBe(0xFEFF)
-    expect(csv).toContain('"current_page_only","findings","all","amount_mismatch","client:test","2","20","38","1"')
-    expect(csv).toContain('"377","amount_mismatch","micro_variance","0.04891967","0.04891968","-0.00000001"')
+    expect(csv).toContain('"仅当前页","计费异常","全部","金额不一致","client:test","2","20","38","1"')
+    expect(csv).toContain('"377","金额不一致","微小金额差异（需核对舍入规则）","0.04891967","0.04891968","-0.00000001"')
     expect(csv).toContain('"2026-11-04T00:09:58.000Z"')
     expect(csv.endsWith('\r\n')).toBe(true)
   })
   it('includes settlement operations, exact IDs and checked timestamps', () => {
     const csv = buildBillingCurrentPageCsv('operations', [operation], context)
-    expect(csv).toContain('"Operation ID","Intent ID","Request ID","User ID","API Key ID"')
-    expect(csv).toContain('"11","12","client:test","17","99","usage","manual_required"')
+    expect(csv).toContain('"任务 ID","结算意图 ID","请求 ID","用户 ID","API 密钥 ID"')
+    expect(csv).toContain('"11","12","client:test","17","99","使用记录结算","需要人工核查"')
   })
   it('labels manual attestations and original-record availability', () => {
     const csv = buildBillingCurrentPageCsv('history', [review], context)
-    expect(csv).toContain('"Manually Confirmed Loss USD"')
+    expect(csv).toContain('"人工确认损失（USD）"')
     expect(csv).toContain('"0.12345678","0.00000001","receipt-123"')
-    expect(csv).toContain('"false"')
+    expect(csv).toContain('"否"')
+  })
+  it('localizes an English report while preserving original money strings and IDs', () => {
+    const csv = buildBillingCurrentPageCsv('findings', [finding], context, 'en')
+    expect(csv).toContain('"Settlement Evidence (USD)"')
+    expect(csv).toContain('"Amount mismatch","Micro variance (check rounding)"')
+    expect(csv).toContain('"0.04891967","0.04891968","-0.00000001"')
+    expect(csv).toContain('"Current page only","Billing anomalies"')
+  })
+  it('places business columns before the audit metadata', () => {
+    const csv = buildBillingCurrentPageCsv('findings', [finding], context)
+    const header = csv.split('\\r\\n')[0]
+    expect(header.indexOf('"请求 ID"')).toBeLessThan(header.indexOf('"导出范围"'))
+    expect(header).toContain('"差额（结算－日志，USD）"')
   })
   it.each(['=SUM(1,2)', '+cmd', '@test', '-INJECT()', ' \t=1+2', '\uFEFF=2'])(
     'neutralizes spreadsheet injection %s', value => {
