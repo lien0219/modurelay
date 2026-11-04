@@ -156,6 +156,25 @@ type TempUnschedulableRule struct {
 	Scope string `json:"scope,omitempty"`
 }
 
+// AccountHealthScoreEnabledExtraKey is opt-out only. Missing/legacy values
+// always keep health scoring enabled for backwards compatibility.
+const AccountHealthScoreEnabledExtraKey = "health_score_enabled"
+
+func (a *Account) HealthScoreEnabled() bool {
+	if a == nil {
+		return false
+	}
+	if a.Extra == nil {
+		return true
+	}
+	value, exists := a.Extra[AccountHealthScoreEnabledExtraKey]
+	if !exists {
+		return true
+	}
+	enabled, ok := value.(bool)
+	return !ok || enabled
+}
+
 func (a *Account) IsActive() bool {
 	return a.Status == StatusActive
 }
