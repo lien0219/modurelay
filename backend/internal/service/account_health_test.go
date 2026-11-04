@@ -57,6 +57,35 @@ func (s *accountHealthCacheStub) ResetHealth(_ context.Context, id int64, _ time
 	return snapshot, nil
 }
 
+func TestAccountHealthScoreEnabledDefaultsToTrue(t *testing.T) {
+	require.True(t, (&Account{}).HealthScoreEnabled())
+	require.True(t, (&Account{Extra: map[string]any{}}).HealthScoreEnabled())
+	require.True(t, (&Account{Extra: map[string]any{AccountHealthScoreEnabledExtraKey: true}}).HealthScoreEnabled())
+	require.False(t, (&Account{Extra: map[string]any{AccountHealthScoreEnabledExtraKey: false}}).HealthScoreEnabled())
+	// Invalid historical values do not silently disable the strategy.
+	require.True(t, (&Account{Extra: map[string]any{AccountHealthScoreEnabledExtraKey: "false"}}).HealthScoreEnabled())
+}
+
+func TestAccountHealthOptOutKeepsEligibilityAndNeutralRanking(t *testing.T) {
+	cache := &accountHealthCacheStub{snapshots: map[int64]*AccountHealthSnapshot{
+		1: {Score: 11, State: AccountHealthStateOpen},
+		2: {Score: 80, State: AccountHealthStateDegraded},
+	}}
+	svc := newAccountHealthRateLimitService(cache, true)
+	accounts := svc.annotateAccountsWithHealth(context.Background(), []Account{
+		{ID: 1, Status: StatusActive, Schedulable: true, Extra: map[string]any{AccountHealthScoreEnabledExtraKey: false}},
+		{ID: 2, Status: StatusActive, Schedulable: true},
+	})
+	require.Len(t, accounts, 2)
+	require.True(t, accounts[0].IsSchedulable())
+	require.False(t, accounts[0].schedulingHealthEnforced)
+	require.Equal(t, 100.0, accountSchedulingHealthScore(&accounts[0]))
+	require.Equal(t, 80.0, accountSchedulingHealthScore(&accounts[1]))
+	// Disabled accounts must not be limited by stale circuit state.
+	_, allowed := svc.acquireAccountHealthProbe(context.Background(), &accounts[0])
+	require.True(t, allowed)
+}
+
 func TestManualResetAccountHealthRestartsAutomaticSampling(t *testing.T) {
 	cache := &accountHealthCacheStub{snapshots: map[int64]*AccountHealthSnapshot{
 		9: {Score: 17, State: AccountHealthStateOpen, SampleCount: 20, ConsecutiveFailures: 3},
