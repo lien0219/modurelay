@@ -512,7 +512,7 @@
     <AccountTestModal :show="showTest" :account="testingAcc" @close="closeTestModal" />
     <AccountStatsModal :show="showStats" :account="statsAcc" @close="closeStatsModal" />
     <ScheduledTestsPanel :show="showSchedulePanel" :account-id="scheduleAcc?.id ?? null" :model-options="scheduleModelOptions" @close="closeSchedulePanel" />
-    <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" @close="menu.show = false" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="handleRecoverState" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" />
+    <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" @close="menu.show = false" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="handleRecoverState" @reset-health="handleResetHealth" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" />
     <SyncFromCrsModal :show="showSync" @close="showSync = false" @synced="reload" />
     <ImportDataModal :show="showImportData" @close="showImportData = false" @imported="handleDataImported" />
     <BulkEditAccountModal
@@ -2572,6 +2572,25 @@ const handleRecoverState = async (a: Account) => {
     appStore.showError(error?.message || t('admin.accounts.recoverStateFailed'))
   }
 }
+const resettingHealth = reactive(new Set<number>())
+const handleResetHealth = async (a: Account) => {
+  if (resettingHealth.has(a.id)) return
+  if (!window.confirm(t('admin.accounts.resetHealthConfirm', { name: a.name }))) return
+  resettingHealth.add(a.id)
+  try {
+    await adminAPI.accounts.resetAccountHealth(a.id)
+    // A fresh list GET carries the new health snapshot; the account's DB
+    // status, cooldowns and quota protections are intentionally unchanged.
+    await reload()
+    appStore.showSuccess(t('admin.accounts.resetHealthSuccess'))
+  } catch (error: any) {
+    console.error('Failed to reset account health:', error)
+    appStore.showError(error?.message || t('admin.accounts.resetHealthFailed'))
+  } finally {
+    resettingHealth.delete(a.id)
+  }
+}
+
 const handleResetQuota = async (a: Account) => {
   try {
     const updated = await adminAPI.accounts.resetAccountQuota(a.id)
