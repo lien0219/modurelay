@@ -51,7 +51,7 @@
               <Icon name="sync" size="sm" />
               {{ t('admin.accounts.recoverState') }}
             </button>
-            <button v-if="account.health && account.health.state !== 'healthy' && account.health.state !== 'warming'" @click="$emit('reset-health', account); $emit('close')" class="flex w-full items-center gap-2 px-4 py-2 text-sm text-cyan-600 hover:bg-gray-100 dark:hover:bg-dark-700">
+            <button v-if="account.extra?.health_score_enabled !== false && account.health && account.health.state !== 'healthy' && account.health.state !== 'warming'" @click="$emit('reset-health', account); $emit('close')" class="flex w-full items-center gap-2 px-4 py-2 text-sm text-cyan-600 hover:bg-gray-100 dark:hover:bg-dark-700">
               <Icon name="refresh" size="sm" />
               {{ t('admin.accounts.resetHealth') }}
             </button>
