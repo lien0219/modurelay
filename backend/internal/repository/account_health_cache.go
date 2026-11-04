@@ -122,6 +122,28 @@ var accountHealthAcquireProbeScript = redis.NewScript(`
 	return 1
 `)
 
+// accountHealthResetScript atomically clears the circuit and outstanding half-open
+// probe leases. The account returns to warming; subsequent real calls rescore it.
+var accountHealthResetScript = redis.NewScript(`
+	local now_parts = redis.call('TIME')
+	local now_unix = tonumber(now_parts[1])
+	local state = {
+		score = 100,
+		state = 'warming',
+		sample_count = 0,
+		error_rate_ewma = 0,
+		latency_ewma_ms = 0,
+		consecutive_failures = 0,
+		open_count = 0,
+		open_until_unix = 0,
+		last_failure_reason = '',
+		updated_at_unix = now_unix
+	}
+	redis.call('SET', KEYS[1], cjson.encode(state), 'EX', tonumber(ARGV[1]))
+	redis.call('DEL', KEYS[2])
+	return cjson.encode(state)
+`)
+
 func accountHealthStateKey(accountID int64) string {
 	return fmt.Sprintf("%s{%d}:state", accountHealthPrefix, accountID)
 }
@@ -147,6 +169,28 @@ func (c *tempUnschedCache) Record(ctx context.Context, event service.AccountHeal
 	var snapshot service.AccountHealthSnapshot
 	if err := json.Unmarshal([]byte(result), &snapshot); err != nil {
 		return nil, fmt.Errorf("decode account health: %w", err)
+	}
+	return &snapshot, nil
+}
+
+// ResetHealth clears only account-health sampling/circuit state; it does not
+// alter persistent account status, credentials, rate limits, or quota guards.
+func (c *tempUnschedCache) ResetHealth(ctx context.Context, accountID int64, ttl time.Duration) (*service.AccountHealthSnapshot, error) {
+	if accountID <= 0 {
+		return nil, fmt.Errorf("invalid account ID")
+	}
+	if ttl <= 0 {
+		ttl = 24 * time.Hour
+	}
+	result, err := accountHealthResetScript.Run(ctx, c.rdb, []string{
+		accountHealthStateKey(accountID), accountHealthProbeKey(accountID),
+	}, int64(ttl.Seconds())).Text()
+	if err != nil {
+		return nil, fmt.Errorf("reset account health: %w", err)
+	}
+	var snapshot service.AccountHealthSnapshot
+	if err := json.Unmarshal([]byte(result), &snapshot); err != nil {
+		return nil, fmt.Errorf("decode reset account health: %w", err)
 	}
 	return &snapshot, nil
 }
