@@ -2170,13 +2170,10 @@ func (s *OpenAIGatewayService) SelectAccountWithSchedulerForImages(
 	return selection, decision, err
 }
 
-// selectAccountWithScheduler wraps selectAccountWithSchedulerOnce with a
-// fail-open second pass for the proxy stream circuit (#5056): when the only
-// reason no account is available is that every candidate sits behind a
-// quarantined proxy, the quarantine must degrade to a preference instead of
-// zeroing out capacity. The retry re-runs the exact same selection with the
-// quarantine checks bypassed, so healthy proxies always win the first pass
-// and quarantined ones only serve when nothing else can.
+// selectAccountWithScheduler prefers eligible healthy accounts first. Only if
+// the ordinary pass finds no schedulable account does it retry with bounded
+// health-circuit probes. Proxy quarantine is a separate soft restriction and
+// is relaxed before ever falling back to an unhealthy account.
 func (s *OpenAIGatewayService) selectAccountWithScheduler(
 	ctx context.Context,
 	groupID *int64,
@@ -2192,23 +2189,37 @@ func (s *OpenAIGatewayService) selectAccountWithScheduler(
 	previousResponseCanMove bool,
 	useUpstreamTokenCost bool,
 ) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
-	selection, decision, err := s.selectAccountWithSchedulerOnce(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
-	if err == nil || openAIProxyStreamQuarantineBypassed(ctx) {
+	attempt := func(attemptCtx context.Context) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
+		return s.selectAccountWithSchedulerOnce(attemptCtx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
+	}
+	selection, decision, err := attempt(ctx)
+	if err == nil || (!errors.Is(err, ErrNoAvailableAccounts) && !errors.Is(err, ErrNoAvailableCompactAccounts)) || healthCircuitFallbackEnabled(ctx) {
 		return selection, decision, err
 	}
-	if !errors.Is(err, ErrNoAvailableAccounts) && !errors.Is(err, ErrNoAvailableCompactAccounts) {
+	// Preserve proxy circuit's existing fail-open preference before using a
+	// health-penalized account. It never applies to other platforms.
+	fallbackCtx := ctx
+	if !openAIProxyStreamQuarantineBypassed(ctx) && NormalizeOpenAICompatiblePlatform(platform) == PlatformOpenAI {
+		blocked := s.getOpenAIProxyStreamCircuit().activeBlockCount(time.Now())
+		if blocked > 0 {
+			s.logOpenAIProxyStreamQuarantineFailOpen(requestedModel, blocked)
+			fallbackCtx = withOpenAIProxyStreamQuarantineBypass(ctx)
+			if retrySelection, retryDecision, retryErr := attempt(fallbackCtx); retryErr == nil {
+				return retrySelection, retryDecision, nil
+			}
+		}
+	}
+	if s.rateLimitService == nil {
 		return selection, decision, err
 	}
-	// The circuit only ever quarantines PlatformOpenAI accounts.
-	if NormalizeOpenAICompatiblePlatform(platform) != PlatformOpenAI {
-		return selection, decision, err
+	// The second pass still applies model, capability, auth, quota, profit,
+	// channel, privacy, exclusion and hard schedulable filters unmodified.
+	// Open circuits must acquire a short Redis probe lease before dispatch.
+	slog.Info("openai.account_health_fallback", "group_id", derefGroupID(groupID), "model", requestedModel, "platform", platform)
+	if retrySelection, retryDecision, retryErr := attempt(withHealthCircuitFallback(fallbackCtx)); retryErr == nil {
+		return retrySelection, retryDecision, nil
 	}
-	blocked := s.getOpenAIProxyStreamCircuit().activeBlockCount(time.Now())
-	if blocked == 0 {
-		return selection, decision, err
-	}
-	s.logOpenAIProxyStreamQuarantineFailOpen(requestedModel, blocked)
-	return s.selectAccountWithSchedulerOnce(withOpenAIProxyStreamQuarantineBypass(ctx), groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
+	return selection, decision, err
 }
 
 type openAIGroupPrivacyRequirementContextKey struct{}
