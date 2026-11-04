@@ -1046,6 +1046,9 @@ const formatHealthDetails = (health: AccountHealthSnapshot, schedulable = true):
     t('admin.accounts.healthScore.consecutiveFailures', { count: health.consecutive_failures }),
     t('admin.accounts.healthScore.latency', { value: Math.round(health.latency_ewma_ms) })
   )
+  if (health.state === 'open' && schedulable) {
+    details.push(t('admin.accounts.healthScore.fallbackHint'))
+  }
   if (health.last_failure_reason) {
     details.push(t('admin.accounts.healthScore.lastFailure', { reason: health.last_failure_reason }))
   }
