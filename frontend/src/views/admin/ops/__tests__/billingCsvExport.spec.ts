@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { billingCsvFilename, buildBillingCurrentPageCsv, escapeBillingCsvCell } from '../billingCsvExport'
+import { billingCsvFilename, billingDisplayValue, buildBillingCurrentPageCsv, escapeBillingCsvCell } from '../billingCsvExport'
 import type { BillingCenterFinding, BillingCenterOperation, BillingCenterReviewHistoryItem } from '@/api/admin/ops'
 
 const now = '2026-11-04T00:10:00.000Z'
@@ -50,6 +50,12 @@ describe('billing CSV export snapshots', () => {
     expect(csv).toContain('"Amount mismatch","Micro variance (check rounding)"')
     expect(csv).toContain('"0.04891967","0.04891968","-0.00000001"')
     expect(csv).toContain('"Current page only","Billing anomalies"')
+  })
+  it('maps billing and evidence codes for both interface languages', () => {
+    expect(billingDisplayValue('usage_log_available', 'zh')).toBe('使用日志可用')
+    expect(billingDisplayValue('micro_variance', 'zh')).toContain('微小金额差异')
+    expect(billingDisplayValue('confirmed_loss', 'en')).toBe('Confirmed loss')
+    expect(billingDisplayValue('supplier_internal_code', 'zh')).toBe('supplier_internal_code')
   })
   it('places business columns before the audit metadata', () => {
     const csv = buildBillingCurrentPageCsv('findings', [finding], context)
