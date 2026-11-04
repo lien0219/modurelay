@@ -40,6 +40,12 @@ type AccountHealthSnapshot struct {
 	OpenCount           int                `json:"open_count"`
 	OpenUntilUnix       int64              `json:"open_until_unix,omitempty"`
 	LastFailureReason   string             `json:"last_failure_reason,omitempty"`
+	LastFailureAtUnix   int64              `json:"last_failure_at_unix,omitempty"`
+	LastSuccessAtUnix   int64              `json:"last_success_at_unix,omitempty"`
+	WindowSampleCount   int64              `json:"window_sample_count"`
+	WindowFailureCount  int64              `json:"window_failure_count"`
+	WindowErrorRate     float64            `json:"window_error_rate"`
+	WindowStartedAtUnix int64              `json:"window_started_at_unix"`
 	UpdatedAtUnix       int64              `json:"updated_at_unix"`
 }
 
@@ -132,9 +138,8 @@ func normalizeAccountHealthSnapshot(snapshot *AccountHealthSnapshot, now time.Ti
 	}
 	copy := *snapshot
 	copy.Score = math.Max(0, math.Min(100, copy.Score))
-	if copy.State == AccountHealthStateOpen && copy.OpenUntilUnix > 0 && now.Unix() >= copy.OpenUntilUnix {
-		copy.State = AccountHealthStateHalfOpen
-	}
+	// Old Redis snapshots may carry a cooling-until timestamp. In the new
+	// advisory scoring model it is diagnostic only, never an eligibility gate.
 	if copy.State == "" {
 		copy.State = AccountHealthStateWarming
 	}
@@ -321,20 +326,10 @@ func accountHealthFailureReason(observedErr error) string {
 	return "upstream_failure"
 }
 
-// healthCircuitFallbackContextKey is scoped to the second scheduling pass.
-// It is not an administrator override of hard eligibility or quota safeguards.
-type healthCircuitFallbackContextKey struct{}
-
-func withHealthCircuitFallback(ctx context.Context) context.Context {
-	return context.WithValue(ctx, healthCircuitFallbackContextKey{}, true)
-}
-
-func healthCircuitFallbackEnabled(ctx context.Context) bool {
-	return ctx != nil && ctx.Value(healthCircuitFallbackContextKey{}) == true
-}
-
+// Health scoring is advisory. It may reorder eligible accounts but never
+// changes their eligibility, disables a group, or creates per-request probes.
 func (s *RateLimitService) annotateAccountsWithHealth(ctx context.Context, accounts []Account) []Account {
-	_, enabled, enforce := s.accountHealthPolicy()
+	_, enabled, rankByHealth := s.accountHealthPolicy()
 	if !enabled || len(accounts) == 0 {
 		return accounts
 	}
@@ -346,95 +341,31 @@ func (s *RateLimitService) annotateAccountsWithHealth(ctx context.Context, accou
 	if len(snapshots) == 0 {
 		return accounts
 	}
-	filtered := make([]Account, 0, len(accounts))
-	for i := range accounts {
-		account := accounts[i]
-		snapshot := snapshots[account.ID]
+	// Always retain every input candidate. Manual pause, quota, model,
+	// channel, and rate-limit checks are applied independently upstream.
+	annotated := make([]Account, len(accounts))
+	copy(annotated, accounts)
+	for i := range annotated {
+		snapshot := snapshots[annotated[i].ID]
 		if snapshot == nil {
 			snapshot = defaultAccountHealthSnapshot()
 		}
-		account.setSchedulingHealth(snapshot, enforce)
-		// The first pass excludes open circuits. In a last-resort second pass,
-		// preserve all hard DB/scheduler filters while admitting open circuits
-		// only through the cross-instance bounded probe lease in slot acquisition.
-		account.schedulingHealthFallback = enforce && healthCircuitFallbackEnabled(ctx) && snapshot.State == AccountHealthStateOpen
-		if enforce && snapshot.State == AccountHealthStateOpen && !account.schedulingHealthFallback {
-			continue
-		}
-		filtered = append(filtered, account)
+		annotated[i].setSchedulingHealth(snapshot, rankByHealth)
 	}
-	return filtered
+	return annotated
 }
 
-func (s *RateLimitService) accountHealthAllowsWait(account *Account) bool {
-	if account == nil || !account.schedulingHealthEnforced {
-		return true
-	}
-	return account.schedulingHealthState != AccountHealthStateHalfOpen && !account.schedulingHealthFallback
+// Preserve the gateway's slot-acquisition interface, but health no longer
+// blocks waiting or probes. Existing hard concurrency limits remain active.
+func (s *RateLimitService) accountHealthAllowsWait(_ *Account) bool {
+	return true
 }
 
-func (s *RateLimitService) acquireAccountHealthProbe(ctx context.Context, account *Account) (string, bool) {
-	policy, enabled, enforce := s.accountHealthPolicy()
-	if !enabled || !enforce || account == nil {
-		return "", true
-	}
-	state := account.schedulingHealthState
-	if !account.schedulingHealthKnown {
-		snapshot := s.GetAccountHealthSnapshots(ctx, []int64{account.ID})[account.ID]
-		if snapshot == nil {
-			return "", true
-		}
-		account.setSchedulingHealth(snapshot, true)
-		state = snapshot.State
-	}
-	if state == AccountHealthStateOpen {
-		if !account.schedulingHealthFallback {
-			return "", false
-		}
-		// Failed circuits are admitted only when the healthy-path scheduler
-		// exhausted its eligible candidates. At most one fallback probe can
-		// start per short lease across all gateway instances. Keep the lease
-		// until expiry even after the request finishes to prevent retry storms.
-		const fallbackProbeInterval = 10 * time.Second
-		_, acquired, err := s.accountHealthCache.AcquireProbe(ctx, account.ID, 1, fallbackProbeInterval)
-		if err != nil {
-			slog.Warn("account_health_fallback_probe_acquire_failed", "account_id", account.ID, "error", err)
-			return "", false // fail closed when the cross-instance guard is down
-		}
-		return "", acquired // TTL, not the release closure, rate-limits open-circuit attempts
-	}
-	if state != AccountHealthStateHalfOpen {
-		return "", true
-	}
-	token, acquired, err := s.accountHealthCache.AcquireProbe(ctx, account.ID, policy.HalfOpenMaxProbes, s.accountHealthProbeLeaseTTL(policy))
-	if err != nil {
-		slog.Warn("account_health_probe_acquire_failed", "account_id", account.ID, "error", err)
-		return "", true
-	}
-	return token, acquired
+func (s *RateLimitService) acquireAccountHealthProbe(_ context.Context, _ *Account) (string, bool) {
+	return "", true
 }
 
-func (s *RateLimitService) accountHealthProbeLeaseTTL(policy AccountHealthPolicy) time.Duration {
-	ttl := policy.BaseCooldown
-	if s != nil && s.cfg != nil && s.cfg.Gateway.ConcurrencySlotTTLMinutes > 0 {
-		slotTTL := time.Duration(s.cfg.Gateway.ConcurrencySlotTTLMinutes) * time.Minute
-		if slotTTL > ttl {
-			ttl = slotTTL
-		}
-	}
-	return ttl
-}
-
-func (s *RateLimitService) releaseAccountHealthProbe(_ context.Context, accountID int64, token string) {
-	if s == nil || s.accountHealthCache == nil || token == "" {
-		return
-	}
-	releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := s.accountHealthCache.ReleaseProbe(releaseCtx, accountID, token); err != nil {
-		slog.Warn("account_health_probe_release_failed", "account_id", accountID, "error", err)
-	}
-}
+func (s *RateLimitService) releaseAccountHealthProbe(_ context.Context, _ int64, _ string) {}
 
 func (a *Account) setSchedulingHealth(snapshot *AccountHealthSnapshot, enforce bool) {
 	if a == nil || snapshot == nil {
@@ -444,7 +375,6 @@ func (a *Account) setSchedulingHealth(snapshot *AccountHealthSnapshot, enforce b
 	a.schedulingHealthEnforced = enforce
 	a.schedulingHealthScore = snapshot.Score
 	a.schedulingHealthState = snapshot.State
-	a.schedulingHealthFallback = false
 }
 
 func copySchedulingHealthAnnotation(source, target *Account) {
@@ -455,7 +385,6 @@ func copySchedulingHealthAnnotation(source, target *Account) {
 	target.schedulingHealthEnforced = source.schedulingHealthEnforced
 	target.schedulingHealthScore = source.schedulingHealthScore
 	target.schedulingHealthState = source.schedulingHealthState
-	target.schedulingHealthFallback = source.schedulingHealthFallback
 }
 
 func accountSchedulingHealthScore(account *Account) float64 {
