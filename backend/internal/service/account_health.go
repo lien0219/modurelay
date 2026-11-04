@@ -62,6 +62,12 @@ type AccountHealthCache interface {
 	ReleaseProbe(ctx context.Context, accountID int64, token string) error
 }
 
+// AccountHealthResetter is an optional administrative extension. Keeping it
+// separate avoids forcing test and alternative health-cache backends to reset.
+type AccountHealthResetter interface {
+	ResetHealth(ctx context.Context, accountID int64, ttl time.Duration) (*AccountHealthSnapshot, error)
+}
+
 type accountHealthLocalEntry struct {
 	snapshot  *AccountHealthSnapshot
 	expiresAt time.Time
@@ -203,6 +209,30 @@ func (s *RateLimitService) GetAccountHealthSnapshots(ctx context.Context, accoun
 	}
 
 	return result
+}
+
+// ResetAccountHealth manually restarts health sampling for an existing account.
+// It never clears hard scheduling guards (disabled, quota, rate limit, etc.).
+func (s *RateLimitService) ResetAccountHealth(ctx context.Context, accountID int64) (*AccountHealthSnapshot, error) {
+	if accountID <= 0 {
+		return nil, fmt.Errorf("invalid account ID")
+	}
+	policy, enabled, _ := s.accountHealthPolicy()
+	if !enabled {
+		return nil, fmt.Errorf("account health tracking is disabled")
+	}
+	resetter, ok := s.accountHealthCache.(AccountHealthResetter)
+	if !ok {
+		return nil, fmt.Errorf("account health reset is unavailable")
+	}
+	snapshot, err := resetter.ResetHealth(ctx, accountID, policy.StateTTL)
+	if err != nil {
+		return nil, err
+	}
+	// Drop the local snapshot immediately. Other instances have at most the
+	// configured short local TTL before observing the reset Redis state.
+	s.accountHealthLocal.Delete(accountID)
+	return snapshot, nil
 }
 
 func (s *RateLimitService) recordAccountHealth(ctx context.Context, event AccountHealthEvent) {
