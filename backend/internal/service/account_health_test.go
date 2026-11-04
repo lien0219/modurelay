@@ -132,6 +132,43 @@ func TestAnnotateAccountsWithHealthFiltersOnlyOpenCircuit(t *testing.T) {
 	require.Equal(t, 55.0, accountSchedulingHealthScore(&accounts[1]))
 }
 
+// An explicitly disabled account must not become usable through health fallback.
+// Hard schedulability is evaluated independently of the health annotation.
+func TestHealthCircuitFallbackOnlyOnExplicitSecondPass(t *testing.T) {
+	cache := &accountHealthCacheStub{snapshots: map[int64]*AccountHealthSnapshot{
+		1: {Score: 17, State: AccountHealthStateOpen, OpenUntilUnix: time.Now().Add(time.Minute).Unix()},
+		2: {Score: 100, State: AccountHealthStateHealthy},
+	}}
+	svc := newAccountHealthRateLimitService(cache, true)
+	ctx := context.Background()
+	accounts := []Account{{ID: 1, Status: StatusActive, Schedulable: true}, {ID: 2, Status: StatusActive, Schedulable: true}}
+	normal := svc.annotateAccountsWithHealth(ctx, accounts)
+	require.Len(t, normal, 1)
+	require.Equal(t, int64(2), normal[0].ID)
+	fallback := svc.annotateAccountsWithHealth(withHealthCircuitFallback(ctx), accounts)
+	require.Len(t, fallback, 2)
+	require.True(t, fallback[0].schedulingHealthFallback)
+	require.False(t, fallback[1].schedulingHealthFallback)
+	require.False(t, svc.accountHealthAllowsWait(&fallback[0]))
+	probeToken, allowed := svc.acquireAccountHealthProbe(ctx, &fallback[0])
+	require.True(t, allowed)
+	require.Empty(t, probeToken, "fallback probe must not release its rate-limit lease early")
+	// A manual admin pause remains a hard exclusion, even during fallback.
+	fallback[0].Schedulable = false
+	require.False(t, fallback[0].IsSchedulable())
+}
+
+func TestOpenCircuitWithoutFallbackIsBlocked(t *testing.T) {
+	svc := newAccountHealthRateLimitService(&accountHealthCacheStub{acquired: true}, true)
+	acc := &Account{ID: 5}
+	acc.setSchedulingHealth(&AccountHealthSnapshot{Score: 10, State: AccountHealthStateOpen}, true)
+	_, allowed := svc.acquireAccountHealthProbe(context.Background(), acc)
+	require.False(t, allowed)
+	acc.schedulingHealthFallback = true
+	_, allowed = svc.acquireAccountHealthProbe(context.Background(), acc)
+	require.True(t, allowed)
+}
+
 func TestAnnotateAccountsWithHealthFailsOpenOnCacheError(t *testing.T) {
 	cache := &accountHealthCacheStub{getErr: errors.New("redis unavailable")}
 	svc := newAccountHealthRateLimitService(cache, true)
