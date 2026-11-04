@@ -36,6 +36,7 @@ export default {
   checked: 'Last checked',
   result: 'Status',
   view: 'View details',
+  close: 'Close',
   emptyRecord: 'Usage record unavailable (possibly archived or cleaned)',
   usage: 'Open original usage record',
   readOnly: 'Read-only evidence — no charges or refunds are performed',
