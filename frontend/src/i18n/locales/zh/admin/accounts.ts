@@ -141,9 +141,10 @@ export default {
           warming: '采样中',
           healthy: '健康',
           degraded: '降级',
-          open: '熔断·受控探测',
+          open: '熔断',
           half_open: '恢复探测'
         },
+        fallbackHint: '无其他符合条件的健康账号时，系统会限流尝试该熔断账号；每个账号最多每 10 秒发起一次受控请求。管理员手动暂停、配额及模型限制不会被绕过。',
         samplingPaused: '已暂停采样',
         samplingPausedHint: '调度已关闭，正常业务请求不再产生健康采样；当前分数保留停止调度前的最后健康快照。',
         samples: '样本数：{count}',
