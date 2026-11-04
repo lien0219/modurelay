@@ -2664,8 +2664,13 @@ func (h *AccountHandler) ResetHealth(c *gin.Context) {
 	}
 	// Resolve the account first; resetting a nonexistent ID must not write
 	// orphaned Redis state or disclose cross-tenant account information.
-	if _, err := h.adminService.GetAccount(c.Request.Context(), accountID); err != nil {
+	account, err := h.adminService.GetAccount(c.Request.Context(), accountID)
+	if err != nil {
 		response.ErrorFrom(c, err)
+		return
+	}
+	if !account.HealthScoreEnabled() {
+		response.BadRequest(c, "Health scoring is disabled for this account. Enable it before resetting the health score.")
 		return
 	}
 	if h.rateLimitService == nil {
