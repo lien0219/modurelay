@@ -93,6 +93,8 @@ type Account struct {
 	schedulingHealthEnforced bool
 	schedulingHealthScore    float64
 	schedulingHealthState    AccountHealthState
+	// Only set by the request-local last-resort health recovery pass.
+	schedulingHealthFallback bool
 }
 
 type OpenAIEndpointCapability string
