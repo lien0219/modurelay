@@ -2170,10 +2170,8 @@ func (s *OpenAIGatewayService) SelectAccountWithSchedulerForImages(
 	return selection, decision, err
 }
 
-// selectAccountWithScheduler prefers eligible healthy accounts first. Only if
-// the ordinary pass finds no schedulable account does it retry with bounded
-// health-circuit probes. Proxy quarantine is a separate soft restriction and
-// is relaxed before ever falling back to an unhealthy account.
+// selectAccountWithScheduler never suppresses eligible accounts due to health.
+// Preserve the separate proxy quarantine fallback without health-score gating.
 func (s *OpenAIGatewayService) selectAccountWithScheduler(
 	ctx context.Context,
 	groupID *int64,
@@ -2193,33 +2191,21 @@ func (s *OpenAIGatewayService) selectAccountWithScheduler(
 		return s.selectAccountWithSchedulerOnce(attemptCtx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform, previousResponseCanMove, useUpstreamTokenCost)
 	}
 	selection, decision, err := attempt(ctx)
-	if err == nil || (!errors.Is(err, ErrNoAvailableAccounts) && !errors.Is(err, ErrNoAvailableCompactAccounts)) || healthCircuitFallbackEnabled(ctx) {
+	if err == nil || openAIProxyStreamQuarantineBypassed(ctx) {
 		return selection, decision, err
 	}
-	// Preserve proxy circuit's existing fail-open preference before using a
-	// health-penalized account. It never applies to other platforms.
-	fallbackCtx := ctx
-	if !openAIProxyStreamQuarantineBypassed(ctx) && NormalizeOpenAICompatiblePlatform(platform) == PlatformOpenAI {
-		blocked := s.getOpenAIProxyStreamCircuit().activeBlockCount(time.Now())
-		if blocked > 0 {
-			s.logOpenAIProxyStreamQuarantineFailOpen(requestedModel, blocked)
-			fallbackCtx = withOpenAIProxyStreamQuarantineBypass(ctx)
-			if retrySelection, retryDecision, retryErr := attempt(fallbackCtx); retryErr == nil {
-				return retrySelection, retryDecision, nil
-			}
-		}
-	}
-	if s.rateLimitService == nil {
+	if !errors.Is(err, ErrNoAvailableAccounts) && !errors.Is(err, ErrNoAvailableCompactAccounts) {
 		return selection, decision, err
 	}
-	// The second pass still applies model, capability, auth, quota, profit,
-	// channel, privacy, exclusion and hard schedulable filters unmodified.
-	// Open circuits must acquire a short Redis probe lease before dispatch.
-	slog.Info("openai.account_health_fallback", "group_id", derefGroupID(groupID), "model", requestedModel, "platform", platform)
-	if retrySelection, retryDecision, retryErr := attempt(withHealthCircuitFallback(fallbackCtx)); retryErr == nil {
-		return retrySelection, retryDecision, nil
+	if NormalizeOpenAICompatiblePlatform(platform) != PlatformOpenAI {
+		return selection, decision, err
 	}
-	return selection, decision, err
+	blocked := s.getOpenAIProxyStreamCircuit().activeBlockCount(time.Now())
+	if blocked == 0 {
+		return selection, decision, err
+	}
+	s.logOpenAIProxyStreamQuarantineFailOpen(requestedModel, blocked)
+	return attempt(withOpenAIProxyStreamQuarantineBypass(ctx))
 }
 
 type openAIGroupPrivacyRequirementContextKey struct{}
