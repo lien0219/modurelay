@@ -88,7 +88,8 @@ var accountHealthEnabledSF singleflight.Group
 
 const accountHealthEnabledCacheTTL = time.Second
 
-func (s *RateLimitService) invalidateAccountHealthEnabled(accountID int64) {
+// InvalidateAccountHealthEnabled immediately drops this instance's cached switch.
+func (s *RateLimitService) InvalidateAccountHealthEnabled(accountID int64) {
 	if s != nil {
 		s.accountHealthEnabledLocal.Delete(accountID)
 	}
