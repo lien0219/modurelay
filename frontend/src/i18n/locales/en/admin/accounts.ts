@@ -297,6 +297,7 @@ export default {
         disableHint: 'Disable health sampling and health-based scheduling preference without affecting account availability or quota.',
         toggleSuccess: 'Account health scoring strategy updated',
         toggleFailed: 'Failed to update account health scoring strategy',
+        resetDisabledHint: 'Health scoring is disabled. Enable it before resetting the health score.',
         states: {
           warming: 'Warming',
           healthy: 'Healthy',
