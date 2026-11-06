@@ -87,6 +87,7 @@ func TestContentModerationCheck_ReminderKeywordModes(t *testing.T) {
 						cache.hashes = map[string]struct{}{semantic.Hash(): {}}
 					}
 					svc := NewContentModerationService(&contentModerationTestSettingRepo{values: map[string]string{SettingKeyRiskControlEnabled: "true", SettingKeyContentModerationConfig: string(raw)}}, repo, cache, nil, nil, nil, nil, nil)
+					defer svc.Stop()
 					decision, err := svc.Check(context.Background(), ContentModerationCheckInput{Protocol: protocol, Body: body})
 					require.NoError(t, err)
 					if mode == ContentModerationKeywordModeAPIOnly {

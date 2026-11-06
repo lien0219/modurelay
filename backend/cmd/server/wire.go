@@ -93,6 +93,7 @@ func provideCleanup(
 	opsService *service.OpsService,
 	opsIngressReject *service.OpsIngressRejectAggregator,
 	apiKeyService *service.APIKeyService,
+	contentModerationService *service.ContentModerationService,
 	groupWhitelist *service.GroupWhitelistService,
 	authCacheInvalidationWorker *service.AuthCacheInvalidationWorker,
 	schedulerSnapshot *service.SchedulerSnapshotService,
@@ -114,6 +115,8 @@ func provideCleanup(
 	emailVerificationWorker *service.EmailVerificationWorker,
 	billingCache *service.BillingCacheService,
 	usageRecordWorkerPool *service.UsageRecordWorkerPool,
+	balanceNotify *service.BalanceNotifyService,
+	digestSessions *service.DigestSessionStore,
 	subscriptionService *service.SubscriptionService,
 	oauth *service.OAuthService,
 	openaiOAuth *service.OpenAIOAuthService,
@@ -138,6 +141,24 @@ func provideCleanup(
 	return func(ctx context.Context) error {
 		// Stop producers before draining their queues, then close infrastructure.
 		parallelSteps := []cleanupStep{
+			{"ContentModerationService", func() error {
+				if contentModerationService != nil {
+					contentModerationService.Stop()
+				}
+				return nil
+			}},
+			{"DigestSessionStore", func() error {
+				if digestSessions != nil {
+					digestSessions.Close()
+				}
+				return nil
+			}},
+			{"BalanceNotifyService", func() error {
+				if balanceNotify != nil {
+					balanceNotify.Stop()
+				}
+				return nil
+			}},
 			{"PluginManager", func() error {
 				if pluginManager != nil {
 					pluginManager.Stop()

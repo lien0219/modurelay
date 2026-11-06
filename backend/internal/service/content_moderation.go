@@ -544,6 +544,10 @@ type ContentModerationService struct {
 	runtimeRefreshRetryAt    atomic.Int64
 	keyHealthMu              sync.Mutex
 	keyHealth                map[string]*contentModerationKeyHealth
+	workerCtx                context.Context
+	workerCancel             context.CancelFunc
+	workerWG                 sync.WaitGroup
+	workerStopOnce           sync.Once
 }
 
 type contentModerationRuntimeSnapshot struct {
@@ -594,6 +598,7 @@ func NewContentModerationService(
 	authCacheInvalidator APIKeyAuthCacheInvalidator,
 	emailService *EmailService,
 ) *ContentModerationService {
+	workerCtx, workerCancel := context.WithCancel(context.Background())
 	svc := &ContentModerationService{
 		settingRepo:          settingRepo,
 		repo:                 repo,
@@ -607,14 +612,38 @@ func NewContentModerationService(
 		workerCount:          maxContentModerationWorkerCount,
 		asyncQueue:           make(chan contentModerationTask, maxContentModerationQueueSize),
 		keyHealth:            make(map[string]*contentModerationKeyHealth),
+		workerCtx:            workerCtx,
+		workerCancel:         workerCancel,
 	}
 	if settingRepo != nil && repo != nil {
+		svc.workerWG.Add(svc.workerCount + 1)
 		for i := 0; i < svc.workerCount; i++ {
-			go svc.worker(i)
+			go func(id int) {
+				defer svc.workerWG.Done()
+				svc.worker(id)
+			}(i)
 		}
-		go svc.cleanupWorker()
+		go func() {
+			defer svc.workerWG.Done()
+			svc.cleanupWorker()
+		}()
 	}
 	return svc
+}
+
+// Stop terminates the background moderation and cleanup workers and waits for
+// them to exit. It is safe to call multiple times and on services that did not
+// start workers (for example, lightweight unit-test instances).
+func (s *ContentModerationService) Stop() {
+	if s == nil {
+		return
+	}
+	s.workerStopOnce.Do(func() {
+		if s.workerCancel != nil {
+			s.workerCancel()
+		}
+	})
+	s.workerWG.Wait()
 }
 
 func (s *ContentModerationService) GetConfig(ctx context.Context) (*ContentModerationConfigView, error) {
@@ -1255,11 +1284,30 @@ func (s *ContentModerationService) enqueueRecord(input ContentModerationCheckInp
 
 func (s *ContentModerationService) worker(id int) {
 	for {
-		ctx, cancel := context.WithTimeout(context.Background(), maxContentModerationTimeoutMS*time.Millisecond+10*time.Second)
+		if s.workerCtx != nil {
+			select {
+			case <-s.workerCtx.Done():
+				return
+			default:
+			}
+		}
+		workerBase := context.Background()
+		if s.workerCtx != nil {
+			workerBase = s.workerCtx
+		}
+		ctx, cancel := context.WithTimeout(workerBase, maxContentModerationTimeoutMS*time.Millisecond+10*time.Second)
 		runtimeSnapshot, err := s.loadRuntimeSnapshot(ctx)
 		if err != nil || runtimeSnapshot == nil || runtimeSnapshot.config == nil || id >= runtimeSnapshot.config.WorkerCount {
 			cancel()
-			time.Sleep(time.Second)
+			if s.workerCtx == nil {
+				time.Sleep(time.Second)
+				continue
+			}
+			select {
+			case <-time.After(time.Second):
+			case <-s.workerCtx.Done():
+				return
+			}
 			continue
 		}
 		cfg := runtimeSnapshot.config
@@ -1321,9 +1369,18 @@ func (s *ContentModerationService) dequeueAsyncTask(ctx context.Context, idleWai
 		return task, ok
 	case <-ctx.Done():
 		return zero, false
+	case <-s.workerDone():
+		return zero, false
 	case <-timer.C:
 		return zero, false
 	}
+}
+
+func (s *ContentModerationService) workerDone() <-chan struct{} {
+	if s == nil || s.workerCtx == nil {
+		return nil
+	}
+	return s.workerCtx.Done()
 }
 
 func (s *ContentModerationService) ListLogs(ctx context.Context, filter ContentModerationLogFilter) ([]ContentModerationLog, *pagination.PaginationResult, error) {
@@ -1485,9 +1542,19 @@ func (s *ContentModerationService) cleanupWorker() {
 	timer := time.NewTimer(contentModerationCleanupDelay)
 	defer timer.Stop()
 	for {
-		<-timer.C
-		s.runCleanupOnce()
-		timer.Reset(contentModerationCleanupInterval)
+		if s.workerCtx == nil {
+			<-timer.C
+			s.runCleanupOnce()
+			timer.Reset(contentModerationCleanupInterval)
+			continue
+		}
+		select {
+		case <-timer.C:
+			s.runCleanupOnce()
+			timer.Reset(contentModerationCleanupInterval)
+		case <-s.workerCtx.Done():
+			return
+		}
 	}
 }
 

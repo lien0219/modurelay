@@ -105,6 +105,10 @@ func (a *Account) GetHeaderOverrides() map[string]string {
 	if !a.IsHeaderOverrideEnabled() {
 		return nil
 	}
+	cacheMu := a.runtimeCacheMutex()
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+
 	rawMapping, rawIsAnyMap := a.Credentials[credKeyHeaderOverrides].(map[string]any)
 	if !rawIsAnyMap {
 		// 非 JSON 反序列化产物（如直接注入的 map[string]string）：直接解析，不缓存

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -68,6 +69,7 @@ type Account struct {
 	Groups        []*Group
 
 	// model_mapping 热路径缓存（非持久化字段）
+	modelRuntimeCacheMu             *sync.RWMutex
 	modelMappingCache               map[string]string
 	modelMappingCacheReady          bool
 	modelMappingCacheCredentialsPtr uintptr
@@ -93,6 +95,17 @@ type Account struct {
 	schedulingHealthEnforced bool
 	schedulingHealthScore    float64
 	schedulingHealthState    AccountHealthState
+}
+
+var accountRuntimeCacheInitMu sync.Mutex
+
+func (a *Account) runtimeCacheMutex() *sync.RWMutex {
+	accountRuntimeCacheInitMu.Lock()
+	defer accountRuntimeCacheInitMu.Unlock()
+	if a.modelRuntimeCacheMu == nil {
+		a.modelRuntimeCacheMu = &sync.RWMutex{}
+	}
+	return a.modelRuntimeCacheMu
 }
 
 type OpenAIEndpointCapability string
@@ -651,6 +664,13 @@ func stringMappingFromRaw(raw any) map[string]string {
 }
 
 func (a *Account) GetModelMapping() map[string]string {
+	if a == nil {
+		return nil
+	}
+	cacheMu := a.runtimeCacheMutex()
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+
 	runtimeVersion := xai.RuntimeModelMappingVersion()
 	credentialsPtr := mapPtr(a.Credentials)
 	rawMapping, _ := a.Credentials["model_mapping"].(map[string]any)
@@ -701,6 +721,9 @@ func (a *Account) PrepareSharedSnapshot() {
 		return
 	}
 	a.GetModelMapping()
+	cacheMu := a.runtimeCacheMutex()
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
 	a.modelMappingCacheShared = true
 }
 

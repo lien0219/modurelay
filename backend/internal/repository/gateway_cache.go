@@ -324,15 +324,21 @@ func (c *gatewayCache) GetReasoningContent(ctx context.Context, itemID string) (
 }
 
 const (
-	cyberSessionBlockPrefix         = "cyber_session_block:"
-	cyberSessionScopePrefix         = "cyber_session_scope:"
-	cyberSessionRedisCommandMaxKeys = 128
+	cyberSessionBlockPrefix             = "cyber_session_block:"
+	cyberSessionScopePrefix             = "cyber_session_scope:"
+	cyberSessionTranscriptLengthsPrefix = "cyber_session_transcript_lengths:"
+	cyberSessionRedisCommandMaxKeys     = 128
 )
 
+func cyberSessionTranscriptLengthsKey(apiKeyID int64) string {
+	return cyberSessionTranscriptLengthsPrefix + strconv.FormatInt(apiKeyID, 10)
+}
+
 // SetCyberSessionBlocked writes exact blocks in bounded transactions. The
-// coarse scope is activated only after all exact blocks have been stored.
-func (c *gatewayCache) SetCyberSessionBlocked(ctx context.Context, scopeKey string, keys []string, ttl time.Duration) error {
-	if len(keys) == 0 {
+// transcript length index and the coarse scope are activated only after all
+// exact blocks have been stored.
+func (c *gatewayCache) SetCyberSessionBlocked(ctx context.Context, block service.CyberSessionBlock, ttl time.Duration) error {
+	if len(block.Keys) == 0 {
 		return nil
 	}
 	exactKeys := make([]string, 0, cyberSessionRedisCommandMaxKeys)
@@ -348,7 +354,7 @@ func (c *gatewayCache) SetCyberSessionBlocked(ctx context.Context, scopeKey stri
 		exactKeys = exactKeys[:0]
 		return err
 	}
-	for _, key := range keys {
+	for _, key := range block.Keys {
 		if key != "" {
 			exactKeys = append(exactKeys, key)
 			if len(exactKeys) == cyberSessionRedisCommandMaxKeys {
@@ -361,18 +367,92 @@ func (c *gatewayCache) SetCyberSessionBlocked(ctx context.Context, scopeKey stri
 	if err := flush(); err != nil {
 		return err
 	}
-	if scopeKey != "" {
-		return c.rdb.Set(ctx, cyberSessionScopePrefix+scopeKey, "1", ttl).Err()
+	if block.ScopeKey == "" {
+		return nil
 	}
-	return nil
+	pipe := c.rdb.TxPipeline()
+	if len(block.TranscriptLengths) > 0 {
+		lengthsKey := cyberSessionTranscriptLengthsKey(block.APIKeyID)
+		members := make([]any, len(block.TranscriptLengths))
+		for i, length := range block.TranscriptLengths {
+			members[i] = length
+		}
+		pipe.SAdd(ctx, lengthsKey, members...)
+		pipe.Expire(ctx, lengthsKey, ttl)
+	}
+	if redisutil.IsCluster(c.rdb) {
+		// Keep membership and expiry atomic on their one key. The scope can be
+		// in another slot, so activate it only after the index write succeeds.
+		if _, err := pipe.Exec(ctx); err != nil {
+			return err
+		}
+		pipe = c.rdb.TxPipeline()
+	}
+	scopeKey := cyberSessionScopePrefix + block.ScopeKey
+	// Marker 1 was written before the length index existed. Preserve it so
+	// mixed-version scopes still check their old exact transcript blocks.
+	pipe.SetNX(ctx, scopeKey, "2", ttl)
+	if ttl > 0 {
+		pipe.Expire(ctx, scopeKey, ttl)
+	} else {
+		pipe.Persist(ctx, scopeKey)
+	}
+	_, err := pipe.Exec(ctx)
+	return err
 }
 
-func (c *gatewayCache) IsCyberSessionScopeActive(ctx context.Context, scopeKey string) (bool, error) {
-	n, err := c.rdb.Exists(ctx, cyberSessionScopePrefix+scopeKey).Result()
-	if err != nil {
-		return false, err
+// cyberSessionTranscriptLengthsScript reads the API key's length index only
+// when the source scope is active. Marker 1 adds a legacy exact-lookup hint.
+var cyberSessionTranscriptLengthsScript = redis.NewScript(`
+	local scope = redis.call('GET', KEYS[1])
+	if not scope then
+		return {}
+	end
+	local lengths = redis.call('SMEMBERS', KEYS[2])
+	if scope == '1' then
+		table.insert(lengths, '0')
+	end
+	return lengths
+`)
+
+func (c *gatewayCache) CyberSessionTranscriptLengths(ctx context.Context, apiKeyID int64, scopeKey string) ([]int, error) {
+	if scopeKey == "" {
+		return nil, nil
 	}
-	return n > 0, nil
+	var members []string
+	var err error
+	if redisutil.IsCluster(c.rdb) {
+		// These legacy keys do not share a slot. The scope is only a parsing
+		// hint; subsequent exact-block lookups remain the blocking authority.
+		scope, scopeErr := c.rdb.Get(ctx, cyberSessionScopePrefix+scopeKey).Result()
+		if errors.Is(scopeErr, redis.Nil) {
+			return nil, nil
+		}
+		if scopeErr != nil {
+			return nil, scopeErr
+		}
+		members, err = c.rdb.SMembers(ctx, cyberSessionTranscriptLengthsKey(apiKeyID)).Result()
+		if scope == "1" {
+			members = append(members, "0")
+		}
+	} else {
+		members, err = cyberSessionTranscriptLengthsScript.Run(ctx, c.rdb, []string{
+			cyberSessionScopePrefix + scopeKey,
+			cyberSessionTranscriptLengthsKey(apiKeyID),
+		}).StringSlice()
+	}
+	if err != nil {
+		return nil, err
+	}
+	lengths := make([]int, 0, len(members))
+	for _, member := range members {
+		length, err := strconv.Atoi(member)
+		if err != nil {
+			return nil, fmt.Errorf("invalid cyber transcript length %q: %w", member, err)
+		}
+		lengths = append(lengths, length)
+	}
+	return lengths, nil
 }
 
 // FindCyberSessionBlocked checks bounded batches in caller order and stops at
