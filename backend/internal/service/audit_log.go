@@ -130,6 +130,8 @@ var auditBodySensitiveExactKeys = func() map[string]struct{} {
 		"code", "codes", "pin", "cvv",
 		"authorization", "cookie", "x-api-key",
 		"key",
+		// Group create/update may now carry private whitelist membership.
+		"user_whitelist",
 		// 字符串值内嵌完整凭证的字段：
 		// proxy_key 为 protocol|host|port|username|password 拼接，
 		// custom_key 为用户自设的平台 API Key 明文，

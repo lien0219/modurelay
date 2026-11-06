@@ -5,6 +5,8 @@ export default {
     submitting: 'Submitting...',
     justNow: 'just now',
     peakRateTooltip: 'Peak rate: {window}',
+    groupUnauthorized: 'Unauthorized',
+    groupUnauthorizedHint: 'Your account does not have permission to use this group. Please contact an administrator to request access.',
     peakRateImageNote: '; image tokens billed as tokens are also affected, per-image billing is unaffected',
     save: 'Save',
     saved: 'Saved successfully',

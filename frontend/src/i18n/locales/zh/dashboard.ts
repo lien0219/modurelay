@@ -106,6 +106,10 @@ export default {
     currentConcurrency: '当前并发',
     noGroup: '无分组',
     searchGroup: '搜索分组...',
+    groupCategories: {
+      regular: '普通用户分组',
+      enterprise: '企业分组'
+    },
     noGroupFound: '未找到匹配的分组',
     created: '创建时间',
     copyToClipboard: '复制到剪贴板',

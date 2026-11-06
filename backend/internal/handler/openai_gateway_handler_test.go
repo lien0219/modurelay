@@ -1954,6 +1954,7 @@ type openAIResponsesWSUsageLogCase struct {
 	// apiKeyCredential 取得，并把其分组放入请求 ctx；handler 也使用它。
 	apiKeyService    *service.APIKeyService
 	apiKeyCredential string
+	groupWhitelist   *service.GroupWhitelistService
 	// accountRateMultiplier 覆盖账号倍率（利润门测试用）。
 	accountRateMultiplier *float64
 	// firstFrameCloseExpected：首帧即被拒（连接被 1008 关闭），不期待任何响应帧。
@@ -3013,7 +3014,7 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 		cfg.SimpleModeKeyRateLimitEnabled = true
 		keyRepo = &simpleModeWSRateLimitRepo{rejectAt: tc.simpleModeRejectAtRead}
 	}
-	billingCacheSvc := service.NewBillingCacheService(nil, nil, nil, keyRepo, nil, nil, cfg, nil)
+	billingCacheSvc := service.ProvideBillingCacheService(nil, nil, nil, keyRepo, nil, nil, cfg, nil, tc.groupWhitelist)
 	t.Cleanup(billingCacheSvc.Stop)
 	gatewaySvc := service.NewOpenAIGatewayService(
 		accountRepo,

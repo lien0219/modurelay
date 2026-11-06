@@ -113,6 +113,7 @@ func truncateAuditExtraString(value string, limit int) string {
 
 // auditSensitiveReads 需要审计的敏感 GET 读取（method+FullPath → 动作名）。
 var auditSensitiveReads = map[string]string{
+	"GET /api/v1/admin/groups/:id/user-whitelist":           "admin.groups.user_whitelist.read",
 	"GET /api/v1/admin/invoices/:id/document":               "admin.invoices.document.read",
 	"GET /api/v1/admin/invoices/:id/account":                "admin.invoices.account.read",
 	"GET /api/v1/admin/invoices/export":                     "admin.invoices.export",
@@ -183,6 +184,13 @@ var auditBodyOmittedRoutes = map[string]struct{}{
 	"POST /api/v1/admin/prompt-audit/events/delete-by-filter":   {},
 }
 
+// Whitelist mutations are audited by actor, group, revision, enabled state and
+// member count. There is no reason to copy private member emails into logs.
+var auditMemberListOmittedRoutes = map[string]struct{}{
+	"PUT /api/v1/admin/groups/:id/user-whitelist":          {},
+	"POST /api/v1/admin/groups/:id/user-whitelist/resolve": {},
+}
+
 // NewAuditLogMiddleware 创建审计中间件。
 // 记录范围：变更类请求（POST/PUT/PATCH/DELETE）+ 白名单内的敏感 GET 读取 + MCP OAuth 的全部读取。
 // 挂载位置：admin / user / admin-payment 组挂在各自认证中间件之后（只审计已认证请求，
@@ -218,8 +226,11 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 		// 只读取脱敏解析上限内的字节，超出部分与已读部分拼接回填，
 		// 避免大体积导入请求被完整复制进内存两次。
 		var bodyRedacted string
+		_, omitMembers := auditMemberListOmittedRoutes[routeKey]
 		if _, omit := auditBodyOmittedRoutes[routeKey]; omit {
 			bodyRedacted = "<credential-bearing body omitted>"
+		} else if omitMembers {
+			bodyRedacted = "<member list omitted; see audit metadata>"
 		} else if c.Request.Body != nil && c.Request.Method != "GET" {
 			orig := c.Request.Body
 			raw, err := io.ReadAll(io.LimitReader(orig, service.AuditRequestBodyCaptureLimit+1))

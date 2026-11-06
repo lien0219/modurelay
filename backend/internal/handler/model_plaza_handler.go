@@ -76,18 +76,19 @@ type modelPlazaModel struct {
 
 // modelPlazaGroup 广场分组条目（白名单字段）。
 type modelPlazaGroup struct {
-	ID                 int64    `json:"id"`
-	Name               string   `json:"name"`
-	Description        string   `json:"description"`
-	Platform           string   `json:"platform"`
-	SubscriptionType   string   `json:"subscription_type"`
-	RateMultiplier     float64  `json:"rate_multiplier"`
-	UserRateMultiplier *float64 `json:"user_rate_multiplier,omitempty"`
-	PeakRateEnabled    bool     `json:"peak_rate_enabled"`
-	PeakStart          string   `json:"peak_start"`
-	PeakEnd            string   `json:"peak_end"`
-	PeakRateMultiplier float64  `json:"peak_rate_multiplier"`
-	IsExclusive        bool     `json:"is_exclusive"`
+	ID                   int64    `json:"id"`
+	Name                 string   `json:"name"`
+	Description          string   `json:"description"`
+	Platform             string   `json:"platform"`
+	SubscriptionType     string   `json:"subscription_type"`
+	RateMultiplier       float64  `json:"rate_multiplier"`
+	UserRateMultiplier   *float64 `json:"user_rate_multiplier,omitempty"`
+	PeakRateEnabled      bool     `json:"peak_rate_enabled"`
+	PeakStart            string   `json:"peak_start"`
+	PeakEnd              string   `json:"peak_end"`
+	PeakRateMultiplier   float64  `json:"peak_rate_multiplier"`
+	IsExclusive          bool     `json:"is_exclusive"`
+	UserWhitelistAllowed *bool    `json:"user_whitelist_allowed,omitempty"`
 	// 生图独立倍率：为 true 时图片计费模型的实付倍率取 ImageRateMultiplier，
 	// 不取分组/用户专属倍率。
 	ImageRateIndependent bool    `json:"image_rate_independent"`
@@ -154,7 +155,21 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 	// 广场可匿名访问，分组文案随请求语言变化，提示中间缓存按语言区分。
 	// 追加而非覆盖：CORS 中间件已为具体来源写入 Vary: Origin。
 	c.Writer.Header().Add("Vary", "Accept-Language")
+	c.Writer.Header().Add("Vary", "Authorization")
 	out := toLocalizedModelPlazaGroups(visible, userRates, c.GetHeader("Accept-Language"))
+	if authed {
+		groupIDs := make([]int64, len(out))
+		for i := range out {
+			groupIDs[i] = out[i].ID
+		}
+		access := h.apiKeyService.GetGroupUserWhitelistAccess(c.Request.Context(), subject.UserID, groupIDs)
+		for i := range out {
+			if allowed, exists := access[out[i].ID]; exists {
+				out[i].UserWhitelistAllowed = &allowed
+			}
+		}
+		c.Header("Cache-Control", "private, no-store")
+	}
 	response.Success(c, modelPlazaResponse{
 		Description: rt.Description,
 		Groups:      out,

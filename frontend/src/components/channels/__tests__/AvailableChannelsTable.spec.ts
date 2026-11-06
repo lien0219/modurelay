@@ -96,7 +96,8 @@ function mountTable(props = {}) {
         Icon: { props: ['name'], template: '<i :data-icon="name" />' },
         PlatformIcon: { template: '<i data-platform-icon />' },
         GroupBadge: {
-          props: ['name', 'rateMultiplier', 'userRateMultiplier'],
+          name: 'GroupBadge',
+          props: ['name', 'rateMultiplier', 'userRateMultiplier', 'userWhitelistAllowed'],
           template:
             '<span data-group-badge>{{ name }}:{{ rateMultiplier }}:{{ userRateMultiplier }}</span>',
         },
@@ -110,6 +111,17 @@ function mountTable(props = {}) {
 }
 
 describe('AvailableChannelsTable responsive surfaces', () => {
+  it('passes authorization to badges on desktop and mobile without filtering public data', () => {
+    const restrictedRows = structuredClone(rows)
+    restrictedRows[0].platforms[0].groups[0].user_whitelist_allowed = false
+    const wrapper = mountTable({ rows: restrictedRows })
+    for (const surface of ['desktop-channels', 'mobile-channels']) {
+      const section = wrapper.get(`[data-testid="${surface}"]`)
+      expect(section.findAll('[data-group-badge]')).toHaveLength(2)
+      expect(section.findAllComponents({ name: 'GroupBadge' })[0].props('userWhitelistAllowed')).toBe(false)
+      expect(section.get('[data-model-chip]').text()).toContain('claude-test')
+    }
+  })
   it('keeps the five-column table as the desktop-only surface', () => {
     const wrapper = mountTable()
     const desktop = wrapper.get('[data-testid="desktop-channels"]')

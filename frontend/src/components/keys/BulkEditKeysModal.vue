@@ -21,14 +21,13 @@
             <input v-model="enabled.group_id" type="checkbox" class="checkbox" data-test="enable-group" />
             {{ t('keys.groupLabel') }}
           </label>
-          <Select
+          <KeyGroupSelect
             v-if="enabled.group_id"
             v-model="groupId"
             :options="groupOptions"
             :placeholder="t('keys.selectGroup')"
             :disabled="submitting"
             :aria-label="t('keys.groupLabel')"
-            searchable
             data-test="group-input"
           />
         </div>
@@ -155,18 +154,21 @@ import { keysAPI } from '@/api'
 import { useAppStore } from '@/stores/app'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
+import KeyGroupSelect from './KeyGroupSelect.vue'
 import type { ApiKey, Group, UpdateApiKeyRequest } from '@/types'
+import { buildKeyGroupOptions } from '@/utils/key-group-options'
 
 type SelectedKey = Pick<ApiKey, 'id' | 'name'>
 type LimitField = 'quota' | 'rate_limit_5h' | 'rate_limit_1d' | 'rate_limit_7d'
 type IPField = 'ip_whitelist' | 'ip_blacklist'
 type EditableField = LimitField | IPField | 'group_id' | 'status' | 'expires_at'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   show: boolean
   selectedKeys: SelectedKey[]
   groups: Group[]
-}>()
+  userGroupRates?: Record<number, number>
+}>(), { userGroupRates: () => ({}) })
 const emit = defineEmits<{
   close: []
   updated: [succeededIds: number[]]
@@ -206,13 +208,16 @@ const ipFields: Array<{ key: IPField; label: string }> = [
   { key: 'ip_whitelist', label: 'keys.ipWhitelist' },
   { key: 'ip_blacklist', label: 'keys.ipBlacklist' }
 ]
-const groupOptions = computed(() => props.groups.map((group) => ({ value: group.id, label: group.name })))
+const groupOptions = computed(() => buildKeyGroupOptions(props.groups, props.userGroupRates, t))
 const statusOptions = computed(() => [
   { value: 'active', label: t('keys.enable') },
   { value: 'inactive', label: t('keys.disable') }
 ])
 
 const validationError = computed(() => {
+  if (enabled.group_id && groupOptions.value.some((group) => group.value === groupId.value && group.disabled)) {
+    return t('common.groupUnauthorizedHint')
+  }
   if (enabled.group_id && !props.groups.some((group) => group.id === groupId.value)) {
     return t('keys.groupRequired')
   }

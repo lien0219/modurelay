@@ -93,6 +93,7 @@ func provideCleanup(
 	opsService *service.OpsService,
 	opsIngressReject *service.OpsIngressRejectAggregator,
 	apiKeyService *service.APIKeyService,
+	groupWhitelist *service.GroupWhitelistService,
 	authCacheInvalidationWorker *service.AuthCacheInvalidationWorker,
 	schedulerSnapshot *service.SchedulerSnapshotService,
 	tokenRefresh *service.TokenRefreshService,
@@ -213,6 +214,10 @@ func provideCleanup(
 				if schedulerSnapshot != nil {
 					schedulerSnapshot.Stop()
 				}
+				return nil
+			}},
+			{"GroupWhitelistService", func() error {
+				groupWhitelist.Stop()
 				return nil
 			}},
 			{"UsageCleanupService", func() error {

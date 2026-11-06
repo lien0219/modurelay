@@ -19,6 +19,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/lifecycle"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -80,7 +81,20 @@ func newOpenAIWSUnsupportedModelSwitchError(model string) error {
 }
 
 func shouldReportOpenAIWSProxyAccountFailure(err error) bool {
-	return err != nil && !errors.Is(err, errOpenAIWSUnsupportedModelSwitch) && !service.IsOpenAIWSSessionPreemptedError(err)
+	return err != nil && !errors.Is(err, errOpenAIWSUnsupportedModelSwitch) &&
+		!service.IsOpenAIWSSessionPreemptedError(err) &&
+		!errors.Is(err, service.ErrGroupWhitelistForbidden) &&
+		!errors.Is(err, service.ErrGroupWhitelistUnavailable)
+}
+
+func openAIWSAdmissionCloseDetails(err error) (coderws.StatusCode, string) {
+	if errors.Is(err, service.ErrGroupWhitelistUnavailable) {
+		return coderws.StatusTryAgainLater, infraerrors.Message(err)
+	}
+	if errors.Is(err, service.ErrGroupWhitelistForbidden) {
+		return coderws.StatusPolicyViolation, infraerrors.Message(err)
+	}
+	return coderws.StatusPolicyViolation, "billing check failed"
 }
 
 // openAIWSIngressEndedByClient reports whether a finished ingress WebSocket turn
@@ -2737,7 +2751,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	}
 	if err := h.billingCacheService.CheckBillingEligibility(ctx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("openai.websocket_billing_eligibility_check_failed", zap.Error(err))
-		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+		status, reason := openAIWSAdmissionCloseDetails(err)
+		closeOpenAIClientWS(wsConn, status, reason)
 		return
 	}
 
@@ -2752,16 +2767,22 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	defer inflightDone()
 	ctx = inflightCtx
 
-	// A WebSocket may outlive a key's remaining spending window. Recheck
-	// after acquiring turn slots, including the first account-selection wait.
-	// Restrict this extra check to the opt-in mode so standard-mode RPM checks
-	// are not charged a second time for the same request.
-	checkSimpleModeTurnBilling := func() error {
+	// Recheck invocation authorization after turn-slot/account-selection waits.
+	// This memory-only check applies in every mode. Keep additional billing/RPM
+	// checks restricted to their original opt-in mode to avoid double charging.
+	checkTurnAdmission := func() error {
+		if h.apiKeyService != nil {
+			if err := h.apiKeyService.CheckGroupUserWhitelist(ctx, apiKey); err != nil {
+				status, reason := openAIWSAdmissionCloseDetails(err)
+				return service.NewOpenAIWSClientCloseError(status, reason, err)
+			}
+		}
 		if h.cfg == nil || h.cfg.RunMode != config.RunModeSimple || !h.cfg.SimpleModeKeyRateLimitEnabled {
 			return nil
 		}
 		if err := h.billingCacheService.CheckBillingEligibility(ctx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(ctx, apiKey)); err != nil {
-			return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "billing check failed", err)
+			status, reason := openAIWSAdmissionCloseDetails(err)
+			return service.NewOpenAIWSClientCloseError(status, reason, err)
 		}
 		return nil
 	}
@@ -3028,8 +3049,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		// 已打开的连接生效。
 		var turnBillingAPIKeys openAIWSTurnBillingAPIKeys
 		// Passthrough ingress does not invoke BeforeTurn for the first frame.
-		if err := checkSimpleModeTurnBilling(); err != nil {
-			closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+		if err := checkTurnAdmission(); err != nil {
+			var closeErr *service.OpenAIWSClientCloseError
+			if errors.As(err, &closeErr) {
+				closeOpenAIClientWS(wsConn, closeErr.StatusCode(), closeErr.Reason())
+			} else {
+				closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+			}
 			return
 		}
 		hooks := &service.OpenAIWSIngressHooks{
@@ -3167,7 +3193,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				currentUserRelease = wrapReleaseOnDone(ctx, userReleaseFunc)
 				currentAccountRelease = wrapReleaseOnDone(ctx, accountReleaseFunc)
-				return checkSimpleModeTurnBilling()
+				return checkTurnAdmission()
 			},
 			AfterTurnForwarded: func(int) { finishDrainTurn() },
 			AfterTurn: func(turn int, result *service.OpenAIForwardResult, turnErr error) {

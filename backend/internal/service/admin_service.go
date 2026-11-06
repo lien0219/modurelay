@@ -237,6 +237,7 @@ type AdminBoundAuthIdentityChannel struct {
 }
 
 type CreateGroupInput struct {
+	UserWhitelist             *GroupWhitelistWrite
 	Name                      string
 	Description               string
 	I18n                      GroupI18n // 名称与描述的界面语言译文
@@ -319,6 +320,7 @@ type CreateGroupInput struct {
 }
 
 type UpdateGroupInput struct {
+	UserWhitelist             *GroupWhitelistWrite
 	Name                      string
 	Description               *string
 	I18n                      *GroupI18n // nil 表示不修改；非 nil 整体替换

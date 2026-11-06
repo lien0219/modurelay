@@ -332,6 +332,34 @@
             <span v-else class="text-xs text-gray-400">—</span>
           </template>
 
+          <template #cell-user_whitelist="{ row }">
+            <span
+              v-if="whitelistSummaryMap.get(row.id)?.whitelist_enabled"
+              class="badge badge-success whitespace-nowrap"
+              data-testid="group-user-whitelist-summary-enabled"
+            >
+              {{
+                t("admin.groups.userWhitelist.summaryOn", {
+                  count: whitelistSummaryMap.get(row.id)?.member_count ?? 0,
+                })
+              }}
+            </span>
+            <span
+              v-else-if="whitelistSummaryMap.has(row.id)"
+              class="badge whitespace-nowrap"
+              data-testid="group-user-whitelist-summary-disabled"
+            >
+              {{ t("admin.groups.userWhitelist.summaryOff") }}
+            </span>
+            <span
+              v-else
+              class="text-xs text-gray-400 dark:text-gray-500"
+              :aria-label="t('admin.groups.userWhitelist.summaryUnknown')"
+            >
+              {{ whitelistSummaryLoading ? t("common.loading") : "-" }}
+            </span>
+          </template>
+
           <template #cell-usage="{ row }">
             <div v-if="usageLoading" class="text-xs text-gray-400">—</div>
             <div v-else class="space-y-0.5 text-xs">
@@ -478,6 +506,8 @@
     <!-- Create Group Modal -->
     <BaseDialog
       :show="showCreateModal"
+      :close-on-escape="!submitting"
+      :show-close-button="!submitting"
       :title="t('admin.groups.createGroup')"
       width="wide"
       @close="closeCreateModal"
@@ -2083,12 +2113,19 @@
           </button>
         </div>
         </template>
+        <GroupUserWhitelistEditor
+          v-if="showCreateModal"
+          ref="createWhitelistEditorRef"
+          :disabled="submitting"
+          @busy="createWhitelistBusy = $event"
+        />
       </form>
 
       <template #footer>
         <div class="flex justify-end gap-3 pt-4">
           <button
             @click="closeCreateModal"
+            :disabled="submitting"
             type="button"
             class="btn btn-secondary"
           >
@@ -2097,7 +2134,7 @@
           <button
             type="submit"
             form="create-group-form"
-            :disabled="submitting"
+            :disabled="submitting || createWhitelistBusy"
             class="btn btn-primary"
             data-tour="group-form-submit"
           >
@@ -2130,6 +2167,8 @@
     <!-- Edit Group Modal -->
     <BaseDialog
       :show="showEditModal"
+      :close-on-escape="!submitting"
+      :show-close-button="!submitting"
       :title="t('admin.groups.editGroup')"
       width="wide"
       @close="closeEditModal"
@@ -3746,12 +3785,20 @@
           </button>
         </div>
         </template>
+        <GroupUserWhitelistEditor
+          v-if="showEditModal && editingGroup"
+          ref="editWhitelistEditorRef"
+          :group-id="editingGroup.id"
+          :disabled="submitting"
+          @busy="editWhitelistBusy = $event"
+        />
       </form>
 
       <template #footer>
         <div class="flex justify-end gap-3 pt-4">
           <button
             @click="closeEditModal"
+            :disabled="submitting"
             type="button"
             class="btn btn-secondary"
           >
@@ -3760,7 +3807,7 @@
           <button
             type="submit"
             form="edit-group-form"
-            :disabled="submitting"
+            :disabled="submitting || editWhitelistBusy"
             class="btn btn-primary"
             data-tour="group-form-submit"
           >
@@ -4329,6 +4376,7 @@ import PlatformIcon from "@/components/common/PlatformIcon.vue";
 import { platformLabel } from "@/utils/platformColors";
 import Icon from "@/components/icons/Icon.vue";
 import GroupI18nField from "@/components/admin/group/GroupI18nField.vue";
+import GroupUserWhitelistEditor from "@/components/admin/group/GroupUserWhitelistEditor.vue";
 import GroupRateMultipliersModal from "@/components/admin/group/GroupRateMultipliersModal.vue";
 import GroupRPMOverridesModal from "@/components/admin/group/GroupRPMOverridesModal.vue";
 import GroupCapacityBadge from "@/components/common/GroupCapacityBadge.vue";
@@ -4352,6 +4400,10 @@ import { createStableObjectKeyResolver } from "@/utils/stableObjectKey";
 import { extractApiErrorMessage } from "@/utils/apiError";
 import { useKeyedDebouncedSearch } from "@/composables/useKeyedDebouncedSearch";
 import { getPersistedPageSize } from "@/composables/usePersistedPageSize";
+import {
+  getGroupUserWhitelistSummaries,
+  type GroupUserWhitelistSummary,
+} from "@/api/admin/groupUserWhitelist";
 import {
   createDefaultMessagesDispatchFormState,
   messagesDispatchConfigToFormState,
@@ -4487,13 +4539,14 @@ const onboardingStore = useOnboardingStore();
 
 const ALWAYS_VISIBLE_COLUMNS = new Set(["name", "actions"]);
 // Default hidden columns (hidden on first load / after schema bumps).
-const DEFAULT_HIDDEN_COLUMNS = ["id"];
+const DEFAULT_HIDDEN_COLUMNS = ["id", "user_whitelist"];
 const HIDDEN_COLUMNS_KEY = "group-hidden-columns";
 // Bump when adding new default-hidden columns so existing admins pick them up once.
 const COLUMN_SETTINGS_VERSION_KEY = "group-column-settings-version";
-const COLUMN_SETTINGS_VERSION = 2;
+const COLUMN_SETTINGS_VERSION = 3;
 const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {
   2: ["id"],
+  3: ["user_whitelist"],
 };
 
 const allColumns = computed<Column[]>(() => {
@@ -4502,6 +4555,11 @@ const allColumns = computed<Column[]>(() => {
     { key: "id", label: t("admin.groups.columns.id"), sortable: true },
     { key: "platform", label: t("admin.groups.columns.platform"), sortable: true },
     { key: "account_count", label: t("admin.groups.columns.accounts"), sortable: true },
+    {
+      key: "user_whitelist",
+      label: t("admin.groups.columns.userWhitelist"),
+      sortable: false,
+    },
     { key: "status", label: t("admin.groups.columns.status"), sortable: true },
     { key: "actions", label: t("admin.groups.columns.actions"), sortable: false },
   ];
@@ -4599,6 +4657,9 @@ const hasVisibleUsageSummaryConsumer = computed(
   () => !authStore.isSimpleMode && (isColumnVisible("usage") || isColumnVisible("billing_type")),
 );
 const hasVisibleCapacityColumn = computed(() => !authStore.isSimpleMode && isColumnVisible("capacity"));
+const hasVisibleWhitelistSummaryColumn = computed(() =>
+  isColumnVisible("user_whitelist"),
+);
 
 const toggleColumn = (key: string) => {
   const validKeys = getValidHiddenColumnKeys();
@@ -4617,6 +4678,14 @@ const toggleColumn = (key: string) => {
   }
   if (wasHidden && key === "capacity") {
     loadCapacitySummary();
+  }
+  if (wasHidden && key === "user_whitelist") {
+    loadWhitelistSummaries();
+  } else if (!wasHidden && key === "user_whitelist") {
+    whitelistSummaryController?.abort();
+    whitelistSummaryController = null;
+    whitelistSummaryLoading.value = false;
+    whitelistSummaryMap.value = new Map();
   }
 };
 
@@ -4834,6 +4903,9 @@ const capacityMap = ref<
     }
   >
 >(new Map());
+const whitelistSummaryMap = ref<Map<number, GroupUserWhitelistSummary>>(new Map());
+const whitelistSummaryLoading = ref(false);
+let whitelistSummaryController: AbortController | null = null;
 const searchQuery = ref("");
 const filters = reactive({
   platform: "",
@@ -4867,6 +4939,10 @@ let liveCapabilityRequest: Promise<{
 }> | null = null;
 const showSortModal = ref(false);
 const submitting = ref(false);
+const createWhitelistEditorRef = ref<InstanceType<typeof GroupUserWhitelistEditor> | null>(null);
+const editWhitelistEditorRef = ref<InstanceType<typeof GroupUserWhitelistEditor> | null>(null);
+const createWhitelistBusy = ref(false);
+const editWhitelistBusy = ref(false);
 const sortSubmitting = ref(false);
 const editingGroup = ref<AdminGroup | null>(null);
 const deletingGroup = ref<AdminGroup | null>(null);
@@ -5641,6 +5717,10 @@ const cancelUnsupportedLive = () => {
 };
 
 const loadGroups = async () => {
+  whitelistSummaryController?.abort();
+  whitelistSummaryController = null;
+  whitelistSummaryMap.value = new Map();
+  whitelistSummaryLoading.value = false;
   if (abortController) {
     abortController.abort();
   }
@@ -5675,6 +5755,9 @@ const loadGroups = async () => {
     }
     if (hasVisibleCapacityColumn.value) {
       loadCapacitySummary();
+    }
+    if (hasVisibleWhitelistSummaryColumn.value) {
+      loadWhitelistSummaries(response.items.map((group) => group.id));
     }
   } catch (error: any) {
     if (
@@ -5776,6 +5859,48 @@ const loadCapacitySummary = async () => {
   }
 };
 
+const loadWhitelistSummaries = async (
+  groupIds = groups.value.map((group) => group.id),
+) => {
+  whitelistSummaryController?.abort();
+  whitelistSummaryMap.value = new Map();
+  if (!hasVisibleWhitelistSummaryColumn.value || groupIds.length === 0) {
+    whitelistSummaryController = null;
+    whitelistSummaryLoading.value = false;
+    return;
+  }
+
+  const controller = new AbortController();
+  whitelistSummaryController = controller;
+  whitelistSummaryLoading.value = true;
+  try {
+    const summaries = await getGroupUserWhitelistSummaries(groupIds, {
+      signal: controller.signal,
+    });
+    if (controller.signal.aborted || whitelistSummaryController !== controller) {
+      return;
+    }
+    whitelistSummaryMap.value = new Map(
+      summaries.map((summary) => [summary.group_id, summary]),
+    );
+  } catch (error: any) {
+    if (
+      controller.signal.aborted ||
+      error?.name === "AbortError" ||
+      error?.code === "ERR_CANCELED"
+    ) {
+      return;
+    }
+    whitelistSummaryMap.value = new Map();
+    console.error("Error loading group user whitelist summaries:", error);
+  } finally {
+    if (whitelistSummaryController === controller) {
+      whitelistSummaryController = null;
+      whitelistSummaryLoading.value = false;
+    }
+  }
+};
+
 let searchTimeout: ReturnType<typeof setTimeout>;
 const handleSearch = () => {
   clearTimeout(searchTimeout);
@@ -5810,6 +5935,7 @@ const openCreateModal = () => {
 
 const closeCreateModal = () => {
   showCreateModal.value = false;
+  createWhitelistBusy.value = false;
   createModelRoutingRules.value.forEach((rule) => {
     accountSearchRunner.clearKey(getCreateRuleSearchKey(rule));
   });
@@ -5929,6 +6055,7 @@ const validateGroupReasoningMultipliers = (pricing: PricingFormEntry[]): boolean
 };
 
 const handleCreateGroup = async () => {
+  if (submitting.value) return;
   if (!createForm.name.trim()) {
     appStore.showError(t("admin.groups.nameRequired"));
     return;
@@ -5952,6 +6079,8 @@ const handleCreateGroup = async () => {
     appStore.showError(t("admin.groups.modelAllowlist.emptySelectionError"));
     return;
   }
+  const userWhitelist = createWhitelistEditorRef.value?.prepare();
+  if (userWhitelist === null) return;
   submitting.value = true;
   try {
     const {
@@ -6077,7 +6206,7 @@ const handleCreateGroup = async () => {
           platform: createForm.platform,
         }
       : requestData;
-    await adminAPI.groups.create(payload);
+    await adminAPI.groups.create({ ...payload, ...(userWhitelist ? { user_whitelist: userWhitelist } : {}) });
     appStore.showSuccess(t("admin.groups.groupCreated"));
     closeCreateModal();
     loadGroups();
@@ -6086,6 +6215,7 @@ const handleCreateGroup = async () => {
       onboardingStore.nextStep(500);
     }
   } catch (error: any) {
+    createWhitelistEditorRef.value?.handleSubmitError(error);
     appStore.showError(
       extractApiErrorMessage(error, t("admin.groups.failedToCreate")),
     );
@@ -6230,6 +6360,7 @@ const closeEditModal = () => {
   });
   clearAllAccountSearchState();
   showEditModal.value = false;
+  editWhitelistBusy.value = false;
   editingGroup.value = null;
   editForm.max_reasoning_effort = "";
   editForm.max_reasoning_effort_over_limit = reasoningEffortOverLimitDowngrade;
@@ -6268,6 +6399,7 @@ const closeEditModal = () => {
 };
 
 const handleUpdateGroup = async () => {
+  if (submitting.value) return;
   if (!editingGroup.value) return;
   if (!editForm.name.trim()) {
     appStore.showError(t("admin.groups.nameRequired"));
@@ -6303,6 +6435,8 @@ const handleUpdateGroup = async () => {
     return;
   }
 
+  const userWhitelist = editWhitelistEditorRef.value?.prepare();
+  if (userWhitelist === null) return;
   submitting.value = true;
   try {
     // 转换 fallback_group_id: null -> 0 (后端使用 0 表示清除)
@@ -6435,11 +6569,12 @@ const handleUpdateGroup = async () => {
           i18n: editForm.i18n,
         }
       : payload;
-    await adminAPI.groups.update(editingGroup.value.id, requestData);
+    await adminAPI.groups.update(editingGroup.value.id, { ...requestData, ...(userWhitelist ? { user_whitelist: userWhitelist } : {}) });
     appStore.showSuccess(t("admin.groups.groupUpdated"));
     closeEditModal();
     loadGroups();
   } catch (error: any) {
+    editWhitelistEditorRef.value?.handleSubmitError(error);
     appStore.showError(
       extractApiErrorMessage(error, t("admin.groups.failedToUpdate")),
     );
@@ -6936,6 +7071,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  abortController?.abort();
+  whitelistSummaryController?.abort();
   document.removeEventListener("click", handleClickOutside);
   accountSearchRunner.clearAll();
   clearAllAccountSearchState();

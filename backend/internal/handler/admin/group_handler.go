@@ -22,6 +22,7 @@ import (
 
 // GroupHandler handles admin group management
 type GroupHandler struct {
+	groupWhitelist       *service.GroupWhitelistService
 	adminService         service.AdminService
 	dashboardService     *service.DashboardService
 	groupCapacityService *service.GroupCapacityService
@@ -185,6 +186,7 @@ func sanitizeUpdateGroupRequestForSimpleMode(req *UpdateGroupRequest) {
 
 // CreateGroupRequest represents create group request
 type CreateGroupRequest struct {
+	UserWhitelist             *groupUserWhitelistForm       `json:"user_whitelist"`
 	Name                      string                        `json:"name" binding:"required"`
 	Description               string                        `json:"description"`
 	I18n                      service.GroupI18n             `json:"i18n"` // 名称与描述的界面语言译文
@@ -261,6 +263,7 @@ type CreateGroupRequest struct {
 
 // UpdateGroupRequest represents update group request
 type UpdateGroupRequest struct {
+	UserWhitelist             *groupUserWhitelistForm        `json:"user_whitelist"`
 	Name                      string                         `json:"name"`
 	Description               *string                        `json:"description"`
 	I18n                      *service.GroupI18n             `json:"i18n"` // 缺省不修改，传入则整体替换
@@ -648,6 +651,10 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
+	userWhitelist, ok := h.prepareUserWhitelistForm(c, req.UserWhitelist, true)
+	if !ok {
+		return
+	}
 	if h.isSimpleMode() && req.Platform == service.PlatformComposite {
 		response.BadRequest(c, "Platform is not supported in simple mode")
 		return
@@ -669,6 +676,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 	}
 
 	group, err := h.adminService.CreateGroup(c.Request.Context(), &service.CreateGroupInput{
+		UserWhitelist:                   userWhitelist,
 		Name:                            req.Name,
 		Description:                     req.Description,
 		I18n:                            req.I18n,
@@ -736,6 +744,8 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+
+	h.refreshUserWhitelistForm(c, group.ID, userWhitelist)
 
 	if h.isSimpleMode() {
 		response.Success(c, groupForSimpleMode(group))
@@ -811,11 +821,16 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
+	userWhitelist, ok := h.prepareUserWhitelistForm(c, req.UserWhitelist, false)
+	if !ok {
+		return
+	}
 	if h.isSimpleMode() {
 		sanitizeUpdateGroupRequestForSimpleMode(&req)
 	}
 
 	group, err := h.adminService.UpdateGroup(c.Request.Context(), groupID, &service.UpdateGroupInput{
+		UserWhitelist:                   userWhitelist,
 		Name:                            req.Name,
 		Description:                     req.Description,
 		I18n:                            req.I18n,
@@ -884,6 +899,8 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+
+	h.refreshUserWhitelistForm(c, group.ID, userWhitelist)
 
 	if h.isSimpleMode() {
 		response.Success(c, groupForSimpleMode(group))

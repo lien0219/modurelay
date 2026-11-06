@@ -106,6 +106,7 @@ type subscriptionCacheInvalidationPubSub interface {
 // BillingCacheService 计费缓存服务
 // 负责余额和订阅数据的缓存管理，提供高性能的计费资格检查
 type BillingCacheService struct {
+	groupWhitelist        *GroupWhitelistService
 	cache                 BillingCache
 	userRepo              UserRepository
 	subRepo               UserSubscriptionRepository
@@ -810,6 +811,16 @@ func (s *BillingCacheService) IncrementUserPlatformQuotaUsage(userID int64, plat
 // 订阅模式：检查缓存用量未超过限额（Group限额从参数传入）
 // platform 为请求的目标平台（如 "anthropic"），传空串 "" 时跳过 user × platform quota 检查。
 func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user *User, apiKey *APIKey, group *Group, subscription *UserSubscription, platform string) error {
+	// Invocation authorization precedes billing/RPM/reservations, including
+	// simple mode, WebSocket turns, and a replacement fallback billing group.
+	if s.groupWhitelist != nil && group != nil && groupWhitelistInvocationRequired(ctx) {
+		if user == nil {
+			return ErrGroupWhitelistForbidden
+		}
+		if err := s.groupWhitelist.Check(ctx, group.ID, user.ID); err != nil {
+			return err
+		}
+	}
 	// 简易模式默认跳过所有计费检查. An explicit key-window opt-in keeps
 	// balance/subscription/platform checks bypassed while enforcing the three
 	// API-key monetary windows from the database source of truth.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/detection"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/google/wire"
 	"github.com/redis/go-redis/v9"
@@ -70,6 +71,7 @@ var ProviderSet = wire.NewSet(
 	NewMCPOAuthRepository,
 	NewAPIKeyRepository,
 	NewGroupRepository,
+	NewGroupWhitelistRepository,
 	NewAdminGroupRepository,
 	NewCompositeModelRouteRepository,
 	NewAccountRepository,
@@ -115,6 +117,7 @@ var ProviderSet = wire.NewSet(
 	NewCanvasRepository,
 	NewPlanCatalogRepository,
 	NewDetectionReportRepository,
+	wire.Bind(new(detection.DetectionReportStore), new(*DetectionReportRepository)),
 
 	// Cache implementations
 	NewGatewayCache,

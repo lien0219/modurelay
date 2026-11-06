@@ -16,6 +16,8 @@
       :aria-required="required || undefined"
       :aria-describedby="ariaDescriptionId"
       :aria-label="ariaLabelText"
+      :title="selectedOption ? getDisabledReason(selectedOption) : undefined"
+      :aria-description="selectedOption ? getDisabledReason(selectedOption) : undefined"
       :class="[
         'select-trigger',
         isOpen && 'select-trigger-open',
@@ -29,6 +31,9 @@
       <span class="select-value">
         <slot name="selected" :option="selectedOption">
           {{ selectedLabel }}
+          <span v-if="selectedOption?.disabled && selectedOption.disabledLabel" class="ml-1 text-xs text-gray-500 dark:text-gray-400">
+            {{ selectedOption.disabledLabel }}
+          </span>
         </slot>
       </span>
       <span
@@ -89,7 +94,9 @@
               role="option"
               :aria-selected="isSelected(option)"
               :aria-disabled="isOptionDisabled(option)"
-              @click.stop="!isOptionDisabled(option) && selectOption(option)"
+              :title="getDisabledReason(option)"
+              :aria-description="getDisabledReason(option)"
+              @click.stop="handleOptionClick(option)"
               @mouseenter="handleOptionMouseEnter(option, index)"
               :class="[
                 'select-option',
@@ -107,6 +114,10 @@
                   class="flex-shrink-0 text-gray-400"
                 />
                 <span class="select-option-label" :class="option._creatable && 'italic text-gray-500 dark:text-dark-300'">{{ getOptionLabel(option) }}</span>
+                <span v-if="option.disabled && option.disabledLabel" class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs">
+                  <Icon name="lock" size="xs" aria-hidden="true" />
+                  {{ option.disabledLabel }}
+                </span>
                 <Icon
                   v-if="isSelected(option)"
                   name="check"
@@ -135,6 +146,9 @@
               {{ loadMoreText || t('common.loadMore') }}
             </div>
           </div>
+          <p v-if="disabledOptionReason" role="status" class="border-t border-gray-100 px-3 py-2 text-xs text-gray-600 dark:border-dark-700 dark:text-gray-300">
+            {{ disabledOptionReason }}
+          </p>
         </div>
       </Transition>
     </Teleport>
@@ -155,6 +169,8 @@ export interface SelectOption {
   value: string | number | boolean | null
   label: string
   disabled?: boolean
+  disabledReason?: string
+  disabledLabel?: string
   [key: string]: unknown
 }
 
@@ -304,6 +320,18 @@ const isOptionDisabled = (option: any): boolean => {
   return false
 }
 
+const disabledOptionReason = ref('')
+const getDisabledReason = (option: any): string | undefined =>
+  isOptionDisabled(option) && typeof option.disabledReason === 'string' ? option.disabledReason : undefined
+
+const handleOptionClick = (option: any) => {
+  if (isOptionDisabled(option)) {
+    disabledOptionReason.value = getDisabledReason(option) ?? ''
+    return
+  }
+  selectOption(option)
+}
+
 const isGroupHeaderOption = (option: any): boolean => {
   if (typeof option === 'object' && option !== null) {
     return option.kind === 'group'
@@ -422,6 +450,7 @@ watch(() => props.disabled, (disabled) => {
 })
 
 watch(isOpen, (open) => {
+  disabledOptionReason.value = ''
   if (open) {
     calculateDropdownPosition()
     // Reset focused index to current selection or first item

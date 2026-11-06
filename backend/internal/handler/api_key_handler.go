@@ -332,10 +332,23 @@ func (h *APIKeyHandler) GetAvailableGroups(c *gin.Context) {
 		return
 	}
 
+	groupIDs := make([]int64, len(groups))
+	for i := range groups {
+		groupIDs[i] = groups[i].ID
+	}
+	access := h.apiKeyService.GetGroupUserWhitelistSelection(c.Request.Context(), subject.UserID, groupIDs)
 	out := make([]dto.Group, 0, len(groups))
 	for i := range groups {
-		out = append(out, *dto.GroupFromService(&groups[i]).Localized(c.GetHeader("Accept-Language")))
+		group := dto.GroupFromService(&groups[i]).Localized(c.GetHeader("Accept-Language"))
+		if selection, exists := access[group.ID]; exists {
+			group.UserWhitelistAllowed = &selection.Allowed
+			if selection.Known {
+				group.UserWhitelistEnabled = &selection.Enabled
+			}
+		}
+		out = append(out, *group)
 	}
+	c.Header("Cache-Control", "private, no-store")
 	response.Success(c, out)
 }
 
