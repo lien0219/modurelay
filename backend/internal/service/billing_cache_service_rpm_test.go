@@ -4,7 +4,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 
@@ -250,4 +252,104 @@ func TestBillingCacheService_CheckRPM_NilUserIsNoop(t *testing.T) {
 	require.EqualValues(t, 0, atomic.LoadInt32(&cache.userGroupCalls))
 	require.EqualValues(t, 0, atomic.LoadInt32(&cache.userCalls))
 	require.EqualValues(t, 0, atomic.LoadInt32(&repo.calls))
+}
+
+func TestBillingCacheService_CheckRPM_SnapshotConfirmedNoOverrideSkipsLookup(t *testing.T) {
+	cache := &userRPMCacheStub{userGroupCounts: []int{5, 6}}
+	repo := &rpmOverrideRepoStub{err: errors.New("must not be queried")}
+	svc := newBillingServiceForRPM(t, cache, repo)
+
+	user := &User{ID: 1, UserGroupRPMOverrideGroupID: 10}
+	group := &Group{ID: 10, RPMLimit: 5}
+
+	require.NoError(t, svc.checkRPM(context.Background(), user, group))
+	require.ErrorIs(t, svc.checkRPM(context.Background(), user, group), ErrGroupRPMExceeded)
+	require.EqualValues(t, 0, atomic.LoadInt32(&repo.calls), "snapshot 已确认无 override 时不应查 DB")
+}
+
+func TestBillingCacheService_CheckRPM_SnapshotForAnotherGroupStillLooksUp(t *testing.T) {
+	override := 0
+	cache := &userRPMCacheStub{}
+	repo := &rpmOverrideRepoStub{override: &override}
+	svc := newBillingServiceForRPM(t, cache, repo)
+
+	user := &User{ID: 1, UserGroupRPMOverrideGroupID: 10}
+	group := &Group{ID: 11, RPMLimit: 5}
+
+	require.NoError(t, svc.checkRPM(context.Background(), user, group))
+	require.EqualValues(t, 1, atomic.LoadInt32(&repo.calls), "snapshot 只确认了 key 所属分组")
+	require.EqualValues(t, 0, atomic.LoadInt32(&cache.userGroupCalls), "DB override=0 应跳过分组计数")
+}
+
+func TestBillingCacheService_CheckRPM_SnapshotOverrideForAnotherGroupUsesCurrentGroupLimit(t *testing.T) {
+	for _, staleOverride := range []int{0, 100} {
+		t.Run(fmt.Sprintf("original_override_%d", staleOverride), func(t *testing.T) {
+			cache := &userRPMCacheStub{userGroupCounts: []int{6}}
+			repo := &rpmOverrideRepoStub{}
+			svc := newBillingServiceForRPM(t, cache, repo)
+			user := &User{ID: 1, UserGroupRPMOverride: &staleOverride, UserGroupRPMOverrideGroupID: 10}
+			fallbackGroup := &Group{ID: 11, RPMLimit: 5}
+
+			require.ErrorIs(t, svc.checkRPM(context.Background(), user, fallbackGroup), ErrGroupRPMExceeded,
+				"the original group's unlimited or higher override cannot bypass the fallback group's RPM limit")
+		})
+	}
+}
+
+func TestBillingCacheService_CheckRPM_SnapshotOverrideForAnotherGroupUsesCurrentOverride(t *testing.T) {
+	staleOverride, currentOverride := 1, 0
+	cache := &userRPMCacheStub{userGroupCounts: []int{2}}
+	repo := &rpmOverrideRepoStub{override: &currentOverride}
+	svc := newBillingServiceForRPM(t, cache, repo)
+	user := &User{ID: 1, UserGroupRPMOverride: &staleOverride, UserGroupRPMOverrideGroupID: 10}
+	fallbackGroup := &Group{ID: 11, RPMLimit: 5}
+
+	require.NoError(t, svc.checkRPM(context.Background(), user, fallbackGroup),
+		"the fallback group's unlimited override must replace the original group's lower override")
+}
+
+func TestBillingCacheService_CheckRPM_UnscopedSnapshotOverrideKeepsLegacyBehavior(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		override int
+		wantErr  error
+	}{
+		{name: "unlimited", override: 0},
+		{name: "positive", override: 2, wantErr: ErrGroupRPMExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cache := &userRPMCacheStub{userGroupCounts: []int{3}}
+			repo := &rpmOverrideRepoStub{err: errors.New("legacy explicit overrides must not need a lookup")}
+			svc := newBillingServiceForRPM(t, cache, repo)
+			user := &User{ID: 1, UserGroupRPMOverride: &tc.override}
+			group := &Group{ID: 10, RPMLimit: 1}
+
+			require.ErrorIs(t, svc.checkRPM(context.Background(), user, group), tc.wantErr)
+		})
+	}
+}
+
+func TestAPIKeyAuthSnapshotRecordsResolvedRPMOverrideGroup(t *testing.T) {
+	groupID := int64(10)
+	newKey := func() *APIKey {
+		return &APIKey{ID: 2, UserID: 1, GroupID: &groupID, Status: StatusActive,
+			User: &User{ID: 1, Status: StatusActive}}
+	}
+
+	svc := &APIKeyService{userGroupRateRepo: &rpmOverrideRepoStub{}}
+	snapshot := svc.snapshotFromAPIKey(context.Background(), newKey())
+	require.Nil(t, snapshot.User.UserGroupRPMOverride)
+	require.Equal(t, groupID, snapshot.User.UserGroupRPMOverrideGroupID)
+	payload, err := json.Marshal(&APIKeyAuthCacheEntry{Snapshot: snapshot})
+	require.NoError(t, err)
+	var restored APIKeyAuthCacheEntry
+	require.NoError(t, json.Unmarshal(payload, &restored))
+	materialized, used, err := svc.applyAuthCacheEntry("k", &restored)
+	require.NoError(t, err)
+	require.True(t, used)
+	require.Equal(t, groupID, materialized.User.UserGroupRPMOverrideGroupID)
+
+	failing := &APIKeyService{userGroupRateRepo: &rpmOverrideRepoStub{err: errors.New("db down")}}
+	snapshot = failing.snapshotFromAPIKey(context.Background(), newKey())
+	require.Zero(t, snapshot.User.UserGroupRPMOverrideGroupID, "查询失败时必须保留回源")
 }

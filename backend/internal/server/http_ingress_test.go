@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/lifecycle"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -37,6 +38,70 @@ func TestProvideHTTPServerAppliesIngressLimits(t *testing.T) {
 	require.Equal(t, 8*1024, srv.MaxHeaderBytes)
 	require.Equal(t, time.Second, srv.ReadHeaderTimeout)
 	require.Equal(t, 5*time.Second, srv.IdleTimeout)
+}
+
+func TestProvideHTTPServerPreservesLifecycleWithTimeouts(t *testing.T) {
+	cfg := ingressTestConfig()
+	cfg.Gateway.RequestBodyReadTimeoutSeconds = 1
+	cfg.Gateway.DownstreamWriteTimeoutSeconds = 1
+	var manager *lifecycle.Manager
+	router := gin.New()
+	router.POST("/", func(c *gin.Context) {
+		require.Same(t, manager, lifecycle.ManagerFromContext(c.Request.Context()))
+		require.NotNil(t, lifecycle.FromContext(c.Request.Context()))
+		require.Equal(t, 1, manager.Snapshot().ActiveHTTP)
+		body, err := io.ReadAll(c.Request.Body)
+		require.NoError(t, err)
+		c.Data(http.StatusOK, "text/plain", body)
+	})
+	router.GET("/health", func(c *gin.Context) { c.Status(http.StatusOK) })
+	srv := ProvideHTTPServer(cfg, router)
+	manager = lifecycle.FromHandler(srv.Handler)
+	require.NotNil(t, manager, "shutdown must find the lifecycle at the server boundary")
+	recorder := &ingressDeadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	srv.Handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/", strings.NewReader("body")))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, "body", recorder.Body.String())
+	require.True(t, recorder.readArmed, "request body reads must have a deadline")
+	require.True(t, recorder.writeArmed, "response writes must have a deadline")
+	require.True(t, recorder.readDeadline.IsZero(), "completed reads must clear the idle deadline")
+	require.True(t, recorder.writeDeadline.IsZero(), "completed writes must clear the idle deadline")
+	require.Zero(t, manager.Snapshot().ActiveHTTP)
+
+	manager.BeginDrain()
+	manager.StopAdmission()
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{path: "/ready", want: http.StatusServiceUnavailable},
+		{path: "/", want: http.StatusServiceUnavailable},
+		{path: "/health", want: http.StatusOK},
+	} {
+		rec := httptest.NewRecorder()
+		srv.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		require.Equal(t, tc.want, rec.Code, tc.path)
+	}
+}
+
+type ingressDeadlineRecorder struct {
+	*httptest.ResponseRecorder
+	readDeadline  time.Time
+	writeDeadline time.Time
+	readArmed     bool
+	writeArmed    bool
+}
+
+func (r *ingressDeadlineRecorder) SetReadDeadline(deadline time.Time) error {
+	r.readDeadline = deadline
+	r.readArmed = r.readArmed || !deadline.IsZero()
+	return nil
+}
+
+func (r *ingressDeadlineRecorder) SetWriteDeadline(deadline time.Time) error {
+	r.writeDeadline = deadline
+	r.writeArmed = r.writeArmed || !deadline.IsZero()
+	return nil
 }
 
 func TestProvideHTTPServerEnablesBoundedH2C(t *testing.T) {

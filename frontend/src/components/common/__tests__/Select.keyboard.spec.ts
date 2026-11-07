@@ -27,6 +27,27 @@ async function open(searchable: boolean | 'auto' = 'auto') {
 }
 
 describe('Select keyboard focus', () => {
+  it('explains disabled groups and rejects clicks and keyboard selection', async () => {
+    wrapper = mount(Select, {
+      attachTo: document.body,
+      props: { modelValue: null, searchable: false, options: [
+        { value: 1, label: 'Restricted', disabled: true, disabledReason: 'Contact the administrator', disabledLabel: 'Unauthorized' }
+      ] }
+    })
+    await wrapper.get('button').trigger('click')
+    const option = document.querySelector<HTMLElement>('[role="option"]')!
+    expect(option.textContent).toContain('Restricted')
+    expect(option.textContent).toContain('Unauthorized')
+    expect(option.getAttribute('title')).toBe('Contact the administrator')
+    expect(option.getAttribute('aria-disabled')).toBe('true')
+    option.click()
+    await nextTick()
+    expect(document.querySelector('[role="status"]')?.textContent).toContain('Contact the administrator')
+    await press('ArrowDown')
+    await press('Enter')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
   it.each([false, 'auto'] as const)('selects an enabled option without a search input (%s)', async (searchable) => {
     await open(searchable)
     expect(document.activeElement).toBe(document.querySelector('[role="listbox"]'))

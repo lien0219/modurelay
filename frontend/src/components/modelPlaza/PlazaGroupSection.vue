@@ -8,6 +8,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <GroupBadge
           :name="group.name"
+          :user-whitelist-allowed="group.user_whitelist_allowed"
           :platform="group.platform as GroupPlatform"
           :subscription-type="(group.subscription_type || 'standard') as SubscriptionType"
           :rate-multiplier="group.rate_multiplier"

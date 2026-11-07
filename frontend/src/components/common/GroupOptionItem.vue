@@ -3,14 +3,16 @@
     <!-- Left: name + description -->
     <div
       class="flex min-w-0 flex-1 flex-col items-start"
-      :title="description || undefined"
+      :title="[fullNameTitle ? name : '', userWhitelistAllowed === false ? t('common.groupUnauthorizedHint') : description].filter(Boolean).join('\n') || undefined"
     >
       <!-- Row 1: platform badge (name bold) -->
       <GroupBadge
         :name="name"
+        :user-whitelist-allowed="userWhitelistAllowed"
         :platform="platform"
         :subscription-type="subscriptionType"
         :show-rate="false"
+        :full-name-title="fullNameTitle"
         class="groupOptionItemBadge"
       />
       <!-- Row 2: description with top spacing -->
@@ -70,6 +72,7 @@ const { t } = useI18n()
 
 interface Props {
   name: string
+  userWhitelistAllowed?: boolean
   platform: GroupPlatform
   subscriptionType?: SubscriptionType
   rateMultiplier?: number
@@ -81,12 +84,15 @@ interface Props {
   description?: string | null
   selected?: boolean
   showCheckmark?: boolean
+  fullNameTitle?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  userWhitelistAllowed: undefined,
   subscriptionType: 'standard',
   selected: false,
   showCheckmark: true,
+  fullNameTitle: false,
   userRateMultiplier: null,
   peakRateEnabled: false
 })
@@ -125,6 +131,7 @@ const peakRateTitle = computed(() => {
 
 // Rate pill color matches platform badge color
 const ratePillClass = computed(() => {
+  if (props.userWhitelistAllowed === false) return 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300'
   switch (props.platform) {
     case 'anthropic':
       return 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400'

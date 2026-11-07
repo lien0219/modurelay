@@ -392,6 +392,7 @@ func normalizeUpdateGroupInputForSimpleMode(input *UpdateGroupInput) {
 }
 
 func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupInput) (*Group, error) {
+	userWhitelist := input.UserWhitelist
 	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && NormalizeGroupPlatform(input.Platform) == PlatformComposite {
 		return nil, infraerrors.BadRequest("SIMPLE_MODE_GROUP_NOT_BINDABLE", "composite groups are not supported in simple mode")
 	}
@@ -646,8 +647,21 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		group.AllowLive = false
 	}
 	sanitizeGroupReasoningEffortPolicy(group)
-	if err := s.groupRepo.Create(ctx, group); err != nil {
+	if userWhitelist != nil && len(accountIDsToCopy) > 0 {
+		accountIDsToCopy, err = s.groupFormOAuthAccountIDs(ctx, group, accountIDsToCopy)
+		if err != nil {
+			return nil, err
+		}
+		prepared := *userWhitelist
+		prepared.AccountIDs = &accountIDsToCopy
+		userWhitelist = &prepared
+	}
+	if err := s.saveGroupWithUserWhitelist(ctx, group, userWhitelist, true); err != nil {
 		return nil, err
+	}
+	if userWhitelist != nil {
+		group.AccountCount = int64(len(accountIDsToCopy))
+		return group, nil
 	}
 
 	// require_oauth_only: 过滤掉 apikey 类型账号
@@ -768,6 +782,7 @@ func (s *adminServiceImpl) validateFallbackGroupOnInvalidRequest(ctx context.Con
 }
 
 func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *UpdateGroupInput) (*Group, error) {
+	userWhitelist := input.UserWhitelist
 	group, err := s.groupRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -1084,7 +1099,16 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 		}
 	}
 
-	if err := s.groupRepo.Update(ctx, group); err != nil {
+	if userWhitelist != nil && len(input.CopyAccountsFromGroupIDs) > 0 {
+		accountIDs, err := s.groupFormAccountIDs(ctx, group, input.CopyAccountsFromGroupIDs)
+		if err != nil {
+			return nil, err
+		}
+		prepared := *userWhitelist
+		prepared.AccountIDs = &accountIDs
+		userWhitelist = &prepared
+	}
+	if err := s.saveGroupWithUserWhitelist(ctx, group, userWhitelist, false); err != nil {
 		return nil, err
 	}
 
@@ -1100,7 +1124,7 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 
 	// 如果指定了复制账号的源分组，同步绑定（替换当前分组的账号）
-	if len(input.CopyAccountsFromGroupIDs) > 0 {
+	if userWhitelist == nil && len(input.CopyAccountsFromGroupIDs) > 0 {
 		// 去重源分组 IDs
 		seen := make(map[int64]struct{})
 		uniqueSourceGroupIDs := make([]int64, 0, len(input.CopyAccountsFromGroupIDs))

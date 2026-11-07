@@ -52,6 +52,15 @@ vi.mock('@/api/admin', () => ({
   }
 }))
 
+// Updating now waits for the whitelist draft to load. These group-operation
+// fixtures have no extra whitelist restriction and preserve that policy.
+vi.mock('@/api/admin/groupUserWhitelist', () => ({
+  getGroupUserWhitelist: vi.fn(async (groupId: number) => ({
+    group_id: groupId, whitelist_enabled: false, revision: 0, users: [],
+  })),
+  getGroupUserWhitelistSummaries: vi.fn(async () => []),
+}))
+
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({ showSuccess, showError })
 }))

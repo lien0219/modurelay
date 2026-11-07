@@ -79,6 +79,7 @@ func TestRecordCyberPolicyEvent_DisabledWhenRiskControlOff(t *testing.T) {
 		nil,
 		nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	svc.RecordCyberPolicyEvent(context.Background(), CyberPolicyRecordInput{
 		UserID:          1,
@@ -107,6 +108,7 @@ func TestRecordCyberPolicyEvent_WritesLogWhenEnabled(t *testing.T) {
 		nil,
 		nil, // emailService=nil: email path safely skipped
 	)
+	t.Cleanup(svc.Stop)
 
 	svc.RecordCyberPolicyEvent(context.Background(), CyberPolicyRecordInput{
 		UserID:          1,
@@ -211,6 +213,7 @@ func TestRecordCyberPolicyEvent_RespectsContentModerationScope(t *testing.T) {
 				}},
 				repo, nil, nil, userRepo, nil, nil, nil,
 			)
+			t.Cleanup(svc.Stop)
 
 			svc.RecordCyberPolicyEvent(context.Background(), CyberPolicyRecordInput{
 				UserID:  1,
@@ -241,6 +244,7 @@ func TestRecordCyberPolicyEvent_InitialRuntimeSnapshotLoadFailureSkipsEvent(t *t
 		SettingKeyContentModerationConfig: `{invalid`,
 	}}
 	svc := NewContentModerationService(settingRepo, repo, nil, nil, nil, nil, nil, nil)
+	t.Cleanup(svc.Stop)
 
 	svc.RecordCyberPolicyEvent(context.Background(), CyberPolicyRecordInput{
 		UserID: 1,
@@ -320,6 +324,7 @@ func TestRecordCyberPolicyEvent_CreateLogBeforeEmail(t *testing.T) {
 		nil,
 		nil, // emailService=nil: email path safely skipped; see doc comment above
 	)
+	t.Cleanup(svc.Stop)
 
 	svc.RecordCyberPolicyEvent(context.Background(), CyberPolicyRecordInput{
 		RequestID:       "req-1",
@@ -374,6 +379,7 @@ func TestApplyFlaggedAccountSideEffects_PassesExcludeCyberFlag(t *testing.T) {
 		&contentModerationTestSettingRepo{values: map[string]string{}},
 		repo, nil, nil, nil, nil, nil, nil,
 	)
+	t.Cleanup(svc.Stop)
 	userID := int64(42)
 
 	cfgExclude := defaultContentModerationConfig()
@@ -396,6 +402,7 @@ func TestRecordCyberPolicyEvent_ExcludeFromBanCount_SkipsBanJudgment(t *testing.
 		}},
 		repo, nil, nil, nil, nil, nil, nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	svc.RecordCyberPolicyEvent(context.Background(), CyberPolicyRecordInput{
 		UserID:          1,
@@ -423,6 +430,7 @@ func TestRecordCyberPolicyEvent_DefaultCountsTowardBan(t *testing.T) {
 		}},
 		repo, nil, nil, nil, nil, nil, nil,
 	)
+	t.Cleanup(svc.Stop)
 
 	svc.RecordCyberPolicyEvent(context.Background(), CyberPolicyRecordInput{
 		UserID:          1,

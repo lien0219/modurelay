@@ -33,6 +33,42 @@ func TestDeriveAuditAction(t *testing.T) {
 	}
 }
 
+func TestGroupWhitelistAuditOmitsMemberEmailsAndRecordsRevision(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &auditCaptureRepository{}
+	svc := service.NewAuditLogService(repo, nil)
+	svc.Start()
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set(string(ContextKeyUser), AuthSubject{UserID: 7})
+		c.Set(string(ContextKeyUserRole), "admin")
+		c.Next()
+	})
+	router.Use(gin.HandlerFunc(NewAuditLogMiddleware(svc)))
+	router.PUT("/api/v1/admin/groups/:id/user-whitelist", func(c *gin.Context) {
+		SetAuditAction(c, "admin.groups.user_whitelist.update")
+		SetAuditExtra(c, map[string]any{"enabled": true, "matched_count": 2, "config_version": int64(4)})
+		c.Status(200)
+	})
+	router.GET("/api/v1/admin/groups/:id/user-whitelist", func(c *gin.Context) { c.Status(200) })
+	for _, method := range []string{"PUT", "GET"} {
+		req := httptest.NewRequest(method, "/api/v1/admin/groups/20/user-whitelist", bytes.NewBufferString(`{"emails":["private-member@example.com"],"user_ids":[42,43]}`))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	svc.Stop()
+	repo.mu.Lock()
+	defer repo.mu.Unlock()
+	require.Len(t, repo.logs, 2, "membership reads are sensitive administrator operations")
+	for _, entry := range repo.logs {
+		require.NotContains(t, entry.RequestBody, "private-member@example.com")
+		if entry.Method == "PUT" {
+			require.EqualValues(t, 4, entry.Extra["config_version"])
+			require.EqualValues(t, 2, entry.Extra["matched_count"])
+		}
+	}
+}
+
 type auditCaptureRepository struct {
 	mu   sync.Mutex
 	logs []*service.AuditLog

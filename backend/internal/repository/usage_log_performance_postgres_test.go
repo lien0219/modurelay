@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"testing"
 	"time"
 
@@ -22,22 +23,102 @@ import (
 	"github.com/Wei-Shaw/sub2api/migrations"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
-// This opt-in harness only accepts the explicitly created, disposable local
-// database. It never reads the application's database configuration.
+// This opt-in harness owns a disposable database on a dynamically mapped port.
+// An explicit override must still identify a dedicated loopback test database;
+// the application's database configuration is never read.
 func gatewayPerformanceTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 	raw := os.Getenv("MODURELAY_GATEWAY_PERFORMANCE_TEST_DATABASE_URL")
-	u, err := url.Parse(raw)
-	if err != nil || u == nil || u.User == nil || u.User.Username() != "gateway_test" || u.Hostname() != "127.0.0.1" || u.Port() != "55484" || (u.Path != "/gateway_performance_test" && u.Path != "/gateway_performance_test_v2") {
-		t.Fatal("set MODURELAY_GATEWAY_PERFORMANCE_TEST_DATABASE_URL to the dedicated gateway_performance_test database on loopback port 55484 as gateway_test")
+	if raw == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		container, err := tcpostgres.Run(ctx, "postgres:18.1-alpine3.23",
+			tcpostgres.WithDatabase("gateway_performance_test"),
+			tcpostgres.WithUsername("gateway_test"),
+			tcpostgres.WithPassword("gateway_test"),
+			tcpostgres.BasicWaitStrategies(),
+		)
+		if container != nil {
+			t.Cleanup(func() {
+				cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cleanupCancel()
+				require.NoError(t, container.Terminate(cleanupCtx))
+			})
+		}
+		require.NoError(t, err, "start disposable gateway performance PostgreSQL")
+		raw, err = container.ConnectionString(ctx, "sslmode=disable")
+		require.NoError(t, err)
+	} else if !isGatewayPerformanceTestDatabaseURL(raw) {
+		t.Fatal("MODURELAY_GATEWAY_PERFORMANCE_TEST_DATABASE_URL must identify the dedicated gateway_performance_test database on an explicit loopback port as gateway_test")
 	}
 	db, err := sql.Open("postgres", raw)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	require.NoError(t, db.PingContext(context.Background()))
 	return db
+}
+
+func isGatewayPerformanceTestDatabaseURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u == nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.User == nil || u.User.Username() != "gateway_test" || u.Hostname() != "127.0.0.1" || (u.Path != "/gateway_performance_test" && u.Path != "/gateway_performance_test_v2") {
+		return false
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return false
+	}
+	// lib/pq accepts these URL query keys as connection settings. They must not
+	// override the dedicated test database and loopback endpoint checked above.
+	for _, key := range []string{"host", "port", "dbname", "user"} {
+		if query.Has(key) {
+			return false
+		}
+	}
+	port, err := strconv.Atoi(u.Port())
+	return err == nil && port > 0 && port <= 65535
+}
+
+func TestGatewayPerformancePostgresDatabaseURLValidation(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		url  string
+		want bool
+	}{
+		{"dynamic port", "postgres://gateway_test:test@127.0.0.1:49152/gateway_performance_test?sslmode=disable", true},
+		{"legacy port", "postgres://gateway_test:test@127.0.0.1:55484/gateway_performance_test", true},
+		{"alternate test database", "postgresql://gateway_test:test@127.0.0.1:49153/gateway_performance_test_v2", true},
+		{"no database URL", "", false},
+		{"remote host", "postgres://gateway_test:test@db.example.test:49152/gateway_performance_test", false},
+		{"application database", "postgres://gateway_test:test@127.0.0.1:49152/sub2api", false},
+		{"application user", "postgres://postgres:test@127.0.0.1:49152/gateway_performance_test", false},
+		{"missing port", "postgres://gateway_test:test@127.0.0.1/gateway_performance_test", false},
+		{"zero port", "postgres://gateway_test:test@127.0.0.1:0/gateway_performance_test", false},
+		{"invalid port", "postgres://gateway_test:test@127.0.0.1:65536/gateway_performance_test", false},
+		{"invalid URL", "postgres://%zz", false},
+		{"wrong scheme", "http://gateway_test:test@127.0.0.1:49152/gateway_performance_test", false},
+		{"query host override", "postgres://gateway_test:test@127.0.0.1:49152/gateway_performance_test?host=db.example.test", false},
+		{"query port override", "postgres://gateway_test:test@127.0.0.1:49152/gateway_performance_test?port=5432", false},
+		{"query database override", "postgres://gateway_test:test@127.0.0.1:49152/gateway_performance_test?dbname=sub2api", false},
+		{"query user override", "postgres://gateway_test:test@127.0.0.1:49152/gateway_performance_test?user=postgres", false},
+		{"malformed query", "postgres://gateway_test:test@127.0.0.1:49152/gateway_performance_test?sslmode=%zz", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.want, isGatewayPerformanceTestDatabaseURL(test.url))
+		})
+	}
+}
+
+func TestGatewayPerformancePostgresDynamicPort(t *testing.T) {
+	// The fixture must accept Docker's allocated port rather than a host port
+	// that can fall inside Windows' excluded TCP ranges.
+	t.Setenv("MODURELAY_GATEWAY_PERFORMANCE_TEST_DATABASE_URL", "")
+	db := gatewayPerformanceTestDB(t)
+	var port int
+	require.NoError(t, db.QueryRowContext(context.Background(), "SELECT inet_server_port()").Scan(&port))
+	require.Positive(t, port)
 }
 
 func TestGatewayPerformancePostgresAdditiveMigration(t *testing.T) {
@@ -191,7 +272,10 @@ func TestGatewayPerformancePostgresRoundTripsAndQueries(t *testing.T) {
 		case "upstream_header_ms":
 			return record.UpstreamHeaderMs
 		case "gateway_duration_ms":
-			if record.GatewayDurationMs != nil { return record.GatewayDurationMs }; return record.DurationMs
+			if record.GatewayDurationMs != nil {
+				return record.GatewayDurationMs
+			}
+			return record.DurationMs
 		default:
 			return record.DurationMs
 		}
@@ -259,11 +343,11 @@ func TestGatewayPerformancePostgresRoundTripsAndQueries(t *testing.T) {
 	require.Len(t, logs, 1)
 	require.Equal(t, legacy.ID, logs[0].ID, "display filtering must include legacy first_token_ms")
 	filters.PerformanceMetric, filters.MinPerformanceMs, filters.MaxPerformanceMs = "gateway_duration_ms", value(1000), value(1100)
-	logs, _, err = repo.ListWithFilters(ctx, pagination.PaginationParams{Page:1, PageSize:20}, filters)
+	logs, _, err = repo.ListWithFilters(ctx, pagination.PaginationParams{Page: 1, PageSize: 20}, filters)
 	require.NoError(t, err)
 	require.Len(t, logs, 3, "gateway duration bounds must include historical duration_ms fallback")
 	filters.PerformanceMetric = "duration_ms"
-	logs, _, err = repo.ListWithFilters(ctx, pagination.PaginationParams{Page:1, PageSize:20}, filters)
+	logs, _, err = repo.ListWithFilters(ctx, pagination.PaginationParams{Page: 1, PageSize: 20}, filters)
 	require.NoError(t, err)
 	require.Len(t, logs, 6, "duration_ms must retain its original value independent of the gateway duration")
 }

@@ -106,6 +106,10 @@ export default {
     currentConcurrency: 'Current Concurrency',
     noGroup: 'No group',
     searchGroup: 'Search groups...',
+    groupCategories: {
+      regular: 'Standard user groups',
+      enterprise: 'Enterprise groups'
+    },
     noGroupFound: 'No groups found',
     created: 'Created',
     copyToClipboard: 'Copy to clipboard',

@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import BulkEditKeysModal from '../BulkEditKeysModal.vue'
 import type { Group } from '@/types'
+
+enableAutoUnmount(afterEach)
 
 const { bulkUpdate, showSuccess, showError } = vi.hoisted(() => ({
   bulkUpdate: vi.fn(), showSuccess: vi.fn(), showError: vi.fn()
@@ -16,10 +18,11 @@ const mountModal = () => mount(BulkEditKeysModal, {
   props: {
     show: true,
     selectedKeys: [{ id: 1, name: 'First' }, { id: 2, name: 'Second' }],
-    groups: [{ id: 7, name: 'Available group' }] as Group[]
+    groups: [{ id: 7, name: 'Available group', platform: 'openai', rate_multiplier: 1 }] as Group[]
   },
   global: {
     stubs: {
+      Teleport: true,
       BaseDialog: {
         name: 'BaseDialog',
         props: ['show', 'closeOnEscape', 'showCloseButton'],
@@ -82,9 +85,57 @@ describe('BulkEditKeysModal', () => {
     await wrapper.get('[data-test="enable-group"]').setValue(true)
     await wrapper.get('form').trigger('submit')
     expect(bulkUpdate).not.toHaveBeenCalled()
-    await wrapper.get('[data-test="group-input"]').setValue('7')
+    await wrapper.get('[data-test="group-input"] button').trigger('click')
+    await wrapper.get('[data-group-id="7"]').trigger('click')
     await wrapper.get('form').trigger('submit')
     expect(bulkUpdate).toHaveBeenCalledWith([1, 2], { group_id: 7 })
+  })
+
+  it('uses the shared categories and user rates while keeping the bulk payload unchanged', async () => {
+    const wrapper = mountModal()
+    await wrapper.setProps({
+      groups: [
+        { id: 7, name: 'Enterprise allowed', platform: 'openai', rate_multiplier: 2, user_whitelist_enabled: true, user_whitelist_allowed: true },
+        { id: 8, name: 'Enterprise blocked', platform: 'openai', rate_multiplier: 0.12, user_whitelist_enabled: true, user_whitelist_allowed: false },
+        { id: 9, name: 'Regular group', platform: 'openai', rate_multiplier: 0.07, user_whitelist_enabled: false }
+      ] as Group[],
+      userGroupRates: { 7: 0.06 }
+    })
+    await wrapper.get('[data-test="enable-group"]').setValue(true)
+    await wrapper.get('[data-test="group-input"] button').trigger('click')
+    expect(wrapper.findAll('[data-group-category]').map((section) => section.attributes('data-group-category'))).toEqual(['regular', 'enterprise'])
+    expect(wrapper.findAll('[role="option"]').map((option) => Number(option.attributes('data-group-id')))).toEqual([9, 7, 8])
+    expect(wrapper.get('[data-group-id="7"]').text()).toContain('0.06x')
+    await wrapper.get('[data-group-id="8"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    expect(bulkUpdate).not.toHaveBeenCalled()
+    await wrapper.get('[data-group-id="7"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    expect(bulkUpdate).toHaveBeenCalledWith([1, 2], { group_id: 7 })
+  })
+
+  it('keeps unauthorized groups visible but disabled and rejects a forged selection', async () => {
+    const wrapper = mountModal()
+    await wrapper.setProps({ groups: [{ id: 7, name: 'Restricted', user_whitelist_allowed: false }] as Group[] })
+    await wrapper.get('[data-test="enable-group"]').setValue(true)
+    const select = wrapper.findComponent('[data-test="group-input"]')
+    expect(select.props('options')).toEqual([expect.objectContaining({ value: 7, label: 'Restricted', disabled: true,
+      disabledReason: expect.stringContaining('common.groupUnauthorizedHint') })])
+    select.vm.$emit('update:modelValue', 7)
+    await wrapper.get('form').trigger('submit')
+    expect(bulkUpdate).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('rejects a selected group when its authorization is revoked', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-test="enable-group"]').setValue(true)
+    await wrapper.get('[data-test="group-input"] button').trigger('click')
+    await wrapper.get('[data-group-id="7"]').trigger('click')
+    await wrapper.setProps({ groups: [{ id: 7, name: 'Restricted', user_whitelist_allowed: false }] as Group[] })
+    await wrapper.get('form').trigger('submit')
+    expect(bulkUpdate).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('common.groupUnauthorizedHint')
   })
 
   it('clears only an explicitly selected IP list and expiration', async () => {

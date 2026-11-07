@@ -174,6 +174,7 @@ const DataTableStub = {
         </div>
         <slot name="cell-name" :value="row.name" :row="row" />
         <slot name="cell-actions" :row="row" />
+        <slot name="cell-group" :row="row" />
         <div data-test="current-concurrency">
           <slot name="cell-current_concurrency" :value="row.current_concurrency" :row="row" />
         </div>
@@ -220,7 +221,7 @@ const IconStub = {
   template: '<span data-test="icon">{{ name }}</span>',
 }
 
-const mountView = async () => {
+const mountView = async (realGroupSelector = false) => {
   const wrapper = mount(KeysView, {
     global: {
       stubs: {
@@ -235,14 +236,15 @@ const mountView = async () => {
         },
         ConfirmDialog: true,
         EmptyState: true,
-        Select: SelectStub,
+        Select: realGroupSelector ? false : SelectStub,
+        KeyGroupSelect: realGroupSelector ? false : SelectStub,
         SearchInput: SearchInputStub,
         Icon: IconStub,
         UseKeyModal: true,
         BulkEditKeysModal: true,
         EndpointPopover: true,
-        GroupBadge: true,
-        GroupOptionItem: true,
+        GroupBadge: !realGroupSelector,
+        GroupOptionItem: !realGroupSelector,
         Teleport: true,
       },
     },
@@ -561,6 +563,148 @@ describe('user KeysView column settings', () => {
   })
 
   describe('create provider selection', () => {
+    it('groups the visible provider choices by whitelist state and sorts the displayed effective rates', async () => {
+      getAvailableGroups.mockResolvedValue([
+        { id: 9, name: 'Enterprise allowed', platform: 'openai', rate_multiplier: 4, user_whitelist_enabled: true, user_whitelist_allowed: true },
+        { id: 5, name: 'Regular ten', platform: 'openai', rate_multiplier: 10, is_exclusive: true, user_whitelist_enabled: false },
+        { id: 4, name: 'Regular two', platform: 'openai', rate_multiplier: 2, user_whitelist_enabled: false },
+        { id: 3, name: 'Regular tie', platform: 'openai', rate_multiplier: 0.07, user_whitelist_enabled: false },
+        { id: 2, name: 'Regular custom', platform: 'openai', rate_multiplier: 5, user_whitelist_enabled: false },
+        { id: 8, name: 'Enterprise denied', platform: 'openai', rate_multiplier: 0.12, user_whitelist_enabled: true, user_whitelist_allowed: false },
+        { id: 99, name: 'Other provider', platform: 'anthropic', rate_multiplier: 0.01, user_whitelist_enabled: false }
+      ])
+      getUserGroupRates.mockResolvedValue({ 2: 0.07, 9: 0.06 })
+      const wrapper = await mountView(true)
+      await getButtonByText(wrapper, 'Create API Key').trigger('click')
+      await wrapper.get('input[name="key-provider"][value="openai"]').setValue()
+      await wrapper.get('#key-form-group').trigger('click')
+      await nextTick()
+      const categories = wrapper.findAll('[data-group-category]')
+      expect(categories.map((category) => category.attributes('data-group-category'))).toEqual(['regular', 'enterprise'])
+      expect(categories[0].findAll('[role="option"]').map((option) => Number(option.attributes('data-group-id')))).toEqual([2, 3, 4, 5])
+      expect(categories[1].findAll('[role="option"]').map((option) => Number(option.attributes('data-group-id')))).toEqual([9, 8])
+      expect(wrapper.find('[data-group-id="99"]').exists()).toBe(false)
+      expect(wrapper.get('[data-group-id="8"]').attributes('aria-disabled')).toBe('true')
+      expect(wrapper.get('[data-group-id="9"]').attributes('aria-disabled')).toBe('false')
+      expect(wrapper.get('[data-group-id="2"]').text()).toContain('0.07x')
+      wrapper.unmount()
+    })
+
+    it('preserves a revoked existing binding through edit search, collapse and ordinary field updates', async () => {
+      const key = { ...createApiKey(), group_id: 9 }
+      listKeys.mockResolvedValue({ items: [key], total: 1, page: 1, page_size: 20, pages: 1 })
+      getAvailableGroups.mockResolvedValue([
+        { id: 9, name: 'Enterprise revoked', platform: 'openai', rate_multiplier: 0.06, user_whitelist_enabled: true, user_whitelist_allowed: false },
+        { id: 8, name: 'Regular group', platform: 'openai', rate_multiplier: 0.07, user_whitelist_enabled: false }
+      ])
+      updateKey.mockResolvedValue({ ...key, name: 'Renamed' })
+      const wrapper = await mountView(true)
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      await wrapper.get('#key-form-group').trigger('click')
+      await wrapper.get('.key-group-popup input').setValue('Regular')
+      await wrapper.get('.key-group-heading').trigger('click')
+      await wrapper.get('.key-group-popup').trigger('keydown', { key: 'Escape' })
+      expect(wrapper.findComponent('[data-tour="key-form-group"]').props('modelValue')).toBe(9)
+      expect(updateKey).not.toHaveBeenCalled()
+      await wrapper.get('[data-tour="key-form-name"]').setValue('Renamed')
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+      expect(updateKey).toHaveBeenCalledWith(1, expect.objectContaining({ name: 'Renamed', group_id: 9 }))
+      wrapper.unmount()
+    })
+
+    it('submits the original group ID only after explicit authorized inline selection', async () => {
+      getAvailableGroups.mockResolvedValue([
+        { id: 9, name: 'Enterprise allowed', platform: 'openai', rate_multiplier: 0.06, user_whitelist_enabled: true, user_whitelist_allowed: true },
+        { id: 8, name: 'Regular group', platform: 'openai', rate_multiplier: 0.07, user_whitelist_enabled: false }
+      ])
+      updateKey.mockResolvedValue({ ...createApiKey(), group_id: 9 })
+      const wrapper = await mountView(true)
+      await wrapper.get('button[title="keys.clickToChangeGroup"]').trigger('click')
+      expect(wrapper.findAll('[data-group-category]').map((section) => section.attributes('data-group-category'))).toEqual(['regular', 'enterprise'])
+      await wrapper.get('.key-group-popup input').setValue('Enterprise')
+      expect(updateKey).not.toHaveBeenCalled()
+      await wrapper.get('[data-group-id="9"]').trigger('click')
+      await flushPromises()
+      expect(updateKey).toHaveBeenCalledWith(1, { group_id: 9 })
+      wrapper.unmount()
+    })
+
+    it('keeps unauthorized groups visible and rejects forced selection before creating a key', async () => {
+      getAvailableGroups.mockResolvedValue([
+        { id: 7, name: 'Restricted', platform: 'openai', rate_multiplier: 1.5, user_whitelist_allowed: false },
+        { id: 8, name: 'Available', platform: 'openai', rate_multiplier: 1, user_whitelist_allowed: true }
+      ])
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'Create API Key').trigger('click')
+      const select = groupSelect(wrapper)
+      expect(select.props('options')).toEqual([
+        expect.objectContaining({ value: 7, label: 'Restricted', disabled: true,
+          disabledReason: 'common.groupUnauthorizedHint' }),
+        expect.objectContaining({ value: 8, disabled: false })
+      ])
+      // Defend against stale selections or a component emitting a disabled value.
+      select.vm.$emit('update:modelValue', 7)
+      await wrapper.get('form').trigger('submit')
+      expect(keysAPI.create).not.toHaveBeenCalled()
+      expect(showError).toHaveBeenCalledWith('common.groupUnauthorizedHint')
+      // Browsing historical keys in that group remains available.
+      const filter = wrapper.findAllComponents({ name: 'Select' })[0]
+      expect(filter.props('options').find((option: { value: number }) => option.value === 7)?.disabled).not.toBe(true)
+    })
+
+    it('prevents inline reassignment to an unauthorized group and explains the denial', async () => {
+      getAvailableGroups.mockResolvedValue([
+        { id: 7, name: 'Restricted', platform: 'openai', rate_multiplier: 1.5, user_whitelist_allowed: false }
+      ])
+      const wrapper = await mountView(true)
+      await wrapper.get('button[title="keys.clickToChangeGroup"]').trigger('click')
+      const denied = wrapper.findAll('button').find((button) => button.attributes('aria-disabled') === 'true')
+      expect(denied).toBeDefined()
+      expect(denied!.attributes('title')).toContain('common.groupUnauthorizedHint')
+      await denied!.trigger('click')
+      expect(updateKey).not.toHaveBeenCalled()
+      expect(showError).toHaveBeenCalledWith('common.groupUnauthorizedHint')
+      wrapper.unmount()
+    })
+
+    it('allows editing other fields when the existing group has lost authorization', async () => {
+      const key = { ...createApiKey(), group_id: 7 }
+      listKeys.mockResolvedValue({ items: [key], total: 1, page: 1, page_size: 20, pages: 1 })
+      getAvailableGroups.mockResolvedValue([
+        { id: 7, name: 'Restricted', platform: 'openai', rate_multiplier: 1.5, user_whitelist_allowed: false }
+      ])
+      updateKey.mockResolvedValue({ ...key, name: 'Renamed key' })
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      await wrapper.get('[data-tour="key-form-name"]').setValue('Renamed key')
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+
+      expect(updateKey).toHaveBeenCalledWith(key.id, expect.objectContaining({
+        name: 'Renamed key', group_id: 7
+      }))
+      expect(showError).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
+    it('rejects changing an existing key to an unauthorized group', async () => {
+      const key = { ...createApiKey(), group_id: 8 }
+      listKeys.mockResolvedValue({ items: [key], total: 1, page: 1, page_size: 20, pages: 1 })
+      getAvailableGroups.mockResolvedValue([
+        { id: 7, name: 'Restricted', platform: 'openai', rate_multiplier: 1.5, user_whitelist_allowed: false },
+        { id: 8, name: 'Available', platform: 'openai', rate_multiplier: 1, user_whitelist_allowed: true }
+      ])
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      groupSelect(wrapper).vm.$emit('update:modelValue', 7)
+      await wrapper.get('#key-form').trigger('submit')
+
+      expect(updateKey).not.toHaveBeenCalled()
+      expect(showError).toHaveBeenCalledWith('common.groupUnauthorizedHint')
+      wrapper.unmount()
+    })
+
     const platforms = ['anthropic', 'openai', 'kimi', 'zhipu', 'deepseek', 'minimax', 'gemini', 'grok', 'antigravity', 'composite', 'opencode_go', 'typesafe']
     const availableGroups = platforms.map((platform, index) => ({
       id: index + 1,

@@ -97,6 +97,7 @@
                 >
                   <GroupBadge
                     :name="g.name"
+                    :user-whitelist-allowed="g.user_whitelist_allowed"
                     :platform="g.platform as GroupPlatform"
                     :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
                     :rate-multiplier="g.rate_multiplier"
@@ -131,6 +132,7 @@
                 >
                   <GroupBadge
                     :name="g.name"
+                    :user-whitelist-allowed="g.user_whitelist_allowed"
                     :platform="g.platform as GroupPlatform"
                     :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
                     :rate-multiplier="g.rate_multiplier"
@@ -236,6 +238,7 @@
                       <GroupBadge
                         class="max-w-full"
                         :name="g.name"
+                        :user-whitelist-allowed="g.user_whitelist_allowed"
                         :platform="g.platform as GroupPlatform"
                         :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
                         :rate-multiplier="g.rate_multiplier"
@@ -271,6 +274,7 @@
                       <GroupBadge
                         class="max-w-full"
                         :name="g.name"
+                        :user-whitelist-allowed="g.user_whitelist_allowed"
                         :platform="g.platform as GroupPlatform"
                         :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
                         :rate-multiplier="g.rate_multiplier"

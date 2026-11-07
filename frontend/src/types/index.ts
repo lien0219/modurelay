@@ -786,6 +786,10 @@ export type GroupI18n = Record<string, GroupLocaleText>
 // 用户侧接口返回的 name / description 已由后端按请求语言（Accept-Language）选好
 export interface Group {
   id: number
+  /** Current user's additional invocation authorization; does not grant visibility. */
+  user_whitelist_allowed?: boolean
+  /** Optional presentation marker from the authenticated available-group list. */
+  user_whitelist_enabled?: boolean
   name: string
   description: string | null
   platform: GroupPlatform
@@ -1014,7 +1018,15 @@ export interface UpdateApiKeyRequest {
   reset_rate_limit_usage?: boolean
 }
 
+export interface GroupUserWhitelistRequest {
+  whitelist_enabled: boolean
+  revision: number
+  user_ids: number[]
+  emails?: string[]
+}
+
 export interface CreateGroupRequest {
+  user_whitelist?: GroupUserWhitelistRequest
   name: string
   description?: string | null
   i18n?: GroupI18n
@@ -1082,6 +1094,7 @@ export interface CreateGroupRequest {
 }
 
 export interface UpdateGroupRequest {
+  user_whitelist?: GroupUserWhitelistRequest
   name?: string
   description?: string | null
   i18n?: GroupI18n

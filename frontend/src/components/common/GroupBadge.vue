@@ -2,13 +2,16 @@
   <span
     :class="[
       'inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium transition-colors',
-      badgeClass
+      badgeClass,
+      unauthorized && 'group-badge-unauthorized max-w-full flex-wrap'
     ]"
+    :title="unauthorized ? t('common.groupUnauthorizedHint') : undefined"
+    :aria-description="unauthorized ? t('common.groupUnauthorizedHint') : undefined"
   >
     <!-- Platform logo -->
-    <PlatformIcon v-if="platform" :platform="platform" size="sm" />
+    <PlatformIcon v-if="platform" :platform="platform" size="sm" :class="{ grayscale: unauthorized }" />
     <!-- Group name -->
-    <span :class="truncate ? 'truncate' : 'min-w-0 whitespace-normal [overflow-wrap:anywhere]'">{{ name }}</span>
+    <span :class="truncate ? 'truncate' : 'min-w-0 whitespace-normal [overflow-wrap:anywhere]'" :title="fullNameTitle ? name : undefined">{{ name }}</span>
     <!-- Right side label -->
     <span v-if="showLabel" :class="labelClass">
       <template v-if="hasCustomRate">
@@ -23,6 +26,10 @@
     <span v-if="hasPeakRate" :class="peakRateClass" :title="peakRateTitle">
       {{ peakRateText }}
     </span>
+    <span v-if="unauthorized" class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
+      <Icon name="lock" size="xs" aria-hidden="true" />
+      {{ t('common.groupUnauthorized') }}
+    </span>
   </span>
 </template>
 
@@ -33,9 +40,11 @@ import type { SubscriptionType, GroupPlatform } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import PlatformIcon from './PlatformIcon.vue'
+import Icon from '@/components/icons/Icon.vue'
 
 interface Props {
   name: string
+  userWhitelistAllowed?: boolean
   platform?: GroupPlatform
   subscriptionType?: SubscriptionType
   rateMultiplier?: number
@@ -47,6 +56,7 @@ interface Props {
   showRate?: boolean
   /** Allow full group names to wrap in layouts that have room for multiple lines. */
   truncate?: boolean
+  fullNameTitle?: boolean
   daysRemaining?: number | null // 剩余天数（订阅类型时使用）
   /**
    * 订阅分组默认在右侧 label 展示"订阅"或剩余天数；
@@ -57,9 +67,11 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  userWhitelistAllowed: undefined,
   subscriptionType: 'standard',
   showRate: true,
   truncate: true,
+  fullNameTitle: false,
   daysRemaining: null,
   userRateMultiplier: null,
   peakRateEnabled: false,
@@ -67,6 +79,7 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const { t } = useI18n()
+const unauthorized = computed(() => props.userWhitelistAllowed === false)
 
 const isSubscription = computed(() => props.subscriptionType === 'subscription')
 
@@ -131,6 +144,7 @@ const labelText = computed(() => {
 // Label style based on type and days remaining
 const labelClass = computed(() => {
   const base = 'px-1.5 py-0.5 rounded text-[10px] font-semibold'
+  if (unauthorized.value) return `${base} bg-black/5 dark:bg-white/10`
 
   if (!isSubscription.value) {
     // Standard: subtle background (不再为专属倍率使用不同的背景色)
@@ -184,11 +198,13 @@ const labelClass = computed(() => {
 })
 
 const peakRateClass = computed(() => {
+  if (unauthorized.value) return 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-black/5 dark:bg-white/10'
   return 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
 })
 
 // Badge color based on platform and subscription type
 const badgeClass = computed(() => {
+  if (unauthorized.value) return 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300'
   if (props.platform === 'anthropic') {
     // Claude: orange theme
     return isSubscription.value

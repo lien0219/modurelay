@@ -5,11 +5,16 @@ import type { AdminGroup } from '@/types'
 import GroupsView from '../GroupsView.vue'
 
 const {
+  getWhitelistConfig,
+  resolveWhitelistEmails,
+  saveCreatedGroup,
+  saveUpdatedGroup,
   listGroups,
   getAllGroups,
   getModelAllowlistCandidates,
   getUsageSummary,
   getCapacitySummary,
+  getWhitelistSummaries,
   getLiveCapability,
   listAccounts,
   showError,
@@ -18,11 +23,16 @@ const {
   nextStep,
   authState,
 } = vi.hoisted(() => ({
+  getWhitelistConfig: vi.fn(),
+  resolveWhitelistEmails: vi.fn(),
+  saveCreatedGroup: vi.fn(),
+  saveUpdatedGroup: vi.fn(),
   listGroups: vi.fn(),
   getAllGroups: vi.fn(),
   getModelAllowlistCandidates: vi.fn(),
   getUsageSummary: vi.fn(),
   getCapacitySummary: vi.fn(),
+  getWhitelistSummaries: vi.fn(),
   getLiveCapability: vi.fn(),
   listAccounts: vi.fn(),
   showError: vi.fn(),
@@ -44,6 +54,7 @@ const messages: Record<string, string> = {
   'admin.groups.columns.capacity': 'Capacity',
   'admin.groups.columns.usage': 'Usage',
   'admin.groups.columns.status': 'Status',
+  'admin.groups.columns.userWhitelist': 'User Whitelist',
   'admin.groups.columns.actions': 'Actions',
   'admin.groups.usageToday': 'Today',
   'admin.groups.usageYesterday': 'Yesterday',
@@ -59,8 +70,8 @@ vi.mock('@/api/admin', () => ({
       getUsageSummary,
       getCapacitySummary,
       getLiveCapability,
-      create: vi.fn(),
-      update: vi.fn(),
+      create: saveCreatedGroup,
+      update: saveUpdatedGroup,
       delete: vi.fn(),
       updateSortOrder: vi.fn(),
     },
@@ -68,6 +79,12 @@ vi.mock('@/api/admin', () => ({
       list: listAccounts,
     },
   },
+}))
+
+vi.mock('@/api/admin/groupUserWhitelist', () => ({
+  getGroupUserWhitelistSummaries: getWhitelistSummaries,
+  getGroupUserWhitelist: getWhitelistConfig,
+  resolveGroupUserWhitelistEmails: resolveWhitelistEmails,
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -93,7 +110,10 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
-      t: (key: string) => messages[key] ?? key,
+      t: (key: string, params?: Record<string, unknown>) => {
+        if (key === 'admin.groups.userWhitelist.summaryOn') return `On ${params?.count}`
+        return messages[key] ?? key
+      },
     }),
   }
 })
@@ -162,6 +182,12 @@ const DataTableStub = {
       <div data-test="rows">{{ data.map((row) => row.name).join(',') }}</div>
       <div v-if="data.length" data-test="usage-cell">
         <slot name="cell-usage" :row="data[0]" />
+      </div>
+      <div v-if="data.length" data-test="whitelist-cell">
+        <slot name="cell-user_whitelist" :row="data[0]" />
+      </div>
+      <div v-for="row in data" :key="row.id" data-test="actions-cell">
+        <slot name="cell-actions" :row="row" />
       </div>
     </div>
   `,
@@ -237,11 +263,19 @@ describe('admin GroupsView column settings', () => {
   beforeEach(() => {
     localStorage.clear()
 
+    getWhitelistConfig.mockReset().mockResolvedValue({
+      group_id: 1, whitelist_enabled: false, revision: 3,
+      users: [{ id: 10, email: 'member@example.com', status: 'active' }],
+    })
+    resolveWhitelistEmails.mockReset()
+    saveCreatedGroup.mockReset().mockResolvedValue(createGroup())
+    saveUpdatedGroup.mockReset().mockResolvedValue(createGroup())
     listGroups.mockReset()
     getAllGroups.mockReset()
     getModelAllowlistCandidates.mockReset()
     getUsageSummary.mockReset()
     getCapacitySummary.mockReset()
+    getWhitelistSummaries.mockReset()
     getLiveCapability.mockReset()
     listAccounts.mockReset()
     showError.mockReset()
@@ -261,6 +295,7 @@ describe('admin GroupsView column settings', () => {
     getModelAllowlistCandidates.mockResolvedValue([])
     getUsageSummary.mockResolvedValue([])
     getCapacitySummary.mockResolvedValue([])
+    getWhitelistSummaries.mockResolvedValue([])
     getLiveCapability.mockResolvedValue({ supported: false })
     listAccounts.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
     isCurrentStep.mockReturnValue(false)
@@ -302,8 +337,9 @@ describe('admin GroupsView column settings', () => {
       'status',
       'actions',
     ])
-    expect(localStorage.getItem('group-hidden-columns')).toBe(JSON.stringify(['id']))
-    expect(localStorage.getItem('group-column-settings-version')).toBe('2')
+    expect(localStorage.getItem('group-hidden-columns')).toBe(JSON.stringify(['id', 'user_whitelist']))
+    expect(localStorage.getItem('group-column-settings-version')).toBe('3')
+    expect(getWhitelistSummaries).not.toHaveBeenCalled()
   })
 
   it('applies saved hidden columns on mount and ignores unknown keys', async () => {
@@ -311,7 +347,7 @@ describe('admin GroupsView column settings', () => {
       'group-hidden-columns',
       JSON.stringify(['usage', 'capacity', 'removed_column', 'name', 'actions']),
     )
-    localStorage.setItem('group-column-settings-version', '2')
+    localStorage.setItem('group-column-settings-version', '3')
 
     const wrapper = await mountView()
 
@@ -323,12 +359,13 @@ describe('admin GroupsView column settings', () => {
       'rate_multiplier',
       'is_exclusive',
       'account_count',
+      'user_whitelist',
       'status',
       'actions',
     ])
   })
 
-  it('auto-hides id for existing saved column prefs after version bump', async () => {
+  it('auto-hides new default-hidden columns for existing saved column prefs after version bump', async () => {
     localStorage.setItem('group-hidden-columns', JSON.stringify(['usage']))
     // No version key → treated as version 1, migrate to 2 and hide id.
 
@@ -348,7 +385,10 @@ describe('admin GroupsView column settings', () => {
     expect(JSON.parse(localStorage.getItem('group-hidden-columns')!)).toEqual(
       expect.arrayContaining(['usage', 'id']),
     )
-    expect(localStorage.getItem('group-column-settings-version')).toBe('2')
+    expect(JSON.parse(localStorage.getItem('group-hidden-columns')!)).toEqual(
+      expect.arrayContaining(['usage', 'id', 'user_whitelist']),
+    )
+    expect(localStorage.getItem('group-column-settings-version')).toBe('3')
   })
 
   it('toggles a column and persists hidden column keys', async () => {
@@ -392,7 +432,7 @@ describe('admin GroupsView column settings', () => {
       'status',
       'actions',
     ])
-    expect(localStorage.getItem('group-hidden-columns')).toBe(JSON.stringify([]))
+    expect(localStorage.getItem('group-hidden-columns')).toBe(JSON.stringify(['user_whitelist']))
   })
 
   it('skips usage and capacity fetches until consuming columns are shown', async () => {
@@ -417,6 +457,40 @@ describe('admin GroupsView column settings', () => {
     expect(getCapacitySummary).toHaveBeenCalledTimes(1)
   })
 
+  it('fetches and renders whitelist summaries only after the column is shown', async () => {
+    getWhitelistSummaries.mockResolvedValue([
+      { group_id: 1, whitelist_enabled: true, member_count: 2 },
+    ])
+    const wrapper = await mountView()
+
+    expect(getWhitelistSummaries).not.toHaveBeenCalled()
+    await openColumnSettings(wrapper)
+    await clickColumnToggle(wrapper, 'User Whitelist')
+
+    expect(getWhitelistSummaries).toHaveBeenCalledWith(
+      [1],
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(wrapper.get('[data-test="whitelist-cell"]').text()).toContain('2')
+  })
+
+  it('shows the draft whitelist editor for creating and editing a group', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.get('[data-tour="groups-create-btn"]').trigger('click')
+    expect(wrapper.find('#create-group-form [data-testid="group-user-whitelist-editor"]').exists()).toBe(true)
+    await wrapper.findAll('button').find((button) => button.text().includes('common.cancel'))!.trigger('click')
+
+    const editButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('common.edit'))
+    expect(editButton).toBeTruthy()
+    await editButton!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('#edit-group-form [data-testid="group-user-whitelist-editor"]').text()).toContain('member@example.com')
+  })
+
   it('renders yesterday usage between today and total', async () => {
     getUsageSummary.mockResolvedValue([
       { group_id: 1, today_cost: 1.25, yesterday_cost: 2.5, total_cost: 9.75 },
@@ -430,5 +504,93 @@ describe('admin GroupsView column settings', () => {
     expect(text).toContain('Total$9.75')
     expect(text.indexOf('Today')).toBeLessThan(text.indexOf('Yesterday'))
     expect(text.indexOf('Yesterday')).toBeLessThan(text.indexOf('Total'))
+  })
+
+  it('creates a group with pending whitelist emails in one request', async () => {
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="groups-create-btn"]').trigger('click')
+    await wrapper.get('#create-group-form input[type="text"]').setValue('New enterprise')
+    await wrapper.get('#create-group-form [data-testid="group-user-whitelist-toggle"]').trigger('click')
+    await wrapper.get('#create-group-form [data-testid="group-user-whitelist-emails"]').setValue(' Alice@Example.com ')
+    await wrapper.get('#create-group-form').trigger('submit')
+    await flushPromises()
+
+    expect(saveCreatedGroup).toHaveBeenCalledTimes(1)
+    expect(saveCreatedGroup).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'New enterprise',
+      user_whitelist: { whitelist_enabled: true, revision: 0, user_ids: [], emails: ['alice@example.com'] },
+    }))
+    expect(resolveWhitelistEmails).not.toHaveBeenCalled()
+    expect(wrapper.find('#create-group-form').exists()).toBe(false)
+  })
+
+  it('updates the group and draft membership using the same update button', async () => {
+    const wrapper = await mountView()
+    await wrapper.findAll('button').find((button) => button.text().includes('common.edit'))!.trigger('click')
+    await flushPromises()
+    await wrapper.get('#edit-group-form [data-testid="group-user-whitelist-toggle"]').trigger('click')
+    expect(saveUpdatedGroup).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="group-user-whitelist-save"]').exists()).toBe(false)
+    await wrapper.get('#edit-group-form').trigger('submit')
+    await flushPromises()
+    expect(saveUpdatedGroup).toHaveBeenCalledWith(1, expect.objectContaining({
+      user_whitelist: { whitelist_enabled: true, revision: 3, user_ids: [10] },
+    }))
+    expect(wrapper.find('#edit-group-form').exists()).toBe(false)
+  })
+
+  it('discards unsaved whitelist changes when cancelling and reopening', async () => {
+    const wrapper = await mountView()
+    const edit = () => wrapper.findAll('button').find((button) => button.text().includes('common.edit'))!
+    await edit().trigger('click')
+    await flushPromises()
+    await wrapper.get('#edit-group-form [data-testid="group-user-whitelist-toggle"]').trigger('click')
+    await wrapper.get('#edit-group-form [data-testid="group-user-whitelist-remove-10"]').trigger('click')
+    await wrapper.findAll('button').find((button) => button.text().includes('common.cancel'))!.trigger('click')
+    await edit().trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="group-user-whitelist-toggle"]').attributes('aria-checked')).toBe('false')
+    expect(wrapper.findAll('[data-testid="group-user-whitelist-user"]')).toHaveLength(1)
+    expect(saveUpdatedGroup).not.toHaveBeenCalled()
+  })
+
+  it('retains the form on conflicts and reloads only the whitelist before retrying', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    saveUpdatedGroup.mockRejectedValueOnce({ reason: 'GROUP_USER_WHITELIST_CONFLICT', message: 'Conflict' })
+    const wrapper = await mountView()
+    await wrapper.findAll('button').find((button) => button.text().includes('common.edit'))!.trigger('click')
+    await flushPromises()
+    await wrapper.get('#edit-group-form input[type="text"]').setValue('Keep my group name')
+    await wrapper.get('[data-testid="group-user-whitelist-toggle"]').trigger('click')
+    await wrapper.get('#edit-group-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="group-user-whitelist-conflict"]').exists()).toBe(true)
+    await wrapper.get('#edit-group-form').trigger('submit')
+    await flushPromises()
+    expect(saveUpdatedGroup).toHaveBeenCalledTimes(1)
+    getWhitelistConfig.mockResolvedValueOnce({ group_id: 1, whitelist_enabled: true, revision: 4, users: [{ id: 12, email: 'fresh@example.com', status: 'active' }] })
+    await wrapper.get('[data-testid="group-user-whitelist-reload"]').trigger('click')
+    await flushPromises()
+    expect((wrapper.get('#edit-group-form input[type="text"]').element as HTMLInputElement).value).toBe('Keep my group name')
+    await wrapper.get('[data-testid="group-user-whitelist-toggle"]').trigger('click')
+    await wrapper.get('#edit-group-form').trigger('submit')
+    await flushPromises()
+    expect(saveUpdatedGroup).toHaveBeenLastCalledWith(1, expect.objectContaining({
+      name: 'Keep my group name', user_whitelist: { whitelist_enabled: false, revision: 4, user_ids: [12] },
+    }))
+  })
+
+  it('blocks an empty enabled whitelist and preserves an unchanged policy', async () => {
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="groups-create-btn"]').trigger('click')
+    await wrapper.get('#create-group-form input[type="text"]').setValue('Group')
+    await wrapper.get('[data-testid="group-user-whitelist-toggle"]').trigger('click')
+    await wrapper.get('#create-group-form').trigger('submit')
+    expect(saveCreatedGroup).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="group-user-whitelist-toggle"]').trigger('click')
+    await wrapper.get('#create-group-form').trigger('submit')
+    await flushPromises()
+    expect(saveCreatedGroup).toHaveBeenCalledTimes(1)
+    expect(saveCreatedGroup.mock.calls[0][0]).not.toHaveProperty('user_whitelist')
   })
 })

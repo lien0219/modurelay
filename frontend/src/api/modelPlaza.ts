@@ -57,6 +57,8 @@ export interface PlazaModel {
 
 export interface ModelPlazaGroup {
   id: number
+  /** Omitted for anonymous visitors; contains no whitelist member information. */
+  user_whitelist_allowed?: boolean
   name: string
   description: string
   platform: string
