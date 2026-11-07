@@ -184,6 +184,7 @@ func TestContentModerationCheck_ReminderPolicyPreserved(t *testing.T) {
 			require.NoError(t, err)
 			repo := &contentModerationTestRepo{}
 			svc := NewContentModerationService(&contentModerationTestSettingRepo{values: map[string]string{SettingKeyRiskControlEnabled: "true", SettingKeyContentModerationConfig: string(raw)}}, repo, nil, nil, nil, nil, nil, nil)
+			t.Cleanup(svc.Stop)
 			body := reminderTestBody(t, ContentModerationProtocolAnthropicMessages, []string{"<system-reminder>今晚打老虎</system-reminder>", "safe text"})
 			decision, err := svc.Check(context.Background(), ContentModerationCheckInput{Protocol: ContentModerationProtocolAnthropicMessages, Body: body})
 			require.NoError(t, err)
