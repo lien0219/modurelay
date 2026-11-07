@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,9 @@ type usageBillingRepository struct {
 	db                    *sql.DB
 	observeBilling        bool
 	observationRetryAfter atomic.Int64
+	observationFailures   atomic.Int64
+	observationProbe      atomic.Bool
+	observationRegistered atomic.Bool
 	observationIdentity   sync.Once
 	observationInstance   string
 }
@@ -38,9 +42,8 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 		return nil, service.ErrUsageBillingRequestIDRequired
 	}
 	intentID := r.beginBillingObservation(cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint, "usage", cmd.UserID, cmd)
-	confirmed := false
 	defer func() {
-		if confirmed || err != nil {
+		if err != nil {
 			r.finishBillingObservation(intentID, err)
 		}
 	}()
@@ -54,14 +57,12 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 			_ = tx.Rollback()
 		}
 	}()
-	bindBillingObservation(ctx, tx, intentID)
 
 	applied, err := r.claimUsageBillingKey(ctx, tx, cmd)
 	if err != nil {
 		return nil, err
 	}
 	if !applied {
-		confirmed = true // the exact fingerprint was found in durable dedup evidence
 		return &service.UsageBillingApplyResult{Applied: false}, nil
 	}
 
@@ -74,15 +75,14 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 		return nil, err
 	}
 	tx = nil
-	confirmed = true
 	return result, nil
 }
 
 func (r *usageBillingRepository) claimUsageBillingKey(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand) (bool, error) {
-	return r.claimUsageBillingRequest(ctx, tx, cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint, cmd)
+	return r.claimObservedUsageBillingRequest(ctx, tx, cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint, "usage", cmd.UserID, cmd)
 }
 
-func (r *usageBillingRepository) claimUsageBillingRequest(ctx context.Context, tx *sql.Tx, requestID string, apiKeyID int64, requestFingerprint string, evidence ...*service.UsageBillingCommand) (bool, error) {
+func (r *usageBillingRepository) claimObservedUsageBillingRequest(ctx context.Context, tx *sql.Tx, requestID string, apiKeyID int64, requestFingerprint, operation string, userID int64, evidence ...*service.UsageBillingCommand) (bool, error) {
 	var id int64
 	query := `
 		INSERT INTO usage_billing_dedup (request_id, api_key_id, request_fingerprint)
@@ -101,6 +101,19 @@ func (r *usageBillingRepository) claimUsageBillingRequest(ctx context.Context, t
 			VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (request_id, api_key_id) DO NOTHING RETURNING id`
 		args = append(args, service.QuantizeUsageBillingAmount(*cmd.ExpectedUsageCost), cmd.BalanceCost, cmd.SubscriptionCost)
+	}
+	if r.observeBilling {
+		// This marker shares the immutable claim and monetary commit. It survives
+		// a crash even when independent observation is unavailable.
+		columns := "request_id, api_key_id, request_fingerprint"
+		values := "$1, $2, $3"
+		if len(args) == 6 {
+			columns += ", expected_usage_cost, balance_cost, subscription_cost"
+			values += ", $4, $5, $6"
+		}
+		n := len(args)
+		query = fmt.Sprintf("INSERT INTO usage_billing_dedup (%s, observation_instance_id, observation_operation, observation_user_id) VALUES (%s, $%d, $%d, $%d) ON CONFLICT (request_id, api_key_id) DO NOTHING RETURNING id", columns, values, n+1, n+2, n+3)
+		args = append(args, r.observationInstance, operation, userID)
 	}
 	err := tx.QueryRowContext(ctx, query, args...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -167,9 +180,8 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 		return nil, service.ErrUsageBillingRequestIDRequired
 	}
 	intentID := r.beginBillingObservation(cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint, operation, cmd.UserID, cmd)
-	confirmed := false
 	defer func() {
-		if confirmed || err != nil {
+		if err != nil {
 			r.finishBillingObservation(intentID, err)
 		}
 	}()
@@ -183,7 +195,6 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 			_ = tx.Rollback()
 		}
 	}()
-	bindBillingObservation(ctx, tx, intentID)
 
 	var evidence []*service.UsageBillingCommand
 	if operation == "image_capture" && r.observeBilling {
@@ -192,12 +203,11 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 		actual := cmd.ActualAmount
 		evidence = append(evidence, &service.UsageBillingCommand{ExpectedUsageCost: &actual, BalanceCost: actual})
 	}
-	applied, err := r.claimUsageBillingRequest(ctx, tx, cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint, evidence...)
+	applied, err := r.claimObservedUsageBillingRequest(ctx, tx, cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint, operation, cmd.UserID, evidence...)
 	if err != nil {
 		return nil, err
 	}
 	if !applied {
-		confirmed = true
 		return &service.BatchImageBalanceHoldResult{Applied: false}, nil
 	}
 
@@ -214,7 +224,6 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 		return nil, err
 	}
 	tx = nil
-	confirmed = true
 	return result, nil
 }
 

@@ -181,6 +181,12 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 		return nil, nil, err
 	}
 	managed.closeLockPool = closeLocks
+	closeBilling, err := initBillingBackgroundPool(drv.DB(), cfg)
+	if err != nil {
+		_ = managed.Close()
+		return nil, nil, err
+	}
+	managed.closeBillingPool = closeBilling
 	client = ent.NewClient(ent.Driver(managed))
 
 	return client, drv.DB(), nil

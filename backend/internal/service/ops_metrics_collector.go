@@ -65,6 +65,8 @@ type OpsMetricsCollector struct {
 	runtimeDone             chan struct{}
 
 	stopCh      chan struct{}
+	billingCtx  context.Context
+	billingStop context.CancelFunc
 	startOnce   sync.Once
 	lifecycleMu sync.Mutex
 	stopped     bool
@@ -109,9 +111,11 @@ func (c *OpsMetricsCollector) Start() {
 			c.stopCh = make(chan struct{})
 		}
 		c.runtimeDone = make(chan struct{})
-		c.workers.Add(2)
+		c.billingCtx, c.billingStop = context.WithCancel(context.Background())
+		c.workers.Add(3)
 		go func() { defer c.workers.Done(); c.run() }()
 		go func() { defer c.workers.Done(); c.runtimeLoop() }()
+		go func() { defer c.workers.Done(); c.billingLoop() }()
 	})
 }
 
@@ -122,12 +126,15 @@ func (c *OpsMetricsCollector) Stop() {
 	c.lifecycleMu.Lock()
 	if !c.stopped {
 		c.stopped = true
+		if c.billingStop != nil {
+			c.billingStop()
+		}
 		if c.stopCh != nil {
 			close(c.stopCh)
 		}
 	}
 	c.lifecycleMu.Unlock()
-	// Both the DB collector and runtime publisher must finish before their
+	// The metrics, runtime and billing workers must finish before their
 	// Redis/database dependencies can close. Start cannot add work after Stop.
 	c.workers.Wait()
 }
@@ -222,7 +229,6 @@ func (c *OpsMetricsCollector) collectOnce() {
 
 	startedAt := time.Now().UTC()
 	err = c.collectAndPersist(ctx)
-	c.reconcileBillingUsage()
 	c.collectMonitoringEvents()
 	c.collectMonitoringPodLimits()
 	finishedAt := time.Now().UTC()

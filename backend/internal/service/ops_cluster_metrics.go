@@ -51,6 +51,11 @@ func (c *OpsMetricsCollector) runtimeLoop() {
 		case <-ticker.C:
 			c.publishRuntimeSample()
 		case <-c.stopCh:
+			if repo, ok := c.opsRepo.(interface{ CloseBillingObservations(context.Context) }); ok {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				repo.CloseBillingObservations(ctx)
+				cancel()
+			}
 			if c.redisClient != nil {
 				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 				_, _ = opsRuntimeRemoveScript.Run(ctx, c.redisClient, []string{opsRuntimeMembersKey, opsRuntimeSamplesKey}, c.instanceID).Result()
@@ -62,13 +67,17 @@ func (c *OpsMetricsCollector) runtimeLoop() {
 }
 
 func (c *OpsMetricsCollector) publishRuntimeSample() {
+	// Durability of billing evidence must not depend on dashboard settings.
+	// Give it a separate budget so system sampling cannot consume its deadline.
+	if repo, ok := c.opsRepo.(OpsBillingGapFlusher); ok {
+		ctx, cancel := context.WithTimeout(c.billingContext(), 2*time.Second)
+		repo.FlushBillingRecordingGaps(ctx)
+		cancel()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if !c.isMonitoringEnabled(ctx) {
 		return
-	}
-	if repo, ok := c.opsRepo.(OpsBillingGapFlusher); ok {
-		repo.FlushBillingRecordingGaps(ctx)
 	}
 	sys, _ := c.collectSystemStats(ctx)
 	active, idle := c.dbPoolStats()

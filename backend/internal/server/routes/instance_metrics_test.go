@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -24,13 +25,14 @@ func (s *monitoringMetricsSourceStub) InstancePoolCounters() map[string]float64 
 	return map[string]float64{"modurelay_db_pool_wait_total": 7, "unexpected_secret_label": 99}
 }
 func (s *monitoringMetricsSourceStub) BillingObservationCounters() map[string]float64 {
-	return map[string]float64{"modurelay_billing_observation_missed_total": 3, "modurelay_billing_observation_unpersisted": 1, "modurelay_billing_observation_last_failure_timestamp_seconds": 123, "unexpected_secret_label": 99}
+	return map[string]float64{"modurelay_billing_observation_missed_total": 3, "modurelay_billing_observation_unpersisted": 1, "modurelay_billing_observation_last_failure_timestamp_seconds": 123, "modurelay_billing_reconciliation_scanned_total": 1234, "modurelay_billing_reconciliation_backlog": 1, "unexpected_secret_label": 99}
 }
 func (s *monitoringMetricsSourceStub) InstanceDatabasePools() []service.OpsDatabasePoolStats {
 	return []service.OpsDatabasePoolStats{
 		{Role: "primary", Active: 3, Idle: 2, Limit: 20, WaitCount: 7},
 		{Role: "advisory_lock", Active: 1, Limit: 3, WaitCount: 2},
 		{Role: "read_replica", Active: 2, Limit: 10, WaitCount: 4},
+		{Role: "billing_background", Active: 1, Limit: 2, WaitCount: 3},
 		{Role: "unexpected_secret_label", Active: 99},
 	}
 }
@@ -39,6 +41,10 @@ func (s *monitoringMetricsSourceStub) DatabaseInstanceCapacity(context.Context) 
 }
 func (s *monitoringMetricsSourceStub) MonitoringJobHeartbeats(context.Context) (map[string]float64, error) {
 	return map[string]float64{"ops_metrics_collector": 123, "ops_billing_reconciliation": 456, "unexpected_secret_label": 99}, nil
+}
+
+func (s *monitoringMetricsSourceStub) BillingIntegrityMetrics(context.Context) (map[string]float64, error) {
+	return map[string]float64{"modurelay_billing_recording_gaps_unreviewed": 2, "modurelay_billing_integrity_available": 1, "unexpected_secret_label": 99}, nil
 }
 
 func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) {
@@ -67,17 +73,50 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	require.Contains(t, instance, "modurelay_db_pool_wait_total 7\n")
 	require.Contains(t, instance, "# TYPE modurelay_billing_observation_missed_total counter\n")
 	require.Contains(t, instance, "modurelay_billing_observation_unpersisted 1\n")
+	require.Contains(t, instance, "# TYPE modurelay_billing_reconciliation_scanned_total counter\n")
+	require.Contains(t, instance, "modurelay_billing_reconciliation_scanned_total 1234\n")
+	require.Contains(t, instance, "modurelay_billing_reconciliation_backlog 1\n")
 	require.NotContains(t, instance, "modurelay_database_instance_connections")
+	require.NotContains(t, instance, "modurelay_billing_recording_gaps_unreviewed")
 	require.Contains(t, instance, `modurelay_database_pool_open_connections{pool="primary"} 5`)
 	require.Contains(t, instance, `modurelay_database_pool_max_open_connections{pool="advisory_lock"} 3`)
 	require.Contains(t, instance, `modurelay_database_pool_wait_total{pool="read_replica"} 4`)
+	require.Contains(t, instance, `modurelay_database_pool_max_open_connections{pool="billing_background"} 2`)
 	shared := scrape("/metrics")
+	require.Contains(t, shared, "modurelay_billing_recording_gaps_unreviewed 2\n")
+	require.Contains(t, shared, "modurelay_billing_integrity_available 1\n")
 	require.Contains(t, shared, "modurelay_database_instance_connections 12\n")
 	require.Contains(t, shared, "modurelay_database_instance_max_connections 100\n")
 	require.NotContains(t, shared, "modurelay_redis_instance_connections", "Unknown capacity must be absent, not zero")
 	require.NotContains(t, shared, "modurelay_db_pool_wait_total")
 	require.Contains(t, shared, `modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_metrics_collector"} 123`)
 	require.Contains(t, shared, `modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_billing_reconciliation"} 456`)
+}
+
+type incompleteBillingIntegrityMetricsSourceStub struct {
+	metricsSourceStub
+	err error
+}
+
+func (s *incompleteBillingIntegrityMetricsSourceStub) BillingIntegrityMetrics(context.Context) (map[string]float64, error) {
+	return map[string]float64{}, s.err
+}
+
+func TestSharedMetricsFailClosedWhenBillingIntegrityIsUnknown(t *testing.T) {
+	r := gin.New()
+	cfg := &config.Config{}
+	cfg.Ops.Metrics = config.OpsMetricsConfig{Enabled: true, Token: "scrape-token"}
+	source := &incompleteBillingIntegrityMetricsSourceStub{err: errors.New("integrity unavailable")}
+	RegisterMetricsRoutes(r, cfg, source)
+
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	req.Header.Set("Authorization", "Bearer scrape-token")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Contains(t, rec.Body.String(), "modurelay_billing_integrity_available 0\n")
+	require.NotContains(t, rec.Body.String(), "modurelay_billing_recording_gaps_unreviewed")
 }
 
 func TestInstanceMetricsAuthenticatedDuringDrainWithoutSharedDependencies(t *testing.T) {

@@ -105,7 +105,7 @@
                 <tr v-for="item in operations.items" :key="item.id" class="border-t border-gray-100 dark:border-dark-700">
                   <td class="p-3"><router-link :to="usageLink(item.request_id, item.user_id, item.created_at)" class="font-mono text-xs text-primary-600 hover:underline">{{ item.request_id }}</router-link></td>
                   <td class="p-3">{{ billingDisplayValue(item.operation, exportLanguage) }}</td><td class="p-3">{{ billingDisplayValue(item.state, exportLanguage) }}</td>
-                  <td class="p-3">{{ item.error_code || '—' }}</td><td class="p-3">{{ item.attempts }}</td>
+                  <td class="p-3"><BillingErrorCode :code="item.error_code" /></td><td class="p-3">{{ item.attempts }}</td>
                   <td class="p-3 whitespace-nowrap">{{ formatTime(item.created_at) }}</td>
                   <td class="p-3">
                     <form v-if="item.state==='manual_required'" class="flex min-w-52 flex-col gap-2" @submit.prevent="recheckOperation(item.id)">
@@ -241,6 +241,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref } from 'v
 import { useI18n } from 'vue-i18n'
 import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary } from '@/api/admin/ops'
 import BillingMonitoringHealth from './BillingMonitoringHealth.vue'
+import BillingErrorCode from './components/BillingErrorCode.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import {
   billingCsvFilename, buildBillingCurrentPageCsv, billingDisplayValue,

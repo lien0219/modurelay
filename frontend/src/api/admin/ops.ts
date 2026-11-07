@@ -308,8 +308,11 @@ export interface OpsSystemMetricsSnapshot {
   account_switch_count?: number | null
 }
 
+export type OpsJobExecutionState = 'success' | 'failed' | 'timeout' | 'skipped' | 'running' | 'paused'
+
 export interface OpsJobHeartbeat {
   job_name: string
+  execution_state?: OpsJobExecutionState
   last_run_at?: string | null
   last_success_at?: string | null
   last_error_at?: string | null
@@ -1275,12 +1278,22 @@ export async function listRequestDetails(params: OpsRequestDetailsParams): Promi
   return data
 }
 
-export interface OpsBillingHealth {
+export interface OpsBillingReconciliationProgress {
+  backlog?: boolean
+  lag_seconds?: number
+  scanned_total?: number
+  recovered_total?: number
+  cursor_created_at?: string | null
+  cursor_id?: number
+  batch_size?: number
+}
+
+export interface OpsBillingHealth extends OpsBillingReconciliationProgress {
   server_time?: string
   stale_after_seconds?: number
   state_reason?: OpsBillingUnknownReason
   operational_state_reason?: OpsBillingUnknownReason
-  recording_gaps?: Array<{ instance_id: string; missed_count: number; acknowledged_count: number; first_missed_at: string; last_missed_at: string }>
+  recording_gaps?: BillingRecordingGap[]
   observation_unpersisted?: number
   operational_state?: 'Available' | 'Unknown'
   operational_checked_at?: string | null
@@ -1753,7 +1766,7 @@ export async function listBillingReviewHistory(page: number, pageSize = 20, sign
   return data
 }
 
-export type BillingHealthStatus = {
+export type BillingHealthStatus = OpsBillingReconciliationProgress & {
   state: 'Available' | 'Unknown'
   state_reason?: string
   checked_at: string | null
@@ -1778,6 +1791,7 @@ export type BillingLedgerFinding = {
 export type BillingRecordingGap = {
   instance_id: string; missed_count: number; acknowledged_count: number
   first_missed_at: string; last_missed_at: string
+  coverage_unknown?: boolean
 }
 export const billingHealthAPI = {
   async summary(signal?: AbortSignal): Promise<BillingHealthStatus> {

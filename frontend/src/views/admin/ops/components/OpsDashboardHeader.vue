@@ -8,7 +8,7 @@ import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { adminAPI } from '@/api'
-import { opsAPI, type OpsDashboardOverview, type OpsMetricThresholds, type OpsRealtimeTrafficSummary } from '@/api/admin/ops'
+import { opsAPI, type OpsDashboardOverview, type OpsJobExecutionState, type OpsJobHeartbeat, type OpsMetricThresholds, type OpsRealtimeTrafficSummary } from '@/api/admin/ops'
 import type { OpsRequestDetailsPreset } from './OpsRequestDetailsModal.vue'
 import { useAdminSettingsStore } from '@/stores'
 import { formatDateTimeLocalInput, formatNumber } from '@/utils/format'
@@ -806,24 +806,35 @@ const goroutineStatusClass = computed(() => {
 
 const jobHeartbeats = computed(() => overview.value?.job_heartbeats ?? [])
 
+function jobExecutionState(heartbeat: OpsJobHeartbeat): OpsJobExecutionState | 'unknown' {
+  if (heartbeat.execution_state && ['success', 'failed', 'timeout', 'skipped', 'running', 'paused'].includes(heartbeat.execution_state)) return heartbeat.execution_state
+  const successAt = Date.parse(heartbeat.last_success_at ?? '')
+  const errorAt = Date.parse(heartbeat.last_error_at ?? '')
+  // Older servers retain errors after recovery. Compare instants rather than
+  // RFC3339 strings, which can use different offsets or fractional precision.
+  if (Number.isFinite(errorAt) && (!Number.isFinite(successAt) || errorAt > successAt)) return 'failed'
+  if (Number.isFinite(successAt)) return 'success'
+  return 'unknown'
+}
+
+function jobExecutionFailed(heartbeat: OpsJobHeartbeat) {
+  return ['failed', 'timeout'].includes(jobExecutionState(heartbeat))
+}
+
+function jobExecutionClass(heartbeat: OpsJobHeartbeat) {
+  if (jobExecutionFailed(heartbeat)) return 'text-[var(--color-danger)]'
+  if (jobExecutionState(heartbeat) === 'success') return 'text-[var(--color-success)]'
+  return 'text-[var(--color-text-secondary)]'
+}
+
 const jobsStatus = computed<'ok' | 'warn' | 'unknown'>(() => {
   const list = jobHeartbeats.value
   if (!list.length) return 'unknown'
-  for (const hb of list) {
-    if (!hb) continue
-    if (hb.last_error_at && (!hb.last_success_at || hb.last_error_at > hb.last_success_at)) return 'warn'
-  }
-  return 'ok'
+  if (list.some(jobExecutionFailed)) return 'warn'
+  return list.every(heartbeat => jobExecutionState(heartbeat) === 'success') ? 'ok' : 'unknown'
 })
 
-const jobsWarnCount = computed(() => {
-  let warn = 0
-  for (const hb of jobHeartbeats.value) {
-    if (!hb) continue
-    if (hb.last_error_at && (!hb.last_success_at || hb.last_error_at > hb.last_success_at)) warn++
-  }
-  return warn
-})
+const jobsWarnCount = computed(() => jobHeartbeats.value.filter(jobExecutionFailed).length)
 
 const jobsStatusLabel = computed(() => {
   switch (jobsStatus.value) {
@@ -1568,6 +1579,7 @@ function handleToolbarRefresh() {
     <OpsDatabaseCapacity v-if="overview && !props.fullscreen" :capacity="systemMetrics?.capacity" />
 
     <BaseDialog :show="showJobsDetails" :title="t('admin.ops.jobs')" width="wide" @close="showJobsDetails = false">
+      <p class="mb-3 text-xs text-[var(--color-text-secondary)]">{{ t('admin.ops.jobExecution.integrityHint') }}</p>
       <div v-if="!jobHeartbeats.length" class="text-sm text-gray-500 dark:text-gray-400">
         {{ t('admin.ops.noData') }}
       </div>
@@ -1587,6 +1599,9 @@ function handleToolbarRefresh() {
 
           <div class="mt-2 grid grid-cols-1 gap-2 text-xs text-gray-600 dark:text-gray-300 sm:grid-cols-2">
             <div>
+              {{ t('admin.ops.jobExecution.latest') }} <span :class="jobExecutionClass(hb)">{{ t(`admin.ops.jobExecution.states.${jobExecutionState(hb)}`) }}</span>
+            </div>
+            <div>
               {{ t('admin.ops.lastSuccess') }} <span class="font-mono">{{ formatTimeShort(hb.last_success_at) }}</span>
             </div>
             <div>
@@ -1599,8 +1614,11 @@ function handleToolbarRefresh() {
 
           <div
             v-if="hb.last_error"
-            class="mt-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-900/20 dark:text-rose-300"
+            class="mt-3 break-words rounded-lg p-2 text-xs"
+            :class="jobExecutionFailed(hb) ? 'bg-[var(--color-surface-soft)] text-[var(--color-danger)]' : 'bg-[var(--color-surface-soft)] text-[var(--color-text-secondary)]'"
+            data-testid="job-error"
           >
+            <span class="mb-1 block font-medium">{{ t(`admin.ops.jobExecution.${jobExecutionFailed(hb) ? 'currentError' : 'historicalError'}`) }}</span>
             {{ hb.last_error }}
           </div>
         </div>

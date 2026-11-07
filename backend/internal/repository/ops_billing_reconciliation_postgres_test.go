@@ -54,6 +54,15 @@ func monitoringTestDB(t *testing.T) *sql.DB {
 	require.NoError(t, err)
 	_, err = db.Exec(string(migration))
 	require.NoError(t, err)
+	for _, name := range []string{"278_ops_billing_operations.sql", "291_ops_billing_reliability.sql"} {
+		raw, readErr := migrations.FS.ReadFile(name)
+		require.NoError(t, readErr)
+		tx, beginErr := db.Begin()
+		require.NoError(t, beginErr)
+		_, execErr := tx.Exec(string(raw))
+		require.NoError(t, execErr)
+		require.NoError(t, tx.Commit())
+	}
 	return db
 }
 
@@ -91,6 +100,7 @@ func TestMonitoringBillingReconciliationPostgres(t *testing.T) {
 }
 
 func TestMonitoringBillingBacklogAndPersistencePostgres(t *testing.T) {
+	t.Setenv("OPS_BILLING_RECONCILIATION_BATCH_SIZE", "10000")
 	db := monitoringTestDB(t)
 	ctx := context.Background()
 	now := time.Now().UTC()

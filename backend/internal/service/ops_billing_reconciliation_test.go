@@ -138,11 +138,11 @@ func TestOpsBillingReconciliationHasIndependentSuccessHeartbeat(t *testing.T) {
 	}{
 		{"complete", &OpsBillingReconciliation{CheckedAt: &now, OperationalCheckedAt: &now, OperationalState: "Available"}, nil, true},
 		{"failed", nil, errors.New("database unavailable with private details"), false},
-		{"incomplete", &OpsBillingReconciliation{CheckedAt: &now, Truncated: true}, nil, false},
-		{"coverage-gap", &OpsBillingReconciliation{CheckedAt: &now, OperationalCheckedAt: &now, OperationalState: "Unknown"}, nil, false},
+		{"incomplete", &OpsBillingReconciliation{CheckedAt: &now, OperationalCheckedAt: &now, Truncated: true}, nil, true},
+		{"coverage-gap", &OpsBillingReconciliation{CheckedAt: &now, OperationalCheckedAt: &now, OperationalState: "Unknown"}, nil, true},
 		{"stale", &OpsBillingReconciliation{CheckedAt: &old, OperationalCheckedAt: &now, OperationalState: "Available"}, nil, false},
 		{"future", &OpsBillingReconciliation{CheckedAt: &future, OperationalCheckedAt: &now, OperationalState: "Available"}, nil, false},
-		{"recording-gap", &OpsBillingReconciliation{CheckedAt: &now, OperationalCheckedAt: &now, OperationalState: "Available", RecordingGaps: []OpsBillingRecordingGap{{MissedCount: 2, AcknowledgedCount: 1}}}, nil, false},
+		{"recording-gap", &OpsBillingReconciliation{CheckedAt: &now, OperationalCheckedAt: &now, OperationalState: "Available", RecordingGaps: []OpsBillingRecordingGap{{MissedCount: 2, AcknowledgedCount: 1}}}, nil, true},
 		{"no-snapshot", nil, nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -155,6 +155,10 @@ func TestOpsBillingReconciliationHasIndependentSuccessHeartbeat(t *testing.T) {
 			if tc.wantSuccess {
 				require.NotNil(t, heartbeat.LastSuccessAt)
 				require.Nil(t, heartbeat.LastErrorAt)
+				require.NotNil(t, heartbeat.LastResult)
+				if tc.name == "recording-gap" {
+					require.Contains(t, *heartbeat.LastResult, "recording_gap")
+				}
 			} else {
 				require.Nil(t, heartbeat.LastSuccessAt)
 				require.NotNil(t, heartbeat.LastErrorAt)
@@ -181,4 +185,30 @@ func TestOpsBillingReconciliationHeartbeatUsesActualSnapshotTime(t *testing.T) {
 		require.NotNil(t, repo.heartbeats[0].LastSuccessAt)
 		require.True(t, repo.heartbeats[0].LastSuccessAt.Equal(older), "a skipped overlapping check must not make old evidence newer")
 	}
+}
+
+type billingRunnerRepoStub struct {
+	billingReconciliationRepoStub
+	run *OpsBillingReconciliationRun
+}
+
+func (r *billingRunnerRepoStub) RunBillingReconciliation(context.Context, time.Time) (*OpsBillingReconciliationRun, error) {
+	return r.run, r.err
+}
+
+func TestOpsBillingRunnerSkipDoesNotRefreshSharedHeartbeat(t *testing.T) {
+	for _, reason := range []string{"lock_held", "database_busy", "recently_completed"} {
+		repo := &billingRunnerRepoStub{run: &OpsBillingReconciliationRun{Skipped: true, SkipReason: reason}}
+		delay := (&OpsMetricsCollector{opsRepo: repo}).reconcileBillingUsage()
+		require.Empty(t, repo.heartbeats)
+		require.Equal(t, time.Second, delay)
+	}
+}
+
+func TestOpsBillingRunnerTimeoutIsExecutionFailure(t *testing.T) {
+	repo := &billingRunnerRepoStub{billingReconciliationRepoStub: billingReconciliationRepoStub{err: context.DeadlineExceeded}}
+	(&OpsMetricsCollector{opsRepo: repo}).reconcileBillingUsage()
+	require.Len(t, repo.heartbeats, 1)
+	require.Nil(t, repo.heartbeats[0].LastSuccessAt)
+	require.Contains(t, *repo.heartbeats[0].LastError, "database_timeout")
 }

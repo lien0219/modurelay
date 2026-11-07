@@ -65,6 +65,12 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 				{"modurelay_billing_observation_missed_total", "counter", "Billing observations missed on this instance; financial operations remain unaffected."},
 				{"modurelay_billing_observation_unpersisted", "gauge", "Missed observations on this instance awaiting durable gap recording."},
 				{"modurelay_billing_observation_last_failure_timestamp_seconds", "gauge", "Unix timestamp of the latest missed billing observation on this instance."},
+				{"modurelay_billing_reconciliation_backlog", "gauge", "Whether the latest completed reconciliation batch has further work (1 or 0)."},
+				{"modurelay_billing_reconciliation_lag_seconds", "gauge", "Reconciliation cursor lag beyond the safety and lookback windows."},
+				{"modurelay_billing_reconciliation_scanned_total", "counter", "Settlement evidence rows scanned on this instance."},
+				{"modurelay_billing_reconciliation_duration_seconds", "gauge", "Duration of the latest executed reconciliation round."},
+				{"modurelay_billing_reconciliation_errors_total", "counter", "Failed reconciliation rounds on this instance."},
+				{"modurelay_billing_reconciliation_recovery_total", "counter", "Monitoring evidence and findings recovered on this instance."},
 			} {
 				if value, present := values[metric.name]; present {
 					fmt.Fprintf(&out, "# HELP %s %s\n# TYPE %s %s\n%s %.12g\n", metric.name, metric.help, metric.name, metric.kind, metric.name, value)
@@ -87,7 +93,7 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 				name := "modurelay_database_pool_" + metric.suffix
 				fmt.Fprintf(&out, "# HELP %s Local SQL pool %s; pool role is bounded.\n# TYPE %s %s\n", name, metric.suffix, name, metric.kind)
 				for _, pool := range stats {
-					if pool.Role != "primary" && pool.Role != "advisory_lock" && pool.Role != "read_replica" {
+					if pool.Role != "primary" && pool.Role != "advisory_lock" && pool.Role != "read_replica" && pool.Role != "billing_background" {
 						continue
 					}
 					fmt.Fprintf(&out, "%s{pool=%q} %.12g\n", name, pool.Role, metric.value(pool))
@@ -176,6 +182,23 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 					}
 				}
 			}
+		}
+		if integritySource, ok := source.(interface {
+			BillingIntegrityMetrics(context.Context) (map[string]float64, error)
+		}); ok {
+			// Unknown shared integrity is explicitly fail-closed. A missing metric
+			// or a failed query must never be interpreted as a healthy snapshot.
+			integrityAvailable := 0.0
+			values, integrityErr := integritySource.BillingIntegrityMetrics(ctx)
+			if integrityErr == nil {
+				if value, present := values["modurelay_billing_integrity_available"]; present {
+					integrityAvailable = value
+				}
+				if value, present := values["modurelay_billing_recording_gaps_unreviewed"]; present {
+					gauge("modurelay_billing_recording_gaps_unreviewed", "Unreviewed billing observation gaps across the shared cluster.", value)
+				}
+			}
+			gauge("modurelay_billing_integrity_available", "Whether the shared billing integrity snapshot is fresh and complete (1 or 0).", integrityAvailable)
 		}
 		for _, metric := range []struct {
 			name, help string

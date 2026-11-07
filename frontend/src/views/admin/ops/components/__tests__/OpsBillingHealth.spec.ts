@@ -30,6 +30,44 @@ function health(resolved: boolean): BillingHealth {
 }
 
 describe('billing reconciliation history', () => {
+  it('shows catch-up progress while incomplete accounting coverage stays unknown', async () => {
+    getBillingHealth.mockResolvedValue({ ...health(true), state: 'Unknown', state_reason: 'incomplete_scan',
+      operational_state: 'Unknown', operational_state_reason: 'recording_gap', findings: [],
+      backlog: true, lag_seconds: 47, scanned_total: 1923, recovered_total: 17,
+      cursor_created_at: '2026-10-22T01:02:00Z', cursor_id: 543, batch_size: 200 })
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    const progress = wrapper.get('[data-testid="billing-progress"]')
+    expect(progress.text()).toContain('admin.ops.monitoring.billing.progress.backlog')
+    expect(progress.text()).toContain('47')
+    expect(progress.text()).toContain('1923')
+    expect(progress.text()).toContain('17')
+    expect(progress.text()).toContain('543')
+    expect(wrapper.findAll('[data-quality="clear"]')).toHaveLength(0)
+    expect(wrapper.text()).toContain('admin.ops.monitoring.billing.reasons.recording_gap')
+  })
+
+  it('explains known settlement errors and keeps the original error code visible', async () => {
+    getBillingHealth.mockResolvedValue({ ...health(true), findings: [],
+      operations: [{ id: 8, request_id: 'failed-request', operation: 'usage', state: 'manual_required', error_code: 'settlement_failed' }] })
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    const errorCell = wrapper.find('tbody tr').findAll('td')[3]
+    expect(errorCell.text()).toContain('admin.ops.monitoring.billing.errorCodes.settlement_failed')
+    expect(errorCell.text()).toContain('settlement_failed')
+  })
+
+  it('does not treat an empty scan backlog as proof that recording gaps were repaired', async () => {
+    getBillingHealth.mockResolvedValue({ ...health(true), findings: [], backlog: false, lag_seconds: 0,
+      operational_state: 'Unknown', operational_state_reason: 'recording_gap',
+      failed_settlements: null, compensation_backlog: null, ledger_mismatches: null })
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="billing-progress"]').text()).toContain('admin.ops.monitoring.billing.progress.caughtUp')
+    expect(wrapper.text()).toContain('admin.ops.monitoring.billing.reasons.recording_gap')
+    expect(wrapper.findAll('dd').slice(2).map(cell => cell.text())).toEqual(Array(3).fill('admin.ops.monitoring.states.Unknown'))
+  })
+
   it('retains recording gaps and requires a review note to acknowledge them', async () => {
     getBillingHealth.mockResolvedValue({ ...health(true), findings: [], operational_state: 'Unknown', observation_unpersisted: 1, recording_gaps: [{ instance_id: 'pod-a', missed_count: 3, acknowledged_count: 1, first_missed_at: resolvedAt, last_missed_at: resolvedAt }] })
     acknowledgeBillingRecordingGap.mockResolvedValue(undefined)
@@ -42,6 +80,33 @@ describe('billing reconciliation history', () => {
     expect(acknowledgeBillingRecordingGap).toHaveBeenCalledWith('pod-a', 'checked ledger for the affected period')
     expect(wrapper.text()).toContain('admin.ops.monitoring.billing.gapHint')
     expect(wrapper.find('tbody tr').text()).toContain('pod-a')
+    expect(getBillingHealth).toHaveBeenCalledTimes(2)
+  })
+  it('requires audited review for an unknown crash interval even when recorded missing counts are zero', async () => {
+    const crashGap = { instance_id: 'crashed-observer', missed_count: 0, acknowledged_count: 0,
+      first_missed_at: '0001-01-01T00:00:00Z', last_missed_at: '0001-01-01T00:00:00Z', coverage_unknown: true }
+    getBillingHealth.mockResolvedValueOnce({ ...health(true), findings: [], operational_state: 'Unknown',
+      operational_state_reason: 'recording_gap', recording_gaps: [crashGap] })
+    getBillingHealth.mockResolvedValue({ ...health(true), findings: [], operational_state: 'Unknown',
+      recording_gaps: [{ ...crashGap, coverage_unknown: false }] })
+    acknowledgeBillingRecordingGap.mockResolvedValue(undefined)
+    const wrapper = mount(OpsBillingHealth)
+    await flushPromises()
+    const row = wrapper.get('tbody tr')
+    expect(row.text()).toContain('admin.ops.monitoring.billing.coverageUnknown')
+    expect(row.findAll('td').slice(1, 3).map(cell => cell.text())).toEqual(['0', '0'])
+    expect(row.find('time').exists()).toBe(false)
+    const form = row.get('form')
+    expect(form.get('button').attributes('disabled')).toBeDefined()
+    await form.trigger('submit')
+    expect(acknowledgeBillingRecordingGap).not.toHaveBeenCalled()
+    await form.get('input').setValue('reviewed the ledger for the unverified crash interval')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(acknowledgeBillingRecordingGap).toHaveBeenCalledWith('crashed-observer', 'reviewed the ledger for the unverified crash interval')
+    expect(wrapper.get('tbody tr').findAll('td').slice(1, 3).map(cell => cell.text())).toEqual(['0', '0'])
+    expect(wrapper.get('tbody tr').find('form').exists()).toBe(false)
+    expect(wrapper.get('tbody tr').text()).not.toContain('admin.ops.monitoring.billing.coverageUnknown')
     expect(getBillingHealth).toHaveBeenCalledTimes(2)
   })
   it('keeps resolved history distinct from zero current unresolved counts', async () => {

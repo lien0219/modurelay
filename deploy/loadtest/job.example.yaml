@@ -1,0 +1,84 @@
+# Optional indexed Job. Replace image, gateway, model, run ID and future start.
+# Existing gateway-key Secret is managed by the operator; no key in this file.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: modurelay-capacity-example
+  namespace: loadtest
+spec:
+  completionMode: Indexed
+  completions: 5
+  parallelism: 5
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: modurelay-capacity-generator
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 10
+      automountServiceAccountToken: false
+      containers:
+        - name: loadtest
+          image: modurelay-capacity-loadtest:local
+          imagePullPolicy: IfNotPresent
+          args:
+            - run
+            - --base-url
+            - http://modurelay.loadtest.svc.cluster.local:8080
+            - --model
+            - REPLACE_MODEL
+            - --concurrency
+            - "10000"
+            - --requests
+            - "0"
+            - --duration
+            - 10m
+            - --ramp
+            - 1m
+            - --timeout
+            - 2m
+            - --shards
+            - "5"
+            - --shard-index
+            - $(JOB_COMPLETION_INDEX)
+            - --run-id
+            - REPLACE_UNIQUE_SHARED_RUN_ID
+            - --start-at
+            - $(LOADTEST_START_AT)
+            - --environment
+            - REPLACE_ENVIRONMENT_BUDGET_VERSION
+            - --out
+            - "-"
+          env:
+            - name: JOB_COMPLETION_INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['batch.kubernetes.io/job-completion-index']
+            - name: LOADTEST_START_AT
+              value: REPLACE_FUTURE_UTC_RFC3339
+            - name: LOADTEST_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: loadtest-gateway-key
+                  key: api-key
+            - name: GOMAXPROCS
+              value: "2"
+            - name: GOMEMLIMIT
+              value: 768MiB
+          resources:
+            requests:
+              cpu: "1"
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            capabilities:
+              drop: [ALL]

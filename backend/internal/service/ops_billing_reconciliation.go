@@ -31,6 +31,17 @@ type OpsBillingReconciliationRepository interface {
 	GetBillingReconciliation(context.Context) (*OpsBillingReconciliation, error)
 }
 
+// The optional runner returns only the completed round's summary. Lock losers
+// and backpressure skips must not refresh the shared success heartbeat.
+type OpsBillingReconciliationRun struct {
+	Snapshot   *OpsBillingReconciliation
+	Skipped    bool
+	SkipReason string
+}
+type OpsBillingReconciliationRunner interface {
+	RunBillingReconciliation(context.Context, time.Time) (*OpsBillingReconciliationRun, error)
+}
+
 type OpsBillingFinding struct {
 	ID           int64      `json:"id"`
 	SettlementID int64      `json:"settlement_id"`
@@ -44,28 +55,36 @@ type OpsBillingFinding struct {
 }
 
 type OpsBillingReconciliation struct {
-	State                  string                    `json:"state"`
-	StateReason            string                    `json:"state_reason,omitempty"`
-	ServerTime             time.Time                 `json:"server_time"`
-	StaleAfterSeconds      int64                     `json:"stale_after_seconds"`
-	CheckedAt              *time.Time                `json:"checked_at"`
-	WindowStart            *time.Time                `json:"window_start"`
-	WindowEnd              *time.Time                `json:"window_end"`
-	MissingUsageLogs       *int64                    `json:"missing_usage_logs"`
-	AmountMismatches       *int64                    `json:"amount_mismatches"`
-	Scanned                int64                     `json:"scanned"`
-	Truncated              bool                      `json:"truncated"`
-	Findings               []OpsBillingFinding       `json:"findings"`
-	OperationalState       string                    `json:"operational_state"`
-	OperationalStateReason string                    `json:"operational_state_reason,omitempty"`
-	OperationalCheckedAt   *time.Time                `json:"operational_checked_at"`
-	FailedSettlements      *int64                    `json:"failed_settlements"`
-	CompensationBacklog    *int64                    `json:"compensation_backlog"`
-	LedgerMismatches       *int64                    `json:"ledger_mismatches"`
-	Operations             []OpsBillingOperation     `json:"operations"`
-	LedgerFindings         []OpsAccountLedgerFinding `json:"ledger_findings"`
-	RecordingGaps          []OpsBillingRecordingGap  `json:"recording_gaps"`
-	ObservationUnpersisted int64                     `json:"observation_unpersisted"`
+	State                     string                    `json:"state"`
+	StateReason               string                    `json:"state_reason,omitempty"`
+	ServerTime                time.Time                 `json:"server_time"`
+	StaleAfterSeconds         int64                     `json:"stale_after_seconds"`
+	CheckedAt                 *time.Time                `json:"checked_at"`
+	WindowStart               *time.Time                `json:"window_start"`
+	WindowEnd                 *time.Time                `json:"window_end"`
+	MissingUsageLogs          *int64                    `json:"missing_usage_logs"`
+	AmountMismatches          *int64                    `json:"amount_mismatches"`
+	Scanned                   int64                     `json:"scanned"`
+	Truncated                 bool                      `json:"truncated"`
+	Backlog                   bool                      `json:"backlog"`
+	LagSeconds                float64                   `json:"lag_seconds"`
+	ScannedTotal              int64                     `json:"scanned_total"`
+	RecoveredTotal            int64                     `json:"recovered_total"`
+	CursorCreatedAt           *time.Time                `json:"cursor_created_at"`
+	CursorID                  int64                     `json:"cursor_id"`
+	BatchSize                 int                       `json:"batch_size"`
+	ArchiveCoverageIncomplete bool                      `json:"archive_coverage_incomplete"`
+	Findings                  []OpsBillingFinding       `json:"findings"`
+	OperationalState          string                    `json:"operational_state"`
+	OperationalStateReason    string                    `json:"operational_state_reason,omitempty"`
+	OperationalCheckedAt      *time.Time                `json:"operational_checked_at"`
+	FailedSettlements         *int64                    `json:"failed_settlements"`
+	CompensationBacklog       *int64                    `json:"compensation_backlog"`
+	LedgerMismatches          *int64                    `json:"ledger_mismatches"`
+	Operations                []OpsBillingOperation     `json:"operations"`
+	LedgerFindings            []OpsAccountLedgerFinding `json:"ledger_findings"`
+	RecordingGaps             []OpsBillingRecordingGap  `json:"recording_gaps"`
+	ObservationUnpersisted    int64                     `json:"observation_unpersisted"`
 }
 
 type OpsBillingRecordingGap struct {
@@ -74,6 +93,7 @@ type OpsBillingRecordingGap struct {
 	AcknowledgedCount int64     `json:"acknowledged_count"`
 	FirstMissedAt     time.Time `json:"first_missed_at"`
 	LastMissedAt      time.Time `json:"last_missed_at"`
+	CoverageUnknown   bool      `json:"coverage_unknown,omitempty"`
 }
 
 type OpsBillingOperation struct {
@@ -149,6 +169,9 @@ func (s *OpsService) GetBillingReconciliation(ctx context.Context) (*OpsBillingR
 	if result.StateReason == "" && result.Truncated {
 		result.StateReason = "incomplete_scan"
 	}
+	if result.StateReason == "" && result.ArchiveCoverageIncomplete {
+		result.StateReason = "coverage_incomplete"
+	}
 	result.State = "Available"
 	if result.StateReason != "" {
 		result.State = "Unknown"
@@ -174,7 +197,7 @@ func (s *OpsService) GetBillingReconciliation(ctx context.Context) (*OpsBillingR
 
 func billingHasRecordingGap(result *OpsBillingReconciliation) bool {
 	for _, gap := range result.RecordingGaps {
-		if gap.MissedCount > gap.AcknowledgedCount {
+		if gap.MissedCount > gap.AcknowledgedCount || gap.CoverageUnknown {
 			return true
 		}
 	}
@@ -196,7 +219,36 @@ func (s *OpsService) AcknowledgeBillingRecordingGap(ctx context.Context, instanc
 	return repo.AcknowledgeBillingRecordingGap(ctx, instanceID, actorID, note)
 }
 func (s *OpsService) BillingObservationCounters() map[string]float64 {
-	return billingobserve.Counters()
+	values := billingobserve.Counters()
+	if s != nil {
+		if source, ok := s.opsRepo.(interface{ BillingReconciliationCounters() map[string]float64 }); ok {
+			for name, value := range source.BillingReconciliationCounters() {
+				values[name] = value
+			}
+		}
+	}
+	return values
+}
+
+// BillingIntegrityMetrics exposes the small shared integrity summary used by
+// Prometheus. It is deliberately read-only and bounded by the health query;
+// instance metrics must not call this method because it consults shared state.
+func (s *OpsService) BillingIntegrityMetrics(ctx context.Context) (map[string]float64, error) {
+	result, err := s.GetBillingCenterHealth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	available := 0.0
+	if result != nil && result.State == "Available" && result.OperationalState == "Available" {
+		available = 1
+	}
+	values := map[string]float64{
+		"modurelay_billing_integrity_available": available,
+	}
+	if result != nil {
+		values["modurelay_billing_recording_gaps_unreviewed"] = float64(result.UnacknowledgedGapCount)
+	}
+	return values, nil
 }
 
 type OpsBillingGapFlusher interface{ FlushBillingRecordingGaps(context.Context) }

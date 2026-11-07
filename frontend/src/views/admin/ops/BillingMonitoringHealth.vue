@@ -9,6 +9,11 @@
       </div>
       <button type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="load">{{ t('billingCenter.refresh') }}</button>
     </div>
+    <div v-if="status" class="space-y-1 text-xs text-[var(--color-text-secondary)]" role="status" aria-atomic="true">
+      <p v-if="status.state === 'Unknown' && integrityReason">{{ t('admin.ops.monitoring.billing.integrity') }}: {{ t(`admin.ops.monitoring.billing.reasons.${integrityReason}`) }}</p>
+      <p v-if="status.operational_state === 'Unknown' && operationReason">{{ t('admin.ops.monitoring.billing.operations') }}: {{ t(`admin.ops.monitoring.billing.reasons.${operationReason}`) }}</p>
+    </div>
+    <BillingReconciliationProgress :progress="status" />
     <p v-if="error" class="text-sm text-[var(--color-danger)]" role="alert">{{ t('billingCenter.failed') }}</p>
     <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
       <div v-for="item in counters" :key="item.label" class="rounded-xl border border-[var(--color-border)] p-4">
@@ -46,11 +51,15 @@
         </thead>
         <tbody>
           <tr v-for="item in gaps.items" :key="item.instance_id" class="border-b border-[var(--color-border)]">
-            <td class="max-w-64 break-all p-3 font-mono text-xs">{{ item.instance_id }}</td>
+            <td class="max-w-64 break-words p-3 text-xs">
+              <span class="break-all font-mono">{{ item.instance_id }}</span>
+              <p v-if="item.coverage_unknown" class="mt-2 font-medium text-[var(--color-warning)]">{{ t('admin.ops.monitoring.billing.coverageUnknown') }}</p>
+              <p v-if="item.coverage_unknown" class="mt-1 text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.billing.coverageUnknownHint') }}</p>
+            </td>
             <td class="p-3 text-right tabular-nums">{{ item.missed_count }}</td><td class="p-3 text-right tabular-nums">{{ item.acknowledged_count }}</td>
-            <td class="p-3 whitespace-nowrap text-xs">{{ formatTime(item.last_missed_at) }}</td>
+            <td class="p-3 whitespace-nowrap text-xs">{{ item.missed_count > 0 ? formatTime(item.last_missed_at) : item.coverage_unknown ? t('billingCenter.unknown') : '—' }}</td>
             <td class="p-3">
-              <form v-if="item.missed_count>item.acknowledged_count" class="flex min-w-52 flex-wrap gap-2" @submit.prevent="acknowledge(item.instance_id)">
+              <form v-if="item.missed_count>item.acknowledged_count || item.coverage_unknown" class="flex min-w-52 flex-wrap gap-2" @submit.prevent="acknowledge(item.instance_id)">
                 <input v-model.trim="notes[item.instance_id]" required maxlength="1000" class="input min-w-36 flex-1 text-xs" :placeholder="t('billingCenter.recheckNote')" />
                 <button type="submit" class="btn btn-secondary btn-sm" :disabled="pending!==null || !notes[item.instance_id]?.trim()">{{ t('billingCenter.acknowledge') }}</button>
               </form>
@@ -69,11 +78,18 @@
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Pagination from '@/components/common/Pagination.vue'
-import { billingHealthAPI, opsAPI, type BillingCenterPage, type BillingHealthStatus, type BillingLedgerFinding, type BillingRecordingGap } from '@/api/admin/ops'
+import BillingReconciliationProgress from './components/BillingReconciliationProgress.vue'
+import { billingHealthAPI, opsAPI, type BillingCenterPage, type BillingHealthStatus, type BillingLedgerFinding, type BillingRecordingGap, type OpsBillingUnknownReason } from '@/api/admin/ops'
 
 const props = defineProps<{ refreshToken?: number }>()
 const { t } = useI18n()
+const knownReasons: readonly OpsBillingUnknownReason[] = ['not_started', 'stale', 'clock_skew', 'incomplete_scan', 'query_failed', 'runtime_unavailable', 'recording_gap', 'coverage_incomplete']
+function knownReason(reason?: string) {
+  return knownReasons.includes(reason as OpsBillingUnknownReason) ? reason : undefined
+}
 const status = ref<BillingHealthStatus | null>(null)
+const integrityReason = computed(() => knownReason(status.value?.state_reason))
+const operationReason = computed(() => knownReason(status.value?.operational_state_reason))
 const ledger = ref<BillingCenterPage<BillingLedgerFinding>>({ items: [], total: 0, page: 1, page_size: 20 })
 const gaps = ref<BillingCenterPage<BillingRecordingGap>>({ items: [], total: 0, page: 1, page_size: 20 })
 const mode = ref<'ledger' | 'gaps'>('ledger')

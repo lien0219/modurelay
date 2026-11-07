@@ -36,6 +36,33 @@ func TestApplyMigrations_DelegatesToApplyMigrationsFS(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestBillingReliabilityIndexesMigrationCleansInvalidIndexesBeforeRetry(t *testing.T) {
+	const migration = "292_ops_billing_reliability_indexes_notx.sql"
+	indexes := []string{
+		"idx_usage_billing_reconcile_cursor",
+		"idx_usage_billing_archive_reconcile_cursor",
+		"idx_usage_billing_archive_settlement",
+		"idx_usage_billing_archive_unproven",
+		"idx_ops_billing_recheck_due",
+		"idx_ops_billing_gaps_unreviewed",
+		"idx_ops_billing_observers_live",
+		"idx_ops_account_ledger_coverage_incomplete",
+	}
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	for _, index := range indexes {
+		mock.ExpectQuery("SELECT EXISTS").
+			WithArgs(index).
+			WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+		mock.ExpectExec("DROP INDEX CONCURRENTLY IF EXISTS " + index).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+	}
+	err = prepareNonTransactionalMigration(context.Background(), db, migration)
+	require.NoError(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestLatestMigrationBaseline(t *testing.T) {
 	t.Run("empty_fs_returns_baseline", func(t *testing.T) {
 		version, description, hash, err := latestMigrationBaseline(fstest.MapFS{})
