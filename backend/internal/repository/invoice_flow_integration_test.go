@@ -6,12 +6,15 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/stretchr/testify/require"
 )
+
+var invoiceFlowRedeemCodeSeq atomic.Uint64
 
 func invoiceFlowService(t *testing.T) *service.InvoiceService {
 	t.Helper()
@@ -56,7 +59,7 @@ func invoiceFlowPayment(t *testing.T, userID int64, paid, wallet, refund, curren
 
 func invoiceFlowRedeem(t *testing.T, userID int64, value, codeType, status string) string {
 	t.Helper()
-	code := fmt.Sprintf("inv-%d", time.Now().UnixNano())
+	code := fmt.Sprintf("inv-%d-%d", time.Now().UnixNano(), invoiceFlowRedeemCodeSeq.Add(1))
 	_, err := integrationDB.Exec(`INSERT INTO redeem_codes (code,type,value,status,used_by,used_at)
 		VALUES ($1,$2,$3,$4::text,$5,CASE WHEN $4::text='used' THEN NOW()-INTERVAL '5 years' END)`, code, codeType, value, status, userID)
 	require.NoError(t, err)
