@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,7 +25,8 @@ func TestProvideServiceBuildInfo(t *testing.T) {
 	require.Equal(t, in.DeploymentMode, out.DeploymentMode)
 }
 
-func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
+func minimalTestCleanup(t *testing.T, collector *service.OpsMetricsCollector, usageWorkers *service.UsageRecordWorkerPool) func(context.Context) error {
+	t.Helper()
 	cfg := &config.Config{}
 
 	oauthSvc := service.NewOAuthService(nil, nil)
@@ -57,7 +60,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 	cleanup := provideCleanup(
 		nil, // entClient
 		nil, // redis
-		&service.OpsMetricsCollector{},
+		collector,
 		&service.OpsAggregationService{},
 		&service.OpsAlertEvaluatorService{},
 		&service.OpsCleanupService{},
@@ -87,7 +90,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		emailQueueSvc,
 		nil, // emailVerificationWorker
 		billingCacheSvc,
-		&service.UsageRecordWorkerPool{},
+		usageWorkers,
 		service.ProvideBalanceNotifyService(nil, nil, nil, nil),
 		service.NewDigestSessionStore(),
 		&service.SubscriptionService{},
@@ -112,7 +115,72 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		nil, // pluginManager
 	)
 
+	return cleanup
+}
+
+func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
+	cleanup := minimalTestCleanup(t, &service.OpsMetricsCollector{}, &service.UsageRecordWorkerPool{})
 	require.NotPanics(t, func() {
 		require.NoError(t, cleanup(context.Background()))
 	})
+}
+
+type cleanupBillingObservationRepository struct {
+	service.OpsRepository
+	closed  chan bool
+	drained *atomic.Bool
+}
+
+func (r *cleanupBillingObservationRepository) CloseBillingObservations(context.Context) {
+	r.closed <- r.drained.Load()
+}
+
+func (r *cleanupBillingObservationRepository) FlushBillingRecordingGaps(context.Context) {}
+
+func TestProvideCleanupDrainsFinancialUsageBeforeFinalObservationClose(t *testing.T) {
+	var drained atomic.Bool
+	repo := &cleanupBillingObservationRepository{closed: make(chan bool, 1), drained: &drained}
+	collector := service.NewOpsMetricsCollector(repo, nil, nil, nil, nil, nil, &config.Config{})
+	collector.Start()
+	workers := service.NewUsageRecordWorkerPoolWithOptions(service.UsageRecordWorkerPoolOptions{
+		WorkerCount: 1, QueueSize: 4, TaskTimeout: 10 * time.Second, OverflowPolicy: "drop",
+	})
+	entered, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(func() { unblock(); workers.Stop(); collector.Stop() })
+	require.Equal(t, service.UsageRecordSubmitModeEnqueued, workers.Submit(func(context.Context) {
+		close(entered)
+		<-release
+		drained.Store(true)
+	}))
+	<-entered
+	cleanup := minimalTestCleanup(t, collector, workers)
+	finished := make(chan error, 1)
+	go func() { finished <- cleanup(context.Background()) }()
+	// Rejected admission proves shutdown has entered the still-blocked usage
+	// drain stage, without relying on scheduling or elapsed-time assumptions.
+	require.Eventually(t, func() bool {
+		return workers.Submit(func(context.Context) {}) == service.UsageRecordSubmitModeDroppedStopped
+	}, time.Second, time.Millisecond)
+	select {
+	case <-repo.closed:
+		t.Error("billing observations closed before the financial usage queue drained")
+	default:
+	}
+	unblock()
+	select {
+	case err := <-finished:
+		require.NoError(t, err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("cleanup did not finish after financial usage drained")
+	}
+	select {
+	case closedAfterDrain := <-repo.closed:
+		require.True(t, closedAfterDrain)
+	default:
+		if !t.Failed() {
+			t.Error("cleanup did not close billing observations after draining usage")
+		}
+	}
 }

@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { opsAPI, type OpsBillingHealth, type OpsBillingUnknownReason } from '@/api/admin/ops'
 import Icon from '@/components/icons/Icon.vue'
+import BillingReconciliationProgress from './BillingReconciliationProgress.vue'
+import BillingErrorCode from './BillingErrorCode.vue'
 import './ops-monitoring.css'
 const props = defineProps<{ refreshToken?: number }>()
 const { t } = useI18n()
@@ -112,11 +114,12 @@ onBeforeUnmount(() => {
       <button class="btn btn-sm btn-secondary" :disabled="loading" @click="load"><Icon name="refresh" size="sm" aria-hidden="true" />{{ t('common.refresh') }}</button>
     </div>
     <p class="ops-monitor-description ops-monitor-section-description">{{ t('admin.ops.monitoring.billing.description') }}</p>
-    <p class="ops-monitor-status" role="status" aria-atomic="true"><span class="ops-monitor-state" :data-state="loading ? 'Unknown' : reconciliationStatus.state">{{ loading ? t('common.loading') : t(`admin.ops.monitoring.states.${reconciliationStatus.state}`) }}</span><time v-if="data?.checked_at" :datetime="data.checked_at" class="ops-monitor-meta">{{ formatTimestamp(data.checked_at) }}</time><span v-if="!loading && data && reconciliationStatus.reason" class="ops-monitor-meta">{{ t(`admin.ops.monitoring.billing.reasons.${reconciliationStatus.reason}`) }}</span></p>
+    <p class="ops-monitor-status" role="status" aria-atomic="true"><span class="ops-monitor-meta">{{ t('admin.ops.monitoring.billing.integrity') }}</span><span class="ops-monitor-state" :data-state="loading ? 'Unknown' : reconciliationStatus.state">{{ loading ? t('common.loading') : t(`admin.ops.monitoring.states.${reconciliationStatus.state}`) }}</span><time v-if="data?.checked_at" :datetime="data.checked_at" class="ops-monitor-meta">{{ formatTimestamp(data.checked_at) }}</time><span v-if="!loading && data && reconciliationStatus.reason" class="ops-monitor-meta">{{ t(`admin.ops.monitoring.billing.reasons.${reconciliationStatus.reason}`) }}</span></p>
     <div v-if="data" class="ops-billing-coverage" data-testid="billing-coverage">
       <span><span class="ops-monitor-meta">{{ t('admin.ops.monitoring.billing.scanWindow') }}</span> <template v-if="data.window_start && data.window_end"><time :datetime="data.window_start">{{ formatTimestamp(data.window_start) }}</time> – <time :datetime="data.window_end">{{ formatTimestamp(data.window_end) }}</time></template><template v-else>{{ t('admin.ops.monitoring.states.Unknown') }}</template></span>
       <span><span class="ops-monitor-meta">{{ t('admin.ops.monitoring.billing.incrementalScanned') }}</span> <strong>{{ data.scanned ?? t('admin.ops.monitoring.states.Unknown') }}</strong></span>
     </div>
+    <BillingReconciliationProgress :progress="data" />
     <p class="ops-monitor-description mt-2">{{ t('admin.ops.monitoring.billing.coverageHint') }}</p>
     <p v-if="error" role="alert" class="mt-2 text-sm text-[var(--color-danger)]">{{ t('admin.ops.monitoring.queryFailed') }}</p>
     <dl class="ops-billing-counters"><div v-for="counter in reconciliationCounters" :key="counter.label" class="ops-billing-counter" :data-quality="counter.value == null ? 'unknown' : counter.value === 0 ? 'clear' : 'issue'"><dt>{{ counter.label }}</dt><dd>{{ counter.value ?? t('admin.ops.monitoring.states.Unknown') }}</dd></div></dl>
@@ -131,12 +134,21 @@ onBeforeUnmount(() => {
     <div v-if="data?.recording_gaps?.length" class="ops-monitor-table-wrap"><table class="ops-monitor-table">
       <caption class="pb-2 text-left">{{ t('admin.ops.monitoring.billing.gapHint') }}</caption>
       <thead><tr><th scope="col" class="p-2">{{ t('admin.ops.monitoring.billing.instance') }}</th><th scope="col" class="p-2">{{ t('admin.ops.monitoring.billing.missed') }}</th><th scope="col" class="p-2">{{ t('admin.ops.monitoring.billing.acknowledged') }}</th><th scope="col" class="p-2">{{ t('admin.ops.monitoring.billing.acknowledge') }}</th></tr></thead>
-      <tbody><tr v-for="gap in data.recording_gaps" :key="gap.instance_id" class="border-t border-[var(--color-border)]"><td class="max-w-64 break-all p-2 font-mono text-xs">{{ gap.instance_id }}<time class="mt-1 block" :datetime="gap.last_missed_at">{{ new Date(gap.last_missed_at).toLocaleString() }}</time></td><td class="p-2 font-mono">{{ gap.missed_count }}</td><td class="p-2 font-mono">{{ gap.acknowledged_count }}</td><td class="min-w-64 p-2"><form v-if="gap.missed_count > gap.acknowledged_count" class="flex flex-col gap-2" data-testid="recording-gap-form" @submit.prevent="acknowledgeGap(gap.instance_id)"><label class="text-xs">{{ t('admin.ops.monitoring.billing.note') }}<input v-model="gapNotes[gap.instance_id]" class="input mt-1" maxlength="1000" required /></label><button class="btn btn-sm btn-secondary" type="submit" :disabled="pendingAcknowledgment != null || !gapNotes[gap.instance_id]?.trim()">{{ t('admin.ops.monitoring.billing.acknowledge') }}</button></form><span v-else>{{ t('admin.ops.monitoring.billing.acknowledged') }}</span></td></tr></tbody>
+      <tbody><tr v-for="gap in data.recording_gaps" :key="gap.instance_id" class="border-t border-[var(--color-border)]">
+        <td class="max-w-64 break-words p-2 text-xs">
+          <span class="break-all font-mono">{{ gap.instance_id }}</span>
+          <time v-if="gap.missed_count > 0" class="mt-1 block" :datetime="gap.last_missed_at">{{ new Date(gap.last_missed_at).toLocaleString() }}</time>
+          <p v-if="gap.coverage_unknown" class="mt-2 font-medium text-[var(--color-warning)]">{{ t('admin.ops.monitoring.billing.coverageUnknown') }}</p>
+          <p v-if="gap.coverage_unknown" class="mt-1 text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.billing.coverageUnknownHint') }}</p>
+        </td>
+        <td class="p-2 font-mono">{{ gap.missed_count }}</td><td class="p-2 font-mono">{{ gap.acknowledged_count }}</td>
+        <td class="min-w-64 p-2"><form v-if="gap.missed_count > gap.acknowledged_count || gap.coverage_unknown" class="flex flex-col gap-2" data-testid="recording-gap-form" @submit.prevent="acknowledgeGap(gap.instance_id)"><label class="text-xs">{{ t('admin.ops.monitoring.billing.note') }}<input v-model="gapNotes[gap.instance_id]" class="input mt-1" maxlength="1000" required /></label><button class="btn btn-sm btn-secondary" type="submit" :disabled="pendingAcknowledgment != null || !gapNotes[gap.instance_id]?.trim()">{{ t('admin.ops.monitoring.billing.acknowledge') }}</button></form><span v-else>{{ t('admin.ops.monitoring.billing.acknowledged') }}</span></td>
+      </tr></tbody>
     </table></div>
     <div v-if="data?.operations?.length" class="ops-monitor-table-wrap"><table class="ops-monitor-table">
       <caption class="pb-2 text-left">{{ t('admin.ops.monitoring.billing.recheckHint') }}</caption>
       <thead><tr><th class="p-2">Request ID</th><th class="p-2">{{ t('admin.ops.monitoring.billing.operation') }}</th><th class="p-2">{{ t('admin.ops.monitoring.billing.status') }}</th><th class="p-2">{{ t('admin.ops.monitoring.billing.errorCode') }}</th><th class="p-2">{{ t('admin.ops.monitoring.billing.recheck') }}</th></tr></thead>
-      <tbody><tr v-for="operation in data.operations" :key="operation.id" class="border-t border-[var(--color-border)]"><td class="max-w-64 break-all p-2 font-mono text-xs">{{ operation.request_id }}</td><td class="p-2 font-mono">{{ operation.operation }}</td><td class="p-2">{{ t(`admin.ops.monitoring.billing.operationStates.${operation.state}`) }}</td><td class="p-2 font-mono">{{ operation.error_code || '—' }}</td><td class="min-w-64 p-2"><form v-if="operation.state === 'manual_required'" class="flex flex-col gap-2" @submit.prevent="recheck(operation.id)"><label class="text-xs">{{ t('admin.ops.monitoring.billing.note') }}<input v-model="notes[operation.id]" class="input mt-1" maxlength="1000" required /></label><button class="btn btn-sm btn-secondary" type="submit" :disabled="pendingRecheck != null || !notes[operation.id]?.trim()">{{ t('admin.ops.monitoring.billing.recheck') }}</button></form><span v-else>—</span></td></tr></tbody>
+      <tbody><tr v-for="operation in data.operations" :key="operation.id" class="border-t border-[var(--color-border)]"><td class="max-w-64 break-all p-2 font-mono text-xs">{{ operation.request_id }}</td><td class="p-2 font-mono">{{ operation.operation }}</td><td class="p-2">{{ t(`admin.ops.monitoring.billing.operationStates.${operation.state}`) }}</td><td class="p-2"><BillingErrorCode :code="operation.error_code" /></td><td class="min-w-64 p-2"><form v-if="operation.state === 'manual_required'" class="flex flex-col gap-2" @submit.prevent="recheck(operation.id)"><label class="text-xs">{{ t('admin.ops.monitoring.billing.note') }}<input v-model="notes[operation.id]" class="input mt-1" maxlength="1000" required /></label><button class="btn btn-sm btn-secondary" type="submit" :disabled="pendingRecheck != null || !notes[operation.id]?.trim()">{{ t('admin.ops.monitoring.billing.recheck') }}</button></form><span v-else>—</span></td></tr></tbody>
     </table></div>
     <div v-if="data?.ledger_findings?.length" class="ops-monitor-table-wrap"><table class="ops-monitor-table">
       <caption class="pb-2 text-left">{{ t('admin.ops.monitoring.billing.ledger') }}</caption>

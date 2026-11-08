@@ -51,11 +51,14 @@ func flattenRefs(schema map[string]any, defs map[string]any) {
 	}
 
 	// 检查并替换 $ref
-	if ref, ok := schema["$ref"].(string); ok {
+	for {
+		ref, ok := schema["$ref"].(string)
+		if !ok {
+			break
+		}
 		delete(schema, "$ref")
 		// 解析引用名 (例如 #/$defs/MyType -> MyType)
-		parts := strings.Split(ref, "/")
-		refName := parts[len(parts)-1]
+		refName := schemaReferenceName(ref)
 
 		if defSchema, exists := defs[refName]; exists {
 			if defMap, ok := defSchema.(map[string]any); ok {
@@ -65,10 +68,11 @@ func flattenRefs(schema map[string]any, defs map[string]any) {
 						schema[k] = deepCopy(v) // 需深拷贝避免共享引用
 					}
 				}
-				// 递归处理刚刚合并进来的内容
-				flattenRefs(schema, defs)
+				// Resolve the entire reference chain before traversing children once.
+				continue
 			}
 		}
+		break
 	}
 
 	// 遍历子节点

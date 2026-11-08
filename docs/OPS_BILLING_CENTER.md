@@ -43,6 +43,28 @@
 
 此功能不采集供应商真实发票、不自动核验财务凭证，也不会自行计算真实毛利。跨币种、客户优惠及追收需要独立且可核实的账务证据，不能把日志金额差异直接称为利润损失。CSV 当前只导出管理员筛选的当前页，不能作为全量财务报表。
 
+## 计费可靠性迁移（291/292）
+
+迁移 `291_ops_billing_reliability.sql` 只增加观测元数据、对账快照字段、后台观察者心跳/停止时间、账户覆盖游标及可审计的完整性索引所需字段。它不修改余额、订阅额度、价格倍率、Usage Billing 幂等键或账本金额，也不会删除或清空历史缺口。旧版本写入的 `NULL` 观测元数据保持为未知，不能被迁移伪造为已验证。
+
+迁移 `292_ops_billing_reliability_indexes_notx.sql` 使用 `CREATE INDEX CONCURRENTLY` 建立游标、归档 settlement、待复核 outbox、未确认 gap、活跃观察者和账本覆盖索引。迁移执行器会在重试并发索引时清理同名无效索引；多 Pod 仍由 PostgreSQL 迁移锁串行执行。上线前应在隔离数据库预演并确认索引构建不会与业务写入争用异常锁。
+
+滚动升级时先应用 291，再应用 292；新代码对缺少快照行、旧归档缺少 `settlement_id`、旧观察记录缺少心跳的情况采取未知/人工核查路径。回滚应用镜像不需要回滚或删除这两项追加式迁移；保留新增列、索引和历史证据，待下一次兼容版本继续读取。
+
+## 后台对账 worker、恢复与状态含义
+
+每个进程使用同一套 `OpsMetricsCollector` 代码启动后台对账 worker。单实例 Compose 不需要额外 Worker；多 Pod 由 PostgreSQL advisory transaction lock 保证同一轮只有一个执行者，其他 Pod 以 `lock_held` 或 `database_busy` 跳过，不会伪造成功心跳。worker 使用最多 4 个连接（默认 2 个）的独立 writer pool，扫描和审计写入不会长期占用网关主连接池；真实计费事务仍使用主库连接和原有事务边界。
+
+对账使用持久化 `(created_at,id)` 游标、有限批次和 15 秒最小成功间隔。积压时缩短下一轮间隔并在数据库忙或语句超时后退避；任务运行状态只反映本轮是否完成，`LastSuccessAt` 只在快照实际提交后更新。`recording_gap`、归档覆盖不足、未完成扫描和账本覆盖不足属于计费数据完整性状态，保留为 `recording_gap`、`coverage_incomplete` 或 `incomplete_scan`，不会把一次成功扫描改写为完整。
+
+进程关闭时先取消 worker 上下文并等待 metrics、runtime、billing 三个 worker 退出，再关闭其依赖连接。观察失败会在有界超时和指数退避后重试；无法持久化的数量继续显示为未持久化，不能当作 0。自动恢复只依据同一 `request_id + api_key_id + request_fingerprint` 的已提交 dedup/归档证据更新 intent/outbox 状态；没有复合证据的旧归档记录只能保持未知并需要人工核查，绝不会自动补扣或删除历史记录。
+
+## 容量验证与回滚操作
+
+`deploy/loadtest` 的 `selftest` 仅验证发生器、SSE 语义首输出解析、边界和报告格式。它不连接真实网关、模型、PostgreSQL、Redis 或计费链路，因此不能证明真实 TTFT、P99、连接池、账单正确性或 500,000 并发。真实验收应使用隔离租户和受控余额，先做两次小请求核对余额/订阅/账单，再按 README 的 10k→500k 分片方案逐级升压；每轮同时保存网关、PG、Redis、Pod/HPA、leader、观察缺口和逐请求结算证据。
+
+若出现计费或资源异常，先停止压测并回退应用镜像到上一个已验证版本；保留 291/292 的列、索引、gap、intent、outbox、dedup 及账本证据，不执行 `DELETE` 或“确认全部缺口”。恢复后重新核对相同 API Key 重放、不同 API Key 同 Request ID、余额/订阅/Usage Log/dedup 及未完成 outbox，只有外部财务证据充分时才进入既有人工授权流程。
+
 
 ## 当前页 CSV 导出规则
 

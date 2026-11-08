@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -14,6 +15,30 @@ import (
 	"github.com/Wei-Shaw/sub2api/migrations"
 	"github.com/stretchr/testify/require"
 )
+
+func TestMonitoringAlertParallelDSNPreservesURLQuery(t *testing.T) {
+	scoped, err := monitoringDSNWithSearchPath("postgres://monitoring@127.0.0.1:5432/monitoring?sslmode=disable", "monitoring_test")
+	require.NoError(t, err)
+	parsed, err := url.Parse(scoped)
+	require.NoError(t, err)
+	require.Equal(t, "disable", parsed.Query().Get("sslmode"))
+	require.Equal(t, "monitoring_test", parsed.Query().Get("search_path"))
+	require.NotContains(t, scoped, "sslmode=disable search_path=")
+}
+
+func monitoringDSNWithSearchPath(dsn, schema string) (string, error) {
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		u, err := url.Parse(dsn)
+		if err != nil {
+			return "", err
+		}
+		query := u.Query()
+		query.Set("search_path", schema)
+		u.RawQuery = query.Encode()
+		return u.String(), nil
+	}
+	return strings.TrimSpace(dsn) + " search_path=" + schema, nil
+}
 
 func monitoringAlertTestDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -116,7 +141,9 @@ func TestMonitoringAlertOutboxConcurrentClaimsPostgres(t *testing.T) {
 	// Use separate backend connections sharing this test's isolated schema.
 	var schema string
 	require.NoError(t, db.QueryRow("SELECT current_schema()").Scan(&schema))
-	parallelDB, err := sql.Open("postgres", os.Getenv("MODURELAY_MONITORING_TEST_DSN")+" search_path="+schema)
+	parallelDSN, err := monitoringDSNWithSearchPath(os.Getenv("MODURELAY_MONITORING_TEST_DSN"), schema)
+	require.NoError(t, err)
+	parallelDB, err := sql.Open("postgres", parallelDSN)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, parallelDB.Close()) })
 	parallelDB.SetMaxOpenConns(4)

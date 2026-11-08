@@ -86,16 +86,23 @@ func (p *StreamingProcessor) ProcessLine(line string) []byte {
 	}
 
 	// 解包 v1internal 响应
-	var v1Resp V1InternalResponse
-	if err := json.Unmarshal([]byte(data), &v1Resp); err != nil {
-		// 尝试直接解析为 GeminiResponse
-		var directResp GeminiResponse
-		if err2 := json.Unmarshal([]byte(data), &directResp); err2 != nil {
-			return nil
-		}
-		v1Resp.Response = directResp
-		v1Resp.ResponseID = directResp.ResponseID
-		v1Resp.ModelVersion = directResp.ModelVersion
+	// Decode wrapped and direct response fields together so shape detection does
+	// not copy and parse every streaming payload twice.
+	var decoded struct {
+		Response *GeminiResponse `json:"response"`
+		GeminiResponse
+	}
+	if err := json.Unmarshal([]byte(data), &decoded); err != nil {
+		return nil
+	}
+	v1Resp := V1InternalResponse{
+		ResponseID:   decoded.ResponseID,
+		ModelVersion: decoded.ModelVersion,
+	}
+	if decoded.Response != nil {
+		v1Resp.Response = *decoded.Response
+	} else {
+		v1Resp.Response = decoded.GeminiResponse
 	}
 
 	geminiResp := &v1Resp.Response

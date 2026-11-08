@@ -350,7 +350,8 @@ func (r *dashboardAggregationRepository) CleanupUsageBillingDedup(ctx context.Co
 	for {
 		res, err := r.sql.ExecContext(ctx, `
 			WITH victims AS (
-				SELECT ctid, request_id, api_key_id, request_fingerprint, created_at, expected_usage_cost, balance_cost, subscription_cost
+				SELECT ctid, id, request_id, api_key_id, request_fingerprint, created_at, expected_usage_cost, balance_cost, subscription_cost,
+				 observation_instance_id,observation_operation,observation_user_id
 				FROM usage_billing_dedup
 				WHERE created_at < $1
 				  AND NOT EXISTS (
@@ -359,8 +360,10 @@ func (r *dashboardAggregationRepository) CleanupUsageBillingDedup(ctx context.Co
 				  )
 				LIMIT $2
 			), archived AS (
-				INSERT INTO usage_billing_dedup_archive (request_id, api_key_id, request_fingerprint, created_at, expected_usage_cost, balance_cost, subscription_cost)
-				SELECT request_id, api_key_id, request_fingerprint, created_at, expected_usage_cost, balance_cost, subscription_cost
+				INSERT INTO usage_billing_dedup_archive (request_id, api_key_id, request_fingerprint, created_at, expected_usage_cost, balance_cost, subscription_cost,
+				 settlement_id,observation_instance_id,observation_operation,observation_user_id)
+				SELECT request_id, api_key_id, request_fingerprint, created_at, expected_usage_cost, balance_cost, subscription_cost,
+				 id,observation_instance_id,observation_operation,observation_user_id
 				FROM victims
 				ON CONFLICT (request_id, api_key_id) DO NOTHING
 			)

@@ -568,12 +568,6 @@ func provideCleanup(
 				}
 				return nil
 			}},
-			{"OpsMetricsCollector", func() error {
-				if opsMetricsCollector != nil {
-					opsMetricsCollector.Stop()
-				}
-				return nil
-			}},
 			{"SchedulerSnapshotService", func() error {
 				if schedulerSnapshot != nil {
 					schedulerSnapshot.Stop()
@@ -748,6 +742,14 @@ func provideCleanup(
 					stats := usageRecordWorkerPool.Stats()
 					log.Printf("[Cleanup] usage_queue waiting=%d running=%d", stats.WaitingTasks, stats.RunningWorkers)
 					usageRecordWorkerPool.Stop()
+				}
+				return nil
+			}},
+			// Observer close follows financial usage drain. Stop also joins the
+			// periodic publisher so it cannot reopen the stopped registration.
+			{"OpsMetricsCollector", func() error {
+				if opsMetricsCollector != nil {
+					opsMetricsCollector.Stop()
 				}
 				return nil
 			}},

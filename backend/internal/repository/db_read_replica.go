@@ -26,6 +26,7 @@ type primaryWithReadReplicaDriver struct {
 	*entsql.Driver
 	reporting         *reportingQueryer
 	closeLockPool     func() error
+	closeBillingPool  func() error
 	closeOnce         sync.Once
 	closeErr          error
 	unregisterReplica func()
@@ -33,7 +34,10 @@ type primaryWithReadReplicaDriver struct {
 
 func (d *primaryWithReadReplicaDriver) Close() error {
 	d.closeOnce.Do(func() {
-		var lockErr, replicaErr error
+		var billingErr, lockErr, replicaErr error
+		if d.closeBillingPool != nil {
+			billingErr = d.closeBillingPool()
+		}
 		if d.closeLockPool != nil {
 			lockErr = d.closeLockPool()
 		}
@@ -43,7 +47,7 @@ func (d *primaryWithReadReplicaDriver) Close() error {
 			}
 			replicaErr = d.reporting.replica.Close()
 		}
-		d.closeErr = errors.Join(lockErr, replicaErr, d.Driver.Close())
+		d.closeErr = errors.Join(billingErr, lockErr, replicaErr, d.Driver.Close())
 	})
 	return d.closeErr
 }

@@ -12,10 +12,12 @@ import (
 // monitoring endpoint remains unchanged for API compatibility.
 func (r *opsRepository) GetBillingCenterHealth(ctx context.Context) (*service.OpsBillingCenterHealth, error) {
 	result := &service.OpsBillingCenterHealth{State: "Unknown", OperationalState: "Unknown"}
-	err := r.db.QueryRowContext(ctx, `SELECT checked_at,window_start,window_end,scanned,truncated,missing_usage_logs,amount_mismatches
+	err := r.db.QueryRowContext(ctx, `SELECT checked_at,window_start,window_end,scanned,truncated,missing_usage_logs,amount_mismatches,
+ backlog,lag_seconds,scanned_total,recovered_total,cursor_created_at,cursor_id,batch_size,archive_coverage_incomplete
 		FROM ops_billing_reconciliation_snapshot WHERE id=1`).Scan(
 		&result.CheckedAt, &result.WindowStart, &result.WindowEnd, &result.Scanned,
-		&result.Truncated, &result.MissingUsageLogs, &result.AmountMismatches)
+		&result.Truncated, &result.MissingUsageLogs, &result.AmountMismatches,
+		&result.Backlog, &result.LagSeconds, &result.ScannedTotal, &result.RecoveredTotal, &result.CursorCreatedAt, &result.CursorID, &result.BatchSize, &result.ArchiveCoverageIncomplete)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -34,7 +36,8 @@ func (r *opsRepository) GetBillingCenterHealth(ctx context.Context) (*service.Op
 		result.OperationalState = "Available"
 	}
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM ops_billing_recording_gaps
-		WHERE missed_count>acknowledged_count`).Scan(&result.UnacknowledgedGapCount); err != nil {
+		WHERE missed_count>acknowledged_count OR (observer_heartbeat_at<NOW()-INTERVAL '3 minutes'
+ AND observer_stopped_at IS NULL AND (coverage_reviewed_at IS NULL OR coverage_reviewed_at<observer_heartbeat_at+INTERVAL '3 minutes'))`).Scan(&result.UnacknowledgedGapCount); err != nil {
 		return nil, err
 	}
 	return result, nil

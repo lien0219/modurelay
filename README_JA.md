@@ -291,6 +291,38 @@ underscores_in_headers on;
 
 現時点で `MODURELAY_` プレフィックスの環境変数は未実装です。[BRANDING.md](BRANDING.md) を参照。
 
+#### OpenAI Responses WebSocket の接続制限
+
+`gateway.openai_ws` はクライアント側 Responses WebSocket の接続時間と総接続数を制限します。
+ターン終了時に解放されるユーザー・アカウントの同時実行枠とは独立した制限です。
+
+```yaml
+gateway:
+  openai_ws:
+    client_first_message_timeout_seconds: 30
+    ingress_inter_turn_idle_timeout_seconds: 300
+    max_ingress_connections_per_api_key: 64
+```
+
+最初のメッセージの受信・解凍全体にタイムアウトが適用され、HTTP bridge の経路選択より先に動作します。
+低速回線や大きなコンテキストでは 120–300 秒へ調整できます。ターン間のアイドル制限と接続数制限は
+`0` で無効化できます。接続数は共有 Redis の 60 秒リースで調整し、20 秒ごとに更新します。
+リース期間内に更新を確認できないプロセスは接続を閉じます。クラスタの各インスタンスで Redis を共有してください。
+
+アカウントの `http_bridge` には `gateway.openai_ws.mode_router_v2_enabled`
+（環境変数 `GATEWAY_OPENAI_WS_MODE_ROUTER_V2_ENABLED=true`）が必要です。
+全体設定 `GATEWAY_OPENAI_WS_FORCE_HTTP=true` はこのルーターを有効にせずに上流 HTTP/SSE を選べます。
+クライアント側プロトコルは保持されます。上流 HTTP/2 は `gateway.openai_http2.enabled` で個別に設定します。
+アップグレードやコンテナ再作成後も読み込まれるよう、設定は `.env` または `config.yaml` に保存してください。
+
+#### 初期管理者の作成
+
+初期管理者は Web ウィザード、CLI `--setup`、または `AUTO_SETUP=true` で作成します。
+Compose の例では自動セットアップが有効で、`ADMIN_EMAIL` / `ADMIN_PASSWORD` を使用します。
+省略時の生成済み認証情報は初回起動ログに出力されます。旧 YAML フィールド
+`default.admin_email` / `default.admin_password` はアカウントを作成しません。
+ソースから起動する場合は先に setup を完了してください。既存の `config.yaml` があると初回 Web ウィザードは省略されます。
+
 ## Deployment
 
 | Method | Notes |
@@ -351,6 +383,27 @@ Antigravity アカウントはオプションの**ハイブリッドスケジュ
 > **⚠️ 警告**: Anthropic Claude と Antigravity Claude は**同じ会話コンテキスト内で混在させることはできません**。グループを使用して適切に分離してください。
 
 ---
+
+## OpenAI 画像モデル
+
+`gpt-image-2.6-flare` と `gpt-image-2.6-sunburst` を既存の 2.5 モデルおよび
+2.5 の `2026-09-08` スナップショットに追加し、`/v1/images/generations` と
+`/v1/images/edits` で利用できます。明示された `complexity`（`low` / `medium` / `high`）を保持し、
+省略時には既定値を追加しません。quality、カスタムサイズ、usage の詳細も転送します。
+
+OAuth / Setup Token の 1.5、2、2.5、2.6 画像リクエストは Codex ネイティブ Images エンドポイントを使用します。
+旧モデルは 404 / 405 で Responses にフォールバックできますが、2.6 はモデルと complexity の意味を保持するため
+フォールバックしません。他のモデルは Responses の `image_generation` ツールを使用し、
+`SUB2API_IMAGES_MAIN_MODEL` はこのブリッジのテキストモデルだけを変更します。
+ネイティブ編集は JSON / multipart の markup、GIF フレーム、SVG author の各パラメータを保持します。
+出力形式の利用可否は上流のアカウントとエンドポイントに依存します。
+ストリーミング編集への完全な JSON 応答は usage を保持した完了イベントに変換します。
+
+無制限アカウントには新モデルが表示されます。明示的なアカウントマッピングやグループ許可リストには
+2.6 の 2 モデルを管理者が追加してください。保存済み権限は拡大しません。
+動的価格が利用できない場合はテキスト・画像・キャッシュ入力と画像出力の組み込み単価を使用します。
+画像単位またはトークン単位の課金は従来のグループ・チャネル設定に従います。
+新しいマイグレーションや環境変数は不要です。
 
 ## プロジェクト構成
 

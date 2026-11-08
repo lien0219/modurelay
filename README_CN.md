@@ -310,6 +310,37 @@ underscores_in_headers on;
 
 当前代码尚未实现 `MODURELAY_` 环境变量前缀。兼容性标识说明见 [BRANDING.md](BRANDING.md)。
 
+#### OpenAI Responses WebSocket 接入限制
+
+`gateway.openai_ws` 对客户端 Responses WebSocket 的连接寿命和总连接数设限，
+独立于每轮请求结束后释放的用户及账号并发槽位：
+
+```yaml
+gateway:
+  openai_ws:
+    client_first_message_timeout_seconds: 30
+    ingress_inter_turn_idle_timeout_seconds: 300
+    max_ingress_connections_per_api_key: 64
+```
+
+首条消息的超时覆盖接收和解压全过程，且先于 HTTP bridge 路由生效。慢速链路或
+大上下文可按需提高到 120–300 秒。轮间空闲超时和连接数上限均可设为 `0` 关闭。
+连接上限通过共享 Redis 协调，租约为 60 秒、每 20 秒续租；无法在租约期内确认
+续租的进程会关闭本地连接。集群各实例应使用同一 Redis。
+
+账号级 `http_bridge` 需先启用 `gateway.openai_ws.mode_router_v2_enabled`（环境变量
+`GATEWAY_OPENAI_WS_MODE_ROUTER_V2_ENABLED=true`）。全局
+`GATEWAY_OPENAI_WS_FORCE_HTTP=true` 无需启用该路由即可选择 OpenAI 上游 HTTP/SSE；
+客户端协议保持原样。上游 HTTP/2 由 `gateway.openai_http2.enabled` 单独控制。
+将设置保存在部署的 `.env` 或 `config.yaml` 中，重建或升级后仍会读取。
+
+#### 首次创建管理员
+
+初始管理员通过网页向导、CLI `--setup` 或 `AUTO_SETUP=true` 创建。Compose 示例
+启用自动初始化，读取 `ADMIN_EMAIL` / `ADMIN_PASSWORD`；留空时在首次启动日志
+输出生成的凭据。历史 YAML 字段 `default.admin_email` / `default.admin_password`
+不会创建账号。源码部署应先完成 setup；预先创建 `config.yaml` 会跳过首次网页向导。
+
 ## 部署说明
 
 当前真实支持的方式：
@@ -371,6 +402,16 @@ underscores_in_headers on;
 - 安全注意事项：生产环境需同时设置 `SIMPLE_MODE_CONFIRM=true` 才允许启动
 
 ---
+
+## OpenAI 图片模型
+
+支持 `gpt-image-2.6-flare`、`gpt-image-2.6-sunburst`，以及 `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst` 和 2.5 的 `2026-09-08` 日期快照，可通过 `/v1/images/generations`、`/v1/images/edits` 调用。保留显式 `complexity`（`low` / `medium` / `high`）；省略时不注入默认值。`quality`、自定义尺寸和图片 usage 明细保持透传。
+
+OAuth / Setup Token 的 1.5、2、2.5 和 2.6 图片请求使用 Codex 原生 Images 端点。旧模型遇到端点 404 / 405 时仍可回退到 Responses；2.6 不回退，避免桥接层忽略图片模型或注入不支持的 `complexity`。其余模型继续通过 Responses 的 `image_generation` 工具调用，默认文本主控为 `gpt-5.6-luna`，可设置 `SUB2API_IMAGES_MAIN_MODEL` 切换。该配置仅影响 Responses 桥接。
+
+原生端点保留 JSON / multipart 编辑的 `markup`（图片 URL 或上传文件）、GIF 帧参数及 SVG author 参数；`response_format=url` 使用上游实际输出格式的 MIME。GIF / SVG 可用性和参数生效情况由上游账号权限及端点决定，转发支持不代表上游一定输出该格式。若编辑端点对流式请求返回完整 JSON，网关会转换为完成事件并保留 usage。
+
+升级后，无模型限制的账号自动支持新模型。已有显式账号映射或分组白名单需要主动加入两个 2.6 模型；升级不会扩大已保存的模型权限。2.6 内置官方文本输入、图片输入、缓存及图片输出 token 费率，远端价格表缺失或动态价格服务不可用时仍可兜底；实际按张或按 token 计费继续由既有分组/渠道配置决定。无需数据库迁移或新增环境变量。
 
 ## TypeSafe / Jev 使用说明
 

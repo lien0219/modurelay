@@ -64,6 +64,18 @@ const usageLogsEffectiveRequestedModelIndex = "idx_usage_logs_effective_requeste
 const usageLogsEffectiveUpstreamModelIndex = "idx_usage_logs_effective_upstream_model_created"
 const usageLogsUpstreamRequestIDIndexMigration = "233_add_usage_log_upstream_request_id_index_notx.sql"
 const usageLogsUpstreamRequestIDIndex = "idx_usage_logs_upstream_request_id"
+const billingReliabilityIndexesMigration = "292_ops_billing_reliability_indexes_notx.sql"
+
+var billingReliabilityIndexes = []string{
+	"idx_usage_billing_reconcile_cursor",
+	"idx_usage_billing_archive_reconcile_cursor",
+	"idx_usage_billing_archive_settlement",
+	"idx_usage_billing_archive_unproven",
+	"idx_ops_billing_recheck_due",
+	"idx_ops_billing_gaps_unreviewed",
+	"idx_ops_billing_observers_live",
+	"idx_ops_account_ledger_coverage_incomplete",
+}
 
 type migrationChecksumCompatibilityRule struct {
 	fileChecksum       string
@@ -319,6 +331,13 @@ func prepareNonTransactionalMigration(ctx context.Context, db migrationConnectio
 		return nil
 	case usageLogsUpstreamRequestIDIndexMigration:
 		return dropInvalidIndexIfPresent(ctx, db, usageLogsUpstreamRequestIDIndex)
+	case billingReliabilityIndexesMigration:
+		for _, indexName := range billingReliabilityIndexes {
+			if err := dropInvalidIndexIfPresent(ctx, db, indexName); err != nil {
+				return err
+			}
+		}
+		return nil
 	default:
 		return nil
 	}

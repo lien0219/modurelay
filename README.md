@@ -304,6 +304,31 @@ Copy `deploy/.env.example` or start from `deploy/config.example.yaml`. Do not co
 | `TZ` | Timezone |
 
 There is no `MODURELAY_` environment prefix in the current codebase. Legacy deployment identifiers remain documented in [BRANDING.md](BRANDING.md).
+#### OpenAI Responses WebSocket ingress limits
+
+`gateway.openai_ws` bounds the lifetime and aggregate count of client-facing
+Responses WebSocket sessions independently from per-turn user and account
+concurrency slots:
+
+```yaml
+gateway:
+  openai_ws:
+    client_first_message_timeout_seconds: 30
+    ingress_inter_turn_idle_timeout_seconds: 300
+    max_ingress_connections_per_api_key: 64
+```
+
+The first-message deadline covers receipt and decompression and expires before
+HTTP bridge routing. Slow links or large contexts can need 120–300 seconds.
+Set the inter-turn idle timeout or connection cap to `0` to disable that limit.
+The cap uses shared Redis leases lasting 60 seconds, refreshed every 20 seconds.
+A process that cannot confirm renewal within the lease lifetime closes its
+local socket. Cluster instances must share Redis for this distributed limit.
+
+Enable `gateway.openai_ws.mode_router_v2_enabled` (or set
+`GATEWAY_OPENAI_WS_MODE_ROUTER_V2_ENABLED=true`) before selecting account-level
+`http_bridge` mode for client-WebSocket/upstream-HTTP traffic.
+
 #### Force OpenAI upstream HTTP/SSE
 
 When an egress proxy or network repeatedly reconnects OpenAI Responses
@@ -331,6 +356,14 @@ deployment's persisted `.env` or `config.yaml`, rather than inside a running
 container, so it is read again after an image update or container recreation.
 
 #### ⚠️ Important: Creating the Admin Account
+
+The initial admin account is created during setup: the web wizard, the CLI
+`--setup` flow, or `AUTO_SETUP=true`. The Compose examples enable auto-setup and
+use `ADMIN_EMAIL` / `ADMIN_PASSWORD`; if omitted, the generated credentials appear
+in the first-start logs. The historical `default.admin_email` and
+`default.admin_password` YAML fields do not create an account. For a source
+installation, complete setup before starting with a pre-created `config.yaml`,
+because an existing configuration skips the first-run web wizard.
 
 ## Deployment
 
@@ -477,6 +510,30 @@ New Grok image and video generation requests use a media-specific eligibility ch
 Administrators can override automatic media eligibility through the account create/update API by setting `extra.grok_media_eligible` to `false` (exclude) or `true` (force eligible). On update, set it to `null` to remove the override and return to automatic probe-based behavior; omitting the field preserves the current override. A weekly allowance period alone is not treated as a paid tier signal. Successful image responses must contain at least one actual image output; empty HTTP `200` responses trigger account failover instead of being counted and returned as successful generations.
 
 ---
+
+## OpenAI Image Models
+
+`gpt-image-2.6-flare` and `gpt-image-2.6-sunburst` join the existing 2.5 models and
+2.5 `2026-09-08` snapshots on `/v1/images/generations` and `/v1/images/edits`.
+Explicit `complexity` (`low`, `medium`, `high`) is preserved; an omitted value is
+not injected. Quality, custom dimensions, and image usage details pass through.
+
+OAuth / Setup Token requests for image models 1.5, 2, 2.5, and 2.6 use the native
+Codex Images endpoints. Older models can fall back to Responses on endpoint
+404 / 405; 2.6 does not fall back, to preserve model and complexity semantics.
+Other models continue through the Responses `image_generation` tool. The
+`SUB2API_IMAGES_MAIN_MODEL` setting only controls that bridge's text model.
+Native edits preserve JSON / multipart markup, GIF frame parameters, and SVG
+author parameters. Availability depends on the upstream account and endpoint.
+A complete JSON response to a streaming edit is converted into a completion
+event with usage retained.
+
+Unrestricted accounts receive the new models. Explicit account mappings and
+group allowlists must add the two 2.6 models deliberately; saved permissions are
+not expanded. Built-in token prices cover text, image, cached input, and image
+output when dynamic pricing is unavailable. Existing group/channel settings
+still select per-image or per-token billing. These models require no new
+migration or environment variable.
 
 ## TypeSafe / Jev Support
 

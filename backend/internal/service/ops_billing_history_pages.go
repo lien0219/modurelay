@@ -70,22 +70,30 @@ func (s *OpsService) ListBillingCenterRecordingGaps(ctx context.Context, page, s
 // OpsBillingCenterHealth is an inexpensive, bounded summary. It does not
 // materialize the legacy history arrays, which were limited to 100 entries.
 type OpsBillingCenterHealth struct {
-	State                  string     `json:"state"`
-	StateReason            string     `json:"state_reason,omitempty"`
-	CheckedAt              *time.Time `json:"checked_at"`
-	WindowStart            *time.Time `json:"window_start"`
-	WindowEnd              *time.Time `json:"window_end"`
-	Scanned                int64      `json:"scanned"`
-	Truncated              bool       `json:"truncated"`
-	MissingUsageLogs       *int64     `json:"missing_usage_logs"`
-	AmountMismatches       *int64     `json:"amount_mismatches"`
-	OperationalState       string     `json:"operational_state"`
-	OperationalReason      string     `json:"operational_state_reason,omitempty"`
-	OperationalCheckedAt   *time.Time `json:"operational_checked_at"`
-	FailedSettlements      *int64     `json:"failed_settlements"`
-	CompensationBacklog    *int64     `json:"compensation_backlog"`
-	LedgerMismatches       *int64     `json:"ledger_mismatches"`
-	UnacknowledgedGapCount int64      `json:"unacknowledged_gap_count"`
+	State                     string     `json:"state"`
+	StateReason               string     `json:"state_reason,omitempty"`
+	CheckedAt                 *time.Time `json:"checked_at"`
+	WindowStart               *time.Time `json:"window_start"`
+	WindowEnd                 *time.Time `json:"window_end"`
+	Scanned                   int64      `json:"scanned"`
+	Truncated                 bool       `json:"truncated"`
+	Backlog                   bool       `json:"backlog"`
+	LagSeconds                float64    `json:"lag_seconds"`
+	ScannedTotal              int64      `json:"scanned_total"`
+	RecoveredTotal            int64      `json:"recovered_total"`
+	CursorCreatedAt           *time.Time `json:"cursor_created_at"`
+	CursorID                  int64      `json:"cursor_id"`
+	BatchSize                 int        `json:"batch_size"`
+	ArchiveCoverageIncomplete bool       `json:"archive_coverage_incomplete"`
+	MissingUsageLogs          *int64     `json:"missing_usage_logs"`
+	AmountMismatches          *int64     `json:"amount_mismatches"`
+	OperationalState          string     `json:"operational_state"`
+	OperationalReason         string     `json:"operational_state_reason,omitempty"`
+	OperationalCheckedAt      *time.Time `json:"operational_checked_at"`
+	FailedSettlements         *int64     `json:"failed_settlements"`
+	CompensationBacklog       *int64     `json:"compensation_backlog"`
+	LedgerMismatches          *int64     `json:"ledger_mismatches"`
+	UnacknowledgedGapCount    int64      `json:"unacknowledged_gap_count"`
 }
 
 func (s *OpsService) GetBillingCenterHealth(ctx context.Context) (*OpsBillingCenterHealth, error) {
@@ -103,6 +111,9 @@ func (s *OpsService) GetBillingCenterHealth(ctx context.Context) (*OpsBillingCen
 	result.StateReason = billingSnapshotReason(result.CheckedAt, now)
 	if result.StateReason == "" && result.Truncated {
 		result.StateReason = "incomplete_scan"
+	}
+	if result.StateReason == "" && result.ArchiveCoverageIncomplete {
+		result.StateReason = "coverage_incomplete"
 	}
 	result.State = "Available"
 	if result.StateReason != "" {

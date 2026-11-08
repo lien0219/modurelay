@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -9,21 +10,33 @@ import (
 
 const opsBillingReconciliationJobName = "ops_billing_reconciliation"
 
-func (c *OpsMetricsCollector) reconcileBillingUsage() {
+func (c *OpsMetricsCollector) reconcileBillingUsage() time.Duration {
 	if c == nil || c.opsRepo == nil {
-		return
+		return 15 * time.Second
 	}
 	repo, ok := c.opsRepo.(OpsBillingReconciliationRepository)
 	if !ok {
-		return
+		return 15 * time.Second
 	}
 	startedAt := time.Now().UTC()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(c.billingContext(), 5*time.Second)
 	defer cancel()
-	err := repo.ReconcileBillingUsage(ctx, startedAt)
+	var err error
 	var snapshot *OpsBillingReconciliation
-	if err == nil {
-		snapshot, err = repo.GetBillingReconciliation(ctx)
+	if runner, supported := c.opsRepo.(OpsBillingReconciliationRunner); supported {
+		var run *OpsBillingReconciliationRun
+		run, err = runner.RunBillingReconciliation(ctx, startedAt)
+		if err == nil && run != nil {
+			if run.Skipped {
+				return time.Second
+			}
+			snapshot = run.Snapshot
+		}
+	} else {
+		err = repo.ReconcileBillingUsage(ctx, startedAt)
+		if err == nil {
+			snapshot, err = repo.GetBillingReconciliation(ctx)
+		}
 	}
 	finishedAt := time.Now().UTC()
 	duration := finishedAt.Sub(startedAt).Milliseconds()
@@ -32,18 +45,15 @@ func (c *OpsMetricsCollector) reconcileBillingUsage() {
 	switch {
 	case err != nil:
 		reason = "query_failed"
+		if errors.Is(err, context.DeadlineExceeded) {
+			reason = "database_timeout"
+		}
 	case snapshot == nil:
 		reason = "not_started"
 	case billingSnapshotReason(snapshot.CheckedAt, finishedAt) != "":
 		reason = billingSnapshotReason(snapshot.CheckedAt, finishedAt)
-	case snapshot.Truncated:
-		reason = "incomplete_scan"
 	case billingSnapshotReason(snapshot.OperationalCheckedAt, finishedAt) != "":
 		reason = billingSnapshotReason(snapshot.OperationalCheckedAt, finishedAt)
-	case snapshot.ObservationUnpersisted > 0 || billingHasRecordingGap(snapshot):
-		reason = "recording_gap"
-	case snapshot.OperationalState != "Available":
-		reason = "coverage_incomplete"
 	}
 	if reason == "" {
 		// A skipped overlapping scan must not refresh the watchdog using the
@@ -56,7 +66,18 @@ func (c *OpsMetricsCollector) reconcileBillingUsage() {
 			completedAt = finishedAt
 		}
 		input.LastSuccessAt = &completedAt
-		result := fmt.Sprintf("complete; incremental_scanned=%d", snapshot.Scanned)
+		integrity := "complete"
+		switch {
+		case snapshot.Truncated:
+			integrity = "incomplete_scan"
+		case snapshot.ArchiveCoverageIncomplete:
+			integrity = "coverage_incomplete"
+		case snapshot.ObservationUnpersisted > 0 || billingHasRecordingGap(snapshot):
+			integrity = "recording_gap"
+		case snapshot.OperationalState != "Available":
+			integrity = "coverage_incomplete"
+		}
+		result := fmt.Sprintf("complete; integrity=%s; incremental_scanned=%d", integrity, snapshot.Scanned)
 		input.LastResult = &result
 	} else {
 		message := "Billing reconciliation unavailable: " + reason
@@ -70,4 +91,11 @@ func (c *OpsMetricsCollector) reconcileBillingUsage() {
 	if err := c.opsRepo.UpsertJobHeartbeat(heartbeatCtx, input); err != nil {
 		log.Print("[OpsBillingReconciliation] heartbeat write failed")
 	}
+	if err != nil {
+		return 5 * time.Second
+	}
+	if snapshot != nil && snapshot.Backlog {
+		return 250 * time.Millisecond
+	}
+	return 15 * time.Second
 }

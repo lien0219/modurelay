@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -136,6 +137,10 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 		injectedBody = cleanedBody
 		logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Cleaned request schema in forwarded request for account %s", account.Name)
 	} else {
+		var validationErr *antigravity.JSONSchemaValidationError
+		if errors.As(err, &validationErr) {
+			return nil, s.writeGoogleError(c, http.StatusBadRequest, err.Error())
+		}
 		logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Failed to clean schema: %v", err)
 	}
 
@@ -483,6 +488,9 @@ func cleanGeminiRequest(body []byte) ([]byte, error) {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, err
 	}
+	if err := validateGeminiRequestSchemas(payload); err != nil {
+		return nil, err
+	}
 
 	modified := false
 
@@ -522,11 +530,94 @@ func cleanGeminiRequest(body []byte) ([]byte, error) {
 		}
 	}
 
+	// 2. 结构化输出 Schema
+	if normalizeGeminiResponseSchema(payload) {
+		modified = true
+	}
+
 	if !modified {
 		return body, nil
 	}
 
 	return json.Marshal(payload)
+}
+
+// Validate every schema selected for cleaning before mutating any of them.
+func validateGeminiRequestSchemas(payload map[string]any) error {
+	budget := antigravity.NewJSONSchemaExpansionBudget()
+	if tools, ok := payload["tools"].([]any); ok {
+		for _, rawTool := range tools {
+			tool, ok := rawTool.(map[string]any)
+			if !ok {
+				continue
+			}
+			functions, ok := tool["functionDeclarations"].([]any)
+			if !ok {
+				functions, _ = tool["function_declarations"].([]any)
+			}
+			for _, rawFunction := range functions {
+				if function, ok := rawFunction.(map[string]any); ok {
+					if schema, ok := function["parameters"].(map[string]any); ok {
+						if err := antigravity.ValidateJSONSchemaExpansionWithBudget(schema, budget); err != nil {
+							return fmt.Errorf("function parameters: %w", err)
+						}
+					}
+				}
+			}
+		}
+	}
+	for _, configKey := range []string{"generationConfig", "generation_config"} {
+		config, ok := payload[configKey].(map[string]any)
+		if !ok {
+			continue
+		}
+		if _, exists := config["responseSchema"]; exists {
+			continue
+		}
+		if _, exists := config["response_schema"]; exists {
+			continue
+		}
+		for _, schemaKey := range []string{"responseJsonSchema", "response_json_schema"} {
+			if schema, ok := config[schemaKey].(map[string]any); ok {
+				if err := antigravity.ValidateJSONSchemaExpansionWithBudget(schema, budget); err != nil {
+					return fmt.Errorf("%s.%s: %w", configKey, schemaKey, err)
+				}
+				break // The first map creates responseSchema and supersedes the next key.
+			}
+		}
+	}
+	return nil
+}
+
+// normalizeGeminiResponseSchema 将 generationConfig.responseJsonSchema 改写为 responseSchema。
+// Antigravity 上游接受 responseJsonSchema 字段但静默忽略（返回普通文本而非 JSON），只有 responseSchema 生效；
+// 而 @ai-sdk/google >= 4.0.70 等客户端只发送 responseJsonSchema。已有 responseSchema 时以其为准。
+func normalizeGeminiResponseSchema(payload map[string]any) bool {
+	changed := false
+	for _, configKey := range []string{"generationConfig", "generation_config"} {
+		config, ok := payload[configKey].(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, schemaKey := range []string{"responseJsonSchema", "response_json_schema"} {
+			raw, exists := config[schemaKey]
+			if !exists {
+				continue
+			}
+			delete(config, schemaKey)
+			changed = true
+			_, hasSchema := config["responseSchema"]
+			_, hasSnakeSchema := config["response_schema"]
+			if hasSchema || hasSnakeSchema {
+				continue
+			}
+			if schema, ok := raw.(map[string]any); ok {
+				antigravity.DeepCleanUndefined(schema)
+				config["responseSchema"] = antigravity.CleanJSONSchema(schema)
+			}
+		}
+	}
+	return changed
 }
 
 // filterEmptyPartsFromGeminiRequest 过滤掉 parts 为空的消息

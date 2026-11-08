@@ -313,7 +313,7 @@ func (s *AntigravityGatewayService) buildAntigravityCompatGeminiBody(
 	mappedModel string,
 ) ([]byte, error) {
 	if strings.HasPrefix(strings.ToLower(mappedModel), "gemini-") {
-		body, err := convertClaudeMessagesToGeminiGenerateContent(claudeBody)
+		body, err := convertClaudeMessagesToGeminiGenerateContent(claudeBody, mappedModel)
 		if err != nil {
 			return nil, err
 		}
@@ -328,6 +328,11 @@ func (s *AntigravityGatewayService) buildAntigravityCompatGeminiBody(
 		}
 		if cleaned, cleanErr := cleanGeminiRequest(body); cleanErr == nil {
 			body = cleaned
+		} else {
+			var validationErr *antigravity.JSONSchemaValidationError
+			if errors.As(cleanErr, &validationErr) {
+				return nil, cleanErr
+			}
 		}
 		return s.wrapV1InternalRequest(projectID, mappedModel, body)
 	}

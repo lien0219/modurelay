@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -333,11 +334,11 @@ ON CONFLICT (job_name) DO UPDATE SET
   last_run_at = COALESCE(EXCLUDED.last_run_at, ops_job_heartbeats.last_run_at),
   last_success_at = COALESCE(EXCLUDED.last_success_at, ops_job_heartbeats.last_success_at),
   last_error_at = CASE
-    WHEN EXCLUDED.last_success_at IS NOT NULL THEN NULL
+    WHEN EXCLUDED.last_success_at IS NOT NULL AND EXCLUDED.job_name<>'ops_billing_reconciliation' THEN NULL
     ELSE COALESCE(EXCLUDED.last_error_at, ops_job_heartbeats.last_error_at)
   END,
   last_error = CASE
-    WHEN EXCLUDED.last_success_at IS NOT NULL THEN NULL
+    WHEN EXCLUDED.last_success_at IS NOT NULL AND EXCLUDED.job_name<>'ops_billing_reconciliation' THEN NULL
     ELSE COALESCE(EXCLUDED.last_error, ops_job_heartbeats.last_error)
   END,
   last_duration_ms = COALESCE(EXCLUDED.last_duration_ms, ops_job_heartbeats.last_duration_ms),
@@ -432,6 +433,15 @@ ORDER BY job_name ASC`
 		if lastResult.Valid {
 			v := lastResult.String
 			item.LastResult = &v
+		}
+		if item.LastSuccessAt != nil {
+			item.ExecutionState = "success"
+		}
+		if item.LastErrorAt != nil && (item.LastSuccessAt == nil || !item.LastSuccessAt.After(*item.LastErrorAt)) {
+			item.ExecutionState = "failed"
+			if item.LastError != nil && strings.Contains(*item.LastError, "database_timeout") {
+				item.ExecutionState = "timeout"
+			}
 		}
 
 		out = append(out, &item)

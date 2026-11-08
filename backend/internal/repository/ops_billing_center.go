@@ -76,7 +76,22 @@ func (r *opsRepository) GetBillingCenterFinding(ctx context.Context, id int64) (
         u.cache_read_tokens,u.rate_multiplier,u.billing_type,
         d.balance_cost::text,d.subscription_cost::text,u.account_stats_cost::text
         FROM ops_billing_reconciliation_findings f
-        LEFT JOIN usage_billing_dedup d ON d.id=f.settlement_id AND d.request_id=f.request_id
+        LEFT JOIN LATERAL (
+          SELECT d0.created_at,d0.api_key_id,d0.balance_cost,d0.subscription_cost,1 AS evidence_rank
+          FROM usage_billing_dedup d0
+          WHERE d0.id=f.settlement_id AND d0.request_id=f.request_id
+          UNION ALL
+          SELECT a.created_at,a.api_key_id,a.balance_cost,a.subscription_cost,2 AS evidence_rank
+          FROM usage_billing_dedup_archive a
+          WHERE a.settlement_id=f.settlement_id AND a.request_id=f.request_id
+          UNION ALL
+          SELECT a.created_at,a.api_key_id,a.balance_cost,a.subscription_cost,3 AS evidence_rank
+          FROM usage_billing_dedup_archive a
+          WHERE a.settlement_id IS NULL AND a.request_id=f.request_id
+            AND a.api_key_id=f.api_key_id AND a.request_fingerprint=f.request_fingerprint
+          ORDER BY evidence_rank
+          LIMIT 1
+        ) d ON TRUE
         LEFT JOIN usage_logs u ON u.request_id=f.request_id AND u.api_key_id=d.api_key_id
         WHERE f.id=$1`
 	rows, err := r.db.QueryContext(ctx, q, id)

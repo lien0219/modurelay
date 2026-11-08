@@ -6,6 +6,12 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
+const billingCoverageUnknownSQL = `COALESCE(observer_heartbeat_at<NOW()-INTERVAL '3 minutes'
+ AND observer_stopped_at IS NULL
+ AND (coverage_reviewed_at IS NULL OR coverage_reviewed_at<observer_heartbeat_at+INTERVAL '3 minutes'),FALSE)`
+
+const billingGapHistoryWhereSQL = `missed_count>0 OR coverage_reviewed_at IS NOT NULL OR (` + billingCoverageUnknownSQL + `)`
+
 // Counts are exact across all matching rows; pages are bounded and sorted
 // deterministically. No changes to settlements, balances, or old endpoints.
 func (r *opsRepository) ListBillingCenterLedgerFindings(ctx context.Context, page, size int) (*service.OpsBillingLedgerPage, error) {
@@ -40,12 +46,13 @@ func (r *opsRepository) ListBillingCenterRecordingGaps(ctx context.Context, page
 		Items: []service.OpsBillingRecordingGap{}, Page: page, PageSize: size,
 	}
 	if err := r.db.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM ops_billing_recording_gaps").Scan(&out.Total); err != nil {
+		"SELECT COUNT(*) FROM ops_billing_recording_gaps WHERE "+billingGapHistoryWhereSQL).Scan(&out.Total); err != nil {
 		return nil, err
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT instance_id,missed_count,acknowledged_count,
-		first_missed_at,last_missed_at FROM ops_billing_recording_gaps
-		ORDER BY (missed_count > acknowledged_count) DESC,last_missed_at DESC,instance_id
+		first_missed_at,last_missed_at,`+billingCoverageUnknownSQL+` AS coverage_unknown
+        FROM ops_billing_recording_gaps WHERE `+billingGapHistoryWhereSQL+`
+		ORDER BY (missed_count > acknowledged_count OR (`+billingCoverageUnknownSQL+`)) DESC,last_missed_at DESC,instance_id
 		LIMIT $1 OFFSET $2`, size, (page-1)*size)
 	if err != nil {
 		return nil, err
@@ -54,7 +61,7 @@ func (r *opsRepository) ListBillingCenterRecordingGaps(ctx context.Context, page
 	for rows.Next() {
 		var item service.OpsBillingRecordingGap
 		if err := rows.Scan(&item.InstanceID, &item.MissedCount, &item.AcknowledgedCount,
-			&item.FirstMissedAt, &item.LastMissedAt); err != nil {
+			&item.FirstMissedAt, &item.LastMissedAt, &item.CoverageUnknown); err != nil {
 			return nil, err
 		}
 		out.Items = append(out.Items, item)

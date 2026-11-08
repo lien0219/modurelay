@@ -14,6 +14,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/user"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/billingpool"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/stretchr/testify/require"
 )
@@ -23,9 +24,14 @@ func TestReadReplicaKeepsBillingAndQuotaReadsOnPrimary(t *testing.T) {
 	require.NoError(t, err)
 	replica, rm, err := sqlmock.New()
 	require.NoError(t, err)
+	background, bm, err := sqlmock.New()
+	require.NoError(t, err)
+	closeBackground, err := billingpool.Register(primary, background)
+	require.NoError(t, err)
 	driver := &primaryWithReadReplicaDriver{
-		Driver:    entsql.OpenDB(dialect.Postgres, primary),
-		reporting: &reportingQueryer{primary: primary, replica: replica},
+		Driver:           entsql.OpenDB(dialect.Postgres, primary),
+		reporting:        &reportingQueryer{primary: primary, replica: replica},
+		closeBillingPool: closeBackground,
 	}
 	client := dbent.NewClient(dbent.Driver(driver))
 	defer func() { _ = client.Close() }()
@@ -50,19 +56,19 @@ func TestReadReplicaKeepsBillingAndQuotaReadsOnPrimary(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 10, stats.Requests)
 
-	pm.ExpectQuery(`WITH gap AS`).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(10))
+	// Independent observation uses the bounded writer pool. The monetary claim
+	// retains immutable observation metadata in the primary transaction.
+	bm.ExpectQuery(`WITH gap AS`).
+		WithArgs("request-1", int64(9), sqlmock.AnyArg(), "usage", int64(42), sqlmock.AnyArg(), true, sqlmock.AnyArg(), int64(0), sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(10))
 	pm.ExpectBegin()
-	pm.ExpectExec(`SAVEPOINT billing_observation`).WillReturnResult(sqlmock.NewResult(0, 0))
-	pm.ExpectExec(`SELECT set_config`).WithArgs("10").WillReturnResult(sqlmock.NewResult(0, 0))
-	pm.ExpectExec(`RELEASE SAVEPOINT billing_observation`).WillReturnResult(sqlmock.NewResult(0, 0))
-	pm.ExpectQuery(`INSERT INTO usage_billing_dedup`).WithArgs("request-1", int64(9), sqlmock.AnyArg()).
+	pm.ExpectQuery(`INSERT INTO usage_billing_dedup`).WithArgs("request-1", int64(9), sqlmock.AnyArg(), sqlmock.AnyArg(), "usage", int64(42)).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
 	pm.ExpectQuery(`(?s)SELECT request_fingerprint.*FROM usage_billing_dedup_archive`).WithArgs("request-1", int64(9)).
 		WillReturnRows(sqlmock.NewRows([]string{"request_fingerprint"}))
 	pm.ExpectQuery(conditionalBalanceDeductSQL).WithArgs(1.0, int64(42)).
 		WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(9.0))
 	pm.ExpectCommit()
-	pm.ExpectExec(`WITH changed AS`).WithArgs(int64(10), "committed", "").WillReturnResult(sqlmock.NewResult(0, 1))
 	result, err := NewUsageBillingRepository(client, injected).Apply(ctx, &service.UsageBillingCommand{
 		RequestID: "request-1", APIKeyID: 9, UserID: 42, BalanceCost: 1,
 	})
@@ -76,8 +82,16 @@ func TestReadReplicaKeepsBillingAndQuotaReadsOnPrimary(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"date", "requests", "input_tokens", "output_tokens", "cache_creation_tokens", "cache_read_tokens", "total_tokens", "cost", "actual_cost"}))
 	_, err = usage.GetUserUsageTrendByUserID(ctx, 42, start, end, "hour")
 	require.NoError(t, err)
+	bm.ExpectExec(`INSERT INTO ops_billing_recording_gaps`).WithArgs(sqlmock.AnyArg(), true).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	NewOpsRepository(injected).(*opsRepository).CloseBillingObservations(ctx)
+	bm.ExpectClose()
+	rm.ExpectClose()
+	pm.ExpectClose()
+	require.NoError(t, client.Close())
 	require.NoError(t, pm.ExpectationsWereMet())
 	require.NoError(t, rm.ExpectationsWereMet())
+	require.NoError(t, bm.ExpectationsWereMet())
 }
 
 func TestReportingQueryerFallsBackAndBacksOff(t *testing.T) {
