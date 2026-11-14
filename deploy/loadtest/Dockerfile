@@ -1,4 +1,4 @@
-ARG GO_IMAGE=golang:1.26.2-alpine
+ARG GO_IMAGE=golang:1.27.4-alpine
 FROM ${GO_IMAGE} AS build
 WORKDIR /src
 COPY go.mod ./

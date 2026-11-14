@@ -26,6 +26,8 @@ describe("groupsOpenAIFast", () => {
       title: expect.any(String),
       force: expect.any(String),
       hint: expect.stringContaining("service_tier=priority"),
+      forceBilling: "强制 Fast 计费",
+      forceBillingHint: expect.stringContaining("忽略上游返回的档位"),
       free: expect.any(String),
       freeHint: expect.stringContaining("Standard"),
     });
@@ -33,6 +35,8 @@ describe("groupsOpenAIFast", () => {
       title: expect.any(String),
       force: expect.any(String),
       hint: expect.stringContaining("service_tier=priority"),
+      forceBilling: "Force Fast billing",
+      forceBillingHint: expect.stringContaining("regardless of the upstream response tier"),
       free: expect.any(String),
       freeHint: expect.stringContaining("Standard"),
     });

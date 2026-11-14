@@ -4,8 +4,8 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,50 +15,103 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func newRefreshTokenCacheForTest(t *testing.T) *refreshTokenCache {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	return &refreshTokenCache{rdb: rdb}
+}
+
+type consumeResult struct {
+	data *service.RefreshTokenData
+	err  error
+}
+
+// 同一个 refresh token 被并发消费时，只能有一个调用成功。
+func TestRefreshTokenCacheConsumeIsAtomic(t *testing.T) {
+	cache := newRefreshTokenCacheForTest(t)
+	ctx := context.Background()
+
+	require.NoError(t, cache.StoreRefreshToken(ctx, "hash-1", &service.RefreshTokenData{
+		UserID:   7,
+		FamilyID: "family-1",
+	}, time.Minute))
+
+	const workers = 16
+	results := make(chan consumeResult, workers)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			data, err := cache.ConsumeRefreshToken(ctx, "hash-1")
+			results <- consumeResult{data: data, err: err}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+
+	successes, notFound := 0, 0
+	for result := range results {
+		switch {
+		case result.err == nil:
+			successes++
+			require.Equal(t, int64(7), result.data.UserID)
+		case errors.Is(result.err, service.ErrRefreshTokenNotFound):
+			notFound++
+		default:
+			t.Fatalf("unexpected consume error: %v", result.err)
+		}
+	}
+	require.Equal(t, 1, successes)
+	require.Equal(t, workers-1, notFound)
+
+	_, err := cache.GetRefreshToken(ctx, "hash-1")
+	require.ErrorIs(t, err, service.ErrRefreshTokenNotFound)
+}
+
+// Keep the local metadata round-trip guard alongside upstream's 16-worker race.
 func TestRefreshTokenCacheConsumeRefreshTokenAllowsOneConcurrentWinner(t *testing.T) {
 	t.Parallel()
-
-	server := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { require.NoError(t, client.Close()) })
-
-	cache := &refreshTokenCache{rdb: client}
+	cache := newRefreshTokenCacheForTest(t)
 	ctx := context.Background()
 	const tokenHash = "concurrent-token"
-	require.NoError(t, cache.StoreRefreshToken(ctx, tokenHash, &service.RefreshTokenData{
-		UserID:    42,
-		FamilyID:  "family-1",
-		CreatedAt: time.Now(),
-		ExpiresAt: time.Now().Add(time.Hour),
-	}, time.Hour))
-
-	var winners atomic.Int32
-	var wg sync.WaitGroup
-	errs := make(chan error, 2)
+	data := &service.RefreshTokenData{
+		UserID: 42, TokenVersion: 7, FamilyID: "family-1", BindingHash: "session-binding",
+		CreatedAt: time.Now().UTC().Truncate(time.Second),
+		ExpiresAt: time.Now().UTC().Add(time.Hour).Truncate(time.Second),
+	}
+	require.NoError(t, cache.StoreRefreshToken(ctx, tokenHash, data, time.Hour))
 	start := make(chan struct{})
+	results := make(chan consumeResult, 2)
+	var wg sync.WaitGroup
 	for range 2 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			<-start
 			consumed, err := cache.ConsumeRefreshToken(ctx, tokenHash)
-			if err != nil {
-				errs <- err
-				return
-			}
-			if consumed {
-				winners.Add(1)
-			}
+			results <- consumeResult{data: consumed, err: err}
 		}()
 	}
 	close(start)
 	wg.Wait()
-	close(errs)
-
-	for err := range errs {
-		require.NoError(t, err)
+	close(results)
+	winners := 0
+	for result := range results {
+		if errors.Is(result.err, service.ErrRefreshTokenNotFound) {
+			require.Nil(t, result.data)
+			continue
+		}
+		require.NoError(t, result.err)
+		require.Equal(t, data, result.data)
+		winners++
 	}
-	require.Equal(t, int32(1), winners.Load())
+	require.Equal(t, 1, winners)
 	_, err := cache.GetRefreshToken(ctx, tokenHash)
 	require.ErrorIs(t, err, service.ErrRefreshTokenNotFound)
 }

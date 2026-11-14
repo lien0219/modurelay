@@ -50,6 +50,7 @@ backend/.tmp-go-cache*/
 .corepack/
 third_party/infinite-canvas/web/node_modules/
 third_party/infinite-canvas/web/.tmp-bun-cache/
+third_party/infinite-canvas/web/test-results/
 
 # ===================
 # Node.js / Vue 前端
@@ -146,6 +147,8 @@ backend/.installed
 tests
 !deploy/tests/
 !deploy/tests/**
+!third_party/infinite-canvas/web/tests/
+!third_party/infinite-canvas/web/tests/**
 CLAUDE.md
 .claude
 scripts
@@ -178,6 +181,7 @@ docs/*
 !docs/BRANCHING.md
 !docs/UI_REFACTOR_PLAN.md
 !docs/ASYNC_IMAGE_TASKS.md
+!docs/OPENAI_IMAGES_CODEX.md
 !docs/BATCH_IMAGE_MVP.md
 !docs/COMPOSITE_GROUPS.md
 !docs/PLUGIN_DEVELOPMENT.md

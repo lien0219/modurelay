@@ -738,6 +738,20 @@ func (_c *GroupCreate) SetNillableForceOpenaiFast(v *bool) *GroupCreate {
 	return _c
 }
 
+// SetForceOpenaiFastBilling sets the "force_openai_fast_billing" field.
+func (_c *GroupCreate) SetForceOpenaiFastBilling(v bool) *GroupCreate {
+	_c.mutation.SetForceOpenaiFastBilling(v)
+	return _c
+}
+
+// SetNillableForceOpenaiFastBilling sets the "force_openai_fast_billing" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableForceOpenaiFastBilling(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetForceOpenaiFastBilling(*v)
+	}
+	return _c
+}
+
 // SetFreeOpenaiFast sets the "free_openai_fast" field.
 func (_c *GroupCreate) SetFreeOpenaiFast(v bool) *GroupCreate {
 	_c.mutation.SetFreeOpenaiFast(v)
@@ -1183,6 +1197,10 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultForceOpenaiFast
 		_c.mutation.SetForceOpenaiFast(v)
 	}
+	if _, ok := _c.mutation.ForceOpenaiFastBilling(); !ok {
+		v := group.DefaultForceOpenaiFastBilling
+		_c.mutation.SetForceOpenaiFastBilling(v)
+	}
 	if _, ok := _c.mutation.FreeOpenaiFast(); !ok {
 		v := group.DefaultFreeOpenaiFast
 		_c.mutation.SetFreeOpenaiFast(v)
@@ -1394,6 +1412,9 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.ForceOpenaiFast(); !ok {
 		return &ValidationError{Name: "force_openai_fast", err: errors.New(`ent: missing required field "Group.force_openai_fast"`)}
+	}
+	if _, ok := _c.mutation.ForceOpenaiFastBilling(); !ok {
+		return &ValidationError{Name: "force_openai_fast_billing", err: errors.New(`ent: missing required field "Group.force_openai_fast_billing"`)}
 	}
 	if _, ok := _c.mutation.FreeOpenaiFast(); !ok {
 		return &ValidationError{Name: "free_openai_fast", err: errors.New(`ent: missing required field "Group.free_openai_fast"`)}
@@ -1694,6 +1715,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ForceOpenaiFast(); ok {
 		_spec.SetField(group.FieldForceOpenaiFast, field.TypeBool, value)
 		_node.ForceOpenaiFast = value
+	}
+	if value, ok := _c.mutation.ForceOpenaiFastBilling(); ok {
+		_spec.SetField(group.FieldForceOpenaiFastBilling, field.TypeBool, value)
+		_node.ForceOpenaiFastBilling = value
 	}
 	if value, ok := _c.mutation.FreeOpenaiFast(); ok {
 		_spec.SetField(group.FieldFreeOpenaiFast, field.TypeBool, value)
@@ -2798,6 +2823,18 @@ func (u *GroupUpsert) SetForceOpenaiFast(v bool) *GroupUpsert {
 // UpdateForceOpenaiFast sets the "force_openai_fast" field to the value that was provided on create.
 func (u *GroupUpsert) UpdateForceOpenaiFast() *GroupUpsert {
 	u.SetExcluded(group.FieldForceOpenaiFast)
+	return u
+}
+
+// SetForceOpenaiFastBilling sets the "force_openai_fast_billing" field.
+func (u *GroupUpsert) SetForceOpenaiFastBilling(v bool) *GroupUpsert {
+	u.Set(group.FieldForceOpenaiFastBilling, v)
+	return u
+}
+
+// UpdateForceOpenaiFastBilling sets the "force_openai_fast_billing" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateForceOpenaiFastBilling() *GroupUpsert {
+	u.SetExcluded(group.FieldForceOpenaiFastBilling)
 	return u
 }
 
@@ -4075,6 +4112,20 @@ func (u *GroupUpsertOne) SetForceOpenaiFast(v bool) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateForceOpenaiFast() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateForceOpenaiFast()
+	})
+}
+
+// SetForceOpenaiFastBilling sets the "force_openai_fast_billing" field.
+func (u *GroupUpsertOne) SetForceOpenaiFastBilling(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetForceOpenaiFastBilling(v)
+	})
+}
+
+// UpdateForceOpenaiFastBilling sets the "force_openai_fast_billing" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateForceOpenaiFastBilling() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateForceOpenaiFastBilling()
 	})
 }
 
@@ -5549,6 +5600,20 @@ func (u *GroupUpsertBulk) SetForceOpenaiFast(v bool) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateForceOpenaiFast() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateForceOpenaiFast()
+	})
+}
+
+// SetForceOpenaiFastBilling sets the "force_openai_fast_billing" field.
+func (u *GroupUpsertBulk) SetForceOpenaiFastBilling(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetForceOpenaiFastBilling(v)
+	})
+}
+
+// UpdateForceOpenaiFastBilling sets the "force_openai_fast_billing" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateForceOpenaiFastBilling() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateForceOpenaiFastBilling()
 	})
 }
 

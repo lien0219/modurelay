@@ -1905,20 +1905,19 @@ func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string)
 		}
 	}
 
-	// Token rotation must be single-use even when refresh requests overlap.
-	consumer, ok := s.refreshTokenCache.(RefreshTokenConsumer)
-	if !ok {
-		logger.LegacyPrintf("service.auth", "[Auth] Refresh token cache does not support atomic consumption")
-		return nil, ErrServiceUnavailable
-	}
-	consumed, err := consumer.ConsumeRefreshToken(ctx, tokenHash)
+	// Atomically consume the validated token so concurrent rotations have one winner.
+	consumed, err := s.refreshTokenCache.ConsumeRefreshToken(ctx, tokenHash)
 	if err != nil {
+		if errors.Is(err, ErrRefreshTokenNotFound) {
+			logger.LegacyPrintf("service.auth", "[Auth] Refresh token already consumed, possible reuse attack")
+			return nil, ErrRefreshTokenReused
+		}
 		logger.LegacyPrintf("service.auth", "[Auth] Failed to consume old refresh token: %v", err)
 		return nil, ErrServiceUnavailable
 	}
-	if !consumed {
-		logger.LegacyPrintf("service.auth", "[Auth] Refresh token was already consumed, possible reuse attack")
-		return nil, ErrRefreshTokenReused
+	if consumed == nil {
+		logger.LegacyPrintf("service.auth", "[Auth] Refresh token cache returned no consumed token")
+		return nil, ErrServiceUnavailable
 	}
 
 	// 生成新的Token对，保持同一个家族ID

@@ -6,7 +6,7 @@
 
 ## 构建与最小真实请求
 
-从仓库根目录进入独立模块；它不使用 `backend/go.mod`，也不下载 Go 第三方依赖。需要 Go 1.23 或更新版本。
+从仓库根目录进入独立模块；它不使用 `backend/go.mod`，也不下载 Go 第三方依赖。需要 Go 1.27.4 或更新版本。
 
 ```powershell
 Set-Location D:\project\modurelay\deploy\loadtest
@@ -140,7 +140,7 @@ SSE 的 role、空 content、注释、keepalive、metadata、usage、reasoning�
 可选 Kubernetes Indexed Job 使用同一发生器镜像，镜像只用于测试，不改变网关镜像或部署角色：
 
 ```powershell
-docker build --build-arg GO_IMAGE=golang:1.26.2-alpine -t modurelay-capacity-loadtest:local .
+docker build --build-arg GO_IMAGE=golang:1.27.4-alpine -t modurelay-capacity-loadtest:local .
 # 多架构构建由实际 builder 指定 --platform；本地交付未执行镜像构建。
 # 编辑 job.example.yaml 的所有 REPLACE_*、镜像地址、网关地址与现有 Secret 引用。
 kubectl apply -f job.example.yaml
