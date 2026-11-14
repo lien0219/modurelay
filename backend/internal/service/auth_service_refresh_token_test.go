@@ -16,19 +16,10 @@ type refreshTokenConsumeCacheStub struct {
 	refreshTokenCacheStub
 	data         *RefreshTokenData
 	consume      bool
+	consumeNil   bool
 	consumeErr   error
 	consumeCalls int
 	storeCalls   int
-}
-
-type nonAtomicRefreshTokenCacheStub struct {
-	refreshTokenCacheStub
-	data *RefreshTokenData
-}
-
-func (s *nonAtomicRefreshTokenCacheStub) GetRefreshToken(context.Context, string) (*RefreshTokenData, error) {
-	cloned := *s.data
-	return &cloned, nil
 }
 
 func (s *refreshTokenConsumeCacheStub) GetRefreshToken(context.Context, string) (*RefreshTokenData, error) {
@@ -39,9 +30,19 @@ func (s *refreshTokenConsumeCacheStub) GetRefreshToken(context.Context, string) 
 	return &cloned, nil
 }
 
-func (s *refreshTokenConsumeCacheStub) ConsumeRefreshToken(context.Context, string) (bool, error) {
+func (s *refreshTokenConsumeCacheStub) ConsumeRefreshToken(context.Context, string) (*RefreshTokenData, error) {
 	s.consumeCalls++
-	return s.consume, s.consumeErr
+	if s.consumeErr != nil {
+		return nil, s.consumeErr
+	}
+	if !s.consume {
+		return nil, ErrRefreshTokenNotFound
+	}
+	if s.consumeNil {
+		return nil, nil
+	}
+	cloned := *s.data
+	return &cloned, nil
 }
 
 func (s *refreshTokenConsumeCacheStub) StoreRefreshToken(context.Context, string, *RefreshTokenData, time.Duration) error {
@@ -104,14 +105,16 @@ func TestRefreshTokenPairFailsClosedWhenConsumptionFails(t *testing.T) {
 	require.Zero(t, cache.storeCalls)
 }
 
-func TestRefreshTokenPairFailsClosedWithoutAtomicConsumer(t *testing.T) {
-	cache := &nonAtomicRefreshTokenCacheStub{data: validRefreshTokenData()}
+func TestRefreshTokenPairFailsClosedWithoutConsumedData(t *testing.T) {
+	cache := &refreshTokenConsumeCacheStub{data: validRefreshTokenData(), consume: true, consumeNil: true}
 	svc := newRefreshTokenConsumeAuthService(cache)
 
 	result, err := svc.RefreshTokenPair(context.Background(), "rt_non-atomic-cache")
 
 	require.Nil(t, result)
 	require.ErrorIs(t, err, ErrServiceUnavailable)
+	require.Equal(t, 1, cache.consumeCalls)
+	require.Zero(t, cache.storeCalls)
 }
 
 func TestRefreshTokenPairRotatesAfterAtomicConsumption(t *testing.T) {

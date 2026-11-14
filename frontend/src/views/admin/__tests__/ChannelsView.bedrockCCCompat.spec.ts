@@ -39,7 +39,7 @@ function channelFixture(value: unknown): Channel {
     model_pricing: [{
       platform: 'anthropic', models: ['claude-opus-4-6'], billing_mode: 'token',
       input_price: 0.000003, output_price: 0.000015, cache_write_price: null,
-      cache_write_1h_price: null, cache_read_price: null, fast_multiplier: null,
+      cache_write_1h_price: null, cache_write_12h_price: null, cache_read_price: null, fast_multiplier: null,
       flex_multiplier: null, reasoning_effort_multipliers: null,
       image_input_price: null, image_output_price: null, per_request_price: null,
       intervals: [], time_pricing: null

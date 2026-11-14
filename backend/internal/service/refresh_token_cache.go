@@ -44,6 +44,11 @@ type RefreshTokenCache interface {
 	// 用于Token轮转时使旧Token失效
 	DeleteRefreshToken(ctx context.Context, tokenHash string) error
 
+	// ConsumeRefreshToken 原子地读取并删除 Refresh Token。
+	// 并发轮转时只有一个调用能成功，其余返回 ErrRefreshTokenNotFound，
+	// 用于避免同一个 Refresh Token 被重复兑换（double-spend）。
+	ConsumeRefreshToken(ctx context.Context, tokenHash string) (*RefreshTokenData, error)
+
 	// DeleteUserRefreshTokens 删除用户的所有Refresh Token
 	// 用于密码更改或用户主动登出所有设备
 	DeleteUserRefreshTokens(ctx context.Context, userID int64) error
@@ -71,11 +76,4 @@ type RefreshTokenCache interface {
 	// IsTokenInFamily 检查Token是否属于指定家族
 	// 用于验证Token家族关系
 	IsTokenInFamily(ctx context.Context, familyID string, tokenHash string) (bool, error)
-}
-
-// RefreshTokenConsumer atomically invalidates a refresh token and reports
-// whether this caller consumed it. Implementations must return false when the
-// token no longer exists so concurrent refresh attempts cannot both succeed.
-type RefreshTokenConsumer interface {
-	ConsumeRefreshToken(ctx context.Context, tokenHash string) (bool, error)
 }
