@@ -193,11 +193,7 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
     try {
         let response: ApiVideoResponse;
         if (transport === "xai-json") {
-            response = await postVideoJSON(
-                config,
-                await buildXaiVideoPayload(config, upstreamModel, prompt, references, mode),
-                options,
-            );
+            response = await postVideoJSON(config, await buildXaiVideoPayload(config, upstreamModel, prompt, references, mode), options);
         } else if (transport === "compatible-json") {
             try {
                 const payload = shouldUseAistarsLabVideoContract(requestProfile, config, upstreamModel)
@@ -213,11 +209,7 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
                 response = await postVideoMultipart(config, upstreamModel, prompt, references, mode, options);
             } catch (error) {
                 if (!isVideoTransportNegotiationError(error)) throw error;
-                response = await postVideoJSON(
-                    config,
-                    await buildCompatibleVideoPayload(config, upstreamModel, prompt, references, mode, options),
-                    options,
-                );
+                response = await postVideoJSON(config, await buildCompatibleVideoPayload(config, upstreamModel, prompt, references, mode, options), options);
             }
         }
 
@@ -239,40 +231,40 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
 }
 
 async function postVideoJSON(config: AiConfig, body: Record<string, unknown>, options?: RequestOptions) {
-    return (
-        await providerAxios.post<ApiVideoResponse>(
-            aiApiUrl(config, "/videos"),
-            body,
-            { headers: aiHeaders(config, "application/json"), signal: options?.signal },
-        )
-    ).data;
+    return (await providerAxios.post<ApiVideoResponse>(aiApiUrl(config, "/videos"), body, { headers: aiHeaders(config, "application/json"), signal: options?.signal })).data;
 }
 
-async function postVideoMultipart(
-    config: AiConfig,
-    model: string,
-    prompt: string,
-    references: ReferenceImage[],
-    mode: "frames" | "reference",
-    options?: VideoMediaOptions,
-) {
+async function postVideoMultipart(config: AiConfig, model: string, prompt: string, references: ReferenceImage[], mode: "frames" | "reference", options?: VideoMediaOptions) {
     const images = await Promise.all(references.map(async (image) => dataUrlToFile({ ...image, dataUrl: await imageToDataUrl(image) })));
     const videos = await Promise.all((options?.videos || []).map((video) => referenceMediaToFile(video, "ref.mp4", "invalidReferenceVideo", options)));
     const audios = await Promise.all((options?.audios || []).map((audio) => referenceMediaToFile(audio, "ref.mp3", "invalidReferenceAudio", options)));
+    const ratio = inferVideoRatio(config.size || "16:9");
     const body = new FormData();
     body.append("model", model);
     body.append("prompt", prompt);
     body.append("seconds", normalizeVideoSeconds(config.videoSeconds));
     body.append("size", normalizeVideoSize(config.size, config.vquality) || "1280x720");
+    if (ratio && ratio !== "auto") {
+        body.append("ratio", ratio);
+    }
     body.append("resolution_name", normalizeVideoResolution(config.vquality));
     body.append("generate_audio", String(boolConfig(config.videoGenerateAudio, true)));
     body.append("watermark", String(boolConfig(config.videoWatermark, false)));
     body.append("mode", mode);
     if (mode === "frames") {
-        if (images[0]) body.append("first_frame", images[0], "first.png");
-        if (images[1]) body.append("last_frame", images[1], "last.png");
+        if (images[0]) {
+            body.append("first_frame", images[0], "first.png");
+            body.append("images", images[0], "first.png");
+        }
+        if (images[1]) {
+            body.append("last_frame", images[1], "last.png");
+            body.append("images", images[1], "last.png");
+        }
     } else {
-        images.forEach((file) => body.append("image[]", file, "ref.png"));
+        images.forEach((file, idx) => {
+            body.append("image[]", file, `ref_${idx + 1}.png`);
+            body.append("images", file, `ref_${idx + 1}.png`);
+        });
     }
     videos.forEach((file) => body.append("video[]", file));
     audios.forEach((file) => body.append("audio[]", file));
@@ -300,14 +292,7 @@ function shouldUseAistarsLabVideoContract(profile: ModelRequestProfile, config: 
     return /(^|\.)aistarslab\.com(?:\/|$)/.test(baseUrl.replace(/^https?:\/\//, ""));
 }
 
-async function buildAistarsLabVideoPayload(
-    config: AiConfig,
-    model: string,
-    prompt: string,
-    references: ReferenceImage[],
-    mode: "frames" | "reference",
-    options?: VideoMediaOptions,
-): Promise<Record<string, unknown>> {
+async function buildAistarsLabVideoPayload(config: AiConfig, model: string, prompt: string, references: ReferenceImage[], mode: "frames" | "reference", options?: VideoMediaOptions): Promise<Record<string, unknown>> {
     const images = await Promise.all(references.map((image) => imageToDataUrl(image)));
     const videos: string[] = [];
     const audios: string[] = [];
@@ -349,14 +334,7 @@ async function buildAistarsLabVideoPayload(
     };
 }
 
-async function buildCompatibleVideoPayload(
-    config: AiConfig,
-    model: string,
-    prompt: string,
-    references: ReferenceImage[],
-    mode: "frames" | "reference",
-    options?: VideoMediaOptions,
-): Promise<Record<string, unknown>> {
+async function buildCompatibleVideoPayload(config: AiConfig, model: string, prompt: string, references: ReferenceImage[], mode: "frames" | "reference", options?: VideoMediaOptions): Promise<Record<string, unknown>> {
     const imageDataUrls = await Promise.all(references.map((image) => imageToDataUrl(image)));
     const media: Array<{ type: "first_frame" | "last_frame" | "reference_image" | "reference_video" | "reference_audio"; url: string }> = [];
 
@@ -389,13 +367,7 @@ async function buildCompatibleVideoPayload(
     };
 }
 
-async function buildXaiVideoPayload(
-    config: AiConfig,
-    model: string,
-    prompt: string,
-    references: ReferenceImage[],
-    mode: "frames" | "reference",
-): Promise<Record<string, unknown>> {
+async function buildXaiVideoPayload(config: AiConfig, model: string, prompt: string, references: ReferenceImage[], mode: "frames" | "reference"): Promise<Record<string, unknown>> {
     const images = await Promise.all(references.map((image) => imageToDataUrl(image)));
     const payload: Record<string, unknown> = {
         model,
@@ -420,17 +392,7 @@ function isVideoTransportNegotiationError(error: unknown) {
     if (status === 415) return true;
     if (status !== 400 && status !== 422) return false;
     const message = readApiErrorMessage(error.response?.data).toLowerCase();
-    return [
-        "content-type",
-        "content type",
-        "multipart",
-        "form-data",
-        "application/json",
-        "json body",
-        "request body",
-        "body format",
-        "media type",
-    ].some((hint) => message.includes(hint));
+    return ["content-type", "content type", "multipart", "form-data", "application/json", "json body", "request body", "body format", "media type"].some((hint) => message.includes(hint));
 }
 
 async function pollOpenAIVideoTask(config: AiConfig, task: VideoGenerationTask, options?: RequestOptions): Promise<VideoGenerationTaskState> {
@@ -667,9 +629,7 @@ function nestedVideoStatus(value: unknown, depth: number): string {
 }
 
 function videoResultUrl(payload: VideoResponse) {
-    const direct = [payload.video_url, payload.result_url, payload.url, payload.content?.video_url, payload.content?.url].find(
-        (url) => typeof url === "string" && isVideoUrlCandidate(url),
-    );
+    const direct = [payload.video_url, payload.result_url, payload.url, payload.content?.video_url, payload.content?.url].find((url) => typeof url === "string" && isVideoUrlCandidate(url));
     if (direct) return direct;
     return nestedVideoResultUrl(payload, 0);
 }
@@ -716,14 +676,16 @@ function readApiErrorMessage(value: unknown): string {
     const payload = value as { msg?: unknown; message?: unknown; error?: unknown; detail?: unknown; data?: unknown; result?: unknown; output?: unknown };
     // error may be a string or an object containing a message.
     const errorMsg = typeof payload.error === "string" ? payload.error : (payload.error as { message?: unknown })?.message;
-    return readApiErrorMessage(payload.msg) ||
+    return (
+        readApiErrorMessage(payload.msg) ||
         readApiErrorMessage(payload.message) ||
         readApiErrorMessage(errorMsg) ||
         readApiErrorMessage(payload.detail) ||
         readApiErrorMessage(payload.data) ||
         readApiErrorMessage(payload.result) ||
         readApiErrorMessage(payload.output) ||
-        "";
+        ""
+    );
 }
 
 function abortVideoRequest() {
@@ -772,11 +734,7 @@ function isPublicMediaUrl(value: string) {
 
 function isVideoUrlCandidate(value: string) {
     const candidate = value.trim();
-    return isPublicMediaUrl(candidate) ||
-        /^data:video\//i.test(candidate) ||
-        /^blob:/i.test(candidate) ||
-        /\.mp4(\?|#|$)/i.test(candidate) ||
-        /^\.{0,2}\//.test(candidate);
+    return isPublicMediaUrl(candidate) || /^data:video\//i.test(candidate) || /^blob:/i.test(candidate) || /\.mp4(\?|#|$)/i.test(candidate) || /^\.{0,2}\//.test(candidate);
 }
 
 function resolveVideoResultUrl(config: AiConfig, value: string) {

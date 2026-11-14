@@ -1,11 +1,17 @@
 # ModuRelay Integration
 
-This directory vendors the complete source tree of
+This directory vendors the source tree of
 [`basketikun/infinite-canvas`](https://github.com/basketikun/infinite-canvas)
-at commit `d213a74614e0e4bd8a26383d1e1e907249e9c61b`.
+at commit `9cd3deacbcc598361807afc16c059a80dd18b6f9`
+(official v0.20.0 plus subsequent main-branch documentation updates),
+updated from `d213a74614e0e4bd8a26383d1e1e907249e9c61b` (v0.18.0).
 
 The upstream project is licensed under the MIT License. Its original
 [`LICENSE`](LICENSE) and copyright notice are retained unchanged.
+
+The upstream README sponsorship advertisements and their eight dedicated
+artwork files are omitted from this vendored copy. Application assets and
+the original project attribution remain in place.
 
 ModuRelay-specific changes are intentionally limited to the web application:
 
@@ -28,7 +34,26 @@ ModuRelay-specific changes are intentionally limited to the web application:
 - hand off navigation between the Vue console and React canvas through a
   text-free, reduced-motion-aware frosted-glass double-door transition;
 - use the Ant Design 6 `Modal.styles.container` slot required by the locked
-  dependency version so the vendored source passes TypeScript validation.
+  dependency version so the vendored source passes TypeScript validation;
+- preserve provider-specific JSON image/video profiles, controlled format
+  fallback, cancellation, persisted video task recovery, shared-media cleanup,
+  original-image export, and page lazy loading;
+- apply the upstream ten-minute image timeout to local JSON image-edit
+  profiles too, without automatically resubmitting a timed-out generation;
+- keep the new image/text actions visible on keyboard focus and touch devices,
+  and constrain the counter-scaled node panel to the viewport width.
+
+The upstream pnpm metadata is retained with its source. ModuRelay continues
+to install and build this application using the existing `web/bun.lock` and
+Bun CI workflow; this synchronization does not upgrade its locked dependencies.
+`bun run test` scopes unit discovery to `web/tests`; browser regressions run
+separately with Playwright so Bun does not load the existing E2E specifications.
+
+Local validation covers 22 unit regressions, 17 Chromium browser checks,
+TypeScript, changed-file formatting, the `/infinite-canvas/` production build,
+and the Vue integration checks. API regressions use simulated provider
+responses. Live paid-provider requests, WebDAV synchronization, and production
+deployment remain separate acceptance checks.
 
 Infinite Canvas projects, assets, and API configuration remain browser-local
 unless the upstream application explicitly synchronizes them. This

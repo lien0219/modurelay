@@ -99,6 +99,9 @@ jobs:
       - name: Infinite Canvas typecheck
         working-directory: third_party/infinite-canvas/web
         run: bun run typecheck
+      - name: Infinite Canvas unit regressions
+        working-directory: third_party/infinite-canvas/web
+        run: bun test ./tests
       - name: Infinite Canvas production build
         working-directory: third_party/infinite-canvas/web
         env:

@@ -10,6 +10,7 @@ import { compactGenerationStorage } from "@/services/generation-history";
 const storeLabelKeys: Record<string, string> = {
     app_state: "appState",
     image_files: "images",
+    image_previews: "imagePreviews",
     media_files: "media",
     image_generation_logs: "imageLogs",
     video_generation_logs: "videoLogs",
@@ -56,7 +57,7 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
     }, [message, refresh, t]);
 
     const indexedDbBytes = usage?.contentBytes ?? 0;
-    const percent = usage ? Math.min(100, (usage.usage / usage.quota) * 100) : 0;
+    const percent = usage?.quota ? Math.min(100, (usage.usage / usage.quota) * 100) : 0;
 
     return (
         <div className="space-y-3">
@@ -80,22 +81,33 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
                 </div>
                 {error ? <Alert className="mt-4" type="error" showIcon message={t("config.localStorage.readFailed")} description={error} /> : null}
                 {!usage && loading ? (
-                    <div className="flex min-h-48 items-center justify-center"><Spin /></div>
+                    <div className="flex min-h-48 items-center justify-center">
+                        <Spin />
+                    </div>
                 ) : usage ? (
                     <>
                         <div className="mt-4 grid gap-3 sm:grid-cols-3">
                             <StorageMetric icon={<Database className="size-4" />} label={t("config.localStorage.indexedDbUsage")} value={formatStorageBytes(indexedDbBytes)} hint={t("config.localStorage.contentEstimate")} />
                             <StorageMetric icon={<HardDrive className="size-4" />} label={t("config.localStorage.siteUsage")} value={formatStorageBytes(usage.usage)} hint={t("config.localStorage.siteUsageHint")} />
-                            <StorageMetric icon={<Layers3 className="size-4" />} label={t("config.localStorage.quota")} value={formatStorageBytes(usage.quota)} hint={t("config.localStorage.quotaHint")} />
+                            <StorageMetric
+                                icon={<Layers3 className="size-4" />}
+                                label={t("config.localStorage.quota")}
+                                value={formatStorageBytes(usage.quota)}
+                                hint={usage.quota ? t("config.localStorage.quotaHint") : t("config.localStorage.quotaUnavailable")}
+                            />
                         </div>
-                        {percent >= 80 ? <Alert className="mt-4" type={percent >= 92 ? "error" : "warning"} showIcon message={t(percent >= 92 ? "config.localStorage.criticalWarning" : "config.localStorage.warning", { percent: Math.round(percent) })} /> : null}
-                        <div className="mt-4">
-                            <div className="mb-1 flex justify-between text-xs text-stone-500">
-                                <span>{t("config.localStorage.quotaProgress")}</span>
-                                <span className="tabular-nums">{percent.toFixed(2)}%</span>
+                        {percent >= 80 ? (
+                            <Alert className="mt-4" type={percent >= 92 ? "error" : "warning"} showIcon message={t(percent >= 92 ? "config.localStorage.criticalWarning" : "config.localStorage.warning", { percent: Math.round(percent) })} />
+                        ) : null}
+                        {usage.quota ? (
+                            <div className="mt-4">
+                                <div className="mb-1 flex justify-between text-xs text-stone-500">
+                                    <span>{t("config.localStorage.quotaProgress")}</span>
+                                    <span className="tabular-nums">{percent.toFixed(2)}%</span>
+                                </div>
+                                <Progress percent={percent} showInfo={false} />
                             </div>
-                            <Progress percent={percent} showInfo={false} />
-                        </div>
+                        ) : null}
                     </>
                 ) : null}
             </section>
@@ -104,7 +116,9 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
                     <div className="flex items-center justify-between gap-3 border-b border-stone-200 px-4 py-3 dark:border-stone-800">
                         <div className="min-w-0">
                             <div className="truncate text-sm font-semibold">{t("config.localStorage.mainDatabase")}</div>
-                            <div className="mt-0.5 truncate font-mono text-[11px] text-stone-500">{database.name} · v{database.version}</div>
+                            <div className="mt-0.5 truncate font-mono text-[11px] text-stone-500">
+                                {database.name} · v{database.version}
+                            </div>
                         </div>
                         <div className="shrink-0 text-sm font-medium tabular-nums">{formatStorageBytes(database.bytes)}</div>
                     </div>
@@ -129,7 +143,10 @@ export function ConfigLocalStorage({ active }: { active: boolean }) {
 function StorageMetric({ icon, label, value, hint }: { icon: ReactNode; label: string; value: string; hint: string }) {
     return (
         <div className="rounded-lg bg-stone-100/70 p-3 dark:bg-stone-900/70">
-            <div className="flex items-center gap-2 text-xs text-stone-500">{icon}{label}</div>
+            <div className="flex items-center gap-2 text-xs text-stone-500">
+                {icon}
+                {label}
+            </div>
             <div className="mt-2 text-xl font-semibold tabular-nums">{value}</div>
             <div className="mt-1 text-[11px] text-stone-500">{hint}</div>
         </div>
@@ -141,7 +158,8 @@ function storeLabel(name: string, t: TFunction) {
     return key ? t(`config.localStorage.stores.${key}`) : name;
 }
 
-function formatStorageBytes(bytes: number) {
+function formatStorageBytes(bytes: number | null) {
+    if (bytes === null) return "—";
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
