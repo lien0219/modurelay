@@ -1623,13 +1623,30 @@
             {{ t("admin.groups.openaiFast.hint") }}
           </p>
           <div class="flex items-center justify-between gap-4 mt-4">
+            <label for="create-force-openai-fast-billing" class="min-w-0 text-sm text-gray-600 dark:text-gray-400">
+              {{ t("admin.groups.openaiFast.forceBilling") }}
+            </label>
+            <Toggle
+              id="create-force-openai-fast-billing"
+              data-testid="create-force-openai-fast-billing"
+              :label="t('admin.groups.openaiFast.forceBilling')"
+              aria-describedby="create-force-openai-fast-billing-hint"
+              :model-value="createForm.force_openai_fast_billing"
+              @update:model-value="setGroupFastBilling(createForm, 'force_openai_fast_billing', $event)"
+            />
+          </div>
+          <p id="create-force-openai-fast-billing-hint" class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {{ t("admin.groups.openaiFast.forceBillingHint") }}
+          </p>
+          <div class="flex items-center justify-between gap-4 mt-4">
             <label class="text-sm text-gray-600 dark:text-gray-400">
               {{ t("admin.groups.openaiFast.free") }}
             </label>
             <Toggle
               data-testid="create-free-openai-fast"
               :aria-label="t('admin.groups.openaiFast.free')"
-              v-model="createForm.free_openai_fast"
+              :model-value="createForm.free_openai_fast"
+              @update:model-value="setGroupFastBilling(createForm, 'free_openai_fast', $event)"
             />
           </div>
           <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
@@ -3296,13 +3313,30 @@
             {{ t("admin.groups.openaiFast.hint") }}
           </p>
           <div class="flex items-center justify-between gap-4 mt-4">
+            <label for="edit-force-openai-fast-billing" class="min-w-0 text-sm text-gray-600 dark:text-gray-400">
+              {{ t("admin.groups.openaiFast.forceBilling") }}
+            </label>
+            <Toggle
+              id="edit-force-openai-fast-billing"
+              data-testid="edit-force-openai-fast-billing"
+              :label="t('admin.groups.openaiFast.forceBilling')"
+              aria-describedby="edit-force-openai-fast-billing-hint"
+              :model-value="editForm.force_openai_fast_billing"
+              @update:model-value="setGroupFastBilling(editForm, 'force_openai_fast_billing', $event)"
+            />
+          </div>
+          <p id="edit-force-openai-fast-billing-hint" class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {{ t("admin.groups.openaiFast.forceBillingHint") }}
+          </p>
+          <div class="flex items-center justify-between gap-4 mt-4">
             <label class="text-sm text-gray-600 dark:text-gray-400">
               {{ t("admin.groups.openaiFast.free") }}
             </label>
             <Toggle
               data-testid="edit-free-openai-fast"
               :aria-label="t('admin.groups.openaiFast.free')"
-              v-model="editForm.free_openai_fast"
+              :model-value="editForm.free_openai_fast"
+              @update:model-value="setGroupFastBilling(editForm, 'free_openai_fast', $event)"
             />
           </div>
           <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
@@ -4414,6 +4448,7 @@ import {
 } from "./groupsMessagesDispatch";
 import {
   normalizeGroupOpenAIFast,
+  setGroupFastBilling,
   supportsGroupOpenAIFast,
 } from "./groupsOpenAIFast";
 import {
@@ -5062,6 +5097,7 @@ const createForm = reactive({
   monthly_limit_usd: null as number | null,
   long_context_pricing_enabled: true,
   force_openai_fast: false,
+  force_openai_fast_billing: false,
   free_openai_fast: false,
   model_pricing: [] as PricingFormEntry[],
   // 图片生成计费配置
@@ -5429,6 +5465,7 @@ const editForm = reactive({
   monthly_limit_usd: null as number | null,
   long_context_pricing_enabled: true,
   force_openai_fast: false,
+  force_openai_fast_billing: false,
   free_openai_fast: false,
   model_pricing: [] as PricingFormEntry[],
   // 图片生成计费配置
@@ -5971,6 +6008,7 @@ const closeCreateModal = () => {
   createForm.video_model_prices = createVideoModelPricesForm();
   createForm.long_context_pricing_enabled = true;
   createForm.force_openai_fast = false;
+  createForm.force_openai_fast_billing = false;
   createForm.free_openai_fast = false;
   createForm.model_pricing = [];
   createForm.web_search_price_per_call = null;
@@ -6099,6 +6137,10 @@ const handleCreateGroup = async () => {
       force_openai_fast: normalizeGroupOpenAIFast(
         createForm.platform,
         createForm.force_openai_fast,
+      ),
+      force_openai_fast_billing: normalizeGroupOpenAIFast(
+        createForm.platform,
+        createForm.force_openai_fast_billing,
       ),
       free_openai_fast: normalizeGroupOpenAIFast(
         createForm.platform,
@@ -6250,6 +6292,7 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.long_context_pricing_enabled =
     group.long_context_pricing_enabled ?? true;
   editForm.force_openai_fast = group.force_openai_fast ?? false;
+  editForm.force_openai_fast_billing = group.force_openai_fast_billing ?? false;
   editForm.free_openai_fast = group.free_openai_fast ?? false;
   editForm.model_pricing = groupPricingFromAPI(group.model_pricing);
   editForm.allow_image_generation = group.allow_image_generation ?? false;
@@ -6386,6 +6429,7 @@ const closeEditModal = () => {
   editForm.video_model_prices = createVideoModelPricesForm();
   editForm.long_context_pricing_enabled = true;
   editForm.force_openai_fast = false;
+  editForm.force_openai_fast_billing = false;
   editForm.free_openai_fast = false;
   editForm.model_pricing = [];
   editForm.web_search_price_per_call = null;
@@ -6448,6 +6492,10 @@ const handleUpdateGroup = async () => {
       force_openai_fast: normalizeGroupOpenAIFast(
         editForm.platform,
         editForm.force_openai_fast,
+      ),
+      force_openai_fast_billing: normalizeGroupOpenAIFast(
+        editForm.platform,
+        editForm.force_openai_fast_billing,
       ),
       free_openai_fast: normalizeGroupOpenAIFast(
         editForm.platform,

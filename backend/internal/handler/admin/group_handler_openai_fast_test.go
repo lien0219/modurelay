@@ -9,19 +9,23 @@ import (
 
 func TestGroupRequestsDecodeForceOpenAIFast(t *testing.T) {
 	var createReq CreateGroupRequest
-	require.NoError(t, json.Unmarshal([]byte(`{"name":"fast","force_openai_fast":true,"free_openai_fast":true}`), &createReq))
+	require.NoError(t, json.Unmarshal([]byte(`{"name":"fast","force_openai_fast":true,"force_openai_fast_billing":true,"free_openai_fast":true}`), &createReq))
 	require.True(t, createReq.ForceOpenAIFast)
+	require.True(t, createReq.ForceOpenAIFastBilling)
 	require.True(t, createReq.FreeOpenAIFast)
 
 	var updateReq UpdateGroupRequest
-	require.NoError(t, json.Unmarshal([]byte(`{"force_openai_fast":false,"free_openai_fast":false}`), &updateReq))
+	require.NoError(t, json.Unmarshal([]byte(`{"force_openai_fast":false,"force_openai_fast_billing":false,"free_openai_fast":false}`), &updateReq))
 	require.NotNil(t, updateReq.ForceOpenAIFast)
 	require.False(t, *updateReq.ForceOpenAIFast)
+	require.NotNil(t, updateReq.ForceOpenAIFastBilling)
+	require.False(t, *updateReq.ForceOpenAIFastBilling)
 	require.NotNil(t, updateReq.FreeOpenAIFast)
 	require.False(t, *updateReq.FreeOpenAIFast)
 
 	var omitted UpdateGroupRequest
 	require.NoError(t, json.Unmarshal([]byte(`{}`), &omitted))
 	require.Nil(t, omitted.ForceOpenAIFast)
+	require.Nil(t, omitted.ForceOpenAIFastBilling)
 	require.Nil(t, omitted.FreeOpenAIFast)
 }

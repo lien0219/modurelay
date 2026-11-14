@@ -99,6 +99,29 @@ func ApplyOpenAIServiceTierBillingResolution(account *Account, result *OpenAIFor
 	return resolution
 }
 
+// applyOpenAIGroupServiceTierBilling applies the administrator's explicit local
+// billing override before normal response-aware settlement. It does not change
+// the outbound request or the observed response. Dedicated media/search billing
+// and non-OpenAI accounts in composite groups keep their existing contracts.
+func applyOpenAIGroupServiceTierBilling(account *Account, group *Group, result *OpenAIForwardResult) ServiceTierBillingResolution {
+	if result == nil || group == nil || !group.ForceOpenAIFastBilling ||
+		!groupSupportsOpenAIFast(group.Platform) || account == nil || !account.IsOpenAI() ||
+		result.ImageEndpoint || result.VideoCount > 0 || result.AudioUsage != nil || result.WebSearchCalls > 0 {
+		return ApplyOpenAIServiceTierBillingResolution(account, result)
+	}
+	requested := normalizeBillingServiceTier(optionalStringValue(result.ServiceTier))
+	observed := normalizeBillingServiceTier(result.UpstreamResponseServiceTier)
+	billing := OpenAIFastTierPriority
+	result.ServiceTier = &billing
+	if requested != billing || (observed != "" && observed != billing) {
+		slog.Info("billing.service_tier_forced",
+			"component", "service.openai_gateway", "request_id", strings.TrimSpace(result.RequestID),
+			"group_id", group.ID, "account_id", account.ID,
+			"requested_tier", requested, "response_tier", observed, "billed_tier", billing)
+	}
+	return ServiceTierBillingResolution{Requested: requested, Observed: observed, Billing: billing}
+}
+
 // ApplyForwardServiceTierBillingResolution is the ForwardResult counterpart of
 // ApplyOpenAIServiceTierBillingResolution.
 func ApplyForwardServiceTierBillingResolution(result *ForwardResult) ServiceTierBillingResolution {

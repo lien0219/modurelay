@@ -12,12 +12,16 @@ const {
   getUsageSummary,
   getCapacitySummary,
   getLiveCapability,
+  createGroup,
+  updateGroup,
 } = vi.hoisted(() => ({
   listGroups: vi.fn(),
   getModelAllowlistCandidates: vi.fn(),
   getUsageSummary: vi.fn(),
   getCapacitySummary: vi.fn(),
   getLiveCapability: vi.fn(),
+  createGroup: vi.fn(),
+  updateGroup: vi.fn(),
 }));
 
 vi.mock("@/api/admin", () => ({
@@ -29,8 +33,8 @@ vi.mock("@/api/admin", () => ({
       getUsageSummary,
       getCapacitySummary,
       getLiveCapability,
-      create: vi.fn(),
-      update: vi.fn(),
+      create: createGroup,
+      update: updateGroup,
       delete: vi.fn(),
       duplicate: vi.fn(),
       updateSortOrder: vi.fn(),
@@ -79,6 +83,7 @@ const sourceGroup = {
   monthly_limit_usd: null,
   long_context_pricing_enabled: true,
   force_openai_fast: false,
+  force_openai_fast_billing: false,
   free_openai_fast: false,
   model_pricing: [],
   profit_control_enabled: false,
@@ -218,9 +223,20 @@ const mountView = () =>
         PlatformIcon: true,
         Icon: true,
         GroupCapacityBadge: true,
+        GroupUserWhitelistEditor: defineComponent({
+          setup(_, { expose }) {
+            expose({ prepare: () => undefined, handleSubmitError: () => false });
+            return () => h("div");
+          },
+        }),
         GroupRateMultipliersModal: true,
         GroupRPMOverridesModal: true,
-        ReasoningEffortPolicyFields: true,
+        ReasoningEffortPolicyFields: defineComponent({
+          setup(_, { expose }) {
+            expose({ validate: () => true, resetValidation: () => undefined });
+            return () => h("div");
+          },
+        }),
         CodexManifestAccountsField: CodexManifestAccountsFieldStub,
         PricingEntryCard: true,
         VueDraggable: true,
@@ -228,28 +244,32 @@ const mountView = () =>
     },
   });
 
-describe("GroupsView Codex manifest binding", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    listGroups.mockReset();
-    getModelAllowlistCandidates.mockReset();
-    getUsageSummary.mockReset();
-    getCapacitySummary.mockReset();
-    getLiveCapability.mockReset();
+beforeEach(() => {
+  localStorage.clear();
+  listGroups.mockReset();
+  getModelAllowlistCandidates.mockReset();
+  getUsageSummary.mockReset();
+  getCapacitySummary.mockReset();
+  getLiveCapability.mockReset();
+  createGroup.mockReset();
+  createGroup.mockResolvedValue(sourceGroup);
+  updateGroup.mockReset();
+  updateGroup.mockResolvedValue(sourceGroup);
 
-    listGroups.mockResolvedValue({
-      items: [sourceGroup],
-      total: 1,
-      page: 1,
-      page_size: 20,
-      pages: 1,
-    });
-    getModelAllowlistCandidates.mockResolvedValue([]);
-    getUsageSummary.mockResolvedValue([]);
-    getCapacitySummary.mockResolvedValue([]);
-    getLiveCapability.mockResolvedValue({ supported: false });
+  listGroups.mockResolvedValue({
+    items: [sourceGroup],
+    total: 1,
+    page: 1,
+    page_size: 20,
+    pages: 1,
   });
+  getModelAllowlistCandidates.mockResolvedValue([]);
+  getUsageSummary.mockResolvedValue([]);
+  getCapacitySummary.mockResolvedValue([]);
+  getLiveCapability.mockResolvedValue({ supported: false });
+});
 
+describe("GroupsView Codex manifest binding", () => {
   it("preserves consecutive child updates on the reactive edit config", async () => {
     const wrapper = mountView();
     await flushPromises();
@@ -283,6 +303,77 @@ describe("GroupsView Codex manifest binding", () => {
       }),
     );
 
+    wrapper.unmount();
+  });
+});
+
+describe("GroupsView forced Fast billing", () => {
+  it("creates a group with an opt-in billing policy and resets it on reopening", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    const createButton = wrapper.findAll("button").find((button) => button.text().includes("admin.groups.createGroup"))!;
+    await createButton.trigger("click");
+    await wrapper.getComponent('[data-tour="group-form-platform"]').vm.$emit("update:modelValue", "openai");
+    await flushPromises();
+    await wrapper.get('input[data-tour="group-form-name"]').setValue("Forced Fast");
+
+    const forced = wrapper.get('[data-testid="create-force-openai-fast-billing"]');
+    expect(forced.attributes("aria-checked")).toBe("false");
+    await forced.trigger("click");
+    await wrapper.get("#create-group-form").trigger("submit");
+    await flushPromises();
+    expect(createGroup).toHaveBeenCalledWith(expect.objectContaining({
+      force_openai_fast: false,
+      force_openai_fast_billing: true,
+      free_openai_fast: false,
+    }));
+    await createButton.trigger("click");
+    await wrapper.getComponent('[data-tour="group-form-platform"]').vm.$emit("update:modelValue", "openai");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="create-force-openai-fast-billing"]').attributes("aria-checked")).toBe("false");
+    wrapper.unmount();
+  });
+
+  it("saves the forced billing flag independently of the request flag and excludes Free Fast", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.findAll("button").find((button) => button.text().includes("common.edit"))!.trigger("click");
+    await flushPromises();
+
+    const forced = wrapper.get('[data-testid="edit-force-openai-fast-billing"]');
+    const free = wrapper.get('[data-testid="edit-free-openai-fast"]');
+    expect(forced.attributes("aria-checked")).toBe("false");
+    await free.trigger("click");
+    await forced.trigger("click");
+    expect(forced.attributes("aria-checked")).toBe("true");
+    expect(free.attributes("aria-checked")).toBe("false");
+    await free.trigger("click");
+    expect(forced.attributes("aria-checked")).toBe("false");
+    await forced.trigger("click");
+    await wrapper.get("#edit-group-form").trigger("submit");
+    await flushPromises();
+
+    expect(updateGroup).toHaveBeenCalledWith(sourceGroup.id, expect.objectContaining({
+      force_openai_fast: false,
+      force_openai_fast_billing: true,
+      free_openai_fast: false,
+    }));
+    wrapper.unmount();
+  });
+
+  it("loads an enabled policy and persists disabling it", async () => {
+    listGroups.mockResolvedValueOnce({ items: [{ ...sourceGroup, force_openai_fast_billing: true }], total: 1, page: 1, page_size: 20, pages: 1 });
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.findAll("button").find((button) => button.text().includes("common.edit"))!.trigger("click");
+    await flushPromises();
+
+    const forced = wrapper.get('[data-testid="edit-force-openai-fast-billing"]');
+    expect(forced.attributes("aria-checked")).toBe("true");
+    await forced.trigger("click");
+    await wrapper.get("#edit-group-form").trigger("submit");
+    await flushPromises();
+    expect(updateGroup).toHaveBeenCalledWith(sourceGroup.id, expect.objectContaining({ force_openai_fast_billing: false }));
     wrapper.unmount();
   });
 });

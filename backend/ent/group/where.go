@@ -300,6 +300,11 @@ func ForceOpenaiFast(v bool) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldForceOpenaiFast, v))
 }
 
+// ForceOpenaiFastBilling applies equality check predicate on the "force_openai_fast_billing" field. It's identical to ForceOpenaiFastBillingEQ.
+func ForceOpenaiFastBilling(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldForceOpenaiFastBilling, v))
+}
+
 // FreeOpenaiFast applies equality check predicate on the "free_openai_fast" field. It's identical to FreeOpenaiFastEQ.
 func FreeOpenaiFast(v bool) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldFreeOpenaiFast, v))
@@ -2308,6 +2313,16 @@ func ForceOpenaiFastEQ(v bool) predicate.Group {
 // ForceOpenaiFastNEQ applies the NEQ predicate on the "force_openai_fast" field.
 func ForceOpenaiFastNEQ(v bool) predicate.Group {
 	return predicate.Group(sql.FieldNEQ(FieldForceOpenaiFast, v))
+}
+
+// ForceOpenaiFastBillingEQ applies the EQ predicate on the "force_openai_fast_billing" field.
+func ForceOpenaiFastBillingEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldForceOpenaiFastBilling, v))
+}
+
+// ForceOpenaiFastBillingNEQ applies the NEQ predicate on the "force_openai_fast_billing" field.
+func ForceOpenaiFastBillingNEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldForceOpenaiFastBilling, v))
 }
 
 // FreeOpenaiFastEQ applies the EQ predicate on the "free_openai_fast" field.

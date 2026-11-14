@@ -134,7 +134,7 @@ func openAIUsagePricingAt(input *OpenAIRecordUsageInput) time.Time {
 }
 
 func groupBillsOpenAIFastAtStandard(apiKey *APIKey, account *Account, serviceTier string) bool {
-	if apiKey == nil || apiKey.Group == nil || !apiKey.Group.FreeOpenAIFast {
+	if apiKey == nil || apiKey.Group == nil || !apiKey.Group.FreeOpenAIFast || apiKey.Group.ForceOpenAIFastBilling {
 		return false
 	}
 	if account == nil || !account.IsOpenAI() {
@@ -175,7 +175,11 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if !isGrokVideoUsageResult(result, nil) {
 		ApplyOpenAIImageBillingResolution(result)
 	}
-	logServiceTierBillingDowngrade("service.openai_gateway", account, result.RequestID, ApplyOpenAIServiceTierBillingResolution(billingAccount, result))
+	var billingGroup *Group
+	if apiKey != nil {
+		billingGroup = apiKey.Group
+	}
+	logServiceTierBillingDowngrade("service.openai_gateway", account, result.RequestID, applyOpenAIGroupServiceTierBilling(billingAccount, billingGroup, result))
 
 	// OpenAI input_tokens 是总输入，包含缓存读取和缓存写入明细。
 	// 将三类 token 拆成互斥桶，避免缓存写入同时按普通输入和 cache_write 重复计费。

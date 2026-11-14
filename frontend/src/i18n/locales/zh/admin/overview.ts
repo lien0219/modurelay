@@ -1312,6 +1312,8 @@ export default {
         title: 'OpenAI Fast 模式',
         force: '强制使用 Fast（priority）',
         hint: '开启后，此分组的 OpenAI 请求会强制写入 service_tier=priority；全局 Fast/Flex 策略仍可过滤或拦截。保存后新请求立即生效，已建立的 WebSocket 会话需重连。',
+        forceBilling: '强制 Fast 计费',
+        forceBillingHint: '开启后，此分组的 OpenAI Token 请求统一按 Fast（priority）价格计费，忽略上游返回的档位。与免费 Fast 互斥，关闭后恢复现有计费规则。保存后新请求生效，已有 WebSocket 会话需重连。',
         free: '免费 Fast',
         freeHint: '该分组的 Fast 请求仍使用 priority 档位，但客户实际费用按同一请求的 Standard 价格计算。'
       },

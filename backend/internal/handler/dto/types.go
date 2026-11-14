@@ -177,6 +177,8 @@ type AdminGroup struct {
 	Group
 	// ForceOpenAIFast 是管理端请求策略，用户侧分组 DTO 无需暴露。
 	ForceOpenAIFast bool `json:"force_openai_fast"`
+	// ForceOpenAIFastBilling 是管理端本地计费策略，用户侧分组 DTO 无需暴露。
+	ForceOpenAIFastBilling bool `json:"force_openai_fast_billing"`
 	// FreeOpenAIFast 是管理端计费策略，用户侧分组 DTO 无需暴露。
 	FreeOpenAIFast bool `json:"free_openai_fast"`
 
