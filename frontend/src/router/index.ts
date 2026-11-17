@@ -13,6 +13,7 @@ import { useRoutePrefetch } from '@/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/api/setup'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
+import { publicRouteComponents } from './publicRouteComponents'
 
 /**
  * Route definitions with lazy loading
@@ -33,7 +34,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/home',
     name: 'Home',
-    component: () => import('@/views/HomeView.vue'),
+    component: publicRouteComponents['/home'],
     meta: {
       requiresAuth: false,
       title: 'Home'
@@ -63,7 +64,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/login',
     name: 'Login',
-    component: () => import('@/views/auth/LoginView.vue'),
+    component: publicRouteComponents['/login'],
     meta: {
       requiresAuth: false,
       title: 'Login',
@@ -73,7 +74,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/register',
     name: 'Register',
-    component: () => import('@/views/auth/RegisterView.vue'),
+    component: publicRouteComponents['/register'],
     meta: {
       requiresAuth: false,
       title: 'Register',

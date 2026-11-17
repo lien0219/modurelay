@@ -35,6 +35,27 @@ raised surface. Brand primary is `#6366F1` with `#818CF8` light/hover and
 
 ## Semantic Tokens
 
+### Public Gateway Palette
+
+The official `/login`, `/register`, and `/key-usage` pages use the current
+official homepage's forest and mint palette, as requested for the public UI
+redesign. `frontend/src/styles/public-gateway.css` owns these shared colors
+under `.gateway-public.prism-surface` and maps them to semantic tokens locally.
+Light mode uses a warm Mist canvas, forest text and green accents. Dark mode
+uses a deep forest canvas, pale text and mint accents. Keep this opt-in palette
+isolated from console, Station, custom homepage and portal surfaces.
+
+Public pages share a frosted navigation bar. Authentication uses one focus
+panel with stable form controls; usage results and tables use stable surfaces.
+Authentication may use an independent, full-viewport Canvas particle water
+sheet, as explicitly requested. Keep it behind the form with no pointer
+interception; cap particle count, backing-store pixels and frame rate. Pause
+it in hidden tabs, use a still scene for reduced motion and data saving, and
+keep a CSS fallback if Canvas fails. Do not load the homepage's animal clouds
+or Three.js into authentication. Usage keeps small CSS/SVG accents. Preserve
+all existing copy, conditional content, authentication options, query behavior
+and selectors.
+
 The source of truth is `frontend/src/style.css`. New components should use
 semantic tokens or the existing `--mr-*` compatibility aliases, never a new
 component-local brand hex value.
@@ -229,8 +250,9 @@ non-blocking. Console actions should usually complete within 300ms.
 
 ## Theme Switching
 
-Use the existing dark class, local storage, system preference initialization,
-and single theme source. A progressive View Transition or reveal effect may be
+Use the existing dark class, local storage, and single theme source. Default
+to dark mode unless the user has explicitly saved a light preference. A
+progressive View Transition or reveal effect may be
 added only when feature-detected and must not flash, blank, or shift the page.
 Reduced motion uses an immediate or short fade transition.
 

@@ -1,0 +1,394 @@
+/* Public authentication and usage surfaces share the official home's palette.
+   These tokens stay local; console, Station and custom homepage modes are separate. */
+.gateway-public.prism-surface {
+  --prism-bg: #fafbf9;
+  --prism-panel: #ffffff;
+  --prism-soft: #eff3ee;
+  --prism-primary: #278b55;
+  --prism-action: #1b3025;
+  --prism-link: #247c4d;
+  --prism-primary-hover: #2b4938;
+  --prism-on-primary: #ffffff;
+  --prism-mint: #38b873;
+  --prism-mint-ink: #247c4d;
+  --prism-text: #18241e;
+  --prism-body: #526159;
+  --prism-muted: #637168;
+  --prism-border: #dfe6de;
+  --prism-glass: rgba(250, 251, 249, 0.84);
+  --prism-glass-edge: rgba(255, 255, 255, 0.9);
+  --prism-highlight: rgba(255, 255, 255, 0.94);
+  --prism-shadow-color: rgba(31, 58, 41, 0.16);
+  --gateway-ring-track: #e3ebe2;
+  --gateway-ring-primary: #278b55;
+  --gateway-ring-secondary: #378b89;
+  --gateway-ring-warning: #a36c18;
+  --gateway-ring-danger: #cf424b;
+  --gateway-success: #247c4d;
+  --gateway-warning: #966019;
+  --gateway-danger: #bc3345;
+  --gateway-info: #287e8e;
+  color-scheme: light;
+}
+
+.dark .gateway-public.prism-surface {
+  --prism-bg: #0d1210;
+  --prism-panel: #151d18;
+  --prism-soft: #1b2620;
+  --prism-primary: #65dc98;
+  --prism-action: #edf4ee;
+  --prism-link: #82dfa8;
+  --prism-primary-hover: #cde8d6;
+  --prism-on-primary: #14231a;
+  --prism-mint: #65dc98;
+  --prism-mint-ink: #82dfa8;
+  --prism-text: #eaf0eb;
+  --prism-body: #aebbb2;
+  --prism-muted: #8d9d93;
+  --prism-border: #2a372e;
+  --prism-glass: rgba(17, 24, 19, 0.85);
+  --prism-glass-edge: rgba(222, 246, 227, 0.14);
+  --prism-highlight: rgba(222, 246, 227, 0.07);
+  --prism-shadow-color: rgba(0, 0, 0, 0.5);
+  --gateway-ring-track: #29382e;
+  --gateway-ring-primary: #65dc98;
+  --gateway-ring-secondary: #78c7bc;
+  --gateway-ring-warning: #e2b86b;
+  --gateway-ring-danger: #ee8792;
+  --gateway-success: #82dfa8;
+  --gateway-warning: #e2b86b;
+  --gateway-danger: #ee8792;
+  --gateway-info: #78c7bc;
+  color-scheme: dark;
+}
+
+.gateway-public.prism-surface {
+  --color-bg: var(--prism-bg);
+  --color-bg-deep: var(--prism-bg);
+  --color-bg-subtle: var(--prism-soft);
+  --color-surface: var(--prism-panel);
+  --color-surface-soft: var(--prism-soft);
+  --color-surface-raised: var(--prism-panel);
+  --color-surface-overlay: var(--prism-panel);
+  --color-primary: var(--prism-primary);
+  --color-primary-hover: var(--prism-link);
+  --color-primary-active: var(--prism-link);
+  --color-primary-soft: color-mix(in srgb, var(--prism-primary) 10%, var(--prism-panel));
+  --color-primary-border: color-mix(in srgb, var(--prism-primary) 32%, var(--prism-border));
+  --color-primary-ring: color-mix(in srgb, var(--prism-primary) 18%, transparent);
+  --color-accent: var(--prism-mint);
+  --color-accent-soft: var(--color-primary-soft);
+  --color-text-primary: var(--prism-text);
+  --color-text-secondary: var(--prism-body);
+  --color-text-muted: var(--prism-muted);
+  --color-border: var(--prism-border);
+  --color-border-subtle: var(--prism-border);
+  --color-border-strong: color-mix(in srgb, var(--prism-body) 35%, var(--prism-border));
+  --glass-bg: var(--prism-glass);
+  --glass-bg-strong: var(--prism-panel);
+  --glass-border: var(--prism-border);
+  --glass-highlight: var(--prism-highlight);
+  --glass-shadow: 0 12px 40px -24px var(--prism-shadow-color);
+  accent-color: var(--prism-primary);
+  font-family: 'Noto Sans SC', ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.gateway-public .gateway-header {
+  position: relative;
+  z-index: 40;
+  display: grid;
+  width: min(1320px, 100%);
+  min-height: 74px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  margin-inline: auto;
+  padding: 12px 18px;
+  border-radius: 20px;
+}
+
+.gateway-public .gateway-header-brand {
+  justify-self: start;
+  max-width: 420px;
+  padding-right: 12px;
+}
+
+.gateway-header-brand-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.gateway-header-subtitle {
+  color: var(--prism-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.gateway-header-nav,
+.gateway-header-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gateway-header-nav {
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 4px;
+  border: 1px solid var(--prism-border);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--prism-soft) 58%, transparent);
+}
+
+.gateway-header-tools {
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--prism-border);
+}
+
+.gateway-nav-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 13px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--prism-body);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+  text-align: center;
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+
+.gateway-nav-link:hover {
+  color: var(--prism-text);
+  background: var(--prism-soft);
+}
+
+.gateway-nav-link svg { flex-shrink: 0; }
+
+.gateway-nav-link.router-link-exact-active {
+  border-color: var(--prism-border);
+  color: var(--prism-link);
+  background: var(--prism-panel);
+  box-shadow: inset 0 1px 0 var(--prism-highlight), 0 3px 8px -6px var(--prism-shadow-color);
+}
+
+.gateway-public .gateway-theme-toggle {
+  border-radius: 12px;
+  background: var(--prism-panel);
+}
+
+.gateway-header .locale-switcher > button {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--prism-border);
+  border-radius: 12px;
+  color: var(--prism-body);
+  background: var(--prism-panel);
+}
+
+.gateway-header .locale-switcher > button:hover {
+  color: var(--prism-text);
+  background: var(--prism-soft);
+}
+
+.gateway-public :where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--prism-primary);
+  outline-offset: 3px;
+}
+
+.gateway-public .gateway-agreement-inline :where(p, label),
+.gateway-public .gateway-agreement-notice p {
+  color: var(--prism-body);
+}
+
+.gateway-public .gateway-agreement-inline a,
+.gateway-public .gateway-agreement-notice svg {
+  color: var(--prism-link);
+}
+
+.gateway-public .gateway-agreement-inline input {
+  border-color: var(--prism-border);
+  color: var(--prism-primary);
+  background-color: var(--prism-panel);
+}
+
+.gateway-public .gateway-agreement-notice {
+  border-color: var(--color-primary-border);
+  background: var(--prism-soft);
+}
+
+.gateway-public.gateway-auth-dialog {
+  color: var(--prism-text);
+  background: transparent;
+}
+
+.gateway-public.gateway-agreement-scrim {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.gateway-auth-dialog .gateway-dialog-panel {
+  border: 1px solid var(--prism-border);
+  color: var(--prism-text);
+  background: var(--prism-panel);
+  box-shadow: inset 0 1px 0 var(--prism-highlight), 0 24px 72px -24px var(--prism-shadow-color);
+}
+
+.gateway-auth-dialog :where(h2, h3),
+.gateway-auth-dialog .gateway-agreement-document-title {
+  color: var(--prism-text);
+}
+
+.gateway-auth-dialog p {
+  color: var(--prism-body);
+}
+
+.gateway-auth-dialog .gateway-dialog-header,
+.gateway-auth-dialog .gateway-dialog-footer {
+  border-color: var(--prism-border);
+  background: var(--prism-panel);
+}
+
+.gateway-auth-dialog .gateway-dialog-symbol {
+  color: var(--prism-link);
+  background: var(--prism-soft);
+  --tw-ring-color: var(--prism-border);
+}
+
+.gateway-auth-dialog .gateway-dialog-symbol svg {
+  color: inherit;
+}
+
+.gateway-auth-dialog .gateway-dialog-meta,
+.gateway-auth-dialog .gateway-agreement-document {
+  border-color: var(--prism-border);
+  color: var(--prism-body);
+  background: var(--prism-soft);
+}
+
+.gateway-auth-dialog .gateway-agreement-document:hover {
+  border-color: var(--prism-primary);
+  background: var(--prism-panel);
+}
+
+.gateway-auth-dialog .gateway-agreement-document-title {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.gateway-auth-dialog .gateway-agreement-document > :first-child {
+  color: var(--prism-link);
+  background: var(--prism-panel);
+  --tw-ring-color: var(--prism-border);
+}
+
+.gateway-auth-dialog .gateway-agreement-document > :last-child {
+  color: var(--prism-link);
+  background: transparent;
+}
+
+.gateway-public .gateway-dialog-primary {
+  min-height: 44px;
+  color: var(--prism-on-primary);
+  background: var(--prism-action);
+  box-shadow: none;
+}
+
+.gateway-public .gateway-dialog-primary:hover {
+  background: var(--prism-primary-hover);
+}
+
+.gateway-auth-dialog .gateway-dialog-secondary {
+  min-height: 44px;
+  border-color: var(--prism-border);
+  color: var(--prism-body);
+  background: var(--prism-soft);
+}
+
+.gateway-auth-dialog .gateway-dialog-secondary:hover:not(:disabled) {
+  border-color: var(--prism-primary);
+  background: var(--prism-panel);
+}
+
+.gateway-totp-dialog input:not([aria-hidden='true']) {
+  min-width: 0;
+  border-color: var(--prism-border);
+  color: var(--prism-text);
+  background: var(--prism-soft);
+}
+
+.gateway-totp-dialog input:focus {
+  border-color: var(--prism-primary);
+  --tw-ring-color: var(--prism-primary);
+}
+
+.gateway-totp-dialog .animate-spin {
+  border-color: var(--prism-primary);
+}
+
+@media (max-width: 1000px) {
+  .gateway-public .gateway-header {
+    gap: 8px;
+  }
+  .gateway-nav-link {
+    padding-inline: 10px;
+  }
+  .gateway-header-tools { padding-left: 8px; }
+}
+
+/* Keep semantic fills valid when color-mix is not available. */
+@supports not (color: color-mix(in srgb, black, white)) {
+  .gateway-public.prism-surface {
+    --color-primary-soft: var(--prism-soft);
+    --color-primary-border: var(--prism-border);
+    --color-primary-ring: var(--prism-border);
+    --color-accent-soft: var(--prism-soft);
+    --color-border-strong: var(--prism-body);
+  }
+  .gateway-public .gateway-header-nav {
+    background: var(--prism-soft);
+  }
+}
+
+@media (max-width: 720px) {
+  .gateway-public .gateway-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 8px;
+    padding: 14px;
+    border-radius: 18px;
+  }
+  .gateway-header-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+    justify-self: start;
+    max-width: 100%;
+  }
+  .gateway-header-tools {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 4px;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .gateway-nav-link {
+    flex: 0 1 auto;
+    min-height: 44px;
+    padding: 8px;
+    font-size: 12px;
+  }
+  .gateway-public .prism-brand strong {
+    font-size: 16px;
+  }
+  .gateway-public .gateway-header-brand { padding-right: 0; }
+}

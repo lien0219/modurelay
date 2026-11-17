@@ -1,6 +1,6 @@
 <template>
   <AuthLayout>
-    <div class="auth-page min-w-0 space-y-6">
+    <div class="auth-page auth-page-register min-w-0 space-y-6">
       <!-- Title -->
       <div class="auth-page-heading">
         <h2 class="auth-page-title">
@@ -103,9 +103,9 @@
           <label for="confirmPassword" class="input-label">
             {{ t('auth.confirmPassword') }}
           </label>
-          <div class="relative">
+          <div class="auth-input-wrap">
             <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-              <Icon name="lock" size="md" class="text-gray-400 dark:text-dark-500" />
+              <Icon name="lock" size="md" class="auth-input-icon" aria-hidden="true" />
             </div>
             <input
               id="confirmPassword"
@@ -117,17 +117,21 @@
               class="input pl-11 pr-11"
               :class="{ 'input-error': errors.confirmPassword }"
               :placeholder="t('auth.confirmPasswordPlaceholder')"
+              :aria-invalid="Boolean(errors.confirmPassword)"
+              :aria-describedby="errors.confirmPassword ? 'register-confirm-password-error' : undefined"
             />
             <button
               type="button"
               :disabled="registrationActionDisabled"
               @click="showConfirmPassword = !showConfirmPassword"
-              class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-dark-300"
+              class="auth-password-toggle absolute inset-y-0 right-0"
+              :aria-label="showConfirmPassword ? t('common.hidePassword') : t('common.showPassword')"
             >
               <Icon v-if="showConfirmPassword" name="eyeOff" size="md" />
               <Icon v-else name="eye" size="md" />
             </button>
           </div>
+          <p v-if="errors.confirmPassword" id="register-confirm-password-error" class="input-error-text" role="alert">{{ errors.confirmPassword }}</p>
         </div>
 
         <!-- Invitation Code Input (Required when enabled) -->
@@ -325,7 +329,7 @@
 
       </form>
 
-      <div v-if="showOAuthLogin" class="space-y-3 pt-1">
+      <div v-if="showOAuthLogin" class="auth-alternative-methods space-y-3 pt-1">
         <div class="flex items-center gap-3">
           <div class="auth-divider-line h-px flex-1"></div>
           <span class="auth-divider-label text-xs">
@@ -389,7 +393,7 @@
 import { computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { AuthLayout } from '@/components/layout'
+import AuthLayout from '@/components/layout/PrismAuthLayout.vue'
 import LinuxDoOAuthSection from '@/components/auth/LinuxDoOAuthSection.vue'
 import OidcOAuthSection from '@/components/auth/OidcOAuthSection.vue'
 import WechatOAuthSection from '@/components/auth/WechatOAuthSection.vue'
