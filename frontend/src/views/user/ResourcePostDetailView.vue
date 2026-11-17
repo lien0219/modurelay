@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <main class="forum-detail-page">
+    <main class="forum-detail-page console-content-page console-resource-detail">
       <div class="forum-detail-shell">
         <RouterLink to="/resource-center" class="forum-detail-back">
           <Icon name="chevronLeft" size="sm" aria-hidden="true" />
@@ -139,6 +139,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-content.css'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

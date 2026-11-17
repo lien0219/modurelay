@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div class="billing-workspace w-full min-w-0 max-w-none space-y-4 pb-8">
+    <div class="console-admin-billing billing-workspace w-full min-w-0 max-w-none space-y-4 pb-8">
       <header class="billing-hero">
         <div class="billing-hero-top">
           <div class="min-w-0">
@@ -56,16 +56,29 @@
           </div>
           <div v-if="tab==='findings' || tab==='operations'" class="billing-filters">
             <input v-model.trim="search" class="input min-w-[200px] max-w-lg flex-1" maxlength="255" :placeholder="t('billingCenter.search')" @keyup.enter="applySearch" />
-            <select v-model="state" class="input w-40" @change="applySearch">
-              <option value="all">{{ t('billingCenter.all') }}</option>
-              <option :value="tab==='findings'?'open':'manual_required'">{{ t('billingCenter.open') }}</option>
-              <option value="resolved">{{ t('billingCenter.resolved') }}</option>
-            </select>
-            <select v-if="tab==='findings'" v-model="kind" class="input w-48" @change="applySearch">
-              <option value="all">{{ t('billingCenter.all') }}</option>
-              <option value="amount_mismatch">{{ t('billingCenter.amountMismatch') }}</option>
-              <option value="missing_usage_log">{{ t('billingCenter.missingLog') }}</option>
-            </select>
+            <Select
+              v-model="state"
+              class="w-40"
+              @change="applySearch"
+              :aria-label="t('billingCenter.status')"
+              :options="[
+                { value: 'all', label: (t('billingCenter.all')) },
+                { value: tab==='findings'?'open':'manual_required', label: (t('billingCenter.open')) },
+                { value: 'resolved', label: (t('billingCenter.resolved')) }
+              ]"
+            />
+            <Select
+              v-if="tab==='findings'"
+              v-model="kind"
+              class="w-48"
+              @change="applySearch"
+              :aria-label="t('billingCenter.kind')"
+              :options="[
+                { value: 'all', label: (t('billingCenter.all')) },
+                { value: 'amount_mismatch', label: (t('billingCenter.amountMismatch')) },
+                { value: 'missing_usage_log', label: (t('billingCenter.missingLog')) }
+              ]"
+            />
             <button type="button" class="btn btn-primary" @click="applySearch">{{ t('billingCenter.searchButton') }}</button>
           </div>
           <div v-if="tab==='findings'" class="billing-table-wrap overflow-x-auto">
@@ -200,12 +213,17 @@
             <div class="mt-5 space-y-3 border-t border-gray-200 pt-4 dark:border-dark-700">
               <h3 class="font-semibold">{{ t('billingCenter.review') }}</h3>
               <p class="text-xs text-gray-500">{{ t('billingCenter.reviewHelp') }}</p>
-              <select v-model="review.state" class="input w-full sm:max-w-sm">
-                <option value="needs_review">{{ t('billingCenter.needsReview') }}</option>
-                <option value="precision_variance">{{ t('billingCenter.precision') }}</option>
-                <option value="no_financial_loss">{{ t('billingCenter.noLoss') }}</option>
-                <option value="confirmed_loss">{{ t('billingCenter.confirmed') }}</option>
-              </select>
+              <Select
+                v-model="review.state"
+                class="w-full sm:max-w-sm"
+                :aria-label="t('billingCenter.reviewState')"
+                :options="[
+                  { value: 'needs_review', label: (t('billingCenter.needsReview')) },
+                  { value: 'precision_variance', label: (t('billingCenter.precision')) },
+                  { value: 'no_financial_loss', label: (t('billingCenter.noLoss')) },
+                  { value: 'confirmed_loss', label: (t('billingCenter.confirmed')) }
+                ]"
+              />
               <textarea v-model="review.note" class="input w-full" rows="3" maxlength="1000" :placeholder="t('billingCenter.reviewNote')" />
               <input v-model.trim="review.evidence_ref" class="input w-full" maxlength="200" :placeholder="t('billingCenter.evidence')" />
               <div v-if="review.state==='confirmed_loss'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -237,6 +255,7 @@
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { billingCenterAPI, listBillingReviewHistory, opsAPI, type BillingCenterDetail, type BillingCenterFinding, type BillingCenterOperation, type BillingCenterPage, type BillingCenterReview, type BillingCenterReviewHistoryItem, type BillingCenterSummary } from '@/api/admin/ops'
@@ -524,7 +543,7 @@ onBeforeUnmount(() => { controller?.abort();sequence++ })
 </script>
 
 <style scoped>
-.billing-workspace { --billing-border: var(--color-border, #e5e7eb); color: var(--color-text-primary); }
+.billing-workspace { --billing-border: var(--color-border); color: var(--color-text-primary); }
 .billing-hero {
   border: 1px solid var(--billing-border);
   border-radius: 18px;
@@ -539,14 +558,14 @@ onBeforeUnmount(() => { controller?.abort();sequence++ })
 .billing-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .billing-status-line { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding-top: 20px; margin-top: 22px; border-top: 1px solid var(--billing-border); font-size: 12px; color: var(--color-text-secondary); }
 .billing-pill { display: inline-flex; gap: 7px; align-items: center; padding: 5px 10px; border: 1px solid var(--billing-border); border-radius: 999px; }
-.billing-pill--good { color: #15803d; background: #f0fdf4; border-color: #bbf7d0; }
+.billing-pill--good { color: var(--color-success); background: var(--color-success-soft); border-color: var(--color-success-border); }
 .billing-pill--muted { color: var(--color-text-secondary); }
 .billing-status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 100%; background: currentColor; }
 .billing-status-time { font-variant-numeric: tabular-nums; }
 .billing-hero-safety { margin-left: auto; }
 .billing-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
 .billing-metric { min-width: 0; background: var(--color-surface,#fff); border: 1px solid var(--billing-border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 1px 4px rgba(17,24,39,.025); }
-.billing-metric--alert { border-color: #fed7aa; }
+.billing-metric--alert { border-color: var(--color-warning-border); }
 .billing-metric-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .billing-metric-label { font-size:12px; font-weight: 550; color: var(--color-text-secondary); }
 .billing-metric-mark { font-size:16px; opacity:.46; font-weight:600; }
@@ -560,32 +579,28 @@ onBeforeUnmount(() => { controller?.abort();sequence++ })
 .billing-tabs { display:flex; flex-wrap:wrap; align-items:center; padding:0 16px; gap:2px; border-bottom:1px solid var(--billing-border); }
 .billing-tab { position:relative; padding:14px 14px; color:var(--color-text-secondary); font-size:13px; font-weight:550; transition:color .15s; }
 .billing-tab:hover { color:var(--color-text-primary); }
-.billing-tab--active { color:var(--color-primary,#4f46e5); font-weight:700; }
-.billing-tab--active:after { content:''; position:absolute; bottom:-1px; left:12px; right:12px; height:2px; background:var(--color-primary,#4f46e5); border-radius:2px 2px 0 0; }
+.billing-tab--active { color:var(--color-primary); font-weight:700; }
+.billing-tab--active:after { content:''; position:absolute; bottom:-1px; left:12px; right:12px; height:2px; background:var(--color-primary); border-radius:2px 2px 0 0; }
 .billing-filters { display:flex; flex-wrap:wrap; gap:10px; background:var(--color-surface-soft,#f8fafc); border-bottom:1px solid var(--billing-border); padding:14px 20px; }
 .billing-table-wrap { min-height: 240px; }
 .billing-table th { font-size:11px; font-weight:600; text-transform:none; letter-spacing:.012em; white-space:nowrap; padding:13px 14px; }
 .billing-table td { padding:14px; }
 .billing-table tbody tr { transition:background .12s; }
 .billing-classification { display:inline-block; white-space:nowrap; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:600; }
-.billing-classification--warning { background:#ffedd5; color:#9a3412; }
+.billing-classification--warning { background:var(--color-warning-soft); color:var(--color-warning); }
 .billing-classification--subtle { background:var(--color-surface-soft,#f3f4f6); color:var(--color-text-secondary); }
-.billing-classification--good { background:#dcfce7; color:#166534; }
+.billing-classification--good { background:var(--color-success-soft); color:var(--color-success); }
 .billing-table-empty { text-align:center; color:var(--color-text-secondary); padding:50px 20px!important; }
 .billing-table-empty strong,.billing-table-empty span { display:block; }
 .billing-table-empty strong { color:var(--color-text-primary); margin-bottom:8px; font-weight:600; }
 .billing-table-empty span { font-size:12px; }
 .billing-footnote { display:flex; gap:9px; align-items:flex-start; font-size:12px; line-height:1.65; color:var(--color-text-secondary); padding:2px 4px; }
 .billing-unavailable { display:flex; flex-wrap:wrap; align-items:center; gap:16px; background:var(--color-surface,#fff); border:1px solid var(--billing-border); padding:22px; border-radius:16px; }
-.billing-unavailable-icon { width:38px; height:38px; display:flex; align-items:center; justify-content:center; border-radius:11px; background:#fffbeb; color:#b45309; font-weight:700; font-size:19px; }
+.billing-unavailable-icon { width:38px; height:38px; display:flex; align-items:center; justify-content:center; border-radius:11px; background:var(--color-warning-soft); color:var(--color-warning); font-weight:700; font-size:19px; }
 .billing-unavailable-title { font-size:16px; font-weight:700; }
 .billing-unavailable-description { max-width:850px; color:var(--color-text-secondary); font-size:13px; margin-top:6px; line-height:1.7; }
 @media (max-width:1023px) { .billing-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .billing-hero-safety { margin-left:0; } }
 @media (max-width:640px) { .billing-metrics {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px} .billing-metric {padding:13px} .billing-hero{padding:16px} .billing-section-top{padding:16px} .billing-tabs{padding:0 7px} .billing-tab{padding:11px 10px;font-size:12px} .billing-actions{width:100%} .billing-filters{padding:12px} }
-:global(.dark) .billing-pill--good { background: rgba(22,101,52,.18); border-color:rgba(34,197,94,.32); color:#86efac; }
-:global(.dark) .billing-classification--warning { background:rgba(154,52,18,.25); color:#fdba74; }
-:global(.dark) .billing-classification--good { background:rgba(22,101,52,.25); color:#86efac; }
-:global(.dark) .billing-metric--alert { border-color:rgba(245,158,11,.4); }
 
 .billing-health-wrap { background: var(--color-surface); }
 .billing-health-wrap :deep(.ops-monitor-subsection) {

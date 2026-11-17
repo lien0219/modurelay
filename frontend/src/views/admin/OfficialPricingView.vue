@@ -1,10 +1,10 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
-      <header class="flex flex-wrap items-center justify-between gap-3">
+    <div class="console-data-page console-admin-page console-admin-official-pricing mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
+      <header class="console-data-heading console-admin-heading flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">{{ english ? 'Official pricing source monitor' : '官方价格来源监控（只读版）' }}</h1>
-          <p class="mt-2 text-sm text-gray-500">{{ english ? 'MVP: source checks and historical evidence only. Model prices are NOT automatically verified.' : '上线 MVP：仅检查官方来源与历史证据。未自动核实所有模型单价，不修改平台计费。' }}</p>
+          <h1 class="console-data-title text-2xl font-bold text-gray-900 dark:text-white">{{ english ? 'Official pricing source monitor' : '官方价格来源监控（只读版）' }}</h1>
+          <p class="console-data-description mt-2 text-sm text-gray-500">{{ english ? 'MVP: source checks and historical evidence only. Model prices are NOT automatically verified.' : '上线 MVP：仅检查官方来源与历史证据。未自动核实所有模型单价，不修改平台计费。' }}</p>
         </div>
         <button v-if="featureEnabled" class="btn btn-primary" :disabled="loading" @click="refresh('all')">{{ loading ? (english?'Checking…':'检查中…') : (english?'Check official sources':'检查官方来源') }}</button>
       </header>
@@ -22,10 +22,14 @@
       <section v-if="featureEnabled" class="card p-4">
         <div class="mb-3 flex flex-wrap gap-2">
           <input v-model="search" class="input min-w-0 flex-1" :placeholder="english?'Search provider':'搜索供应商'"/>
-          <select v-model="provider" class="input" aria-label="Provider">
-            <option value="all">{{ english?'All providers':'全部厂商' }}</option>
-            <option v-for="s in sources" :key="s.provider" :value="s.provider">{{ s.provider }}</option>
-          </select>
+          <Select
+            v-model="provider"
+            aria-label="Provider"
+            :options="[
+              { value: 'all', label: (english?'All providers':'全部厂商') },
+              ...sources.map((s) => ({ value: s.provider, label: (s.provider) }))
+            ]"
+          />
         </div>
         <template v-if="active==='sources'">
           <p class="mb-3 text-sm text-amber-600">{{ english?'A successful fetch proves only that the source was reachable; it is not proof of a correct official model rate.':'获取成功仅表示来源可访问，不代表模型单价或计费规则已核实。' }}</p>
@@ -61,6 +65,7 @@
   </AppLayout>
 </template>
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'

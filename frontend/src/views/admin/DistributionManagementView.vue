@@ -1,6 +1,6 @@
 <template>
   <AppLayout :enable-onboarding="false">
-    <div class="distribution-admin">
+    <div class="console-data-page console-admin-page console-admin-distribution distribution-admin">
       <header class="distribution-admin__hero">
         <div class="distribution-admin__hero-meta">
           <p class="distribution-admin__eyebrow">

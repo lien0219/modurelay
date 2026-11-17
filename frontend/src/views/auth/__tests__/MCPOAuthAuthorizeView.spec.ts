@@ -1,3 +1,5 @@
+import Select from '@/components/common/Select.vue'
+import { updateSelect } from '@/test-utils/select'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -140,9 +142,9 @@ describe('MCP OAuth consent', () => {
     authorize.mockRejectedValueOnce({ reason: 'STEP_UP_REQUIRED' }).mockResolvedValueOnce({ redirect_url: redirectURL })
     const wrapper = render()
     await flushPromises()
-    expect((wrapper.get('#mcp-consent-scope').element as HTMLSelectElement).value).toBe('user')
-    await wrapper.get('#mcp-consent-scope').setValue('admin')
-    await wrapper.get('#mcp-consent-permissions').setValue('false')
+    expect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'mcp-consent-scope')!.props('modelValue')).toBe('user')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'mcp-consent-scope')!, 'admin')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'mcp-consent-permissions')!, false)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(authorize).toHaveBeenCalledTimes(1)
@@ -159,11 +161,11 @@ describe('MCP OAuth consent', () => {
     const wrapper = render()
     await flushPromises()
     expect(wrapper.find('[data-testid="admin-write-hint"]').exists()).toBe(false)
-    await wrapper.get('#mcp-consent-permissions').setValue('false')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'mcp-consent-permissions')!, false)
     expect(wrapper.find('[data-testid="admin-write-hint"]').exists()).toBe(false)
-    await wrapper.get('#mcp-consent-scope').setValue('admin')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'mcp-consent-scope')!, 'admin')
     expect(wrapper.get('[data-testid="admin-write-hint"]').text()).toBe('mcp.adminWriteHint')
-    await wrapper.get('#mcp-consent-permissions').setValue('true')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'mcp-consent-permissions')!, true)
     expect(wrapper.find('[data-testid="admin-write-hint"]').exists()).toBe(false)
   })
 
@@ -172,7 +174,7 @@ describe('MCP OAuth consent', () => {
     authorize.mockRejectedValue({ reason: 'STEP_UP_REQUIRED' })
     const wrapper = render()
     await flushPromises()
-    await wrapper.get('#mcp-consent-scope').setValue('admin')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'mcp-consent-scope')!, 'admin')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     await wrapper.get('[data-testid="step-up-cancel"]').trigger('click')

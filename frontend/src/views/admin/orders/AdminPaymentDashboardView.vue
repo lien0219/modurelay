@@ -1,13 +1,15 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
+    <div class="console-data-page console-admin-page console-admin-payment-dashboard space-y-6">
       <!-- Header with Day Switcher -->
-      <div class="flex items-center justify-end">
+      <div class="console-data-heading">
+        <h1 class="console-data-title">{{ t('nav.paymentDashboard') }}</h1>
         <div class="flex items-center gap-2">
-          <div class="flex rounded-lg border border-gray-200 dark:border-dark-600">
+          <div class="console-admin-segmented flex rounded-lg border border-gray-200 dark:border-dark-600">
             <button
               v-for="d in DAYS_OPTIONS"
               :key="d"
+              :aria-pressed="days === d"
               type="button"
               class="px-3 py-1.5 text-xs font-medium transition-colors first:rounded-l-lg last:rounded-r-lg"
               :class="days === d

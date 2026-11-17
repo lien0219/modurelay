@@ -1,25 +1,25 @@
 <template>
   <AppLayout>
-    <div class="mx-auto w-full min-w-0 max-w-[1800px] space-y-5">
-      <header class="flex flex-wrap items-end justify-between gap-3">
+    <div class="console-data-page console-user-operations console-verification-records mx-auto w-full min-w-0 max-w-[1800px] space-y-5">
+      <header class="console-data-heading">
         <div class="min-w-0">
-          <p class="text-xs font-semibold uppercase tracking-[0.14em] text-cyan-600 dark:text-cyan-400">{{ t(isAdmin ? 'verificationRecords.adminEyebrow' : 'verificationRecords.eyebrow') }}</p>
-          <h1 class="mt-1 text-2xl font-semibold text-gray-900 dark:text-white">{{ t(isAdmin ? 'verificationRecords.adminTitle' : 'verificationRecords.title') }}</h1>
-          <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">{{ t(isAdmin ? 'verificationRecords.adminDescription' : 'verificationRecords.description') }}</p>
+          <p class="console-operations-eyebrow">{{ t(isAdmin ? 'verificationRecords.adminEyebrow' : 'verificationRecords.eyebrow') }}</p>
+          <h1 class="console-data-title">{{ t(isAdmin ? 'verificationRecords.adminTitle' : 'verificationRecords.title') }}</h1>
+          <p class="console-data-description">{{ t(isAdmin ? 'verificationRecords.adminDescription' : 'verificationRecords.description') }}</p>
         </div>
         <button type="button" class="btn btn-secondary" :disabled="loading" :title="t('common.refresh')" :aria-label="t('common.refresh')" @click="loadRecords">
           <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" aria-hidden="true" />
         </button>
       </header>
 
-      <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 2xl:grid-cols-8" :aria-label="t('verificationRecords.summary.title')">
+      <section class="console-verification-summary" :aria-label="t('verificationRecords.summary.title')">
         <div v-for="item in summaryItems" :key="item.key" class="card min-w-0 p-4">
           <div class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ item.label }}</div>
           <div class="mt-1 break-words font-semibold tabular-nums text-gray-900 dark:text-white" :class="item.compact ? 'text-base leading-6' : 'text-2xl'">{{ item.value }}</div>
         </div>
       </section>
 
-      <form class="glass-panel min-w-0 rounded-xl p-4" @submit.prevent="applyFilters">
+      <form class="console-data-toolbar min-w-0" @submit.prevent="applyFilters">
         <div class="grid min-w-0 grid-cols-1 items-end gap-3 md:grid-cols-2 xl:grid-cols-4 min-[2000px]:grid-cols-[150px_170px_minmax(190px,1fr)_minmax(190px,1fr)_minmax(230px,1.2fr)_160px_160px_auto]">
           <Select v-model="draftFilters.type" class="min-w-0" :label="t('verificationRecords.filters.type')" :options="typeOptions" clearable />
           <Select v-model="draftFilters.outcome" class="min-w-0" :label="t('verificationRecords.filters.outcome')" :options="outcomeOptions" clearable />
@@ -68,7 +68,7 @@
 
       <VerificationAnalytics :analytics="analytics" :admin="isAdmin" :verification-type="activeFilters.type" :platform-labels="platformLabels" :country-labels="countryLabels" />
 
-      <section class="card min-w-0 overflow-hidden" :aria-busy="loading">
+      <section class="card console-verification-table min-w-0 overflow-hidden" :aria-busy="loading">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-4 dark:border-dark-700">
           <h2 class="font-semibold text-gray-900 dark:text-white">{{ t('verificationRecords.tableTitle') }}</h2>
           <span class="text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ t('verificationRecords.resultCount', { count: pagination.total }) }}</span>
@@ -119,6 +119,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-operations.css'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { saveAs } from 'file-saver'
 import { useI18n } from 'vue-i18n'

@@ -1,6 +1,6 @@
 <template>
   <AppLayout :enable-onboarding="false">
-    <main data-testid="about-page" class="about-page">
+    <main data-testid="about-page" class="about-page console-content-page console-about-page">
       <div class="about-ambient about-ambient-one" aria-hidden="true"></div>
       <div class="about-ambient about-ambient-two" aria-hidden="true"></div>
 
@@ -206,6 +206,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-content.css'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'

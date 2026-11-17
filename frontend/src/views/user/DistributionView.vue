@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <main class="distribution-page">
+    <main class="distribution-page console-data-page console-user-operations console-distribution-page">
       <div class="distribution-page__shell">
         <DistributionPreview
           :eyebrow="t('distribution.eyebrow')"
@@ -95,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-operations.css'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'

@@ -1,0 +1,779 @@
+/* Official workbench only. Authored, Station and independent Canvas surfaces
+   retain their existing layout and materials when the html opt-in is absent. */
+html.mr-console-theme .console-shell {
+  --console-shell-edge: 12px;
+  --console-toolbar-height: 64px;
+  --console-content-padding: 24px;
+  --console-rail-width: 248px;
+  --console-dock-height: 96px;
+  --console-dock-clearance: 0px;
+  --console-safe-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--color-bg);
+}
+
+html.mr-console-theme .console-shell--collapsed { --console-rail-width: 76px; }
+
+html.mr-console-theme .console-shell--nav-bottom {
+  --console-dock-clearance: calc(var(--console-dock-height) + var(--console-shell-edge) * 2 + var(--console-safe-bottom));
+}
+
+html.mr-console-theme .console-shell .app-main-column {
+  /* Keep the toolbar margin inside the canvas without clipping sticky UI. */
+  display: flow-root;
+  min-width: 0;
+  padding-bottom: var(--console-dock-clearance);
+  transition: margin-left 220ms var(--ease-standard), margin-right 220ms var(--ease-standard);
+}
+
+html.mr-console-theme .console-shell .app-main {
+  min-height: calc(100vh - var(--console-toolbar-height) - var(--console-shell-edge) - var(--console-dock-clearance));
+  min-height: calc(100dvh - var(--console-toolbar-height) - var(--console-shell-edge) - var(--console-dock-clearance));
+  background: transparent;
+}
+
+html.mr-console-theme .console-shell .app-main:not(.p-0) {
+  padding: var(--console-content-padding) var(--console-shell-edge);
+}
+
+html.mr-console-theme .console-shell .app-main--workspace {
+  height: calc(100vh - var(--console-toolbar-height) - var(--console-shell-edge) - var(--console-dock-clearance));
+  height: calc(100dvh - var(--console-toolbar-height) - var(--console-shell-edge) - var(--console-dock-clearance));
+}
+
+html.mr-console-theme .console-shell .app-main-content {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+html.mr-console-theme .console-shell :is(.app-main-content--workspace, .app-main-content--full-bleed) {
+  max-width: none;
+}
+
+/* The material is a sibling painting layer beneath the scrolling navigation.
+   Neither sidebar nor nav is a live backdrop-filter/contain layer. */
+html.mr-console-theme .console-sidebar {
+  inset: var(--console-shell-edge) auto var(--console-shell-edge) var(--console-shell-edge);
+  isolation: isolate;
+  width: var(--console-rail-width);
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background: transparent;
+  box-shadow: var(--shadow-sm);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: width 220ms var(--ease-standard), transform 220ms var(--ease-standard);
+}
+
+html.mr-console-theme .console-sidebar::before,
+html.mr-console-theme .console-toolbar::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid var(--glass-border);
+  border-radius: inherit;
+  background: var(--glass-fallback-strong);
+  box-shadow: inset 0 1px 0 var(--prism-glass-edge), inset 0 -1px 0 var(--color-border-subtle), var(--shadow-sm);
+}
+
+/* Static reflections sit on the painting layer; menu ancestors stay unfiltered. */
+html.mr-console-theme .console-sidebar::after,
+html.mr-console-theme .console-toolbar::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 1px;
+  border: 1px solid var(--prism-glass-edge);
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(125deg, var(--glass-highlight), transparent 28%, transparent 76%, var(--color-primary-ring));
+  opacity: 0.3;
+}
+
+html.mr-console-theme .console-sidebar-nav-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-header {
+  flex: 0 0 80px;
+  height: 80px;
+  padding: 16px;
+  gap: 12px;
+  border-bottom-color: var(--color-border-subtle);
+  transition: padding 220ms var(--ease-standard), gap 220ms var(--ease-standard);
+}
+
+html.mr-console-theme .console-sidebar .sidebar-logo {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+html.mr-console-theme .console-sidebar .sidebar-brand-title {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: var(--color-text-primary);
+}
+
+html.mr-console-theme .console-sidebar .sidebar-brand {
+  gap: 1px;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-nav {
+  min-height: 0;
+  padding: 16px 14px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-section {
+  margin-bottom: 20px;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-section:last-child {
+  margin-bottom: 0;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-section-title,
+html.mr-console-theme .console-sidebar .console-nav-heading {
+  min-height: 20px;
+  margin-bottom: 8px;
+  padding-inline: 12px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.035em;
+}
+
+html.mr-console-theme .console-sidebar .console-nav-heading--compact {
+  height: 20px;
+  overflow: hidden;
+  font-size: 0;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-link {
+  position: relative;
+  min-height: 42px;
+  padding: 9px 12px;
+  gap: 11px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  background: transparent;
+  box-shadow: none;
+  transform-origin: center;
+  transition: transform 200ms var(--ease-standard), color 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 200ms ease;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-link > svg,
+html.mr-console-theme .console-sidebar .sidebar-svg-icon {
+  width: 19px;
+  height: 19px;
+  opacity: 0.8;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-link:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-soft);
+}
+
+html.mr-console-theme .console-sidebar .sidebar-link-active,
+html.mr-console-theme .console-sidebar .sidebar-link-active:hover {
+  color: var(--color-primary-hover);
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  font-weight: 650;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-link-active > svg {
+  opacity: 1;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-link-active::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  flex: 0 0 4px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+html.mr-console-theme .console-sidebar .console-nav-break {
+  margin-top: 17px;
+}
+
+html.mr-console-theme .console-sidebar .console-sidebar-children {
+  margin: 5px 0 9px 21px;
+  padding-left: 8px;
+  border-color: var(--color-border-strong);
+}
+
+html.mr-console-theme .console-sidebar .console-sidebar-children .sidebar-link {
+  min-height: 36px;
+  padding-block: 7px;
+  gap: 8px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-footer {
+  flex-shrink: 0;
+  margin: 0 10px;
+  padding: 10px 0;
+  border-top-color: var(--color-border-subtle);
+}
+
+html.mr-console-theme .console-sidebar .sidebar-footer-action {
+  min-height: 40px;
+  font-size: 13px;
+}
+
+html.mr-console-theme .console-sidebar--compact .sidebar-header {
+  justify-content: center;
+  padding-inline: 16px;
+  gap: 0;
+}
+
+html.mr-console-theme .console-sidebar--compact .sidebar-nav {
+  padding-inline: 10px;
+}
+
+html.mr-console-theme .console-sidebar--compact .sidebar-link {
+  justify-content: center;
+  padding-inline: 0;
+  gap: 0;
+}
+
+html.mr-console-theme .console-sidebar--compact .sidebar-link-active::after {
+  position: absolute;
+  right: 5px;
+  width: 3px;
+  height: 3px;
+}
+
+html.mr-console-theme .console-sidebar-close {
+  display: none;
+}
+
+/* A single quiet toolbar keeps tools and account state on one visual plane. */
+html.mr-console-theme .console-toolbar {
+  top: var(--console-shell-edge);
+  margin: var(--console-shell-edge) var(--console-shell-edge) 0;
+  isolation: isolate;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: transparent;
+  box-shadow: none;
+}
+
+html.mr-console-theme .console-toolbar-row {
+  height: calc(var(--console-toolbar-height) - 2px);
+  padding-inline: 16px;
+  gap: 16px;
+}
+
+html.mr-console-theme .console-toolbar-leading {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+html.mr-console-theme .console-toolbar .app-page-heading {
+  min-width: 0;
+}
+
+html.mr-console-theme .console-toolbar .app-page-heading h1 {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+html.mr-console-theme .console-toolbar .app-page-heading p {
+  max-width: min(36vw, 30rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+
+html.mr-console-theme .console-toolbar-actions {
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+html.mr-console-theme .console-toolbar .app-header-action,
+html.mr-console-theme .console-toolbar .locale-trigger,
+html.mr-console-theme .console-toolbar .subscription-progress-trigger {
+  min-width: 36px;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  padding: 7px;
+  color: var(--color-text-secondary);
+  background: transparent;
+}
+
+html.mr-console-theme .console-toolbar .console-theme-toggle {
+  display: inline-flex;
+}
+
+html.mr-console-theme .console-toolbar .app-user-trigger {
+  min-height: 40px;
+  max-width: 220px;
+  padding: 3px;
+  border-color: var(--color-border-subtle);
+  border-radius: 13px;
+  background: var(--color-surface-raised);
+}
+
+html.mr-console-theme .console-toolbar .app-user-trigger > .text-left {
+  min-width: 0;
+}
+
+html.mr-console-theme .console-toolbar .app-user-trigger > .text-left > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.mr-console-theme .console-toolbar .app-header-avatar {
+  color: var(--color-on-action);
+  border-color: var(--color-action);
+  border-radius: 10px;
+  background: var(--color-action);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+html.mr-console-theme .console-toolbar .app-header-balance {
+  padding: 0;
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-soft);
+  color: var(--color-text-primary);
+}
+
+html.mr-console-theme .console-toolbar .app-balance-trigger {
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+html.mr-console-theme .console-toolbar .app-balance-trigger > svg {
+  color: var(--color-text-muted);
+}
+
+html.mr-console-theme .console-toolbar .app-balance-details {
+  pointer-events: auto;
+  width: min(260px, calc(100vw - 32px));
+  border-radius: 14px;
+}
+
+html.mr-console-theme .console-toolbar .console-user-menu {
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border-radius: 17px;
+}
+
+html.mr-console-theme .console-toolbar .console-user-menu .dropdown-item {
+  min-height: 38px;
+  padding: 9px 11px;
+  gap: 10px;
+  border-radius: 10px;
+}
+
+html.mr-console-theme .console-toolbar .console-user-menu .app-menu-divider {
+  padding-inline: 11px;
+}
+
+html.mr-console-theme .console-toolbar .console-user-menu > .app-menu-divider:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+html.mr-console-theme .console-shell :is(.sidebar-link, .sidebar-logo, .sidebar-brand-title, .app-header-action, .app-user-trigger, .app-balance-trigger, .console-sidebar-close, .locale-trigger, .dropdown-item):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.mr-console-theme .console-sidebar::before,
+  html.mr-console-theme .console-toolbar::before {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(var(--glass-blur-strong)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur-strong)) saturate(var(--glass-saturate));
+  }
+}
+
+@media (min-width: 1024px) {
+  html.mr-console-theme .console-shell .app-main-column {
+    margin-left: calc(var(--console-rail-width) + var(--console-shell-edge));
+    margin-right: 0;
+  }
+  html.mr-console-theme .console-shell--nav-right .app-main-column {
+    margin-left: 0;
+    margin-right: calc(var(--console-rail-width) + var(--console-shell-edge));
+  }
+  html.mr-console-theme .console-shell--nav-bottom .app-main-column { margin-inline: 0; }
+  html.mr-console-theme .console-shell .table-page-layout {
+    height: calc(100vh - var(--console-toolbar-height) - var(--console-shell-edge) - var(--console-content-padding) * 2 - var(--console-dock-clearance));
+    height: calc(100dvh - var(--console-toolbar-height) - var(--console-shell-edge) - var(--console-content-padding) * 2 - var(--console-dock-clearance));
+  }
+}
+
+@media (max-width: 1279px) {
+  html.mr-console-theme .console-toolbar .app-header-balance { display: none; }
+  html.mr-console-theme .console-toolbar .console-menu-balance { display: block; }
+  html.mr-console-theme .console-toolbar .app-header-action > span { display: none; }
+}
+
+@media (min-width: 1280px) and (max-width: 1439px) {
+  html.mr-console-theme .console-toolbar .app-header-action > span { display: none; }
+  html.mr-console-theme .console-toolbar .app-user-trigger > .text-left { display: none; }
+}
+
+@media (max-width: 1023px) {
+  html.mr-console-theme .console-shell { --console-content-padding: 20px; }
+  html.mr-console-theme .console-sidebar {
+    z-index: 50;
+    width: min(288px, calc(100vw - 36px));
+    transform: translateX(calc(-100% - 24px));
+  }
+  html.mr-console-theme .console-sidebar--open { transform: translateX(0); }
+  html.mr-console-theme .console-sidebar--right { transform: translateX(calc(100% + 24px)); }
+  html.mr-console-theme .console-sidebar--right.console-sidebar--open { transform: translateX(0); }
+  html.mr-console-theme .console-sidebar .sidebar-header { padding-right: 8px; }
+  html.mr-console-theme .console-sidebar-close {
+    display: inline-flex;
+    min-width: 40px;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    color: var(--color-text-secondary);
+  }
+  html.mr-console-theme .console-sidebar-close:hover { background: var(--color-surface-soft); }
+  html.mr-console-theme .console-sidebar:not(.console-sidebar--bottom) .sidebar-footer-action:last-child { display: none; }
+  html.mr-console-theme .console-sidebar-scrim { z-index: 40; }
+  html.mr-console-theme body.console-sidebar-open { overflow: hidden; }
+}
+
+@media (max-width: 639px) {
+  html.mr-console-theme .console-shell { --console-shell-edge: 8px; --console-content-padding: 16px; }
+  html.mr-console-theme .console-toolbar-row { padding-inline: 6px; gap: 4px; }
+  html.mr-console-theme .console-toolbar-actions { gap: 2px; }
+  html.mr-console-theme .console-toolbar .app-user-trigger { border-color: transparent; background: transparent; }
+  html.mr-console-theme .console-toolbar .subscription-progress-trigger { gap: 4px; padding-inline: 6px; }
+  html.mr-console-theme .console-toolbar .subscription-progress-trigger > .flex { gap: 3px; }
+  html.mr-console-theme .console-toolbar .subscription-progress-trigger .flex.gap-0\.5 { display: none; }
+  html.mr-console-theme .console-toolbar .subscription-progress-popover {
+    position: fixed;
+    top: calc(var(--console-shell-edge) + var(--console-toolbar-height) + 8px);
+    right: 8px;
+    width: min(340px, calc(100vw - 16px));
+    margin-top: 0;
+  }
+  html.mr-console-theme .console-toolbar .console-user-menu { right: -2px; }
+}
+
+html.mr-console-theme .console-sidebar--right {
+  right: var(--console-shell-edge);
+  left: auto;
+}
+
+/* Header menus may extend into the Dock area in short landscape viewports. */
+html.mr-console-theme .console-shell--nav-bottom .console-toolbar { z-index: 40; }
+
+/* The same menu tree becomes a Dock, keeping permissions and route order intact. */
+html.mr-console-theme .console-sidebar--bottom {
+  z-index: 35;
+  top: auto;
+  right: max(var(--console-shell-edge), env(safe-area-inset-right, 0px));
+  bottom: calc(var(--console-shell-edge) + var(--console-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  left: max(var(--console-shell-edge), env(safe-area-inset-left, 0px));
+  width: auto;
+  max-width: 1320px;
+  height: var(--console-dock-height, 96px);
+  margin-inline: auto;
+  flex-direction: row;
+  align-items: stretch;
+  border-radius: 24px;
+  transform: none;
+  transition: none;
+}
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-header {
+  flex: 0 0 64px;
+  height: auto;
+  justify-content: center;
+  gap: 0;
+  padding: 10px;
+  border-bottom: 0;
+  border-right: 1px solid var(--color-border-subtle);
+}
+
+html.mr-console-theme .console-sidebar--bottom :is(.sidebar-brand, .sidebar-section-title, .console-nav-heading, .console-sidebar-close) { display: none; }
+html.mr-console-theme .console-sidebar--bottom .console-sidebar-nav-shell { flex-direction: row; align-items: center; }
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-nav.console-dock-dragging,
+html.mr-console-theme .console-sidebar--bottom .console-dock-dragging .sidebar-link { cursor: grabbing; }
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-nav::-webkit-scrollbar { display: none; }
+html.mr-console-theme .console-sidebar--bottom .sidebar-section {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  margin: 0;
+}
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-section + .sidebar-section {
+  padding-left: 12px;
+  border-left: 1px solid var(--color-border-subtle);
+}
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-link {
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: max-content;
+  min-width: 72px;
+  max-width: 112px;
+  min-height: 64px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  transform-origin: center bottom;
+}
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-link > svg,
+html.mr-console-theme .console-sidebar--bottom .sidebar-svg-icon { width: 22px; height: 22px; }
+html.mr-console-theme .console-sidebar--bottom .sidebar-label {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+html.mr-console-theme .console-sidebar--bottom .sidebar-label-flex > svg { display: none; }
+html.mr-console-theme .console-sidebar--bottom .sidebar-link-active::after {
+  position: absolute;
+  bottom: 3px;
+  left: calc(50% - 2px);
+  margin: 0;
+}
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin: 0;
+  padding: 12px;
+  border-top: 0;
+  border-left: 1px solid var(--color-border-subtle);
+}
+html.mr-console-theme .console-sidebar--bottom .sidebar-footer-action { min-width: 64px; max-width: 96px; }
+html.mr-console-theme .console-shell--nav-bottom .app-main--workspace { min-height: 0; }
+
+html.mr-console-theme .console-dock-scroll {
+  display: inline-flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  box-shadow: none;
+  transition: color 140ms ease, opacity 140ms ease;
+}
+html.mr-console-theme .console-dock-scroll--previous { margin-left: 6px; }
+html.mr-console-theme .console-dock-scroll--next { margin-right: 6px; }
+html.mr-console-theme .console-dock-scroll:disabled { opacity: 0.35; cursor: default; }
+html.mr-console-theme .console-dock-scroll:not(:disabled):hover { color: var(--color-primary); }
+
+html.mr-console-theme .console-navigation-control { position: relative; flex: 0 0 auto; }
+html.mr-console-theme .console-toolbar .console-navigation-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 12px;
+}
+html.mr-console-theme .console-navigation-icon { width: 20px; height: 20px; flex: 0 0 20px; }
+html.mr-console-theme .console-navigation-menu {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 200px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: 16px;
+  transform-origin: top right;
+}
+html.mr-console-theme .console-navigation-menu-heading { padding: 8px 10px; color: var(--color-text-muted); font-size: 12px; font-weight: 600; }
+html.mr-console-theme .console-navigation-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: 14px;
+  text-align: start;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+html.mr-console-theme .console-navigation-option:hover { color: var(--color-text-primary); background: var(--color-surface-soft); }
+html.mr-console-theme .console-navigation-option[aria-checked='true'] { color: var(--color-primary-hover); border-color: var(--color-primary-border); background: var(--color-primary-soft); }
+html.mr-console-theme .console-navigation-check { margin-left: auto; }
+
+/* Popovers are teleported outside the scrolling rail/Dock, avoiding clipped menus. */
+html.mr-console-theme .console-nav-popover {
+  position: fixed;
+  z-index: 45;
+  width: 260px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  color: var(--color-text-primary);
+  background: var(--color-surface-overlay);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-overlay);
+}
+html.mr-console-theme .console-nav-popover-title { padding: 10px; color: var(--color-text-muted); font-size: 12px; font-weight: 600; }
+html.mr-console-theme .console-nav-popover .sidebar-link {
+  min-height: 44px;
+  gap: 10px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  white-space: normal;
+  transition: transform 180ms var(--ease-standard), color 140ms ease, background-color 140ms ease;
+}
+html.mr-console-theme .console-nav-popover .sidebar-link-active { color: var(--color-primary-hover); border-color: var(--color-primary-border); background: var(--color-primary-soft); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+html.mr-console-theme :is(.console-navigation-option, .console-dock-scroll, .console-nav-popover .sidebar-link):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+html.mr-console-theme :is(.console-navigation-menu-enter-active, .console-navigation-menu-leave-active, .console-nav-popover-enter-active, .console-nav-popover-leave-active) { transition: opacity 160ms ease, transform 160ms var(--ease-standard); }
+html.mr-console-theme :is(.console-navigation-menu-leave-active, .console-nav-popover-leave-active) { pointer-events: none; }
+html.mr-console-theme :is(.console-navigation-menu-enter-from, .console-navigation-menu-leave-to, .console-nav-popover-enter-from, .console-nav-popover-leave-to) { opacity: 0; transform: translateY(-4px); }
+
+/* Hover is an enhancement; no pointer tracking, animation timer, or idle GPU loop. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html.mr-console-theme .console-sidebar .sidebar-link:hover { z-index: 1; transform: translateX(2px) scale(1.035); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs); }
+  html.mr-console-theme .console-sidebar--right .sidebar-link:hover { transform: translateX(-2px) scale(1.035); }
+  html.mr-console-theme .console-sidebar--compact .sidebar-link:hover { transform: scale(1.1); }
+  html.mr-console-theme .console-sidebar--bottom .sidebar-link:hover { transform: translateY(-3px) scale(1.12); }
+  html.mr-console-theme .console-nav-popover .sidebar-link:hover { transform: translateX(2px) scale(1.015); }
+}
+
+@media (max-width: 639px) {
+  html.mr-console-theme .console-sidebar--bottom { border-radius: 20px; }
+  html.mr-console-theme .console-sidebar--bottom .sidebar-header { display: none; }
+  html.mr-console-theme .console-sidebar--bottom .sidebar-footer { padding-inline: 6px; }
+  html.mr-console-theme .console-sidebar--bottom .sidebar-footer-action { min-width: 52px; padding-inline: 6px; }
+  html.mr-console-theme .console-sidebar--bottom .sidebar-footer-action .sidebar-label { max-width: 52px; }
+  html.mr-console-theme .console-dock-scroll { flex-basis: 28px; width: 28px; }
+}
+
+@media (pointer: coarse) {
+  html.mr-console-theme .console-sidebar .sidebar-link,
+  html.mr-console-theme .console-toolbar :is(.app-header-action, .locale-trigger, .app-user-trigger, .subscription-progress-trigger, .console-mobile-toggle),
+  html.mr-console-theme .console-sidebar-close { min-height: 44px; }
+  html.mr-console-theme .console-toolbar :is(.console-theme-toggle, .console-mobile-toggle) { min-width: 44px; }
+  html.mr-console-theme .console-toolbar-actions > div > button { min-width: 44px; min-height: 44px; }
+  html.mr-console-theme .console-dock-scroll { flex-basis: 44px; width: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mr-console-theme .console-shell :is(.app-main-column, .console-sidebar, .sidebar-header, .sidebar-brand, .sidebar-label, .sidebar-section-title-text) {
+    transition-duration: 0.01ms;
+    transition-delay: 0ms;
+  }
+  html.mr-console-theme :is(.console-sidebar .sidebar-link, .console-nav-popover .sidebar-link, .console-navigation-menu, .console-nav-popover) { transition: none; }
+  html.mr-console-theme :is(.console-navigation-menu-enter-from, .console-navigation-menu-leave-to, .console-nav-popover-enter-from, .console-nav-popover-leave-to) { transform: none; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html.mr-console-theme .console-sidebar::before,
+  html.mr-console-theme .console-toolbar::before {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  html.mr-console-theme :is(.console-sidebar, .console-toolbar)::after { display: none; }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme .console-sidebar::before,
+  html.mr-console-theme .console-toolbar::before {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  html.mr-console-theme .console-sidebar .sidebar-link-active {
+    color: HighlightText;
+    border-color: Highlight;
+    background: Highlight;
+  }
+  html.mr-console-theme .console-toolbar .app-header-avatar {
+    color: ButtonText;
+    border-color: ButtonText;
+    background: ButtonFace;
+  }
+  html.mr-console-theme .console-shell :focus-visible { outline-color: Highlight; }
+  html.mr-console-theme :is(.console-navigation-option[aria-checked='true'], .console-nav-popover .sidebar-link-active) { color: HighlightText; background: Highlight; border-color: Highlight; }
+  html.mr-console-theme :is(.console-navigation-option, .console-dock-scroll, .console-nav-popover .sidebar-link):focus-visible { outline-color: Highlight; }
+  html.mr-console-theme :is(.console-sidebar, .console-toolbar)::after { display: none; }
+}

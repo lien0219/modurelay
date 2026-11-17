@@ -1,10 +1,10 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-6xl space-y-6">
-      <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div class="console-data-page console-admin-page console-admin-resources mx-auto max-w-6xl space-y-6">
+      <header class="console-data-heading console-admin-heading flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">{{ t('admin.resourceCenter.title') }}</h1>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.resourceCenter.description') }}</p>
+          <h1 class="console-data-title text-2xl font-semibold text-gray-900 dark:text-white">{{ t('admin.resourceCenter.title') }}</h1>
+          <p class="console-data-description mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.resourceCenter.description') }}</p>
         </div>
         <div class="flex gap-2">
           <RouterLink to="/resource-center" class="btn btn-primary inline-flex items-center gap-2">

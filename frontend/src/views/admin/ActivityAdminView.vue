@@ -1,10 +1,10 @@
 <template>
   <AppLayout>
-    <main class="mx-auto max-w-6xl space-y-6">
-      <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <main class="console-data-page console-admin-page console-admin-activity mx-auto max-w-6xl space-y-6">
+      <header class="console-data-heading console-admin-heading flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div class="min-w-0">
-          <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">{{ t('admin.activities.title') }}</h1>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.activities.description') }}</p>
+          <h1 class="console-data-title text-2xl font-semibold text-gray-900 dark:text-white">{{ t('admin.activities.title') }}</h1>
+          <p class="console-data-description mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.activities.description') }}</p>
         </div>
         <button type="button" class="btn btn-secondary inline-flex items-center gap-2 self-start" :disabled="loading" @click="load">
           <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
@@ -80,11 +80,16 @@
               </label>
               <label class="block">
                 <span class="input-label">{{ t('admin.activities.statusLabel') }}</span>
-                <select v-model="editors[activity.slug].base.status" class="form-input mt-1 w-full">
-                  <option value="draft">{{ t('admin.activities.status.draft') }}</option>
-                  <option value="published">{{ t('admin.activities.status.published') }}</option>
-                  <option value="archived">{{ t('admin.activities.status.archived') }}</option>
-                </select>
+                <Select
+                  v-model="editors[activity.slug].base.status"
+                  class="mt-1 w-full"
+                  :aria-label="t('admin.activities.statusLabel')"
+                  :options="[
+                    { value: 'draft', label: (t('admin.activities.status.draft')) },
+                    { value: 'published', label: (t('admin.activities.status.published')) },
+                    { value: 'archived', label: (t('admin.activities.status.archived')) }
+                  ]"
+                />
               </label>
               <label class="block">
                 <span class="input-label">{{ t('admin.activities.sortOrder') }}</span>
@@ -285,6 +290,7 @@
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
 import { nextTick, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'

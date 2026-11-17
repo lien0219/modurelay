@@ -11,6 +11,7 @@
       @click="toggle"
       :disabled="disabled"
       :aria-expanded="isOpen"
+      :aria-controls="isOpen ? instanceId : undefined"
       aria-haspopup="listbox"
       :aria-invalid="!!error || undefined"
       :aria-required="required || undefined"
@@ -62,6 +63,7 @@
       <Transition name="select-dropdown">
         <div
           v-if="isOpen"
+          :id="instanceId"
           ref="dropdownRef"
           class="select-dropdown-portal glass-popover scrollable-popover"
           :class="[instanceId]"
@@ -74,7 +76,7 @@
         >
           <!-- Search input -->
           <div v-if="isSearchable" class="select-search">
-            <Icon name="search" size="sm" class="text-gray-400" />
+            <Icon name="search" size="sm" class="select-search-icon text-gray-400" />
             <input
               ref="searchInputRef"
               v-model="searchQuery"
@@ -111,9 +113,9 @@
                   v-if="option._creatable"
                   name="search"
                   size="sm"
-                  class="flex-shrink-0 text-gray-400"
+                  class="select-search-icon flex-shrink-0 text-gray-400"
                 />
-                <span class="select-option-label" :class="option._creatable && 'italic text-gray-500 dark:text-dark-300'">{{ getOptionLabel(option) }}</span>
+                <span class="select-option-label" :class="option._creatable && 'select-option-creatable italic text-gray-500 dark:text-dark-300'">{{ getOptionLabel(option) }}</span>
                 <span v-if="option.disabled && option.disabledLabel" class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs">
                   <Icon name="lock" size="xs" aria-hidden="true" />
                   {{ option.disabledLabel }}
@@ -122,7 +124,7 @@
                   v-if="isSelected(option)"
                   name="check"
                   size="sm"
-                  class="text-primary-500"
+                  class="select-option-check text-primary-500"
                   :stroke-width="2"
                 />
               </slot>
@@ -146,7 +148,7 @@
               {{ loadMoreText || t('common.loadMore') }}
             </div>
           </div>
-          <p v-if="disabledOptionReason" role="status" class="border-t border-gray-100 px-3 py-2 text-xs text-gray-600 dark:border-dark-700 dark:text-gray-300">
+          <p v-if="disabledOptionReason" role="status" class="select-disabled-reason border-t border-gray-100 px-3 py-2 text-xs text-gray-600 dark:border-dark-700 dark:text-gray-300">
             {{ disabledOptionReason }}
           </p>
         </div>
@@ -156,14 +158,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 
 const { t } = useI18n()
 
 // Instance ID for unique click-outside detection
-const instanceId = `select-${Math.random().toString(36).substring(2, 9)}`
+const instanceId = `select-${useId()}`
 
 export interface SelectOption {
   value: string | number | boolean | null
@@ -229,15 +231,14 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<Emits>()
 
-let selectIdCounter = 0
-const triggerId = props.id || `select-trigger-${++selectIdCounter}`
+const triggerId = computed(() => props.id || `${instanceId}-trigger`)
 
 const labelStateClass = computed(() => {
   if (props.error) return 'text-red-600 dark:text-red-400'
   if (props.success) return 'text-emerald-700 dark:text-emerald-400'
   return ''
 })
-const ariaLabelText = computed(() => props.ariaLabel ?? props.label ?? 'Select option')
+const ariaLabelText = computed(() => props.ariaLabel ?? props.label)
 const ariaDescriptionId = computed(() => props.ariaDescribedby ?? props.describedBy)
 
 const isOpen = ref(false)
@@ -250,6 +251,7 @@ const dropdownRef = ref<HTMLElement | null>(null)
 const optionsListRef = ref<HTMLElement | null>(null)
 const dropdownPosition = ref<'bottom' | 'top'>('bottom')
 const triggerRect = ref<DOMRect | null>(null)
+const viewportHeight = ref(0)
 const dropdownViewportPadding = 8
 const dropdownMinimumWidth = 200
 
@@ -291,9 +293,15 @@ const dropdownStyle = computed(() => {
   }
 
   if (dropdownPosition.value === 'top') {
-    style.bottom = `${window.innerHeight - rect.top + 4}px`
+    const bottom = Math.min(viewportHeight.value - dropdownViewportPadding,
+      Math.max(dropdownViewportPadding, rect.top - 4))
+    style.bottom = `${viewportHeight.value - bottom}px`
+    style.maxHeight = `${Math.max(0, bottom - dropdownViewportPadding)}px`
   } else {
-    style.top = `${rect.bottom + 4}px`
+    const top = Math.min(viewportHeight.value - dropdownViewportPadding,
+      Math.max(dropdownViewportPadding, rect.bottom + 4))
+    style.top = `${top}px`
+    style.maxHeight = `${Math.max(0, viewportHeight.value - top - dropdownViewportPadding)}px`
   }
 
   return style
@@ -406,6 +414,7 @@ const findPrevEnabledIndex = (startIndex: number): number => {
 
 watch(filteredOptions, () => {
   if (!isOpen.value) return
+  calculateDropdownPosition()
   focusedIndex.value = findNextEnabledIndex(0)
   if (focusedIndex.value >= 0) scrollToFocused()
 })
@@ -417,6 +426,7 @@ const handleOptionMouseEnter = (option: any, index: number) => {
 
 // Update trigger rect periodically while open to follow scroll/resize
 const updateTriggerRect = () => {
+  viewportHeight.value = window.innerHeight
   if (containerRef.value) {
     triggerRect.value = containerRef.value.getBoundingClientRect()
   }
@@ -428,16 +438,31 @@ const calculateDropdownPosition = () => {
 
   nextTick(() => {
     if (!dropdownRef.value || !triggerRect.value) return
-    const dropdownHeight = dropdownRef.value.offsetHeight || 240
-    const spaceBelow = window.innerHeight - triggerRect.value.bottom
-    const spaceAbove = triggerRect.value.top
+    const list = optionsListRef.value
+    const listMaxHeight = list ? Number.parseFloat(getComputedStyle(list).maxHeight) || 320 : 320
+    // Recover the preferred list height even when the current side has already
+    // constrained it. Search and other fixed menu content remain in the frame.
+    const clippedListHeight = list
+      ? Math.max(0, Math.min(list.scrollHeight, listMaxHeight) - list.offsetHeight)
+      : 0
+    const dropdownHeight = (dropdownRef.value.offsetHeight || 240) + clippedListHeight
+    const spaceBelow = window.innerHeight - triggerRect.value.bottom - 4 - dropdownViewportPadding
+    const spaceAbove = triggerRect.value.top - 4 - dropdownViewportPadding
 
-    if (spaceBelow < dropdownHeight && spaceAbove > dropdownHeight) {
+    if (spaceBelow < dropdownHeight && spaceAbove > spaceBelow) {
       dropdownPosition.value = 'top'
     } else {
       dropdownPosition.value = 'bottom'
     }
+    // Wait for the chosen side's height constraint before revealing the item.
+    // This also keeps it visible when resize reduces the available list space.
+    if (focusedIndex.value >= 0) scrollToFocused()
   })
+}
+
+const handleScroll = (event: Event) => {
+  if (event.target instanceof Node && dropdownRef.value?.contains(event.target)) return
+  calculateDropdownPosition()
 }
 
 const toggle = () => {
@@ -470,7 +495,7 @@ watch(isOpen, (open) => {
       nextTick(() => dropdownRef.value?.focus())
     }
     // Add scroll listener to update position
-    window.addEventListener('scroll', updateTriggerRect, { capture: true, passive: true })
+    window.addEventListener('scroll', handleScroll, { capture: true, passive: true })
     window.addEventListener('resize', calculateDropdownPosition)
   } else {
     searchQuery.value = ''
@@ -480,7 +505,7 @@ watch(isOpen, (open) => {
       clearTimeout(remoteSearchTimer)
       remoteSearchTimer = null
     }
-    window.removeEventListener('scroll', updateTriggerRect, { capture: true })
+    window.removeEventListener('scroll', handleScroll, { capture: true })
     window.removeEventListener('resize', calculateDropdownPosition)
   }
 })
@@ -517,7 +542,7 @@ const onTriggerKeyDown = () => {
 }
 
 const onDropdownKeyDown = (e: KeyboardEvent) => {
-  if (e.isComposing) return
+  if (e.isComposing || e.keyCode === 229) return
   switch (e.key) {
     case 'ArrowDown':
       e.preventDefault()
@@ -538,11 +563,15 @@ const onDropdownKeyDown = (e: KeyboardEvent) => {
       break
     case 'Escape':
       e.preventDefault()
+      e.stopPropagation()
       isOpen.value = false
       triggerRef.value?.focus()
       break
     case 'Tab':
       isOpen.value = false
+      // The body-mounted menu has a different tab order. Restore the field's
+      // origin before native traversal; a surrounding dialog may still own Tab.
+      try { triggerRef.value?.focus({ preventScroll: true }) } catch { triggerRef.value?.focus() }
       break
   }
 }
@@ -554,10 +583,12 @@ const scrollToFocused = () => {
     const focusedEl = list.children[focusedIndex.value] as HTMLElement
     if (!focusedEl) return
 
-    if (focusedEl.offsetTop < list.scrollTop) {
-      list.scrollTop = focusedEl.offsetTop
-    } else if (focusedEl.offsetTop + focusedEl.offsetHeight > list.scrollTop + list.offsetHeight) {
-      list.scrollTop = focusedEl.offsetTop + focusedEl.offsetHeight - list.offsetHeight
+    const listRect = list.getBoundingClientRect()
+    const optionRect = focusedEl.getBoundingClientRect()
+    if (optionRect.top < listRect.top) {
+      list.scrollTop += optionRect.top - listRect.top
+    } else if (optionRect.bottom > listRect.bottom) {
+      list.scrollTop += optionRect.bottom - listRect.bottom
     }
   })
 }
@@ -579,7 +610,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
-  window.removeEventListener('scroll', updateTriggerRect, { capture: true })
+  window.removeEventListener('scroll', handleScroll, { capture: true })
   window.removeEventListener('resize', calculateDropdownPosition)
   if (remoteSearchTimer) {
     clearTimeout(remoteSearchTimer)
@@ -646,10 +677,13 @@ onUnmounted(() => {
 <style>
 .select-dropdown-portal {
   @apply w-max min-w-[200px] overflow-hidden;
+  display: flex;
+  flex-direction: column;
   pointer-events: auto !important;
 }
 
 .select-dropdown-portal .select-search {
+  flex-shrink: 0;
   @apply flex items-center gap-2 px-3 py-2;
   @apply border-b border-gray-100 dark:border-dark-700;
 }
@@ -662,6 +696,8 @@ onUnmounted(() => {
 }
 
 .select-dropdown-portal .select-options {
+  min-height: 0;
+  flex: 0 1 auto;
   @apply max-h-80 overflow-y-auto py-1 outline-none;
 }
 
@@ -729,5 +765,215 @@ onUnmounted(() => {
 .select-dropdown-leave-to {
   opacity: 0;
   transform: translateY(-8px);
+}
+</style>
+
+<style scoped>
+/* Shared console appearance is opt-in; other surfaces retain their defaults. */
+
+html.mr-console-theme .select-trigger:disabled {
+  color: var(--color-text-disabled);
+  background-color: var(--color-surface-soft);
+}
+
+html.mr-console-theme .select-trigger-error {
+  border-color: var(--color-danger);
+}
+
+html.mr-console-theme .select-trigger-error:focus-visible,
+html.mr-console-theme .select-trigger-error.select-trigger-open {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 20%, transparent);
+}
+
+html.mr-console-theme .select-trigger-success {
+  border-color: var(--color-success);
+}
+
+html.mr-console-theme .select-trigger-success:focus-visible,
+html.mr-console-theme .select-trigger-success.select-trigger-open {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 20%, transparent);
+}
+
+html.mr-console-theme .select-icon {
+  @apply flex-shrink-0;
+  color: var(--color-text-muted);
+}
+
+html.mr-console-theme .select-clear {
+  @apply rounded;
+  color: var(--color-text-muted);
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+html.mr-console-theme .select-clear:hover {
+  color: var(--color-text-primary);
+  background-color: var(--color-surface-soft);
+}
+
+@media (pointer: coarse) {
+  html.mr-console-theme .select-trigger { min-height: 44px; }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme .select-trigger:focus-visible,
+html.mr-console-theme .select-trigger-open {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+</style>
+
+<style>
+/* Shared console appearance is opt-in; other surfaces retain their defaults. */
+html.mr-console-theme .select-dropdown-portal {
+  padding: 6px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  color: var(--color-text-primary);
+  background-color: var(--glass-fallback-strong);
+  box-shadow: var(--shadow-overlay), inset 0 1px 0 var(--glass-highlight);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-search {
+  min-height: 42px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  border-radius: 12px 12px 0 0;
+  background-color: var(--color-surface);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-search:focus-within {
+  border-bottom-color: var(--color-primary);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-search-icon {
+  color: var(--color-text-muted);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-search-input {
+  @apply min-w-0 flex-1 bg-transparent text-sm;
+  color: var(--color-text-primary);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-search-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-options {
+  @apply max-h-80 overflow-y-auto outline-none;
+  padding-block: 0;
+  border-radius: 11px;
+  background-color: var(--color-surface-raised);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option {
+  @apply px-3 py-2.5 text-sm;
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option + .select-option {
+  margin-top: 3px;
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option:hover,
+html.mr-console-theme .select-dropdown-portal .select-option-focused {
+  color: var(--color-text-primary);
+  background-color: var(--color-surface-soft);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option-selected {
+  color: var(--color-primary-hover);
+  background-color: var(--color-primary-soft);
+  border-color: var(--color-primary-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option-focused {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -3px;
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option-selected:hover,
+html.mr-console-theme .select-dropdown-portal .select-option-selected.select-option-focused {
+  color: var(--color-primary-hover);
+  background-color: var(--color-primary-soft);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option-check {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option-disabled {
+  cursor: not-allowed;
+  opacity: 1;
+  color: var(--color-text-disabled);
+  background-color: transparent;
+  box-shadow: none;
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option-group {
+  color: var(--color-text-muted);
+  background-color: var(--color-surface-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option-group:hover {
+  color: var(--color-text-muted);
+  background-color: var(--color-surface-soft);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-empty {
+  color: var(--color-text-muted);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-option-creatable {
+  color: var(--color-text-muted);
+}
+
+html.mr-console-theme .select-dropdown-portal .select-disabled-reason {
+  color: var(--color-text-secondary);
+  border-color: var(--color-border-subtle);
+}
+
+html.mr-console-theme .select-dropdown-enter-from,
+html.mr-console-theme .select-dropdown-leave-to {
+  transform: translateY(-4px);
+}
+
+@media (pointer: coarse) {
+  html.mr-console-theme .select-dropdown-portal .select-option { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mr-console-theme .select-dropdown-enter-active,
+html.mr-console-theme .select-dropdown-leave-active { transition-duration: 0.01ms; }
+  html.mr-console-theme .select-dropdown-enter-from,
+html.mr-console-theme .select-dropdown-leave-to { transform: none; }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme .select-dropdown-portal {
+    border-color: CanvasText;
+    background: Canvas;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  html.mr-console-theme .select-dropdown-portal .select-option-selected {
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+  }
+  html.mr-console-theme .select-dropdown-portal .select-option-check { color: currentColor; }
+  html.mr-console-theme .select-dropdown-portal .select-option-focused { outline-color: Highlight; }
 }
 </style>

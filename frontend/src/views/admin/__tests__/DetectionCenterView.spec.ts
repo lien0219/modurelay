@@ -1,3 +1,5 @@
+import Select from '@/components/common/Select.vue'
+import { updateSelect } from '@/test-utils/select'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, mount, flushPromises } from '@vue/test-utils'
 
@@ -89,7 +91,7 @@ async function configureView() {
   const wrapper = mount(DetectionCenterView)
   await wrapper.get('input[type="url"]').setValue('https://api.example.com')
   await wrapper.get('input[type="password"]').setValue('test-key')
-  await wrapper.get('.config-grid select').setValue('anthropic')
+  await updateSelect(wrapper.findAllComponents(Select)[0], 'anthropic')
   await wrapper.get('.config-actions .btn-secondary').trigger('click')
   await flushPromises()
   return wrapper
@@ -142,9 +144,9 @@ describe('DetectionCenterView summary and selection', () => {
     const wrapper = mount(DetectionCenterView)
     await wrapper.get('input[type="url"]').setValue('https://bedrock.example.com')
     await wrapper.get('input[type="password"]').setValue('test-key')
-    const selects = wrapper.findAll('.config-grid select')
-    await selects[0].setValue('bedrock_runtime')
-    await selects[3].setValue('bedrock_api_key')
+    const selects = wrapper.findAllComponents(Select)
+    await updateSelect(selects[0], 'bedrock_runtime')
+    await updateSelect(selects[3], 'bedrock_api_key')
     await wrapper.get('.config-actions .btn-secondary').trigger('click')
     await flushPromises()
 

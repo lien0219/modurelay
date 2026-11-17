@@ -1,6 +1,11 @@
 <template>
   <AppLayout>
-    <TablePageLayout>
+    <TablePageLayout class="console-data-page console-user-operations console-available-channels">
+      <template #actions>
+        <header class="console-data-heading">
+          <h1 class="console-data-title">{{ t('nav.availableChannels') }}</h1>
+        </header>
+      </template>
       <template #filters>
         <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
           <div class="flex flex-1 flex-wrap items-center gap-3">
@@ -11,8 +16,10 @@
                 class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
               />
               <input
+                id="available-channels-search"
                 v-model="searchQuery"
                 type="text"
+                :aria-label="t('availableChannels.searchPlaceholder')"
                 :placeholder="t('availableChannels.searchPlaceholder')"
                 class="input pl-10"
               />
@@ -25,6 +32,7 @@
               :disabled="loading"
               class="btn btn-secondary"
               :title="t('common.refresh', 'Refresh')"
+              :aria-label="t('common.refresh', 'Refresh')"
             >
               <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
             </button>
@@ -49,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-operations.css'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'

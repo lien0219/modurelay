@@ -1,0 +1,116 @@
+@import './public-gateway.css';
+
+/* Local opt-in for checkout and public recovery pages. This never changes
+   route authorization or the document-wide authenticated theme boundary. */
+.payment-checkout {
+  color: var(--color-text-primary);
+  background: var(--color-bg);
+}
+
+.payment-checkout.gateway-public.prism-surface {
+  --color-action: var(--prism-action);
+  --color-action-hover: var(--prism-primary-hover);
+  --color-on-action: var(--prism-on-primary);
+}
+
+.checkout-standalone {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+}
+
+.checkout-container {
+  width: 100%;
+  min-width: 0;
+  max-width: 32rem;
+  margin-inline: auto;
+  padding-block: 28px;
+}
+
+.payment-checkout .checkout-panel,
+.payment-checkout .checkout-container > .card {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+}
+
+.payment-checkout :is(h2, h3, p, span) { overflow-wrap: anywhere; }
+.payment-checkout h2 { line-height: 1.4; }
+.payment-checkout p { line-height: 1.65; }
+
+.payment-checkout .btn-primary {
+  color: var(--color-on-action);
+  background: var(--color-action);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+}
+
+.payment-checkout .btn-primary:hover:not(:disabled) { background: var(--color-action-hover); }
+.payment-checkout .btn { min-height: 40px; white-space: normal; text-align: center; }
+.payment-checkout .btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+
+.checkout-amount {
+  border-bottom: 1px solid var(--color-primary-border);
+  color: var(--color-text-primary);
+  background: var(--color-primary-soft);
+}
+.checkout-amount > p:first-child { color: var(--color-text-secondary); }
+.checkout-amount > p + p { color: var(--color-primary-hover); font-variant-numeric: tabular-nums; }
+
+.checkout-qr {
+  max-width: 28rem;
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+.checkout-qr h2 { width: 100%; font-size: 22px; text-align: center; }
+.checkout-qr-art { max-width: 100%; padding: 12px; border: 1px solid var(--color-border); border-radius: 14px; background: #fff; }
+.checkout-qr-art canvas { display: block; width: 100%; max-width: 256px; height: auto !important; }
+.checkout-countdown { width: 100%; padding: 16px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-surface-soft); }
+.checkout-countdown > p:nth-child(2) { font-size: 30px; letter-spacing: 0.04em; }
+
+.checkout-result .checkout-container { max-width: 30rem; padding-block: 0; }
+.checkout-result-status { padding-block: 8px; }
+.checkout-result-status h2 { font-size: 24px; font-weight: 650; }
+.checkout-details { padding: 20px; }
+.checkout-details > div > div { min-width: 0; align-items: flex-start; flex-wrap: wrap; gap: 6px 16px; }
+.checkout-details > div > div > :last-child { max-width: 100%; margin-left: auto; }
+.checkout-details > div > div > span { min-width: 0; line-height: 1.65; }
+.checkout-details > div > div > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.checkout-result-actions { flex-wrap: wrap; }
+.checkout-result-actions > button { flex: 1 1 160px; }
+
+.checkout-popup-card { width: 100%; max-width: 28rem; padding: 24px; }
+.checkout-popup-card > div { min-width: 0; }
+.checkout-popup-close { min-height: 40px; padding: 8px 12px; border-radius: 10px; }
+.checkout-popup-close:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+@media (max-width: 639px) {
+  .checkout-standalone { padding: 24px 16px; }
+  .checkout-container { padding-block: 12px; }
+  .checkout-qr { padding: 20px; }
+  .checkout-qr-art { padding: 8px; }
+  .checkout-details, .checkout-popup-card { padding: 16px; }
+  .checkout-result-actions { gap: 8px; }
+}
+
+@media (pointer: coarse) {
+  .payment-checkout .btn, .checkout-popup-close { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .payment-checkout .animate-spin { animation: none; }
+}
+
+@media (forced-colors: active) {
+  .payment-checkout .checkout-panel, .payment-checkout .checkout-container > .card,
+  .checkout-qr, .checkout-countdown, .checkout-amount { border-color: CanvasText; background: Canvas; }
+  .payment-checkout .btn { border: 1px solid ButtonText; }
+  .checkout-qr-art { forced-color-adjust: none; }
+}

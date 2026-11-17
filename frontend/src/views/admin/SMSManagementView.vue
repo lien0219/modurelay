@@ -1,11 +1,11 @@
 <template>
   <AppLayout>
-    <div class="mx-auto w-full min-w-0 max-w-[1600px] space-y-5">
-      <header class="flex flex-wrap items-end justify-between gap-3">
+    <div class="console-data-page console-admin-page console-admin-sms mx-auto w-full min-w-0 max-w-[1600px] space-y-5">
+      <header class="console-data-heading console-admin-heading flex flex-wrap items-end justify-between gap-3">
         <div class="min-w-0">
           <p class="text-xs font-semibold uppercase tracking-[0.14em] text-cyan-600 dark:text-cyan-400">{{ t('sms.admin.eyebrow') }}</p>
-          <h1 class="mt-1 text-2xl font-semibold text-gray-900 dark:text-white">{{ t('nav.smsManagement') }}</h1>
-          <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">{{ t('sms.admin.description') }}</p>
+          <h1 class="console-data-title mt-1 text-2xl font-semibold text-gray-900 dark:text-white">{{ t('nav.smsManagement') }}</h1>
+          <p class="console-data-description mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">{{ t('sms.admin.description') }}</p>
         </div>
         <button
           type="button"

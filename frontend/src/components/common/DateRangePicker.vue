@@ -454,4 +454,172 @@ onUnmounted(() => {
   opacity: 0;
   transform: translateY(-8px);
 }
+
+html.mr-console-theme .date-picker-trigger {
+  max-width: 100%;
+  min-height: 2.25rem;
+  border-color: var(--glass-border);
+  background-color: var(--color-surface-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 var(--color-border-subtle);
+}
+
+html.mr-console-theme .date-picker-trigger:hover {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-surface-raised);
+}
+
+html.mr-console-theme .date-picker-trigger:focus-visible,
+html.mr-console-theme .date-picker-trigger-open {
+  border-color: var(--color-action);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 3px var(--color-primary-ring);
+}
+
+html.mr-console-theme .date-picker-icon,
+html.mr-console-theme .date-picker-chevron {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+html.mr-console-theme .date-picker-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+html.mr-console-theme .date-picker-dropdown {
+  min-width: min(20rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  border-color: var(--glass-border);
+  border-radius: 14px;
+  background-color: var(--color-surface-overlay);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-overlay);
+}
+
+html.mr-console-theme .date-picker-preset {
+  min-height: 2rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+html.mr-console-theme .date-picker-preset:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-subtle);
+  background-color: var(--color-surface-soft);
+}
+
+html.mr-console-theme .date-picker-preset-active,
+html.mr-console-theme .date-picker-preset-active:hover {
+  color: var(--color-primary);
+  border-color: var(--color-primary-border);
+  background-color: var(--color-primary-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+html.mr-console-theme .date-picker-preset:focus-visible,
+html.mr-console-theme .date-picker-apply:focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 1px;
+}
+
+html.mr-console-theme .date-picker-divider {
+  border-color: var(--color-border-subtle);
+}
+
+html.mr-console-theme .date-picker-field {
+  min-width: 0;
+}
+
+html.mr-console-theme .date-picker-label {
+  color: var(--color-text-secondary);
+}
+
+html.mr-console-theme .date-picker-input {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.25rem;
+  color: var(--color-text-primary);
+  border-color: var(--color-border);
+  border-radius: 8px;
+  background-color: var(--color-surface-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+html.mr-console-theme .date-picker-input:focus-visible {
+  border-color: var(--color-action);
+  outline: none;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 3px var(--color-primary-ring);
+}
+
+html.mr-console-theme .date-picker-apply {
+  min-height: 2.25rem;
+  color: var(--color-on-action);
+  border: 1px solid var(--color-action);
+  background-color: var(--color-action);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+html.mr-console-theme .date-picker-apply:hover {
+  border-color: var(--color-action-hover);
+  background-color: var(--color-action-hover);
+}
+
+html.mr-console-theme .date-picker-apply:active {
+  transform: translateY(1px);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.mr-console-theme .date-picker-dropdown {
+    background-color: var(--glass-bg-strong);
+    -webkit-backdrop-filter: blur(var(--glass-blur, 12px));
+    backdrop-filter: blur(var(--glass-blur, 12px));
+  }
+}
+
+@media (pointer: coarse) {
+  html.mr-console-theme .date-picker-trigger,
+  html.mr-console-theme .date-picker-preset,
+  html.mr-console-theme .date-picker-input,
+  html.mr-console-theme .date-picker-apply {
+    min-height: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mr-console-theme .date-picker-trigger,
+  html.mr-console-theme .date-picker-preset,
+  html.mr-console-theme .date-picker-input,
+  html.mr-console-theme .date-picker-apply,
+  html.mr-console-theme .date-picker-dropdown-enter-active,
+  html.mr-console-theme .date-picker-dropdown-leave-active {
+    transition: none;
+  }
+
+  html.mr-console-theme .date-picker-apply:active,
+  html.mr-console-theme .date-picker-dropdown-enter-from,
+  html.mr-console-theme .date-picker-dropdown-leave-to {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme .date-picker-trigger,
+  html.mr-console-theme .date-picker-dropdown,
+  html.mr-console-theme .date-picker-input,
+  html.mr-console-theme .date-picker-apply {
+    border-color: ButtonText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  html.mr-console-theme .date-picker-trigger:focus-visible,
+  html.mr-console-theme .date-picker-preset:focus-visible,
+  html.mr-console-theme .date-picker-input:focus-visible,
+  html.mr-console-theme .date-picker-apply:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
 </style>

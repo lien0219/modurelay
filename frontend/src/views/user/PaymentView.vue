@@ -1,16 +1,19 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-4xl space-y-6">
+    <div class="console-data-page payment-workspace">
+      <header class="console-data-heading">
+        <h1 class="console-data-title">{{ t('nav.buySubscription') }}</h1>
+      </header>
       <div v-if="loading" class="flex items-center justify-center py-20">
         <div class="h-8 w-8 animate-spin rounded-full border-4 border-primary-500 border-t-transparent"></div>
       </div>
       <template v-else>
         <!-- Tab Switcher (hide during payment and subscription confirm) -->
-        <div v-if="tabs.length > 1 && paymentPhase === 'select' && !selectedPlan" class="flex space-x-1 rounded-xl bg-gray-100 p-1 dark:bg-dark-800">
+        <div v-if="tabs.length > 1 && paymentPhase === 'select' && !selectedPlan" class="payment-tabs flex rounded-xl p-1">
           <button v-for="tab in tabs" :key="tab.key"
-            class="flex-1 rounded-lg px-4 py-2.5 text-sm font-medium transition-ui"
+            class="payment-tab flex-1 rounded-lg px-4 py-2.5 text-sm font-medium transition-ui"
             :class="activeTab === tab.key ? 'bg-white text-gray-900 shadow dark:bg-dark-700 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
-            @click="activeTab = tab.key">{{ tab.label }}</button>
+            type="button" :aria-pressed="activeTab === tab.key" @click="activeTab = tab.key">{{ tab.label }}</button>
         </div>
         <!-- Payment in progress (shared by recharge and subscription) -->
         <template v-if="paymentPhase === 'paying'">
@@ -40,7 +43,7 @@
           <!-- Top-up Tab -->
           <template v-else-if="activeTab === 'recharge'">
             <!-- Recharge Account Card -->
-            <div class="card p-5">
+            <div class="payment-account card p-5">
               <p class="text-xs font-medium text-gray-400 dark:text-gray-500">{{ t('payment.rechargeAccount') }}</p>
               <p class="mt-1 text-base font-semibold text-gray-900 dark:text-white">{{ user?.username || '' }}</p>
               <p class="mt-0.5 text-sm font-medium text-green-600 dark:text-green-400">{{ t('payment.currentBalance') }}: {{ user?.balance?.toFixed(2) || '0.00' }}</p>
@@ -49,7 +52,8 @@
               <p class="text-gray-500 dark:text-gray-400">{{ t('payment.notAvailable') }}</p>
             </div>
             <template v-else>
-            <div class="card p-6">
+            <div class="payment-recharge-grid">
+            <div class="payment-amounts card p-6">
               <!-- 充值赠送活动文案（后台 Markdown 配置，空则不渲染） -->
               <div
                 v-if="renderedBonusNotice"
@@ -69,14 +73,14 @@
               />
               <p v-if="amountError" class="mt-2 text-xs text-amber-600 dark:text-amber-300">{{ amountError }}</p>
             </div>
-            <div v-if="enabledMethods.length >= 1" class="card p-6">
+            <div v-if="enabledMethods.length >= 1" class="payment-methods card p-6">
               <PaymentMethodSelector
                 :methods="methodOptions"
                 :selected="selectedMethod"
                 @select="selectedMethod = $event"
               />
             </div>
-            <div v-if="validAmount > 0" class="card p-6">
+            <div v-if="validAmount > 0" class="payment-summary card p-6">
               <div class="space-y-2 text-sm">
                 <div class="flex justify-between">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('payment.paymentAmount') }}</span>
@@ -107,20 +111,21 @@
                 </p>
               </div>
             </div>
-            <button :class="['btn w-full py-3 text-base font-medium', paymentButtonClass]" :disabled="!canSubmit || submitting" @click="handleSubmitRecharge">
+            <button :class="['payment-submit btn w-full py-3 text-base font-medium', paymentButtonClass]" :disabled="!canSubmit || submitting" @click="handleSubmitRecharge">
               <span v-if="submitting" class="flex items-center justify-center gap-2">
                 <span class="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
                 {{ t('common.processing') }}
               </span>
               <span v-else>{{ t('payment.createOrder') }} {{ formatSelectedPaymentAmount(totalAmount) }}</span>
             </button>
+            </div>
             </template>
           </template>
           <!-- Subscribe Tab -->
           <template v-else-if="activeTab === 'subscription'">
             <!-- Subscription confirm (inline, replaces plan list) -->
             <template v-if="selectedPlan">
-              <div class="card p-5">
+              <div class="payment-plan-confirm card p-5">
                 <!-- Header: platform badge + plan name -->
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                   <span :class="['rounded-md border px-2 py-0.5 text-xs font-medium', planBadgeClass]">
@@ -141,7 +146,7 @@
                   {{ selectedPlan.description }}
                 </p>
                 <!-- Rate + Limits grid -->
-                <div class="mt-3 grid grid-cols-2 gap-3">
+                <div class="payment-plan-facts mt-3 grid grid-cols-2 gap-3">
                   <div>
                     <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.rate') }}</span>
                     <div class="flex items-baseline">
@@ -210,7 +215,7 @@
                 <Icon name="gift" size="xl" class="mx-auto mb-3 text-gray-300 dark:text-dark-600" />
                 <p class="text-gray-500 dark:text-gray-400">{{ t('payment.noPlans') }}</p>
               </div>
-              <div v-else :class="planGridClass">
+              <div v-else class="payment-plan-grid" :class="planGridClass">
                 <SubscriptionPlanCard v-for="plan in checkout.plans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" @select="selectPlan" />
               </div>
               <!-- Active subscriptions (compact, below plan list) -->
@@ -218,11 +223,11 @@
                 <p class="mb-2 text-xs font-medium text-gray-400 dark:text-gray-500">{{ t('payment.activeSubscription') }}</p>
                 <div class="space-y-2">
                   <div v-for="sub in activeSubscriptions" :key="sub.id"
-                    class="flex items-center gap-3 rounded-xl border border-gray-100 bg-white px-3 py-2 dark:border-dark-700 dark:bg-dark-800">
+                    class="payment-active-record flex items-center gap-3 rounded-xl border border-gray-100 bg-white px-3 py-2 dark:border-dark-700 dark:bg-dark-800">
                     <div :class="['h-6 w-1 shrink-0 rounded-full', platformAccentBarClass(sub.group?.platform || '')]" />
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-1.5">
-                        <span class="truncate text-xs font-semibold text-gray-900 dark:text-white">{{ sub.group?.name || t('payment.groupFallback', { id: sub.group_id }) }}</span>
+                        <span class="payment-active-record__name text-sm font-semibold text-gray-900 dark:text-white">{{ sub.group?.name || t('payment.groupFallback', { id: sub.group_id }) }}</span>
                         <span :class="['shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium', platformBadgeLightClass(sub.group?.platform || '')]">{{ platformLabel(sub.group?.platform || '') }}</span>
                       </div>
                       <div class="flex flex-wrap gap-x-3 text-[11px] text-gray-400 dark:text-gray-500">
@@ -254,9 +259,9 @@
     <Teleport to="body">
       <Transition name="modal">
         <div v-if="showRenewalModal" class="viewport-scrim fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" @click.self="closeRenewalModal">
-          <div class="relative flex max-h-full w-full max-w-lg flex-col rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-dark-700 dark:bg-dark-900">
+          <div class="payment-renewal-dialog relative flex max-h-full w-full max-w-lg flex-col rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-dark-700 dark:bg-dark-900" role="dialog" aria-modal="true" :aria-label="t('payment.selectPlan')">
             <!-- Close button -->
-            <button class="absolute right-4 top-4 rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-200" @click="closeRenewalModal">
+            <button class="payment-renewal-close absolute right-4 top-4 rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-200" :aria-label="t('common.close')" @click="closeRenewalModal">
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
             <h3 class="mb-4 shrink-0 text-lg font-semibold text-gray-900 dark:text-white">{{ t('payment.selectPlan') }}</h3>
@@ -279,6 +284,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-data-pages.css'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
@@ -1224,3 +1230,51 @@ onMounted(async () => {
   }
 })
 </script>
+
+<style scoped>
+
+.payment-workspace { display: grid; width: 100%; max-width: none; min-width: 0; margin-inline: auto; gap: 20px; }
+.payment-workspace > *, .payment-recharge-grid > * { min-width: 0; }
+.payment-workspace .card { border-color: var(--color-border); border-radius: 18px; background: var(--color-surface); box-shadow: var(--shadow-xs); }
+.payment-tabs { gap: 4px; padding: 5px; border: 1px solid var(--glass-border); background: var(--color-surface-soft); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+.payment-tab { min-height: 40px; line-height: 1.5; overflow-wrap: anywhere; }
+.payment-tab[aria-pressed='true'] { color: var(--color-on-action); background: var(--color-action); box-shadow: var(--shadow-xs); }
+.payment-tab[aria-pressed='false']:hover { color: var(--color-text-primary); background: var(--color-surface-raised); }
+.payment-account { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 18px 20px; }
+.payment-account > p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.payment-account > p:first-child { color: var(--color-text-secondary); font-size: 12px; }
+.payment-account > p:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
+.payment-recharge-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 16px 20px; }
+.payment-amounts { grid-column: 1; grid-row: 1 / span 3; padding: 20px; }
+.payment-methods { grid-column: 2; padding: 20px; }
+.payment-summary { grid-column: 2; padding: 20px; }
+.payment-submit { grid-column: 2; min-height: 44px; margin-top: 0; }
+.payment-summary .justify-between, .payment-plan-confirm > .flex { flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+.payment-summary .justify-between > span { min-width: 0; overflow-wrap: anywhere; }
+.payment-summary .justify-between > span:last-child { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.payment-summary .justify-between > span:first-child { flex: 1 1 140px; }
+.payment-plan-confirm { padding: 22px; }
+.payment-plan-confirm h3, .payment-plan-confirm p { overflow-wrap: anywhere; }
+.payment-plan-facts { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.payment-plan-facts > div { min-width: 0; padding: 12px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-surface-soft); overflow-wrap: anywhere; }
+.payment-plan-grid { align-items: stretch; }
+.payment-active-record { min-width: 0; flex-wrap: wrap; padding: 14px 16px; gap: 10px; }
+.payment-active-record > .flex-1 { flex-basis: 220px; }
+.payment-active-record__name { min-width: 0; overflow-wrap: anywhere; }
+.payment-active-record .gap-1\.5 { flex-wrap: wrap; }
+.payment-active-record .text-\[11px\], .payment-active-record .text-\[10px\], .payment-active-record .text-\[9px\] { font-size: 12px; line-height: 1.5; }
+.payment-renewal-dialog { max-height: min(760px, calc(100dvh - 32px)); padding: 20px; border-color: var(--glass-border); background: var(--color-surface-overlay); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-overlay); }
+.payment-renewal-dialog > h3 { padding-right: 40px; overflow-wrap: anywhere; }
+.payment-renewal-close { display: grid; min-height: 36px; min-width: 36px; place-items: center; }
+.payment-renewal-dialog :is(button, a):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+@media (max-width: 900px) {
+ .payment-recharge-grid { grid-template-columns: minmax(0, 1fr); }
+ .payment-recharge-grid > * { grid-column: 1; grid-row: auto; }
+ .payment-amounts, .payment-methods, .payment-summary { padding: 18px; }
+}
+@media (max-width: 480px) { .payment-account > p:last-child { flex-basis: 100%; margin-left: 0; } .payment-workspace { gap: 16px; } }
+@media (pointer: coarse) { .payment-tab, .payment-renewal-close { min-height: 44px; } .payment-renewal-close { min-width: 44px; } }
+@media (prefers-reduced-motion: reduce) { .payment-workspace :is(button, a), .payment-renewal-dialog :is(button, a) { transition: none; } }
+@media (forced-colors: active) { .payment-tabs, .payment-renewal-dialog { border: 1px solid CanvasText; } .payment-tab[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: -2px; } }
+
+</style>

@@ -11,17 +11,17 @@
     <div class="space-y-4">
       <div
         v-if="danger"
-        class="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+        class="confirm-danger-cue inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
       >
         <Icon name="exclamationTriangle" size="sm" aria-hidden="true" />
         <span>{{ t('common.destructiveAction') }}</span>
       </div>
-      <p class="text-sm text-gray-600 dark:text-gray-400">{{ message }}</p>
+      <p class="confirm-message text-sm text-gray-600 dark:text-gray-400">{{ message }}</p>
       <slot></slot>
     </div>
 
     <template #footer>
-      <div class="flex justify-end space-x-3">
+      <div class="confirm-actions flex justify-end space-x-3">
         <button
           ref="cancelButtonRef"
           type="button"
@@ -145,3 +145,26 @@ onBeforeUnmount(() => {
   clearUnlockTimer()
 })
 </script>
+
+<style scoped>
+/* Shared console appearance is opt-in; other surfaces retain their defaults. */
+html.mr-console-theme .confirm-message { color: var(--color-text-secondary); overflow-wrap: anywhere; }
+html.mr-console-theme .confirm-danger-cue {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+  border-color: color-mix(in srgb, var(--color-danger) 24%, var(--color-border));
+  background-color: var(--color-surface-soft);
+  background-color: color-mix(in srgb, var(--color-danger) 7%, var(--color-surface));
+}
+html.mr-console-theme .confirm-actions { flex-wrap: wrap; }
+html.mr-console-theme .confirm-actions .btn-primary {
+  color: var(--color-on-action);
+  background-color: var(--color-action);
+}
+html.mr-console-theme .confirm-actions .btn-primary:hover:not(:disabled) {
+  background-color: var(--color-action-hover, var(--color-primary-hover));
+}
+@media (forced-colors: active) {
+  html.mr-console-theme .confirm-danger-cue { border-color: CanvasText; }
+}
+</style>

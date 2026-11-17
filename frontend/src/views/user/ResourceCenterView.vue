@@ -1,12 +1,12 @@
 <template>
   <AppLayout>
-    <main class="forum-page">
+    <main class="forum-page console-content-page console-resource-page">
       <div class="forum-shell">
         <section class="forum-hero">
           <div class="forum-hero__copy">
             <div class="forum-hero__topline">
               <span class="forum-kicker">{{ t('resourceCenter.heroEyebrow') }}</span>
-              <button type="button" class="forum-hero__publish" @click="composerOpen = true">
+              <button type="button" class="forum-hero__publish" @click="openComposer">
                 <Icon name="plus" size="sm" aria-hidden="true" />
                 {{ t('resourceCenter.newPost') }}
               </button>
@@ -134,10 +134,16 @@
                     @keyup.enter="searchPosts"
                   />
                 </label>
-                <select v-model="sortBy" class="forum-sort" :aria-label="t('resourceCenter.sortLabel')" @change="searchPosts">
-                  <option value="latest">{{ t('resourceCenter.latest') }}</option>
-                  <option value="popular">{{ t('resourceCenter.popular') }}</option>
-                </select>
+                <Select
+                  v-model="sortBy"
+                  class="forum-sort-control"
+                  :aria-label="t('resourceCenter.sortLabel')"
+                  @change="searchPosts"
+                  :options="[
+                    { value: 'latest', label: (t('resourceCenter.latest')) },
+                    { value: 'popular', label: (t('resourceCenter.popular')) }
+                  ]"
+                />
                 <button type="button" class="forum-search-button" :aria-label="t('resourceCenter.search')" @click="searchPosts">
                   <Icon name="search" size="sm" />
                   <span>{{ t('resourceCenter.search') }}</span>
@@ -158,7 +164,7 @@
               <span class="forum-empty__icon"><Icon name="chatBubble" size="lg" aria-hidden="true" /></span>
               <h2>{{ t('resourceCenter.emptyTitle') }}</h2>
               <p>{{ t('resourceCenter.noPosts') }}</p>
-              <button type="button" @click="composerOpen = true">
+              <button type="button" @click="openComposer">
                 <Icon name="plus" size="sm" />
                 {{ t('resourceCenter.newPost') }}
               </button>
@@ -255,7 +261,7 @@
               </ul>
             </section>
 
-            <button type="button" class="forum-side-publish" @click="composerOpen = true">
+            <button type="button" class="forum-side-publish" @click="openComposer">
               <Icon name="plus" size="sm" aria-hidden="true" />
               {{ t('resourceCenter.newPost') }}
             </button>
@@ -309,12 +315,12 @@
       </div>
     </main>
 
-    <div v-if="composerOpen" class="forum-modal" role="presentation" @click.self="composerOpen = false">
-      <form class="forum-composer" @submit.prevent="publishPost">
+    <div v-if="composerOpen" class="forum-modal console-content-page console-resource-page" role="dialog" aria-modal="true" :aria-labelledby="composerTitleId" @click.self="composerOpen = false" @keydown="handleComposerKeydown">
+      <form ref="composerPanel" class="forum-composer" tabindex="-1" @submit.prevent="publishPost">
         <header class="forum-composer__header">
           <div>
             <span class="forum-section-kicker">{{ t('resourceCenter.composerEyebrow') }}</span>
-            <h2>{{ t('resourceCenter.newPost') }}</h2>
+            <h2 :id="composerTitleId">{{ t('resourceCenter.newPost') }}</h2>
             <p>{{ t('resourceCenter.composerDescription') }}</p>
           </div>
           <button type="button" :aria-label="t('resourceCenter.close')" @click="composerOpen = false">
@@ -329,10 +335,16 @@
           </label>
           <label>
             <span>{{ t('resourceCenter.categories') }}</span>
-            <select v-model.number="postForm.category_id" required class="forum-field">
-              <option :value="0" disabled>{{ t('resourceCenter.chooseCategory') }}</option>
-              <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
-            </select>
+            <Select
+              required
+              class="w-full"
+              v-model="postForm.category_id"
+              :aria-label="t('resourceCenter.categories')"
+              :options="[
+                { value: 0, label: (t('resourceCenter.chooseCategory')), disabled: true },
+                ...categories.map((category) => ({ value: category.id, label: (category.name) }))
+              ]"
+            />
           </label>
           <div>
             <span class="forum-composer__label">{{ t('resourceCenter.postContent') }}</span>
@@ -355,7 +367,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import Select from '@/components/common/Select.vue'
+import '@/styles/console-user-content.css'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -367,6 +381,7 @@ import resourceAPI from '@/api/resourceCenter'
 import adminResourceAPI from '@/api/admin/resourceCenter'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { setModalScrollLock } from '@/composables/modalScrollLock'
 import type { ResourceCategory, ResourceNotification, ResourcePageInfo, ResourcePost } from '@/types'
 
 const { t } = useI18n()
@@ -386,6 +401,98 @@ const notificationOpen = ref(false)
 const composerOpen = ref(false)
 const postSubmitting = ref(false)
 const postForm = reactive({ category_id: 0, title: '', content: '' })
+const composerPanel = ref<HTMLFormElement | null>(null)
+const composerTitleId = useId()
+const composerScrollOwner = Symbol('ResourceComposer')
+let composerTrigger: HTMLElement | null = null
+let composerFocusVersion = 0
+let composerDisposed = false
+
+function focusComposerElement(element: HTMLElement): void {
+  try { element.focus({ preventScroll: true }) } catch { element.focus() }
+}
+
+function openComposer(event: MouseEvent): void {
+  composerTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  composerOpen.value = true
+}
+
+function restoreComposerFocus(): void {
+  const trigger = composerTrigger
+  composerTrigger = null
+  const active = document.activeElement
+  // Navigation or another overlay may already own focus by the time we close.
+  if (trigger?.isConnected && (!active || active === document.body || active === document.documentElement || composerPanel.value?.contains(active))) {
+    focusComposerElement(trigger)
+  }
+}
+
+function composerControls(): HTMLElement[] {
+  return Array.from(composerPanel.value?.querySelectorAll<HTMLElement>(
+    'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
+  ) ?? []).filter(control => {
+    if (control.closest('[hidden], [inert], [aria-hidden="true"]') || control.matches(':disabled')) return false
+    if (control.tabIndex < 0 && !control.matches('[contenteditable="true"]')) return false
+    for (let item: HTMLElement | null = control; item && item !== composerPanel.value; item = item.parentElement) {
+      const style = window.getComputedStyle(item)
+      if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false
+    }
+    return true
+  })
+}
+
+function composerIsTopmost(): boolean {
+  const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+  return !!composerPanel.value && dialogs[dialogs.length - 1] === composerPanel.value.parentElement
+}
+
+function handleComposerKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+  const panel = composerPanel.value
+  if (!panel || !composerIsTopmost()) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    composerOpen.value = false
+    return
+  }
+  if (event.key !== 'Tab') return
+  const controls = composerControls()
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (!first || !panel.contains(document.activeElement) || document.activeElement === panel || (event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
+    event.preventDefault()
+    focusComposerElement((event.shiftKey ? last : first) ?? panel)
+  }
+}
+
+function handleComposerOutsideKeydown(event: KeyboardEvent): void {
+  // The rich editor intentionally blurs on Ctrl+Enter. Keep modal keyboard
+  // handling available when that leaves focus on body or a background control.
+  if (composerOpen.value && event.target instanceof Node && !composerPanel.value?.contains(event.target)) {
+    handleComposerKeydown(event)
+  }
+}
+
+watch(composerOpen, async isOpen => {
+  const version = ++composerFocusVersion
+  setModalScrollLock(composerScrollOwner, isOpen)
+  await nextTick()
+  if (composerDisposed || version !== composerFocusVersion || composerOpen.value !== isOpen) return
+  if (isOpen) {
+    const panel = composerPanel.value
+    if (panel && composerIsTopmost()) focusComposerElement(panel.querySelector<HTMLInputElement>('input') ?? panel)
+  } else {
+    restoreComposerFocus()
+  }
+})
+
+onUnmounted(() => {
+  composerDisposed = true
+  document.removeEventListener('keydown', handleComposerOutsideKeydown, true)
+  setModalScrollLock(composerScrollOwner, false)
+  restoreComposerFocus()
+})
 
 const unreadCount = computed(() => notifications.value.filter(item => !item.read).length)
 
@@ -523,6 +630,7 @@ async function openNotification(item: ResourceNotification): Promise<void> {
 }
 
 onMounted(() => {
+  document.addEventListener('keydown', handleComposerOutsideKeydown, true)
   void load()
 })
 </script>
@@ -941,8 +1049,7 @@ onMounted(() => {
   transform: translateY(-50%);
 }
 
-.forum-search input,
-.forum-sort {
+.forum-search input {
   width: 100%;
   min-height: 40px;
   border: 1px solid var(--color-border-strong);
@@ -958,12 +1065,15 @@ onMounted(() => {
   padding: 0 12px 0 36px;
 }
 
-.forum-sort {
-  padding: 0 10px;
+.forum-sort-control {
+  min-width: 0;
+}
+
+.forum-sort-control :deep(.select-trigger) {
+  min-height: 40px;
 }
 
 .forum-search input:focus,
-.forum-sort:focus,
 .forum-field:focus {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-ring);

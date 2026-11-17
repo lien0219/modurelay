@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
     <slot name="trigger">
       <button
         type="button"
-        class="inline-flex h-4 w-4 cursor-help items-center justify-center rounded-sm text-gray-400 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:text-gray-500 dark:hover:text-primary-400"
+        class="help-tooltip-trigger inline-flex h-4 w-4 cursor-help items-center justify-center rounded-sm text-gray-400 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:text-gray-500 dark:hover:text-primary-400"
         :aria-label="content || undefined"
       >
         <svg
@@ -153,7 +153,7 @@ onBeforeUnmount(() => {
         v-show="show"
         role="tooltip"
         :class="[
-          'fixed z-[99999] -translate-x-1/2 -translate-y-full rounded-lg bg-gray-900 p-3 text-xs leading-relaxed text-white shadow-xl ring-1 ring-white/10 selection:bg-primary-200 selection:text-gray-900 before:absolute before:inset-x-0 before:top-full before:h-3 dark:bg-gray-800 dark:selection:bg-primary-200 dark:selection:text-gray-900',
+          'help-tooltip-panel fixed z-[99999] -translate-x-1/2 -translate-y-full rounded-lg bg-gray-900 p-3 text-xs leading-relaxed text-white shadow-xl ring-1 ring-white/10 selection:bg-primary-200 selection:text-gray-900 before:absolute before:inset-x-0 before:top-full before:h-3 dark:bg-gray-800 dark:selection:bg-primary-200 dark:selection:text-gray-900',
           props.widthClass,
         ]"
         :style="{ top: `calc(${tooltipStyle.top} - 8px)`, left: tooltipStyle.left }"
@@ -162,7 +162,7 @@ onBeforeUnmount(() => {
         <button
           v-if="props.trigger === 'click'"
           type="button"
-          class="absolute right-1.5 top-1.5 rounded p-1 text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
+          class="help-tooltip-close absolute right-1.5 top-1.5 rounded p-1 text-gray-300 transition-colors hover:bg-white/10 hover:text-white"
           aria-label="Close"
           @click.stop="closeTooltip"
         >
@@ -171,8 +171,82 @@ onBeforeUnmount(() => {
           </svg>
         </button>
         <slot>{{ content }}</slot>
-        <div class="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-gray-900 dark:bg-gray-800"></div>
+        <div class="help-tooltip-arrow absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-gray-900 dark:bg-gray-800"></div>
       </div>
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+/* Shared console appearance is opt-in; other surfaces retain their defaults. */
+html.mr-console-theme .help-tooltip-trigger {
+  color: var(--color-text-muted);
+  transition: color 160ms ease;
+}
+html.mr-console-theme .help-tooltip-trigger:hover { color: var(--color-primary); }
+html.mr-console-theme .help-tooltip-trigger:focus-visible,
+html.mr-console-theme .help-tooltip-close:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+html.mr-console-theme .help-tooltip-panel {
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  color: var(--color-text-primary);
+  background-color: var(--glass-fallback-strong);
+  box-shadow: var(--shadow-overlay), inset 0 1px 0 var(--glass-highlight);
+  overflow-wrap: anywhere;
+  animation: help-tooltip-reveal 140ms var(--ease-standard);
+}
+html.mr-console-theme .help-tooltip-panel::selection,
+html.mr-console-theme .help-tooltip-panel :deep(::selection) {
+  color: var(--color-text-primary);
+  background-color: var(--color-primary-soft);
+}
+html.mr-console-theme .help-tooltip-close {
+  display: inline-flex;
+  min-width: 24px;
+  min-height: 24px;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  transition: color 160ms ease, background-color 160ms ease;
+}
+html.mr-console-theme .help-tooltip-close:hover {
+  color: var(--color-text-primary);
+  background-color: var(--color-surface-soft);
+}
+html.mr-console-theme .help-tooltip-arrow {
+  border-right: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--glass-border);
+  background-color: var(--color-surface-raised);
+}
+@keyframes help-tooltip-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.mr-console-theme .help-tooltip-panel {
+    background-color: var(--glass-bg-strong);
+    -webkit-backdrop-filter: blur(var(--glass-blur-strong)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur-strong)) saturate(var(--glass-saturate));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.mr-console-theme .help-tooltip-panel { animation: none; }
+}
+@media (forced-colors: active) {
+  html.mr-console-theme .help-tooltip-panel {
+    border-color: CanvasText;
+    color: CanvasText;
+    background: Canvas;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  html.mr-console-theme .help-tooltip-arrow { border-color: CanvasText; background: Canvas; }
+  html.mr-console-theme .help-tooltip-trigger:focus-visible,
+html.mr-console-theme .help-tooltip-close:focus-visible { outline-color: Highlight; }
+}
+</style>

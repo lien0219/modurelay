@@ -1,6 +1,6 @@
 <template>
   <AppLayout :enable-onboarding="false">
-    <main class="toolbox-page">
+    <main class="toolbox-page console-content-page console-toolbox-page">
       <div class="toolbox-shell">
         <template v-if="isHome">
           <section class="toolbox-hero">
@@ -9,43 +9,7 @@
               <h1 class="toolbox-title">{{ t('tools.title') }}</h1>
               <p class="toolbox-description">{{ t('tools.description') }}</p>
 
-              <label class="toolbox-search">
-                <span class="sr-only">{{ t('tools.searchPlaceholder') }}</span>
-                <Icon name="search" size="md" class="toolbox-search__icon" aria-hidden="true" />
-                <input
-                  ref="searchInputRef"
-                  v-model="search"
-                  type="search"
-                  :placeholder="t('tools.searchPlaceholder')"
-                  autocomplete="off"
-                />
-                <button
-                  v-if="search"
-                  type="button"
-                  class="toolbox-search__clear"
-                  :aria-label="t('tools.clearSearch')"
-                  :title="t('tools.clearSearch')"
-                  @click="clearSearch"
-                >
-                  <Icon name="x" size="sm" aria-hidden="true" />
-                </button>
-                <kbd v-else class="toolbox-search__shortcut">Ctrl K</kbd>
-              </label>
 
-              <div class="toolbox-filter-strip" role="tablist" :aria-label="t('tools.allCategories')">
-                <button
-                  v-for="category in categories"
-                  :key="category"
-                  type="button"
-                  class="tool-filter"
-                  :class="{ 'tool-filter-active': selectedCategory === category }"
-                  :aria-selected="selectedCategory === category"
-                  role="tab"
-                  @click="selectedCategory = category"
-                >
-                  {{ category === 'all' ? t('tools.allCategories') : t('tools.categories.' + category) }}
-                </button>
-              </div>
             </div>
 
             <aside class="toolbox-hero__preview" aria-label="tools preview">
@@ -69,6 +33,46 @@
             </aside>
           </section>
 
+          <section class="toolbox-working-toolbar">
+            <label class="toolbox-search">
+              <span class="sr-only">{{ t('tools.searchPlaceholder') }}</span>
+              <Icon name="search" size="md" class="toolbox-search__icon" aria-hidden="true" />
+              <input
+                ref="searchInputRef"
+                v-model="search"
+                type="search"
+                :placeholder="t('tools.searchPlaceholder')"
+                autocomplete="off"
+              />
+              <button
+                v-if="search"
+                type="button"
+                class="toolbox-search__clear"
+                :aria-label="t('tools.clearSearch')"
+                :title="t('tools.clearSearch')"
+                @click="clearSearch"
+              >
+                <Icon name="x" size="sm" aria-hidden="true" />
+              </button>
+              <kbd v-else class="toolbox-search__shortcut">Ctrl K</kbd>
+            </label>
+
+            <div class="toolbox-filter-strip" role="tablist" :aria-label="t('tools.allCategories')">
+              <button
+                v-for="category in categories"
+                :key="category"
+                type="button"
+                class="tool-filter"
+                :class="{ 'tool-filter-active': selectedCategory === category }"
+                :aria-selected="selectedCategory === category"
+                role="tab"
+                @click="selectedCategory = category"
+              >
+                {{ category === 'all' ? t('tools.allCategories') : t('tools.categories.' + category) }}
+              </button>
+            </div>
+          </section>
+
           <section class="toolbox-catalog" aria-live="polite">
             <div class="toolbox-catalog__header">
               <div>
@@ -80,10 +84,15 @@
                 <label class="toolbox-sort">
                   <span class="sr-only">{{ t('tools.sortLabel') }}</span>
                   <Icon name="sort" size="sm" aria-hidden="true" />
-                  <select v-model="sortMode" :aria-label="t('tools.sortLabel')">
-                    <option value="default">{{ t('tools.sortDefault') }}</option>
-                    <option value="name">{{ t('tools.sortName') }}</option>
-                  </select>
+                  <Select
+                    v-model="sortMode"
+                    :aria-label="t('tools.sortLabel')"
+                    class="min-w-0 w-full"
+                    :options="[
+                      { value: 'default', label: (t('tools.sortDefault')) },
+                      { value: 'name', label: (t('tools.sortName')) }
+                    ]"
+                  />
                 </label>
                 <div class="toolbox-view-toggle" :aria-label="t('tools.viewMode')" role="group">
                   <button
@@ -197,6 +206,8 @@
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
+import '@/styles/console-user-content.css'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -424,7 +435,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleShortcut))
 .toolbox-search__clear:focus-visible,
 .tool-filter:focus-visible,
 .toolbox-view-toggle button:focus-visible,
-.toolbox-sort select:focus-visible,
+.toolbox-sort :deep(.select-trigger:focus-visible),
 .tool-empty-state button:focus-visible,
 .tool-card:focus-visible,
 .tool-back-link:focus-visible {
@@ -633,12 +644,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleShortcut))
   color: var(--color-text-muted);
 }
 
-.toolbox-sort select {
+.toolbox-sort :deep(.select-trigger) {
   min-height: 34px;
-  padding: 0 26px 0 2px;
+  padding: 0 10px 0 2px;
   border: 0;
   outline: none;
-  appearance: auto;
   background: transparent;
   color: var(--color-text-secondary);
   font: inherit;

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils'
 import { Line } from 'vue-chartjs'
+import Select from '@/components/common/Select.vue'
 import OpsMonitoringPanel from '../OpsMonitoringPanel.vue'
 import type { OpsMonitoringCapabilities, OpsMonitoringResources, OpsMonitoringResult } from '@/api/admin/ops'
 
@@ -23,7 +24,16 @@ const result: OpsMonitoringResult = {
   metric: 'qps', state: 'Available', unit: 'requests/s', step_seconds: 60,
   series: [{ labels: { service: 'relay' }, points: [{ timestamp: '2026-10-22T00:00:00Z', value: 10 }, { timestamp: '2026-10-22T00:01:00Z', value: null }, { timestamp: '2026-10-22T00:02:00Z', value: 0 }] }]
 }
-function mountPanel() { return shallowMount(OpsMonitoringPanel) }
+function mountPanel(props: { refreshToken?: number } = {}) {
+  return shallowMount(OpsMonitoringPanel, {
+    props,
+    global: { stubs: { Select: {
+      props: ['modelValue', 'options', 'disabled'],
+      emits: ['update:modelValue', 'change'],
+      template: `<select :value="modelValue" :disabled="disabled" @change="$emit('update:modelValue', $event.target.value); $emit('change', $event.target.value)"><option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option></select>`
+    } } }
+  })
+}
 beforeEach(() => {
   vi.clearAllMocks()
   Object.keys(routeQuery).forEach(key => delete routeQuery[key])
@@ -37,7 +47,8 @@ describe('cluster monitoring source and data semantics', () => {
     getCapabilities.mockResolvedValue({ ...capability, mode: 'kubernetes', kubernetes: true })
     const wrapper = mountPanel()
     await flushPromises()
-    expect(wrapper.get('[data-testid="monitor-filter-pod"]').element.tagName).toBe('SELECT')
+    expect(wrapper.findComponent(Select).exists()).toBe(true)
+    expect(wrapper.get('[data-testid="monitor-filter-pod"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="monitor-filter-namespace"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="monitor-filter-cluster"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="monitor-filter-service"]').exists()).toBe(false)
@@ -107,7 +118,7 @@ describe('cluster monitoring source and data semantics', () => {
   })
   it('ignores a stale discovery response after a newer refresh and preserves the selected scope', async () => {
     getCapabilities.mockResolvedValue({ ...capability, mode: 'kubernetes', kubernetes: true })
-    const wrapper = shallowMount(OpsMonitoringPanel, { props: { refreshToken: 0 } })
+    const wrapper = mountPanel({ refreshToken: 0 })
     await flushPromises()
     let resolveOld!: (value: OpsMonitoringResources) => void
     getResources.mockImplementationOnce(() => new Promise<OpsMonitoringResources>(resolve => { resolveOld = resolve }))

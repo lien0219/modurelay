@@ -59,6 +59,69 @@ func TestUpdateSettingsFastFirstTokenDisplayPartialPayload(t *testing.T) {
 	require.Equal(t, "visible", repo.values["openai_ttft_mode"])
 }
 
+func TestUpdateSettingsFirstTokenResponseMatchesSavedSettings(t *testing.T) {
+	tests := []struct {
+		name          string
+		storedEnabled string
+		storedMode    string
+		payload       map[string]any
+		wantEnabled   bool
+		wantMode      string
+	}{
+		{
+			name: "enable display preserves mode", storedEnabled: "false", storedMode: "visible",
+			payload:     map[string]any{fastFirstTokenDisplaySetting: true},
+			wantEnabled: true, wantMode: "visible",
+		},
+		{
+			name: "disable display preserves mode", storedEnabled: "true", storedMode: "visible",
+			payload:     map[string]any{fastFirstTokenDisplaySetting: false},
+			wantEnabled: false, wantMode: "visible",
+		},
+		{
+			name: "visible mode preserves display", storedEnabled: "true", storedMode: "semantic",
+			payload:     map[string]any{"openai_ttft_mode": "visible"},
+			wantEnabled: true, wantMode: "visible",
+		},
+		{
+			name: "semantic mode preserves display", storedEnabled: "true", storedMode: "visible",
+			payload:     map[string]any{"openai_ttft_mode": "semantic"},
+			wantEnabled: true, wantMode: "semantic",
+		},
+		{
+			name: "unrelated update preserves both", storedEnabled: "true", storedMode: "visible",
+			payload:     map[string]any{"site_name": "Updated Gateway"},
+			wantEnabled: true, wantMode: "visible",
+		},
+		{
+			name:        "unconfigured settings return defaults",
+			payload:     map[string]any{"site_name": "Updated Gateway"},
+			wantEnabled: false, wantMode: "semantic",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, _ := newStepUpSwitchTestHandler(t, map[string]string{
+				fastFirstTokenDisplaySetting: tt.storedEnabled,
+				"openai_ttft_mode":           tt.storedMode,
+			})
+			rec := doUpdateSettings(t, h, tt.payload, nil)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var updated struct {
+				Data map[string]any `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &updated))
+			fetched := getFastFirstTokenDisplaySettings(t, h)
+
+			require.Equal(t, tt.wantEnabled, fetched[fastFirstTokenDisplaySetting], "GET display setting")
+			require.Equal(t, tt.wantMode, fetched["openai_ttft_mode"], "GET TTFT mode")
+			require.Equal(t, tt.wantEnabled, updated.Data[fastFirstTokenDisplaySetting], "PUT display setting")
+			require.Equal(t, tt.wantMode, updated.Data["openai_ttft_mode"], "PUT TTFT mode")
+		})
+	}
+}
+
 func TestSettingsFastFirstTokenDisplayAuditsChange(t *testing.T) {
 	h, _ := newStepUpSwitchTestHandler(t, map[string]string{})
 	before, err := h.settingService.GetAllSettings(t.Context())

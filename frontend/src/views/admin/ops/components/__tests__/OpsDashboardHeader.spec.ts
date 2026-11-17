@@ -62,7 +62,7 @@ describe('OpsDashboardHeader job execution and historical errors', () => {
   }
   function mountJob(value: OpsJobHeartbeat) {
     const wrapper = mountHeader({ ...overview, system_metrics: {}, job_heartbeats: [value] } as OpsDashboardOverview)
-    const card = wrapper.findAll('.rounded-xl.bg-gray-50').find(item => item.text().includes('admin.ops.jobs'))!
+    const card = wrapper.get('[data-testid="jobs-card"]')
     return { wrapper, card }
   }
 

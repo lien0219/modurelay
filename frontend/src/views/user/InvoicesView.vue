@@ -1,18 +1,27 @@
 <template>
   <AppLayout>
-    <div class="space-y-5">
-      <section class="card p-4 sm:p-5" :aria-busy="eligibilityLoading">
+    <div class="console-data-page console-invoices-page">
+      <header class="console-data-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('invoices.title') }}</h1>
+          <p class="console-data-description">{{ t('invoices.description') }}</p>
+        </div>
+        <div class="console-data-actions">
+          <button class="btn btn-primary" data-testid="new-invoice" :disabled="!canApply || eligibilityLoading" @click="openApplication">
+            {{ t('invoices.apply') }}
+          </button>
+        </div>
+      </header>
+
+      <section class="invoice-allowance card p-4 sm:p-5" :aria-busy="eligibilityLoading">
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0 space-y-1">
             <h2 class="text-base font-semibold">{{ t('invoices.quotaTitle') }}</h2>
             <p class="max-w-2xl text-sm text-[var(--color-text-secondary)]">{{ t('invoices.rules', { minimum: formatInvoiceAmount(minimum) }) }}</p>
           </div>
-          <button class="btn btn-primary" data-testid="new-invoice" :disabled="!canApply || eligibilityLoading" @click="openApplication">
-            {{ t('invoices.apply') }}
-          </button>
         </div>
-        <dl class="mt-5 grid gap-4 sm:grid-cols-3">
-          <div v-for="metric in metrics" :key="metric.key" class="min-w-0">
+        <dl class="invoice-metrics mt-5 grid gap-4 sm:grid-cols-3">
+          <div v-for="metric in metrics" :key="metric.key" class="invoice-metric min-w-0" :class="{ 'invoice-metric-available': metric.key === 'available' }">
             <dt class="text-sm text-[var(--color-text-secondary)]">{{ t(`invoices.${metric.key}`) }}</dt>
             <dd class="mt-2 text-2xl font-semibold tabular-nums" :class="metric.key === 'available' ? 'text-[var(--color-primary)]' : ''">
               {{ eligibility ? formatInvoiceAmount(metric.value) : '—' }}
@@ -28,29 +37,31 @@
         <p v-else-if="blockedReason" class="mt-4 rounded-lg bg-[var(--color-surface-soft)] p-3 text-sm text-[var(--color-text-secondary)]" role="status">{{ blockedReason }}</p>
       </section>
 
-      <section class="min-w-0 space-y-3" :aria-label="t('invoices.records')">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+      <section class="invoice-history min-w-0 space-y-3" :aria-label="t('invoices.records')">
+        <div class="console-data-toolbar invoice-records-heading flex flex-wrap items-center justify-between gap-3">
           <h2 class="text-base font-semibold">{{ t('invoices.records') }}</h2>
           <button class="btn btn-secondary" :disabled="loading || eligibilityLoading" @click="refresh">{{ t('common.refresh') }}</button>
         </div>
         <p v-if="listError" class="text-sm text-[var(--color-danger)]" role="alert">{{ listError }}</p>
-        <InvoiceTable :items="items" :loading="loading" @detail="openDetails">
-          <template #actions="{ row }">
-            <div class="flex items-center gap-2 whitespace-nowrap">
-              <button class="btn btn-secondary btn-sm" :disabled="detailLoading" @click="openDetails(row.id)">{{ t('invoices.details') }}</button>
-              <button v-if="row.status === 'pending'" class="btn btn-secondary btn-sm" @click="cancelTarget = row">{{ t('invoices.cancel') }}</button>
-            </div>
-          </template>
-        </InvoiceTable>
-        <Pagination v-if="total > 0" :page="page" :total="total" :page-size="pageSize" @update:page="changePage" @update:pageSize="changePageSize" />
+        <div class="console-data-records invoice-records">
+          <InvoiceTable :items="items" :loading="loading" @detail="openDetails">
+            <template #actions="{ row }">
+              <div class="flex items-center gap-2 whitespace-nowrap">
+                <button class="btn btn-secondary btn-sm" :disabled="detailLoading" @click="openDetails(row.id)">{{ t('invoices.details') }}</button>
+                <button v-if="row.status === 'pending'" class="btn btn-secondary btn-sm" @click="cancelTarget = row">{{ t('invoices.cancel') }}</button>
+              </div>
+            </template>
+          </InvoiceTable>
+        </div>
+        <Pagination class="console-data-pagination" v-if="total > 0" :page="page" :total="total" :page-size="pageSize" @update:page="changePage" @update:pageSize="changePageSize" />
       </section>
     </div>
 
     <BaseDialog :show="showApplication" :title="t('invoices.apply')" width="wide" :show-close-button="!submitting" :close-on-escape="!submitting" @close="showApplication = false">
-      <form id="invoice-application" class="space-y-5" @submit.prevent="submitApplication">
-        <p class="text-sm text-[var(--color-text-secondary)]">{{ t('invoices.applicationHelp') }}</p>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="sm:col-span-2">
+      <form id="invoice-application" class="invoice-application-form space-y-5" @submit.prevent="submitApplication">
+        <p class="invoice-application-intro text-sm text-[var(--color-text-secondary)]">{{ t('invoices.applicationHelp') }}</p>
+        <div class="invoice-form-grid grid gap-4 sm:grid-cols-2">
+          <div class="invoice-amount-field sm:col-span-2">
             <label for="invoice-amount" class="input-label">{{ t('invoices.fields.amount') }} <span aria-hidden="true">*</span></label>
             <input id="invoice-amount" v-model="amount" class="input mt-1" type="text" inputmode="decimal" required :aria-invalid="!!amountError" aria-describedby="invoice-amount-help invoice-amount-error" data-testid="invoice-amount" />
             <p id="invoice-amount-help" class="mt-1 text-xs text-[var(--color-text-muted)]">{{ t('invoices.amountHelp', { minimum: formatInvoiceAmount(minimum), available: formatInvoiceAmount(eligibility?.available_amount_cents ?? 0) }) }}</p>
@@ -58,17 +69,36 @@
           </div>
           <div>
             <label for="invoice-type" class="input-label">{{ t('invoices.fields.invoice_type') }}</label>
-            <select id="invoice-type" v-model="form.invoice_type" class="input mt-1" data-testid="invoice-type">
-              <option value="vat_normal">{{ t('invoices.types.vat_normal') }}</option>
-              <option value="vat_special">{{ t('invoices.types.vat_special') }}</option>
-            </select>
+            <div>
+              <Select
+                id="invoice-type"
+                v-model="form.invoice_type"
+                class="mt-1"
+                data-testid="invoice-type"
+                :aria-label="t('invoices.fields.invoice_type')"
+                :options="[
+                  { value: 'vat_normal', label: (t('invoices.types.vat_normal')) },
+                  { value: 'vat_special', label: (t('invoices.types.vat_special')) }
+                ]"
+              />
+            </div>
           </div>
           <div>
             <label for="invoice-title-type" class="input-label">{{ t('invoices.fields.title_type') }}</label>
-            <select id="invoice-title-type" v-model="form.title_type" class="input mt-1" :disabled="isSpecial" data-testid="invoice-title-type">
-              <option value="personal">{{ t('invoices.titleTypes.personal') }}</option>
-              <option value="enterprise">{{ t('invoices.titleTypes.enterprise') }}</option>
-            </select>
+            <div>
+              <Select
+                id="invoice-title-type"
+                v-model="form.title_type"
+                class="mt-1"
+                :disabled="isSpecial"
+                data-testid="invoice-title-type"
+                :aria-label="t('invoices.fields.title_type')"
+                :options="[
+                  { value: 'personal', label: (t('invoices.titleTypes.personal')) },
+                  { value: 'enterprise', label: (t('invoices.titleTypes.enterprise')) }
+                ]"
+              />
+            </div>
             <p v-if="isSpecial" class="mt-1 text-xs text-[var(--color-text-muted)]">{{ t('invoices.specialHelp') }}</p>
           </div>
           <div>
@@ -114,7 +144,7 @@
     </BaseDialog>
 
     <BaseDialog :show="!!selected" :title="t('invoices.details')" width="wide" @close="selected = null">
-      <div v-if="selected" class="space-y-5">
+      <div v-if="selected" class="console-invoice-details space-y-5">
         <InvoiceDetails :invoice="selected" />
         <InvoiceDocument v-if="selected.status === 'issued' && selected.document" :key="selected.document.sha256" :document="selected.document" :load-document="loadDocument" />
         <p v-else-if="selected.status === 'issued'" class="text-sm text-[var(--color-text-secondary)]">{{ t('invoices.documentPending') }}</p>
@@ -134,6 +164,7 @@
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -147,6 +178,7 @@ import { useAppStore } from '@/stores/app'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { formatInvoiceAmount, parseInvoiceAmount } from '@/utils/invoice'
 import type { InvoiceApplication, InvoiceApplicationInput, InvoiceEligibility } from '@/types/invoice'
+import '@/styles/console-data-pages.css'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -296,3 +328,55 @@ async function cancelApplication() {
 
 onMounted(refresh)
 </script>
+
+<style scoped>
+.console-invoices-page { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
+.invoice-allowance {
+  border-color: var(--color-border);
+  border-radius: 18px;
+  padding: 20px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+.invoice-allowance h2, .invoice-records-heading h2 { font-size: 16px; font-weight: 600; line-height: 1.5; }
+.invoice-allowance p { line-height: 1.65; overflow-wrap: anywhere; }
+.invoice-metrics { gap: 12px; }
+.invoice-metric {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 14px;
+  background: var(--color-surface-soft);
+}
+.invoice-metric dt { font-size: 12px; line-height: 1.6; }
+.invoice-metric dd { font-size: clamp(24px, 2.5vw, 30px); font-weight: 650; line-height: 1.3; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.invoice-metric-available { border-color: var(--color-primary-border); background: var(--color-primary-soft); }
+.invoice-history { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
+.invoice-history > * { margin-top: 0; }
+.invoice-records { min-width: 0; overflow: hidden; }
+.invoice-application-intro { padding-bottom: 16px; border-bottom: 1px solid var(--color-border); line-height: 1.7; }
+.invoice-form-grid > div { min-width: 0; }
+.invoice-amount-field { padding: 16px; border: 1px solid var(--color-primary-border); border-radius: 14px; background: var(--color-primary-soft); }
+.invoice-amount-field input { font-size: 20px; font-variant-numeric: tabular-nums; }
+.invoice-application-form .input-label { color: var(--color-text-secondary); font-size: 13px; line-height: 1.6; }
+.invoice-application-form :is(input, select, textarea) { width: 100%; min-width: 0; }
+.invoice-application-form p { overflow-wrap: anywhere; line-height: 1.65; }
+.console-invoice-details { min-width: 0; }
+.console-invoice-details :deep(.invoice-details-summary) { border: 1px solid var(--color-border); border-radius: 14px; }
+.console-invoice-details :deep(.invoice-details-fields) { padding: 4px 0; gap: 20px 24px; }
+.console-invoice-details :deep(.invoice-details-fields dt) { color: var(--color-text-secondary); }
+.console-invoice-details :deep(.invoice-document-actions) { gap: 8px; }
+@media (max-width: 639px) {
+  .console-invoices-page { gap: 18px; }
+  .invoice-allowance { padding: 16px; border-radius: 16px; }
+  .invoice-metric { padding: 14px; border-radius: 12px; }
+  .invoice-metric dd { font-size: 26px; }
+  .console-invoices-page .invoice-records { border: 0; background: transparent; box-shadow: none; overflow: visible; }
+  .invoice-amount-field { padding: 14px; }
+  .console-invoice-details :deep(.invoice-document-actions) { width: 100%; }
+  .console-invoice-details :deep(.invoice-document-actions > button) { flex: 1 1 auto; }
+}
+@media (forced-colors: active) {
+  .invoice-metric, .invoice-metric-available, .invoice-amount-field { border-color: CanvasText; background: Canvas; }
+}
+</style>

@@ -1,14 +1,14 @@
 <template>
-  <div :class="props.embedded ? 'space-y-4' : 'card'">
+  <div class="profile-card" :class="props.embedded ? 'profile-embedded' : 'card'">
     <div
       v-if="!props.embedded"
-      class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
+      class="profile-card-header border-b border-gray-100 px-6 py-4 dark:border-dark-700"
     >
       <h2 class="text-lg font-medium text-gray-900 dark:text-white">
         {{ t('profile.editProfile') }}
       </h2>
     </div>
-    <div :class="props.embedded ? '' : 'px-6 py-6'">
+    <div :class="props.embedded ? '' : 'profile-card-body px-6 py-6'">
       <form @submit.prevent="handleUpdateProfile" class="space-y-4">
         <div v-if="props.embedded">
           <p class="text-sm font-semibold text-gray-900 dark:text-white">
@@ -28,7 +28,7 @@
           />
         </div>
 
-        <div class="flex justify-end pt-4">
+        <div class="profile-form-actions">
           <button type="submit" :disabled="loading" class="btn btn-primary">
             {{ loading ? t('profile.updating') : t('profile.updateProfile') }}
           </button>
@@ -89,3 +89,9 @@ const handleUpdateProfile = async () => {
   }
 }
 </script>
+
+<style scoped>
+.profile-embedded.profile-card { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.profile-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-top: 6px; }
+.input-hint { color: var(--color-text-muted); line-height: 1.65; }
+</style>

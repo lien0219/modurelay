@@ -11,6 +11,7 @@ import { updateFavicon } from '@/utils/branding'
 import { disposeOnboardingTour, removeOnboardingArtifacts } from '@/utils/onboardingCleanup'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
+import { useConsoleThemeScope } from '@/composables/useConsoleThemeScope'
 
 // These overlays are not needed to render the current route. Loading them
 // asynchronously keeps their animation/Markdown dependencies out of the
@@ -23,6 +24,7 @@ const router = useRouter()
 const route = useRoute()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+useConsoleThemeScope(() => route, () => authStore.isAuthenticated)
 const subscriptionStore = useSubscriptionStore()
 const announcementStore = useAnnouncementStore()
 const adminComplianceStore = useAdminComplianceStore()

@@ -1,141 +1,64 @@
 <template>
-  <div class="space-y-6">
-    <section
-      data-testid="profile-overview-hero"
-      class="card overflow-hidden border border-primary-100/80 bg-gradient-to-br from-primary-50 via-white to-amber-50/70 dark:border-primary-900/40 dark:from-primary-950/40 dark:via-dark-900 dark:to-dark-950"
-    >
-      <div class="px-6 py-6 md:px-8">
-        <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
-          <div
-            class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-primary-500 to-primary-600 text-2xl font-bold text-white shadow-lg shadow-primary-500/20"
-          >
-            <img
-              v-if="avatarUrl"
-              :src="avatarUrl"
-              :alt="displayName"
-              class="h-full w-full object-cover"
-            >
-            <span v-else>{{ avatarInitial }}</span>
+  <div class="profile-information">
+    <section data-testid="profile-overview-hero" class="profile-overview">
+      <div class="profile-overview-identity">
+        <div class="profile-overview-avatar">
+          <img v-if="avatarUrl" :src="avatarUrl" :alt="displayName" class="h-full w-full object-cover" >
+          <span v-else>{{ avatarInitial }}</span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="profile-overview-name">
+            <h2>{{ displayName }}</h2>
+            <span :class="['badge', user?.role === 'admin' ? 'badge-primary' : 'badge-gray']">
+              {{ user?.role === 'admin' ? t('profile.administrator') : t('profile.user') }}
+            </span>
+            <span :class="['badge', user?.status === 'active' ? 'badge-success' : 'badge-danger']">
+              {{ user?.status === 'active' ? t('common.active') : t('common.disabled') }}
+            </span>
           </div>
-
-          <div class="min-w-0 flex-1 space-y-5">
-            <div class="space-y-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="truncate text-2xl font-semibold text-gray-900 dark:text-white">
-                  {{ displayName }}
-                </h2>
-                <span :class="['badge', user?.role === 'admin' ? 'badge-primary' : 'badge-gray']">
-                  {{ user?.role === 'admin' ? t('profile.administrator') : t('profile.user') }}
-                </span>
-                <span
-                  :class="['badge', user?.status === 'active' ? 'badge-success' : 'badge-danger']"
-                >
-                  {{
-                    user?.status === 'active'
-                      ? t('common.active')
-                      : t('common.disabled')
-                  }}
-                </span>
-              </div>
-
-              <div class="space-y-1">
-                <p class="truncate text-sm text-gray-600 dark:text-gray-300">
-                  {{ primaryEmailDisplay }}
-                </p>
-                <div
-                  v-if="sourceHints.length"
-                  class="flex flex-wrap gap-2 text-xs text-gray-500 dark:text-gray-400"
-                >
-                  <span
-                    v-for="hint in sourceHints"
-                    :key="hint.key"
-                    class="inline-flex items-center gap-1 rounded-full bg-white/80 px-3 py-1 ring-1 ring-primary-100 dark:bg-dark-900/70 dark:ring-primary-900/40"
-                  >
-                    <Icon name="link" size="sm" />
-                    {{ hint.text }}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div class="grid gap-3 sm:grid-cols-3">
-              <div
-                data-testid="profile-overview-metric-balance"
-                class="rounded-2xl bg-white/85 px-4 py-3 shadow-sm ring-1 ring-white/70 dark:bg-dark-900/60 dark:ring-dark-700"
-              >
-                <p class="text-xs font-medium uppercase tracking-[0.16em] text-gray-400 dark:text-gray-500">
-                  {{ t('profile.accountBalance') }}
-                </p>
-                <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                  {{ formatCurrency(user?.balance || 0) }}
-                </p>
-              </div>
-              <div
-                data-testid="profile-overview-metric-concurrency"
-                class="rounded-2xl bg-white/85 px-4 py-3 shadow-sm ring-1 ring-white/70 dark:bg-dark-900/60 dark:ring-dark-700"
-              >
-                <p class="text-xs font-medium uppercase tracking-[0.16em] text-gray-400 dark:text-gray-500">
-                  {{ t('profile.concurrencyLimit') }}
-                </p>
-                <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                  {{ user?.concurrency || 0 }}
-                </p>
-              </div>
-              <div
-                data-testid="profile-overview-metric-member-since"
-                class="rounded-2xl bg-white/85 px-4 py-3 shadow-sm ring-1 ring-white/70 dark:bg-dark-900/60 dark:ring-dark-700"
-              >
-                <p class="text-xs font-medium uppercase tracking-[0.16em] text-gray-400 dark:text-gray-500">
-                  {{ t('profile.memberSince') }}
-                </p>
-                <p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">
-                  {{ memberSinceLabel }}
-                </p>
-              </div>
-            </div>
+          <p class="profile-overview-email">{{ primaryEmailDisplay }}</p>
+          <div v-if="sourceHints.length" class="profile-overview-sources">
+            <span v-for="hint in sourceHints" :key="hint.key">
+              <Icon name="link" size="sm" />
+              {{ hint.text }}
+            </span>
           </div>
+        </div>
+      </div>
+      <div class="profile-overview-metrics">
+        <div data-testid="profile-overview-metric-balance" class="profile-overview-metric">
+          <p>{{ t('profile.accountBalance') }}</p>
+          <strong>{{ formatCurrency(user?.balance || 0) }}</strong>
+        </div>
+        <div data-testid="profile-overview-metric-concurrency" class="profile-overview-metric">
+          <p>{{ t('profile.concurrencyLimit') }}</p>
+          <strong>{{ user?.concurrency || 0 }}</strong>
+        </div>
+        <div data-testid="profile-overview-metric-member-since" class="profile-overview-metric">
+          <p>{{ t('profile.memberSince') }}</p>
+          <strong>{{ memberSinceLabel }}</strong>
         </div>
       </div>
     </section>
 
-    <div class="space-y-6">
-      <div data-testid="profile-main-column" class="space-y-6">
-        <section
-          data-testid="profile-basics-panel"
-          class="card border border-gray-100 bg-white/90 p-6 dark:border-dark-700 dark:bg-dark-900/50"
-        >
-          <div class="mb-5 flex items-start justify-between gap-4">
-            <div>
-              <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t('profile.basicsTitle') }}
-              </h3>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t('profile.basicsDescription') }}
-              </p>
-            </div>
+    <div class="profile-details">
+      <div data-testid="profile-main-column" class="profile-main-column">
+        <section data-testid="profile-basics-panel" class="card profile-card">
+          <div class="profile-card-header">
+            <h3>{{ t('profile.basicsTitle') }}</h3>
+            <p class="mt-1">{{ t('profile.basicsDescription') }}</p>
           </div>
-
-          <div class="grid gap-6 sm:grid-cols-1 md:grid-cols-2">
-            <div class="rounded-3xl border border-gray-100 bg-gray-50/80 p-5 dark:border-dark-700 dark:bg-dark-900/30">
-              <ProfileAvatarCard
-                :user="user"
-                embedded
-              />
+          <div class="profile-basics-content profile-card-body">
+            <div class="profile-avatar-column">
+              <ProfileAvatarCard :user="user" embedded />
             </div>
-
-            <div class="rounded-3xl border border-gray-100 bg-gray-50/80 p-5 dark:border-dark-700 dark:bg-dark-900/30">
-              <ProfileEditForm
-                :initial-username="user?.username || ''"
-                embedded
-              />
+            <div class="profile-edit-column">
+              <ProfileEditForm :initial-username="user?.username || ''" embedded />
             </div>
           </div>
         </section>
 
-        <section
-          data-testid="profile-auth-bindings-panel"
-          class="card border border-gray-100 bg-white/90 p-6 dark:border-dark-700 dark:bg-dark-900/50"
-        >
+        <section data-testid="profile-auth-bindings-panel" class="card profile-card profile-bindings-panel">
           <ProfileIdentityBindingsSection
             :user="user"
             :linuxdo-enabled="linuxdoEnabled"
@@ -151,25 +74,15 @@
         </section>
       </div>
 
-      <div data-testid="profile-side-column" class="space-y-6">
-        <section
-          v-if="sourceHints.length"
-          class="card border border-gray-100 bg-white/90 p-6 dark:border-dark-700 dark:bg-dark-900/50"
-        >
-          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
-            {{ t('profile.linkedProfileSources') }}
-          </h3>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            {{ t('profile.linkedProfileSourcesDescription') }}
-          </p>
-
-          <div class="mt-5 grid gap-3">
-            <div
-              v-for="hint in sourceHints"
-              :key="hint.key"
-              class="flex items-start gap-3 rounded-2xl border border-gray-100 bg-gray-50/80 px-4 py-3 text-sm text-gray-600 dark:border-dark-700 dark:bg-dark-900/30 dark:text-gray-300"
-            >
-              <Icon name="link" size="sm" class="mt-0.5 text-gray-400 dark:text-gray-500" />
+      <div data-testid="profile-side-column" class="profile-side-column">
+        <section v-if="sourceHints.length" class="profile-sources-panel">
+          <div class="profile-sources-heading">
+            <h3>{{ t('profile.linkedProfileSources') }}</h3>
+            <p>{{ t('profile.linkedProfileSourcesDescription') }}</p>
+          </div>
+          <div class="profile-sources-list">
+            <div v-for="hint in sourceHints" :key="hint.key" class="profile-source-item">
+              <Icon name="link" size="sm" />
               <span>{{ hint.text }}</span>
             </div>
           </div>
@@ -380,3 +293,85 @@ const sourceHints = computed(() => {
   return hints
 })
 </script>
+
+<style scoped>
+.profile-information, .profile-details, .profile-main-column { display: grid; min-width: 0; gap: 20px; }
+.profile-side-column:empty { display: none; }
+.profile-overview {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
+  padding: 26px;
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  color: var(--color-text-primary);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-md);
+}
+.profile-overview::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-surface);
+  content: '';
+  pointer-events: none;
+}
+.profile-overview-identity { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.profile-overview-avatar { display: grid; width: 66px; height: 66px; flex-shrink: 0; place-items: center; overflow: hidden; border: 1px solid var(--color-primary-border); border-radius: 20px; color: var(--color-primary-hover); background: var(--color-primary-soft); font-size: 26px; font-weight: 650; }
+.profile-overview-name { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 7px; }
+.profile-overview-name h2 { margin-right: 3px; font-size: 23px; font-weight: 650; letter-spacing: -.025em; line-height: 1.35; overflow-wrap: anywhere; }
+.profile-overview-email { margin-top: 7px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.profile-overview-sources { display: flex; flex-wrap: wrap; gap: 7px 14px; margin-top: 9px; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.profile-overview-sources span { display: inline-flex; align-items: flex-start; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.profile-overview-sources :deep(svg) { margin-top: 1px; flex-shrink: 0; }
+.profile-overview-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 365px; }
+.profile-overview-metric { min-width: 0; padding: 3px 18px; border-left: 1px solid var(--color-border); }
+.profile-overview-metric p { margin-bottom: 8px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.6; }
+.profile-overview-metric strong { display: block; color: var(--color-text-primary); font-size: 20px; font-weight: 650; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.profile-overview-metric:last-child strong { font-size: 16px; }
+.profile-basics-content { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.profile-avatar-column, .profile-edit-column { min-width: 0; }
+.profile-edit-column { padding-left: 28px; border-left: 1px solid var(--color-border); }
+.profile-bindings-panel { padding: 0; }
+.profile-sources-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding: 18px 22px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface-soft); }
+.profile-sources-heading { min-width: 0; }
+.profile-sources-heading h3 { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.profile-sources-heading p { margin-top: 5px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.profile-sources-list { display: flex; flex-wrap: wrap; gap: 8px 18px; min-width: 0; }
+.profile-source-item { display: flex; align-items: flex-start; gap: 8px; min-width: 0; color: var(--color-text-secondary); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.profile-source-item :deep(svg) { flex-shrink: 0; margin-top: 3px; color: var(--color-primary-hover); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .profile-overview::before { background: var(--glass-bg); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); }
+}
+@media (max-width: 1100px) {
+  .profile-overview { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .profile-overview-metrics { min-width: 0; padding-top: 20px; border-top: 1px solid var(--color-border); }
+  .profile-overview-metric:first-child { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 767px) {
+  .profile-basics-content { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .profile-edit-column { padding-top: 22px; padding-left: 0; border-top: 1px solid var(--color-border); border-left: 0; }
+}
+@media (max-width: 639px) {
+  .profile-information, .profile-details, .profile-main-column { gap: 18px; }
+  .profile-overview { padding: 20px 18px; border-radius: 18px; }
+  .profile-overview-identity { align-items: flex-start; gap: 13px; }
+  .profile-overview-avatar { width: 52px; height: 52px; border-radius: 16px; font-size: 22px; }
+  .profile-overview-name h2 { width: 100%; font-size: 21px; margin-bottom: 2px; }
+  .profile-overview-metric { padding-inline: 11px; }
+  .profile-overview-metric strong { font-size: 18px; }
+  .profile-overview-metric:last-child strong { font-size: 13px; }
+  .profile-sources-panel { padding: 16px 18px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .profile-overview::before { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+  .profile-overview, .profile-overview-avatar, .profile-sources-panel { border-color: CanvasText; box-shadow: none; }
+  .profile-overview::before { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+</style>

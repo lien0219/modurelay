@@ -1388,6 +1388,7 @@ export default {
       saveSettings: '保存设置',
       saving: '保存中...',
       settingsSaved: '设置保存成功',
+      settingsSavedRefreshFailed: '设置已保存，但未能确认最新状态，请刷新页面重试',
       smtpConnectionSuccess: 'SMTP 连接成功',
       testEmailSent: '测试邮件发送成功',
       failedToLoad: '加载设置失败',

@@ -1,6 +1,6 @@
 <template>
   <AppLayout :enable-onboarding="false">
-    <main class="activity-page">
+    <main class="activity-page console-content-page console-activity-page">
       <div class="activity-shell">
         <div v-if="loading" class="activity-loading" aria-busy="true">
           <span class="activity-loading__hero"></span>
@@ -359,6 +359,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-content.css'
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue'
 import { gsap } from 'gsap'
 import { RouterLink } from 'vue-router'

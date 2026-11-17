@@ -1,6 +1,12 @@
 <template>
   <AppLayout>
-    <div class="space-y-5">
+    <div class="console-data-page console-admin-page console-admin-invoices space-y-5">
+      <header class="console-data-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('invoices.adminTitle') }}</h1>
+          <p class="console-data-description">{{ t('invoices.adminDescription') }}</p>
+        </div>
+      </header>
       <section class="card flex flex-col items-stretch justify-between gap-4 p-4 sm:flex-row sm:items-center sm:p-5" :aria-busy="configLoading">
         <div class="min-w-0 flex-1 space-y-1">
           <h2 class="text-base font-semibold">{{ t('invoices.visibilityTitle') }}</h2>
@@ -17,17 +23,23 @@
         </div>
       </section>
 
-      <form class="glass-panel flex flex-wrap items-end gap-3 p-4" @submit.prevent="applyFilters">
+      <form class="console-data-toolbar console-admin-invoice-filters flex flex-wrap items-end gap-3 p-4" @submit.prevent="applyFilters">
         <div class="min-w-48 flex-1">
           <label for="invoice-search" class="input-label">{{ t('invoices.search') }}</label>
           <input id="invoice-search" v-model="searchInput" type="search" class="input mt-1" :placeholder="t('invoices.searchPlaceholder')" maxlength="200" />
         </div>
         <div class="w-full sm:w-40">
           <label for="invoice-status-filter" class="input-label">{{ t('invoices.fields.status') }}</label>
-          <select id="invoice-status-filter" v-model="statusInput" class="input mt-1">
-            <option value="">{{ t('invoices.allStatuses') }}</option>
-            <option v-for="status in statuses" :key="status" :value="status">{{ t(`invoices.status.${status}`) }}</option>
-          </select>
+          <Select
+            id="invoice-status-filter"
+            v-model="statusInput"
+            class="mt-1"
+            :aria-label="t('invoices.fields.status')"
+            :options="[
+              { value: '', label: (t('invoices.allStatuses')) },
+              ...statuses.map((status) => ({ value: status, label: (t(`invoices.status.${status}`)) }))
+            ]"
+          />
         </div>
         <button class="btn btn-primary" type="submit" :disabled="loading">{{ t('invoices.search') }}</button>
         <button class="btn btn-secondary" type="button" :disabled="loading" @click="loadRecords">{{ t('common.refresh') }}</button>
@@ -70,11 +82,18 @@
           <h4 class="text-base font-semibold">{{ t('invoices.process') }}</h4>
           <div>
             <label for="invoice-next-status" class="input-label">{{ t('invoices.nextStatus') }}</label>
-            <select id="invoice-next-status" v-model="updateForm.status" class="input mt-1" data-testid="invoice-next-status">
-              <option v-if="selected.status === 'pending'" value="processing">{{ t('invoices.status.processing') }}</option>
-              <option value="issued">{{ t('invoices.status.issued') }}</option>
-              <option value="rejected">{{ t('invoices.status.rejected') }}</option>
-            </select>
+            <Select
+              id="invoice-next-status"
+              v-model="updateForm.status"
+              class="mt-1"
+              data-testid="invoice-next-status"
+              :aria-label="t('invoices.nextStatus')"
+              :options="[
+                ...(selected.status === 'pending' ? [{ value: 'processing', label: (t('invoices.status.processing')) }] : []),
+                { value: 'issued', label: (t('invoices.status.issued')) },
+                { value: 'rejected', label: (t('invoices.status.rejected')) }
+              ]"
+            />
           </div>
           <div v-if="updateForm.status === 'issued'">
             <label for="invoice-number" class="input-label">{{ t('invoices.fields.invoice_number') }} <span aria-hidden="true">*</span></label>
@@ -131,6 +150,7 @@
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { saveAs } from 'file-saver'

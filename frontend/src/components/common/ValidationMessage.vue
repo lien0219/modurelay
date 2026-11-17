@@ -107,6 +107,33 @@ const motionTransition = computed(() => ({
   animation: validation-spin 0.7s linear infinite;
 }
 
+html.mr-console-theme .validation-message {
+  min-width: 0;
+  align-items: flex-start;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+html.mr-console-theme .validation-message--error {
+  color: var(--color-danger);
+}
+
+html.mr-console-theme .validation-message--success {
+  color: var(--color-success);
+}
+
+html.mr-console-theme .validation-message--hint {
+  color: var(--color-text-muted);
+}
+
+html.mr-console-theme .validation-message--validating {
+  color: var(--color-primary);
+}
+
+html.mr-console-theme .validation-message__spinner {
+  margin-top: 0.1875rem;
+}
+
 @keyframes validation-spin {
   to {
     transform: rotate(360deg);

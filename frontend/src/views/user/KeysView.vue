@@ -1,103 +1,130 @@
 <template>
   <AppLayout>
-    <TablePageLayout>
+    <TablePageLayout class="console-data-page console-keys-page">
       <template #filters>
-        <div class="flex flex-col gap-3">
-          <div class="flex flex-wrap items-center gap-3">
-            <SearchInput
-              v-model="filterSearch"
-              :placeholder="t('keys.searchPlaceholder')"
-              class="w-full sm:w-64"
-              @search="onFilterChange"
-            />
+        <div class="keys-toolbar">
+          <div class="keys-filter-fields">
+            <label class="console-data-field keys-filter-search">
+              <span class="input-label">{{ t('common.search') }}</span>
+              <SearchInput
+                v-model="filterSearch"
+                :placeholder="t('keys.searchPlaceholder')"
+                @search="onFilterChange"
+              />
+            </label>
             <Select
               :model-value="filterGroupId"
-              class="w-40"
+              class="console-data-field keys-filter-select"
+              :label="t('keys.group')"
               :options="groupFilterOptions"
               @update:model-value="onGroupFilterChange"
             />
             <Select
               :model-value="filterStatus"
-              class="w-40"
+              class="console-data-field keys-filter-select"
+              :label="t('common.status')"
               :options="statusFilterOptions"
               @update:model-value="onStatusFilterChange"
             />
           </div>
           <EndpointPopover
             v-if="publicSettings?.api_base_url || (publicSettings?.custom_endpoints?.length ?? 0) > 0"
+            class="keys-endpoint-strip"
             :api-base-url="publicSettings?.api_base_url || ''"
             :custom-endpoints="publicSettings?.custom_endpoints || []"
           />
-          <div v-if="selectedIds.length" class="flex flex-wrap items-center gap-3 text-sm">
-            <span class="text-gray-600 dark:text-gray-300">
+          <div v-if="selectedIds.length" class="keys-selection-bar">
+            <span class="keys-selection-count">
+              <Icon name="checkCircle" size="sm" aria-hidden="true" />
               {{ t('keys.bulkEdit.selectedCount', { count: selectedIds.length }) }}
             </span>
-            <button
-              class="btn btn-primary btn-sm"
-              :disabled="loading"
-              data-test="bulk-edit-keys"
-              @click="showBulkEditModal = true"
-            >
-              {{ t('keys.bulkEdit.title') }}
-            </button>
-            <button class="btn btn-secondary btn-sm" @click="selectedIds = []">
-              {{ t('keys.bulkEdit.clearSelection') }}
-            </button>
+            <div class="keys-selection-actions">
+              <button
+                class="btn btn-primary btn-sm"
+                :disabled="loading"
+                data-test="bulk-edit-keys"
+                @click="showBulkEditModal = true"
+              >
+                {{ t('keys.bulkEdit.title') }}
+              </button>
+              <button class="btn btn-secondary btn-sm" @click="selectedIds = []">
+                {{ t('keys.bulkEdit.clearSelection') }}
+              </button>
+            </div>
           </div>
         </div>
       </template>
 
       <template #actions>
-        <div class="flex justify-end gap-3">
-          <button
-            @click="loadApiKeys"
-            :disabled="loading"
-            class="btn btn-secondary"
-            :title="t('common.refresh')"
-          >
-            <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-          </button>
-          <div class="relative" ref="columnDropdownRef">
+        <div class="console-data-heading">
+          <div class="keys-heading-copy">
+            <h1 class="console-data-title">{{ t('keys.title') }}</h1>
+            <p class="console-data-description">{{ t('keys.description') }}</p>
+          </div>
+          <div class="console-data-actions keys-heading-actions">
             <button
-              @click="showColumnDropdown = !showColumnDropdown"
-              class="btn btn-secondary px-2 md:px-3"
-              :title="t('keys.columnSettings')"
+              @click="loadApiKeys"
+              :disabled="loading"
+              class="btn btn-secondary"
+              :title="t('common.refresh')"
+              :aria-label="t('common.refresh')"
             >
-              <svg class="h-4 w-4 md:mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
-              </svg>
-              <span class="hidden md:inline">{{ t('keys.columnSettings') }}</span>
+              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
             </button>
             <div
-              v-if="showColumnDropdown"
-              class="absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+              class="relative keys-column-control"
+              ref="columnDropdownRef"
+              @keydown.esc.stop.prevent="showColumnDropdown = false; columnDropdownRef?.querySelector('button')?.focus()"
             >
               <button
-                v-for="col in toggleableColumns"
-                :key="col.key"
-                @click="toggleColumn(col.key)"
-                class="flex w-full items-center justify-between px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+                @click="showColumnDropdown = !showColumnDropdown"
+                class="btn btn-secondary px-2 md:px-3"
+                :title="t('keys.columnSettings')"
+                :aria-label="t('keys.columnSettings')"
+                :aria-expanded="showColumnDropdown"
+                aria-controls="keys-column-menu"
               >
-                <span>{{ col.label }}</span>
-                <Icon
-                  v-if="isColumnVisible(col.key)"
-                  name="check"
-                  size="sm"
-                  class="text-primary-500"
-                  :stroke-width="2"
-                />
+                <svg class="h-4 w-4 md:mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
+                </svg>
+                <span class="hidden md:inline">{{ t('keys.columnSettings') }}</span>
               </button>
+              <div
+                v-if="showColumnDropdown"
+                id="keys-column-menu"
+                class="console-data-column-menu absolute right-0 top-full z-50 mt-2 max-h-80 w-56 overflow-y-auto"
+                role="group"
+                :aria-label="t('keys.columnSettings')"
+              >
+                <button
+                  v-for="col in toggleableColumns"
+                  :key="col.key"
+                  @click="toggleColumn(col.key)"
+                  class="console-data-column-option flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm"
+                  :aria-pressed="isColumnVisible(col.key)"
+                >
+                  <span>{{ col.label }}</span>
+                  <Icon
+                    v-if="isColumnVisible(col.key)"
+                    name="check"
+                    size="sm"
+                    class="text-primary-500"
+                    :stroke-width="2"
+                  />
+                </button>
+              </div>
             </div>
+            <button @click="showCreateModal = true" class="btn btn-primary" data-tour="keys-create-btn">
+              <Icon name="plus" size="md" class="mr-2" />
+              {{ t('keys.createKey') }}
+            </button>
           </div>
-          <button @click="showCreateModal = true" class="btn btn-primary" data-tour="keys-create-btn">
-            <Icon name="plus" size="md" class="mr-2" />
-            {{ t('keys.createKey') }}
-          </button>
         </div>
       </template>
 
       <template #table>
         <DataTable
+          class="console-data-table keys-data-table"
           :columns="columns"
           :data="apiKeys"
           :loading="loading"
@@ -116,7 +143,7 @@
           </template>
 
           <template #cell-key="{ value }">
-            <div class="flex items-center gap-2">
+            <div class="keys-key-value flex items-center gap-2">
               <code class="code text-xs">
                 {{ maskApiKey(value) }}
               </code>
@@ -128,7 +155,7 @@
           </template>
 
           <template #cell-name="{ value, row }">
-            <div class="flex items-center gap-1.5">
+            <div class="keys-name-value flex items-center gap-1.5">
               <span class="font-medium text-gray-900 dark:text-white">{{ value }}</span>
               <Icon
                 v-if="row.ip_whitelist?.length > 0 || row.ip_blacklist?.length > 0"
@@ -141,7 +168,7 @@
           </template>
 
           <template #cell-group="{ row }">
-            <div class="group/dropdown relative">
+            <div class="keys-group-cell group/dropdown relative">
               <KeyGroupSelect
                 :model-value="row.group_id"
                 :options="groupOptions"
@@ -155,6 +182,8 @@
                 <GroupBadge
                   v-if="row.group"
                   :name="row.group.name"
+                  :truncate="false"
+                  class="keys-group-badge"
                   full-name-title
                   :user-whitelist-allowed="groupOptionsById.get(row.group.id)?.userWhitelistAllowed"
                   :platform="row.group.platform"
@@ -380,7 +409,7 @@
           </template>
 
           <template #cell-actions="{ row }">
-            <div class="flex items-center gap-1">
+            <div class="keys-row-actions flex items-center gap-1">
               <!-- Use Key Button -->
               <button
                 @click="openUseKeyModal(row)"
@@ -444,6 +473,7 @@
 
       <template #pagination>
         <Pagination
+          class="console-data-pagination"
           v-if="pagination.total > 0"
           :page="pagination.page"
           :total="pagination.total"
@@ -461,7 +491,7 @@
       width="normal"
       @close="closeModals"
     >
-      <form id="key-form" @submit.prevent="handleSubmit" class="space-y-5">
+      <form id="key-form" @submit.prevent="handleSubmit" class="keys-form">
         <div>
           <label class="input-label">{{ t('keys.nameLabel') }}</label>
           <input
@@ -544,6 +574,9 @@
             <label class="input-label mb-0">{{ t('keys.customKeyLabel') }}</label>
             <button
               type="button"
+              role="switch"
+              :aria-checked="formData.use_custom_key"
+              :aria-label="t('keys.customKeyLabel')"
               @click="formData.use_custom_key = !formData.use_custom_key"
               :class="[
                 'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
@@ -586,6 +619,9 @@
             <label class="input-label mb-0">{{ t('keys.ipRestriction') }}</label>
             <button
               type="button"
+              role="switch"
+              :aria-checked="formData.enable_ip_restriction"
+              :aria-label="t('keys.ipRestriction')"
               @click="formData.enable_ip_restriction = !formData.enable_ip_restriction"
               :class="[
                 'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
@@ -698,6 +734,9 @@
             <label class="input-label mb-0">{{ t('keys.rateLimitSection') }}</label>
             <button
               type="button"
+              role="switch"
+              :aria-checked="formData.enable_rate_limit"
+              :aria-label="t('keys.rateLimitSection')"
               @click="formData.enable_rate_limit = !formData.enable_rate_limit"
               :class="[
                 'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
@@ -713,7 +752,7 @@
             </button>
           </div>
 
-          <div v-if="formData.enable_rate_limit" class="space-y-4 pt-2">
+          <div v-if="formData.enable_rate_limit" class="keys-rate-grid pt-2">
             <p class="input-hint -mt-2">{{ t('keys.rateLimitHint') }}</p>
             <!-- 5-Hour Limit -->
             <div>
@@ -872,6 +911,9 @@
             <label class="input-label mb-0">{{ t('keys.expiration') }}</label>
             <button
               type="button"
+              role="switch"
+              :aria-checked="formData.enable_expiration"
+              :aria-label="t('keys.expiration')"
               @click="formData.enable_expiration = !formData.enable_expiration"
               :class="[
                 'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
@@ -1090,6 +1132,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-data-pages.css'
 	import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 	import { useI18n } from 'vue-i18n'
 	import { useAppStore } from '@/stores/app'
@@ -1897,3 +1940,118 @@ onUnmounted(() => {
   if (resetTimer) clearInterval(resetTimer)
 })
 </script>
+
+<style scoped>
+.keys-toolbar,
+.keys-filter-fields,
+.keys-heading-copy,
+.keys-endpoint-strip {
+  min-width: 0;
+}
+
+.keys-toolbar { display: grid; gap: 16px; }
+.keys-filter-fields {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.6fr) repeat(2, minmax(150px, 1fr));
+  align-items: end;
+  gap: 14px;
+}
+.keys-heading-actions { flex-shrink: 0; }
+.keys-column-control { position: relative; z-index: 30; }
+.keys-endpoint-strip { padding-top: 14px; border-top: 1px solid var(--color-border-subtle); }
+.keys-selection-bar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 12px;
+  background: var(--color-primary-soft);
+  animation: keys-selection-in 160ms ease both;
+}
+.keys-selection-count {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.keys-selection-count > svg { flex-shrink: 0; color: var(--color-primary); }
+.keys-selection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.keys-key-value { min-width: 0; }
+.keys-key-value code { overflow-wrap: anywhere; white-space: normal; }
+.keys-name-value { min-width: 0; align-items: flex-start; }
+.keys-name-value > span { min-width: 0; max-width: 18rem; overflow-wrap: anywhere; white-space: normal; }
+.keys-name-value > svg { margin-top: 3px; flex-shrink: 0; }
+.keys-group-cell { min-width: 0; max-width: 24rem; }
+.keys-group-badge { min-width: 0; max-width: 100%; flex-wrap: wrap; text-align: left; }
+.keys-group-cell :deep(.key-group-value) { flex-wrap: wrap; }
+.keys-row-actions { flex-wrap: wrap; align-items: stretch; gap: 4px; }
+.keys-row-actions > button {
+  min-width: 42px;
+  min-height: 44px;
+  justify-content: center;
+}
+.keys-row-actions > button > span { white-space: nowrap; }
+.keys-form { display: grid; min-width: 0; gap: 20px; }
+.keys-form > * { min-width: 0; }
+.keys-form > :not(:first-child) { padding-top: 20px; border-top: 1px solid var(--color-border-subtle); }
+.keys-form :is(input, textarea, button):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.keys-form textarea { resize: vertical; }
+.keys-form [role='switch'] { box-shadow: inset 0 1px 2px var(--color-border); }
+.keys-form [role='switch']::before { position: absolute; inset: -12px -5px; content: ''; }
+.keys-form [role='switch'] > span { transition-property: transform; }
+.keys-rate-grid { display: grid; min-width: 0; gap: 16px; }
+.keys-rate-grid > * { min-width: 0; }
+.keys-rate-grid .flex-1 { min-width: 0; overflow-wrap: anywhere; }
+.keys-rate-grid > p { margin: 0; }
+@keyframes keys-selection-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (min-width: 480px) {
+  .keys-rate-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .keys-rate-grid > p,
+  .keys-rate-grid > :last-child:nth-child(5) { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+  .keys-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .keys-filter-search { grid-column: 1 / -1; }
+}
+@media (max-width: 639px) {
+  .keys-heading-copy,
+  .keys-heading-actions { width: 100%; }
+  .keys-heading-actions > .btn-primary { flex: 1; }
+  .keys-column-control > #keys-column-menu { right: auto; left: 0; }
+  .keys-selection-bar { padding: 12px; }
+  .keys-selection-actions { width: 100%; }
+  .keys-selection-actions > button { flex: 1; }
+  .keys-row-actions { gap: 8px; }
+  .keys-row-actions > button { min-width: 46px; }
+  .keys-form > :not(:first-child) { padding-top: 18px; }
+}
+@media (pointer: coarse) {
+  .keys-form > div > .flex.items-center.justify-between { min-height: 44px; }
+  .keys-form [role='switch'] { outline-offset: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .keys-form [role='switch'],
+  .keys-form [role='switch'] > span { transition: none; }
+  .keys-selection-bar { animation: none; }
+}
+@media (forced-colors: active) {
+  .keys-selection-bar { border-color: CanvasText; background: Canvas; }
+  .keys-form [role='switch'] { border-color: ButtonText; }
+  .keys-form [role='switch'][aria-checked='true'] { background: Highlight; }
+}
+</style>

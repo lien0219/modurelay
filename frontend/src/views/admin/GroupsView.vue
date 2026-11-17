@@ -1,6 +1,14 @@
 <template>
   <AppLayout>
-    <TablePageLayout>
+    <TablePageLayout class="console-data-page console-admin-page console-admin-groups">
+      <template #heading>
+        <div class="console-data-heading">
+          <div>
+            <h1 class="console-data-title">{{ t('admin.groups.title') }}</h1>
+            <p class="console-data-description">{{ t('admin.groups.description') }}</p>
+          </div>
+        </div>
+      </template>
       <template #filters>
         <div
           class="flex flex-col justify-between gap-4 lg:flex-row lg:items-start"
@@ -452,7 +460,7 @@
                 v-if="!authStore.isSimpleMode"
                 data-testid="group-rate-multipliers"
                 @click="handleRateMultipliers(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-purple-600 dark:hover:bg-dark-700 dark:hover:text-purple-400"
+                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
               >
                 <Icon name="dollar" size="sm" />
                 <span class="text-xs">{{
@@ -609,35 +617,16 @@
             </span>
           </div>
           <!-- 分组选择下拉 -->
-          <select
-            class="input"
-            @change="
-              (e) => {
-                const val = Number((e.target as HTMLSelectElement).value);
-                if (
-                  val &&
-                  !createForm.copy_accounts_from_group_ids.includes(val)
-                ) {
-                  createForm.copy_accounts_from_group_ids.push(val);
-                }
-                (e.target as HTMLSelectElement).value = '';
-              }
-            "
-          >
-            <option value="">
-              {{ t("admin.groups.copyAccounts.selectPlaceholder") }}
-            </option>
-            <option
-              v-for="opt in copyAccountsGroupOptions"
-              :key="opt.value"
-              :value="opt.value"
-              :disabled="
-                createForm.copy_accounts_from_group_ids.includes(opt.value)
-              "
-            >
-              {{ opt.label }}
-            </option>
-          </select>
+          <Select
+            :model-value="''"
+            :aria-label="t('admin.groups.copyAccounts.selectPlaceholder')"
+            :placeholder="t('admin.groups.copyAccounts.selectPlaceholder')"
+            :options="copyAccountsGroupOptions.map(option => ({
+              ...option,
+              disabled: createForm.copy_accounts_from_group_ids.includes(option.value),
+            }))"
+            @update:model-value="value => appendCopyAccountsGroup(createForm.copy_accounts_from_group_ids, value)"
+          />
           <p class="input-hint">{{ t("admin.groups.copyAccounts.hint") }}</p>
         </div>
         <template v-if="!authStore.isSimpleMode">
@@ -2287,35 +2276,16 @@
             </span>
           </div>
           <!-- 分组选择下拉 -->
-          <select
-            class="input"
-            @change="
-              (e) => {
-                const val = Number((e.target as HTMLSelectElement).value);
-                if (
-                  val &&
-                  !editForm.copy_accounts_from_group_ids.includes(val)
-                ) {
-                  editForm.copy_accounts_from_group_ids.push(val);
-                }
-                (e.target as HTMLSelectElement).value = '';
-              }
-            "
-          >
-            <option value="">
-              {{ t("admin.groups.copyAccounts.selectPlaceholder") }}
-            </option>
-            <option
-              v-for="opt in copyAccountsGroupOptionsForEdit"
-              :key="opt.value"
-              :value="opt.value"
-              :disabled="
-                editForm.copy_accounts_from_group_ids.includes(opt.value)
-              "
-            >
-              {{ opt.label }}
-            </option>
-          </select>
+          <Select
+            :model-value="''"
+            :aria-label="t('admin.groups.copyAccounts.selectPlaceholder')"
+            :placeholder="t('admin.groups.copyAccounts.selectPlaceholder')"
+            :options="copyAccountsGroupOptionsForEdit.map(option => ({
+              ...option,
+              disabled: editForm.copy_accounts_from_group_ids.includes(option.value),
+            }))"
+            @update:model-value="value => appendCopyAccountsGroup(editForm.copy_accounts_from_group_ids, value)"
+          />
           <p class="input-hint">
             {{ t("admin.groups.copyAccounts.hintEdit") }}
           </p>
@@ -4495,6 +4465,11 @@ import {
   serializeVideoModelPrices,
   videoModelPriceFamilyRows,
 } from "./groupsVideoModelPricing";
+
+function appendCopyAccountsGroup(ids: number[], value: string | number | boolean | null): void {
+  const id = Number(value);
+  if (id && !ids.includes(id)) ids.push(id);
+}
 
 const supportsLivePlatform = (platform: string): boolean =>
   platform === "openai" || platform === "composite";

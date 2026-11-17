@@ -1,3 +1,5 @@
+import Select from '@/components/common/Select.vue'
+import { updateSelect } from '@/test-utils/select'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import InvoicesView from '../InvoicesView.vue'
@@ -98,7 +100,7 @@ describe('administrator invoice workflow', () => {
     api.list.mockResolvedValue({ data: { items: [application], total: 41, page: 1, page_size: 20, pages: 3 } })
     const wrapper = await setup()
     await wrapper.get('#invoice-search').setValue(' Example Enterprise ')
-    await wrapper.get('#invoice-status-filter').setValue('pending')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-status-filter')!, 'pending')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(api.list).toHaveBeenLastCalledWith({ search: 'Example Enterprise', status: 'pending', page: 1, page_size: 20 })
@@ -120,7 +122,7 @@ describe('administrator invoice workflow', () => {
     for (const value of ['finance@example.test', '91310000123456789A', 'Example Bank', '123456789012345678', 'Finance note']) {
       expect(wrapper.text()).toContain(value)
     }
-    await wrapper.get('#invoice-next-status').setValue('issued')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-next-status')!, 'issued')
     await wrapper.get('#invoice-processing').trigger('submit')
     await flushPromises()
     expect(api.update).not.toHaveBeenCalled()
@@ -136,7 +138,7 @@ describe('administrator invoice workflow', () => {
     const wrapper = await setup()
     await button(wrapper, 'invoices.details').trigger('click')
     await flushPromises()
-    await wrapper.get('#invoice-next-status').setValue('rejected')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-next-status')!, 'rejected')
     await wrapper.get('#invoice-admin-remark').setValue('  ')
     await wrapper.get('#invoice-processing').trigger('submit')
     await flushPromises()
@@ -154,8 +156,8 @@ describe('administrator invoice workflow', () => {
     const wrapper = await setup()
     await button(wrapper, 'invoices.details').trigger('click')
     await flushPromises()
-    expect((wrapper.get('#invoice-next-status').element as HTMLSelectElement).value).toBe('issued')
-    expect(wrapper.findAll('#invoice-next-status option').map(option => option.attributes('value'))).toEqual(['issued', 'rejected'])
+    expect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-next-status')!.props('modelValue')).toBe('issued')
+    expect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-next-status')!.props('options').map(option => option.value)).toEqual(['issued', 'rejected'])
     expect(wrapper.get('#invoice-number').attributes('required')).toBeDefined()
     await wrapper.get('#invoice-number').setValue('INV-123')
     await wrapper.get('#invoice-processing').trigger('submit')
@@ -171,8 +173,8 @@ describe('administrator invoice workflow', () => {
     await wrapper.get('#invoice-processing').trigger('submit')
     await flushPromises()
     expect(api.update).toHaveBeenCalledWith(5, { status: 'processing', invoice_number: '', admin_remark: '' })
-    expect((wrapper.get('#invoice-next-status').element as HTMLSelectElement).value).toBe('issued')
-    expect(wrapper.findAll('#invoice-next-status option').map(option => option.attributes('value'))).toEqual(['issued', 'rejected'])
+    expect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-next-status')!.props('modelValue')).toBe('issued')
+    expect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-next-status')!.props('options').map(option => option.value)).toEqual(['issued', 'rejected'])
   })
 
   it.each(['issued', 'rejected', 'cancelled'])('keeps %s status final', async status => {
@@ -199,7 +201,7 @@ describe('administrator invoice workflow', () => {
     const wrapper = await setup()
     await button(wrapper, 'invoices.details').trigger('click')
     await flushPromises()
-    await wrapper.get('#invoice-next-status').setValue('issued')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-next-status')!, 'issued')
     await wrapper.get('#invoice-number').setValue('INV-123')
     expect(wrapper.get('[data-testid="update-invoice"]').attributes('disabled')).toBeDefined()
     await wrapper.get('#invoice-processing').trigger('submit')

@@ -44,13 +44,16 @@ describe('OpenCodeGoProtocolRulesEditor protocol sets', () => {
     ]
     const wrapper = mountEditor(rows)
 
-    await wrapper.get('[data-testid="opencode-go-protocol-select-0"]').setValue('chat_completions')
+    wrapper.getComponent('[data-testid="opencode-go-protocol-select-0"]').vm.$emit('update:modelValue', 'chat_completions')
+    await wrapper.vm.$nextTick()
     expect(rows[0]).toEqual({ pattern: 'gpt-*', protocol: 'chat_completions', extraProtocols: ['responses'] })
 
-    await wrapper.get('[data-testid="opencode-go-protocol-select-0"]').setValue('anthropic')
+    wrapper.getComponent('[data-testid="opencode-go-protocol-select-0"]').vm.$emit('update:modelValue', 'anthropic')
+    await wrapper.vm.$nextTick()
     expect(rows[0]).toEqual({ pattern: 'gpt-*', protocol: 'anthropic', extraProtocols: ['responses'] })
 
-    await wrapper.get('[data-testid="opencode-go-protocol-select-1"]').setValue('responses')
+    wrapper.getComponent('[data-testid="opencode-go-protocol-select-1"]').vm.$emit('update:modelValue', 'responses')
+    await wrapper.vm.$nextTick()
     expect(rows[1]).toEqual({ pattern: 'grok-*', protocol: 'responses' })
   })
 

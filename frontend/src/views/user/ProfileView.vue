@@ -2,8 +2,14 @@
   <AppLayout>
     <div
       data-testid="profile-shell"
-      class="mx-auto max-w-[950px] space-y-6"
+      class="profile-page console-data-page"
     >
+      <header class="console-data-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('profile.title') }}</h1>
+          <p class="console-data-description">{{ t('profile.description') }}</p>
+        </div>
+      </header>
       <ProfileInfoCard
         :user="user"
         :linuxdo-enabled="linuxdoOAuthEnabled"
@@ -17,22 +23,28 @@
 
       <div
         v-if="contactInfo"
-        class="card border-primary-200 bg-primary-50 p-6 dark:bg-primary-900/20"
+        class="profile-support"
       >
-        <div class="flex items-center gap-4">
-          <div class="rounded-xl bg-primary-100 p-3 text-primary-600">
+        <div class="profile-support-content">
+          <div class="profile-support-icon">
             <Icon name="chat" size="lg" />
           </div>
-          <div>
-            <h3 class="font-semibold text-primary-800 dark:text-primary-200">
+          <div class="min-w-0">
+            <h3 class="font-semibold">
               {{ t('common.contactSupport') }}
             </h3>
-            <p class="text-sm font-medium">{{ contactInfo }}</p>
+            <p class="mt-1 text-sm">{{ contactInfo }}</p>
           </div>
         </div>
       </div>
 
-      <ProfilePasswordForm />
+      <div class="profile-security-grid">
+        <ProfilePasswordForm />
+        <div class="profile-security-stack">
+          <ProfileTotpCard />
+          <ProfilePasskeyCard :enabled="passkeyEnabled" />
+        </div>
+      </div>
 
       <ProfileBalanceNotifyCard
         v-if="user && balanceLowNotifyEnabled"
@@ -43,8 +55,6 @@
         :user-email="user.email"
       />
 
-      <ProfileTotpCard />
-      <ProfilePasskeyCard :enabled="passkeyEnabled" />
     </div>
   </AppLayout>
 </template>
@@ -62,6 +72,7 @@ import ProfilePasskeyCard from '@/components/user/profile/ProfilePasskeyCard.vue
 import { isWeChatWebOAuthEnabled } from '@/api/auth'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import '@/styles/console-data-pages.css'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -113,3 +124,87 @@ onMounted(async () => {
   await Promise.all([profileRefresh, settingsLoad])
 })
 </script>
+
+<style scoped>
+.profile-page {
+  width: 100%;
+  max-width: none;
+  margin-inline: auto;
+  display: grid;
+  gap: 22px;
+}
+
+.profile-security-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.profile-security-stack { display: grid; min-width: 0; gap: 20px; }
+
+.profile-page :deep(.profile-card:not(.profile-embedded)) {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  color: var(--color-text-primary);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.profile-page :deep(.profile-card-header) {
+  padding: 20px 22px 17px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.profile-page :deep(.profile-card-header h2),
+.profile-page :deep(.profile-card-header h3) {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.profile-page :deep(.profile-card-header p) {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.profile-page :deep(.profile-card-body) { padding: 20px 22px 22px; }
+.profile-page :deep(.profile-card .input) { min-width: 0; }
+.profile-page :deep(.profile-card :is(h2, h3, p, label)) { overflow-wrap: anywhere; }
+.profile-page :deep(.profile-form-actions) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-top: 6px; }
+
+.profile-support {
+  min-width: 0;
+  padding: 17px 20px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 16px;
+  color: var(--color-text-secondary);
+  background: var(--color-primary-soft);
+  overflow-wrap: anywhere;
+}
+
+.profile-support h3 { color: var(--color-text-primary); font-size: 14px; }
+.profile-support-content { display: flex; align-items: center; gap: 14px; }
+.profile-support-icon { display: grid; width: 38px; height: 38px; flex-shrink: 0; place-items: center; border-radius: 12px; color: var(--color-primary-hover); background: var(--color-surface); }
+
+@media (max-width: 1023px) {
+  .profile-security-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 639px) {
+  .profile-page { gap: 18px; }
+  .profile-security-grid, .profile-security-stack { gap: 18px; }
+  .profile-page :deep(.profile-card-header) { padding: 18px 18px 15px; }
+  .profile-page :deep(.profile-card-body) { padding: 18px; }
+  .profile-support { padding: 16px; }
+}
+
+@media (forced-colors: active) {
+  .profile-page :deep(.profile-card:not(.profile-embedded)), .profile-support { border-color: CanvasText; box-shadow: none; }
+}
+</style>

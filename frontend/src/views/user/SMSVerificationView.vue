@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <main class="sms-page">
+    <main class="sms-page console-data-page console-user-operations console-sms-page">
       <div class="sms-shell">
         <header class="sms-page-header">
           <div>
@@ -42,7 +42,7 @@
           </div>
         </section>
 
-        <nav class="sms-tabs" role="tablist" :aria-label="t('nav.smsService')">
+        <nav class="sms-tabs console-operation-tabs" role="tablist" :aria-label="t('nav.smsService')">
           <button
             v-for="tab in tabs"
             :key="tab.value"
@@ -179,13 +179,13 @@
                   <Icon name="search" size="sm" aria-hidden="true" />
                   <input v-model.trim="countryKeyword" :placeholder="t('sms.user.countrySearch')" :disabled="!serviceCode" />
                 </label>
-                <select
+                <Select
                   v-if="currentProvider?.capabilities.supports_conversion_stats"
                   v-model="countrySortMode"
-                  class="sms-native-select"
-                >
-                  <option v-for="item in countrySortOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-                </select>
+                  class="sms-country-sort-control"
+                  :aria-label="t('sms.user.countrySearch')"
+                  :options="countrySortOptions"
+                />
               </div>
 
               <div class="sms-option-list sms-option-list--country">
@@ -309,24 +309,27 @@
 
               <label v-if="currentProvider?.capabilities.supports_voice" class="sms-form-field">
                 <span class="sms-field-label">{{ t('sms.user.verificationType') }}</span>
-                <select v-model.number="voiceMode" class="sms-field" @change="changeVoiceMode">
-                  <option v-for="item in voiceModeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-                </select>
+                <Select
+                  class="min-w-0 w-full"
+                  @change="changeVoiceMode"
+                  v-model="voiceMode"
+                  :aria-label="t('sms.user.verificationType')"
+                  :options="voiceModeOptions"
+                />
               </label>
 
               <label v-if="currentProvider?.capabilities.supports_operator_selection" class="sms-form-field">
                 <span class="sms-field-label">{{ t('sms.user.operator') }}</span>
-                <select v-model="operatorCode" class="sms-field" @change="quotes = []; loadQuotes()">
-                  <option value="any">{{ t('sms.user.autoOperator') }}</option>
-                  <option
-                    v-for="item in operators.filter(op => op.code !== 'any')"
-                    :key="item.code"
-                    :value="item.code"
-                    :disabled="item.available === false"
-                  >
-                    {{ item.name }}{{ operatorStockLabel(item) }}
-                  </option>
-                </select>
+                <Select
+                  v-model="operatorCode"
+                  class="min-w-0 w-full"
+                  @change="quotes = []; loadQuotes()"
+                  :aria-label="t('sms.user.operator')"
+                  :options="[
+                    { value: 'any', label: (t('sms.user.autoOperator')) },
+                    ...operators.filter(op => op.code !== 'any').map((item) => ({ value: item.code, label: (item.name) + (operatorStockLabel(item)), disabled: item.available === false }))
+                  ]"
+                />
                 <small v-if="currentProvider?.capabilities.supports_conversion_stats && operatorCode !== 'any'" class="sms-field-help sms-field-help--success">
                   {{ t('sms.user.recommendedOperatorSelected') }}
                 </small>
@@ -700,12 +703,16 @@
 
             <label>
               <span class="sms-field-label">{{ t('sms.user.service') }}</span>
-              <select v-model="rentalServiceState.selectedService" class="sms-field" :disabled="rentalServiceState.loading">
-                <option value="">{{ t('sms.user.selectService') }}</option>
-                <option v-for="item in rentalServiceState.options" :key="item.code" :value="item.code">
-                  {{ item.name }} · {{ formatPrice(item.sale_price) }} {{ t('sms.user.currency') }}
-                </option>
-              </select>
+              <Select
+                v-model="rentalServiceState.selectedService"
+                class="min-w-0 w-full"
+                :disabled="rentalServiceState.loading"
+                :aria-label="t('sms.user.service')"
+                :options="[
+                  { value: '', label: (t('sms.user.selectService')) },
+                  ...rentalServiceState.options.map((item) => ({ value: item.code, label: (item.name) + ' · ' + (formatPrice(item.sale_price)) + ' ' + (t('sms.user.currency')) }))
+                ]"
+              />
             </label>
 
             <div v-if="rentalServiceState.loading" class="sms-list-state">{{ t('sms.user.loading') }}</div>
@@ -742,6 +749,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-operations.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -2178,7 +2186,6 @@ onBeforeUnmount(() => {
 
 .sms-search-field input:focus,
 .sms-field:focus,
-.sms-native-select:focus,
 .sms-filter-input input:focus {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-ring);
@@ -2331,18 +2338,14 @@ onBeforeUnmount(() => {
   margin-top: 12px;
 }
 
-.sms-native-select {
-  min-height: 40px;
+.sms-country-sort-control {
+  min-width: 0;
   align-self: end;
   margin-top: 12px;
-  padding: 0 9px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 9px;
-  outline: none;
-  background: var(--color-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: .66rem;
+}
+
+.sms-country-sort-control :deep(.select-trigger) {
+  min-height: 40px;
 }
 
 .sms-country-card {
@@ -3426,7 +3429,7 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
   }
 
-  .sms-native-select {
+  .sms-country-sort-control {
     margin-top: 0;
   }
 

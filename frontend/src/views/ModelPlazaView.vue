@@ -1,7 +1,13 @@
 <template>
   <!-- 后台内嵌形态:?embedded=1 且已登录,套完整后台布局 -->
   <AppLayout v-if="isEmbedded">
-    <ModelPlazaContent :response="data" :loading="loading" :error="loadFailed" embedded />
+    <main class="console-content-page console-model-catalog">
+      <header class="console-content-heading">
+        <h1>{{ t('modelPlaza.title') }}</h1>
+        <p>{{ t('modelPlaza.description') }}</p>
+      </header>
+      <ModelPlazaContent :response="data" :loading="loading" :error="loadFailed" embedded class="console-model-catalog__content" />
+    </main>
   </AppLayout>
 
   <!-- 独立形态:自带导航条(logo/站名 + 登录/回后台) -->
@@ -14,8 +20,10 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-content.css'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PlazaNavBar from '@/components/modelPlaza/PlazaNavBar.vue'
 import ModelPlazaContent from '@/components/modelPlaza/ModelPlazaContent.vue'
@@ -23,6 +31,7 @@ import { getModelPlaza, type ModelPlazaResponse } from '@/api/modelPlaza'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 
+const { t } = useI18n()
 const route = useRoute()
 const appStore = useAppStore()
 const authStore = useAuthStore()

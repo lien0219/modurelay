@@ -4,7 +4,7 @@
     class="learning-layout"
     v-bind="isAuthenticated ? { enableOnboarding: false } : {}"
   >
-    <div ref="pageRef" class="learning-page">
+    <div ref="pageRef" class="learning-page" :class="{ 'console-content-page console-learning-page': isAuthenticated }">
       <header v-if="!isAuthenticated" class="learning-header">
         <nav class="learning-navbar" aria-label="AI learning navigation">
           <router-link to="/home" class="learning-brand">
@@ -259,6 +259,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-content.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { gsap } from 'gsap'

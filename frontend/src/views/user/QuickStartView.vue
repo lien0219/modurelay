@@ -1,11 +1,11 @@
 <template>
   <AppLayout :enable-onboarding="false">
-    <main class="quick-start-page mx-auto max-w-6xl space-y-6">
-      <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <main class="quick-start-page console-data-page console-user-operations console-quick-start mx-auto max-w-6xl space-y-6">
+      <header class="console-data-heading">
         <div class="min-w-0">
           <p class="text-sm font-medium text-primary-600 dark:text-primary-300">{{ t('quickStart.eyebrow') }}</p>
-          <h1 class="mt-1 text-2xl font-semibold text-gray-900 dark:text-white">{{ t('quickStart.title') }}</h1>
-          <p class="mt-1.5 max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">{{ t('quickStart.description') }}</p>
+          <h1 class="console-data-title">{{ t('quickStart.title') }}</h1>
+          <p class="console-data-description">{{ t('quickStart.description') }}</p>
         </div>
         <RouterLink to="/keys" class="btn btn-primary inline-flex h-11 shrink-0 items-center justify-center gap-2 self-start">
           <Icon name="key" size="sm" />
@@ -34,11 +34,11 @@
             {{ t('quickStart.timeEstimate') }}
           </span>
         </div>
-        <div class="grid gap-4 lg:grid-cols-4">
+        <div class="console-quick-start-steps grid gap-4 lg:grid-cols-4">
           <article
             v-for="(step, index) in steps"
             :key="step.id"
-            class="flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-dark-700 dark:bg-dark-800"
+            class="console-quick-start-step flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-dark-700 dark:bg-dark-800"
           >
             <div class="flex items-start gap-3">
               <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-sm font-semibold text-primary-700 dark:bg-primary-900/30 dark:text-primary-200">{{ String(index + 1).padStart(2, '0') }}</span>
@@ -174,7 +174,7 @@
         </div>
 
         <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap gap-1 rounded-lg bg-gray-100 p-1 dark:bg-dark-900" role="tablist" :aria-label="t('quickStart.code.title')">
+          <div class="console-snippet-tabs flex flex-wrap gap-1 rounded-lg bg-gray-100 p-1 dark:bg-dark-900" role="tablist" :aria-label="t('quickStart.code.title')">
             <button
               v-for="snippet in snippets"
               :key="snippet.id"
@@ -281,6 +281,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-operations.css'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'

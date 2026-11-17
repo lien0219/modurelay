@@ -1,6 +1,14 @@
 <template>
   <AppLayout>
-    <TablePageLayout>
+    <TablePageLayout class="console-data-page console-admin-page console-admin-plans">
+      <template #heading>
+        <div class="console-data-heading">
+          <div>
+            <h1 class="console-data-title">{{ t('planCatalog.adminTitle') }}</h1>
+            <p class="console-data-description">{{ t('planCatalog.adminDescription') }}</p>
+          </div>
+        </div>
+      </template>
       <template #filters>
         <div class="flex flex-wrap items-center gap-3">
           <input v-model="search" class="input min-w-56 flex-1 sm:max-w-80" :placeholder="t('planCatalog.search')" />
@@ -56,8 +64,22 @@
           <label class="input-label sm:col-span-2">{{ t('planCatalog.fields.description') }}<textarea v-model="form.description" class="input mt-1 min-h-20" maxlength="600" /></label>
           <label class="input-label">{{ t('planCatalog.fields.price') }}<input v-model="form.price" class="input mt-1" type="number" min="0" step="0.0001" required /></label>
           <label class="input-label">{{ t('planCatalog.fields.originalPrice') }}<input v-model="form.original_price" class="input mt-1" type="number" min="0" step="0.0001" /></label>
-          <label class="input-label">{{ t('planCatalog.fields.currency') }}<select v-model="form.currency" class="input mt-1"><option v-for="v in currencies" :key="v">{{ v }}</option></select></label>
-          <label class="input-label">{{ t('planCatalog.fields.period') }}<select v-model="form.billing_period" class="input mt-1"><option v-for="v in periods" :key="v" :value="v">{{ t(`planCatalog.period.${v}`) }}</option></select></label>
+          <label class="input-label">{{ t('planCatalog.fields.currency') }}<Select
+            v-model="form.currency"
+            class="mt-1"
+            :aria-label="t('planCatalog.fields.currency')"
+            :options="[
+              ...currencies.map((v) => ({ value: (v), label: (v) }))
+            ]"
+          /></label>
+          <label class="input-label">{{ t('planCatalog.fields.period') }}<Select
+            v-model="form.billing_period"
+            class="mt-1"
+            :aria-label="t('planCatalog.fields.period')"
+            :options="[
+              ...periods.map((v) => ({ value: v, label: (t(`planCatalog.period.${v}`)) }))
+            ]"
+          /></label>
           <label class="input-label">{{ t('planCatalog.fields.group') }}<input v-model="form.group_name" class="input mt-1" maxlength="120" /></label>
           <label class="input-label">{{ t('planCatalog.fields.provider') }}<input v-model="form.provider" class="input mt-1" maxlength="120" /></label>
           <label class="input-label">{{ t('planCatalog.fields.rate') }}<input v-model="form.rate_multiplier" class="input mt-1" type="number" min="0" step="0.0001" /></label>
@@ -65,7 +87,14 @@
           <label class="input-label">{{ t('planCatalog.fields.weekly') }}<input v-model="form.weekly_limit_usd" class="input mt-1" type="number" min="0" step="0.0001" /></label>
           <label class="input-label">{{ t('planCatalog.fields.monthly') }}<input v-model="form.monthly_limit_usd" class="input mt-1" type="number" min="0" step="0.0001" /></label>
           <label class="input-label">{{ t('planCatalog.fields.badge') }}<input v-model="form.badge" class="input mt-1" maxlength="40" /></label>
-          <label class="input-label">{{ t('planCatalog.fields.accent') }}<select v-model="form.accent" class="input mt-1"><option v-for="v in accents" :key="v" :value="v">{{ v }}</option></select></label>
+          <label class="input-label">{{ t('planCatalog.fields.accent') }}<Select
+            v-model="form.accent"
+            class="mt-1"
+            :aria-label="t('planCatalog.fields.accent')"
+            :options="[
+              ...accents.map((v) => ({ value: v, label: (v) }))
+            ]"
+          /></label>
           <label class="input-label">{{ t('planCatalog.fields.sortOrder') }}<input v-model.number="form.sort_order" class="input mt-1" type="number" step="1" /></label>
           <label class="input-label sm:col-span-2">{{ t('planCatalog.fields.paymentUrl') }}<input v-model="form.payment_url" class="input mt-1 font-mono text-sm" type="url" required /></label>
           <label class="input-label sm:col-span-2">{{ t('planCatalog.fields.benefits') }}<textarea v-model="benefitsText" class="input mt-1 min-h-28" :placeholder="t('planCatalog.fields.benefitsHint')" /></label>

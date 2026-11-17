@@ -63,41 +63,41 @@
         </template>
 
         <template v-else-if="tool === 'uuid'">
-          <label class="tool-field"><span>{{ label('tools.workspace.variant', 'Variant') }}</span><select v-model="uuidVariant" class="tool-input"><option value="v4">UUID v4</option><option value="v7">UUID v7</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.variant', 'Variant') }}</span><Select v-model="uuidVariant" class="tool-select" :options="[{ value: 'v4', label: 'UUID v4' }, { value: 'v7', label: 'UUID v7' }]" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.batch', 'Batch') }}</span><input v-model.number="batch" type="number" min="1" max="100" class="tool-input" /></label>
         </template>
 
         <template v-else-if="tool === 'json'">
-          <label class="tool-field"><span>{{ label('tools.workspace.operation', 'Operation') }}</span><select v-model="operation" class="tool-input"><option value="format">{{ label('tools.workspace.format', 'Format') }}</option><option value="minify">{{ label('tools.workspace.minify', 'Minify') }}</option><option value="validate">{{ label('tools.workspace.validate', 'Validate') }}</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.operation', 'Operation') }}</span><Select v-model="operation" class="tool-select" :options="[{ value: 'format', label: label('tools.workspace.format', 'Format') }, { value: 'minify', label: label('tools.workspace.minify', 'Minify') }, { value: 'validate', label: label('tools.workspace.validate', 'Validate') }]" /></label>
           <label v-if="operation === 'format'" class="tool-field"><span>{{ label('tools.workspace.indent', 'Indent') }}</span><input v-model.number="indent" type="number" min="0" max="10" class="tool-input" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.json', 'JSON') }}</span><textarea v-model="input" rows="12" class="tool-input tool-input--mono" /></label>
         </template>
 
         <template v-else-if="tool === 'base64'">
-          <label class="tool-field"><span>{{ label('tools.workspace.operation', 'Operation') }}</span><select v-model="operation" class="tool-input"><option value="encode">{{ label('tools.workspace.encode', 'Encode') }}</option><option value="decode">{{ label('tools.workspace.decode', 'Decode') }}</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.operation', 'Operation') }}</span><Select v-model="operation" class="tool-select" :options="[{ value: 'encode', label: label('tools.workspace.encode', 'Encode') }, { value: 'decode', label: label('tools.workspace.decode', 'Decode') }]" /></label>
           <label class="tool-check"><input v-model="urlSafe" type="checkbox" /> {{ label('tools.workspace.base64Url', 'Base64URL alphabet') }}</label>
           <label class="tool-field"><span>{{ label('tools.workspace.text', 'Text') }}</span><textarea v-model="input" rows="10" class="tool-input tool-input--mono" /></label>
         </template>
 
         <template v-else-if="tool === 'url'">
-          <label class="tool-field"><span>{{ label('tools.workspace.operation', 'Operation') }}</span><select v-model="operation" class="tool-input"><option value="encode">{{ label('tools.workspace.encode', 'Encode') }}</option><option value="decode">{{ label('tools.workspace.decode', 'Decode') }}</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.operation', 'Operation') }}</span><Select v-model="operation" class="tool-select" :options="[{ value: 'encode', label: label('tools.workspace.encode', 'Encode') }, { value: 'decode', label: label('tools.workspace.decode', 'Decode') }]" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.text', 'Text') }}</span><textarea v-model="input" rows="10" class="tool-input tool-input--mono" /></label>
         </template>
 
         <template v-else-if="tool === 'timestamp'">
-          <label class="tool-field"><span>{{ label('tools.workspace.operation', 'Operation') }}</span><select v-model="operation" class="tool-input"><option value="timestampToDate">{{ label('tools.workspace.timestampToDate', 'Timestamp → date') }}</option><option value="dateToTimestamp">{{ label('tools.workspace.dateToTimestamp', 'Date → timestamp') }}</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.operation', 'Operation') }}</span><Select v-model="operation" class="tool-select" :options="[{ value: 'timestampToDate', label: label('tools.workspace.timestampToDate', 'Timestamp → date') }, { value: 'dateToTimestamp', label: label('tools.workspace.dateToTimestamp', 'Date → timestamp') }]" /></label>
           <label class="tool-field"><span>{{ operation === 'timestampToDate' ? label('tools.workspace.timestamp', 'Timestamp') : label('tools.workspace.dateTime', 'Date/time') }}</span><input v-model="input" :type="operation === 'timestampToDate' ? 'text' : 'datetime-local'" class="tool-input" /></label>
-          <label v-if="operation === 'timestampToDate'" class="tool-field"><span>{{ label('tools.workspace.unit', 'Unit') }}</span><select v-model="timestampUnit" class="tool-input"><option value="auto">{{ label('tools.workspace.autoDetect', 'Auto detect') }}</option><option value="seconds">{{ label('tools.workspace.seconds', 'Seconds') }}</option><option value="milliseconds">{{ label('tools.workspace.milliseconds', 'Milliseconds') }}</option></select></label>
+          <label v-if="operation === 'timestampToDate'" class="tool-field"><span>{{ label('tools.workspace.unit', 'Unit') }}</span><Select v-model="timestampUnit" class="tool-select" :options="[{ value: 'auto', label: label('tools.workspace.autoDetect', 'Auto detect') }, { value: 'seconds', label: label('tools.workspace.seconds', 'Seconds') }, { value: 'milliseconds', label: label('tools.workspace.milliseconds', 'Milliseconds') }]" /></label>
           <button type="button" class="tool-button tool-button--ghost" @click="showCurrentTimestamp"><Icon name="clock" size="sm" aria-hidden="true" />{{ label('tools.workspace.currentTimestamp', 'Use current timestamp') }}</button>
         </template>
 
         <template v-else-if="tool === 'hash'">
-          <label class="tool-field"><span>{{ label('tools.workspace.algorithm', 'Algorithm') }}</span><select v-model="algorithm" class="tool-input"><option>SHA-1</option><option>SHA-256</option><option>SHA-384</option><option>SHA-512</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.algorithm', 'Algorithm') }}</span><Select v-model="algorithm" class="tool-select" :options="[{ value: 'SHA-1', label: 'SHA-1' }, { value: 'SHA-256', label: 'SHA-256' }, { value: 'SHA-384', label: 'SHA-384' }, { value: 'SHA-512', label: 'SHA-512' }]" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.text', 'Text') }}</span><textarea v-model="input" rows="10" class="tool-input tool-input--mono" /></label>
         </template>
 
         <template v-else-if="tool === 'hmac'">
-          <label class="tool-field"><span>{{ label('tools.workspace.algorithm', 'Algorithm') }}</span><select v-model="algorithm" class="tool-input"><option>SHA-256</option><option>SHA-384</option><option>SHA-512</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.algorithm', 'Algorithm') }}</span><Select v-model="algorithm" class="tool-select" :options="[{ value: 'SHA-256', label: 'SHA-256' }, { value: 'SHA-384', label: 'SHA-384' }, { value: 'SHA-512', label: 'SHA-512' }]" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.secretLabel', 'Secret') }}</span><span class="tool-input-wrap"><input v-model="secret" :type="showSecret ? 'text' : 'password'" autocomplete="off" class="tool-input tool-input--with-action" /><button type="button" class="tool-input-action" :aria-label="label(showSecret ? 'tools.workspace.hideValue' : 'tools.workspace.showValue', showSecret ? 'Hide value' : 'Show value')" :title="label(showSecret ? 'tools.workspace.hideValue' : 'tools.workspace.showValue', showSecret ? 'Hide value' : 'Show value')" @click="showSecret = !showSecret"><Icon :name="showSecret ? 'eyeOff' : 'eye'" size="sm" aria-hidden="true" /></button></span></label>
           <label class="tool-field"><span>{{ label('tools.workspace.message', 'Message') }}</span><textarea v-model="input" rows="10" class="tool-input tool-input--mono" /></label>
         </template>
@@ -122,14 +122,14 @@
 
         <template v-else-if="tool === 'api-builder'">
           <label class="tool-field"><span>{{ label('tools.workspace.url', 'URL') }}</span><input v-model="api.url" type="url" required placeholder="https://example.test/api" class="tool-input tool-input--mono" /></label>
-          <label class="tool-field"><span>{{ label('tools.workspace.method', 'Method') }}</span><select v-model="api.method" class="tool-input"><option v-for="method in methods" :key="method">{{ method }}</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.method', 'Method') }}</span><Select v-model="api.method" class="tool-select" :options="methods.map(method => ({ value: method, label: method }))" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.query', 'Query parameters (JSON)') }}</span><textarea v-model="api.query" rows="3" class="tool-input tool-input--mono" placeholder="{ &quot;page&quot;: &quot;1&quot; }" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.headers', 'Headers (JSON)') }}</span><textarea v-model="api.headers" rows="4" class="tool-input tool-input--mono" /></label>
-          <label class="tool-field"><span>{{ label('tools.workspace.authorization', 'Authorization') }}</span><select v-model="api.authType" class="tool-input"><option value="none">{{ label('tools.workspace.authNone', 'None') }}</option><option value="bearer">{{ label('tools.workspace.authBearer', 'Bearer token') }}</option><option value="basic">{{ label('tools.workspace.authBasic', 'Basic authentication') }}</option><option value="api-key">{{ label('tools.workspace.authApiKey', 'API key') }}</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.authorization', 'Authorization') }}</span><Select v-model="api.authType" class="tool-select" :options="[{ value: 'none', label: label('tools.workspace.authNone', 'None') }, { value: 'bearer', label: label('tools.workspace.authBearer', 'Bearer token') }, { value: 'basic', label: label('tools.workspace.authBasic', 'Basic authentication') }, { value: 'api-key', label: label('tools.workspace.authApiKey', 'API key') }]" /></label>
           <label v-if="api.authType !== 'none'" class="tool-field"><span>{{ label('tools.workspace.authValue', 'Authorization value') }}</span><span class="tool-input-wrap"><input v-model="api.authValue" :type="showAuthValue ? 'text' : 'password'" autocomplete="off" class="tool-input tool-input--mono tool-input--with-action" /><button type="button" class="tool-input-action" :aria-label="label(showAuthValue ? 'tools.workspace.hideValue' : 'tools.workspace.showValue', showAuthValue ? 'Hide value' : 'Show value')" :title="label(showAuthValue ? 'tools.workspace.hideValue' : 'tools.workspace.showValue', showAuthValue ? 'Hide value' : 'Show value')" @click="showAuthValue = !showAuthValue"><Icon :name="showAuthValue ? 'eyeOff' : 'eye'" size="sm" aria-hidden="true" /></button></span></label>
           <label v-if="api.authType === 'basic'" class="tool-field"><span>{{ label('tools.workspace.authUsername', 'Username') }}</span><input v-model="api.authUsername" type="text" autocomplete="off" class="tool-input" /></label>
           <label v-if="api.authType === 'api-key'" class="tool-field"><span>{{ label('tools.workspace.authHeader', 'API key header') }}</span><input v-model="api.authHeaderName" type="text" class="tool-input" /></label>
-          <label class="tool-field"><span>{{ label('tools.workspace.bodyType', 'Body type') }}</span><select v-model="api.bodyType" class="tool-input"><option value="json">{{ label('tools.workspace.bodyJson', 'JSON') }}</option><option value="form">{{ label('tools.workspace.bodyForm', 'Form data') }}</option><option value="text">{{ label('tools.workspace.bodyText', 'Raw text') }}</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.bodyType', 'Body type') }}</span><Select v-model="api.bodyType" class="tool-select" :options="[{ value: 'json', label: label('tools.workspace.bodyJson', 'JSON') }, { value: 'form', label: label('tools.workspace.bodyForm', 'Form data') }, { value: 'text', label: label('tools.workspace.bodyText', 'Raw text') }]" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.body', 'Body') }}</span><textarea v-model="api.body" rows="5" class="tool-input tool-input--mono" /></label>
         </template>
 
@@ -140,7 +140,7 @@
         <template v-else-if="tool === 'json-to-struct'">
           <label class="tool-field"><span>{{ label('tools.workspace.rootName', 'Root name') }}</span><input v-model="rootName" type="text" class="tool-input" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.json', 'JSON') }}</span><textarea v-model="input" rows="10" class="tool-input tool-input--mono" /></label>
-          <label class="tool-field"><span>{{ label('tools.workspace.language', 'Language') }}</span><select v-model="language" class="tool-input"><option value="typescript">{{ label('tools.workspace.typescript', 'TypeScript') }}</option><option value="go">{{ label('tools.workspace.go', 'Go') }}</option><option value="python">{{ label('tools.workspace.python', 'Python') }}</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.language', 'Language') }}</span><Select v-model="language" class="tool-select" :options="[{ value: 'typescript', label: label('tools.workspace.typescript', 'TypeScript') }, { value: 'go', label: label('tools.workspace.go', 'Go') }, { value: 'python', label: label('tools.workspace.python', 'Python') }]" /></label>
         </template>
 
         <template v-else-if="tool === 'cron'">
@@ -151,7 +151,7 @@
         <template v-else-if="tool === 'diff'">
           <label class="tool-field"><span>{{ label('tools.workspace.original', 'Original') }}</span><textarea v-model="original" rows="7" class="tool-input tool-input--mono" /></label>
           <label class="tool-field"><span>{{ label('tools.workspace.modified', 'Modified') }}</span><textarea v-model="modified" rows="7" class="tool-input tool-input--mono" /></label>
-          <label class="tool-field"><span>{{ label('tools.workspace.diffMode', 'Diff mode') }}</span><select v-model="diffMode" class="tool-input"><option value="lines">{{ label('tools.workspace.lineDiff', 'Lines') }}</option><option value="characters">{{ label('tools.workspace.characterDiff', 'Characters') }}</option></select></label>
+          <label class="tool-field"><span>{{ label('tools.workspace.diffMode', 'Diff mode') }}</span><Select v-model="diffMode" class="tool-select" :options="[{ value: 'lines', label: label('tools.workspace.lineDiff', 'Lines') }, { value: 'characters', label: label('tools.workspace.characterDiff', 'Characters') }]" /></label>
           <div class="tool-checks"><label><input v-model="ignoreCase" type="checkbox" /> {{ label('tools.workspace.ignoreCase', 'Ignore case') }}</label><label><input v-model="ignoreWhitespace" type="checkbox" /> {{ label('tools.workspace.ignoreWhitespace', 'Ignore whitespace') }}</label></div>
         </template>
 
@@ -161,7 +161,7 @@
 
         <template v-else-if="tool === 'qrcode'">
           <label class="tool-field"><span>{{ label('tools.workspace.textOrUrl', 'Text or URL') }}</span><textarea v-model="input" rows="5" class="tool-input" /></label>
-          <div class="tool-row"><label class="tool-field"><span>{{ label('tools.workspace.size', 'Size') }}</span><input v-model.number="qrSize" type="number" min="64" max="2048" class="tool-input" /></label><label class="tool-field"><span>{{ label('tools.workspace.errorCorrection', 'Error correction') }}</span><select v-model="qrLevel" class="tool-input"><option>L</option><option>M</option><option>Q</option><option>H</option></select></label></div>
+          <div class="tool-row"><label class="tool-field"><span>{{ label('tools.workspace.size', 'Size') }}</span><input v-model.number="qrSize" type="number" min="64" max="2048" class="tool-input" /></label><label class="tool-field"><span>{{ label('tools.workspace.errorCorrection', 'Error correction') }}</span><Select v-model="qrLevel" class="tool-select" :options="[{ value: 'L', label: 'L' }, { value: 'M', label: 'M' }, { value: 'Q', label: 'Q' }, { value: 'H', label: 'H' }]" /></label></div>
         </template>
 
         <div v-else-if="tool === 'jwt'" class="tool-field"><span>{{ label('tools.workspace.jwt', 'JWT') }}</span><span class="tool-input-wrap"><input v-model="input" :type="showJwt ? 'text' : 'password'" autocomplete="off" spellcheck="false" class="tool-input tool-input--mono tool-input--with-action" /><button type="button" class="tool-input-action" :aria-label="label(showJwt ? 'tools.workspace.hideValue' : 'tools.workspace.showValue', showJwt ? 'Hide value' : 'Show value')" :title="label(showJwt ? 'tools.workspace.hideValue' : 'tools.workspace.showValue', showJwt ? 'Hide value' : 'Show value')" @click="showJwt = !showJwt"><Icon :name="showJwt ? 'eyeOff' : 'eye'" size="sm" aria-hidden="true" /></button></span></div>
@@ -239,6 +239,7 @@
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

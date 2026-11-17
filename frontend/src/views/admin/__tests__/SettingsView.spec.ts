@@ -44,6 +44,7 @@ const {
   adminSettingsFetch,
   showError,
   showSuccess,
+  showWarning,
 } = vi.hoisted(() => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
@@ -89,6 +90,7 @@ const {
   adminSettingsFetch: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
+  showWarning: vi.fn(),
 }));
 
 const localeRef = vi.hoisted(() => ({ value: "zh-CN" }));
@@ -138,7 +140,7 @@ vi.mock("@/stores", () => ({
   useAppStore: () => ({
     showError,
     showSuccess,
-    showWarning: vi.fn(),
+    showWarning,
     showInfo: vi.fn(),
     fetchPublicSettings,
   }),
@@ -573,6 +575,8 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: AppLayoutStub,
+        AdminAccessKeysSettings: true,
+        RouterLink: true,
         Select: SelectStub,
         Toggle: ToggleStub,
         Icon: true,
@@ -690,6 +694,7 @@ describe("admin SettingsView payment visible method controls", () => {
     adminSettingsFetch.mockReset();
     showError.mockReset();
     showSuccess.mockReset();
+    showWarning.mockReset();
     localeRef.value = "zh-CN";
 
     getSettings.mockResolvedValue({ ...baseSettingsResponse });
@@ -1612,6 +1617,130 @@ describe("admin SettingsView payment visible method controls", () => {
 
     const payload = updateSettings.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(payload.openai_ttft_mode).toBe("semantic");
+  });
+
+  it.each([
+    { enabled: true, mode: "visible" },
+    { enabled: true, mode: "semantic" },
+    { enabled: false, mode: "visible" },
+    { enabled: false, mode: "semantic" },
+  ])("reconciles legacy first-token save responses with persisted $enabled/$mode settings", async ({ enabled, mode }) => {
+    getSettings
+      .mockResolvedValueOnce({
+        ...baseSettingsResponse,
+        fast_first_token_display_enabled: !enabled,
+      })
+      .mockResolvedValue({
+        ...baseSettingsResponse,
+        fast_first_token_display_enabled: enabled,
+        openai_ttft_mode: mode,
+      });
+    updateSettings.mockImplementation(async (payload) => ({
+      ...baseSettingsResponse,
+      ...payload,
+      fast_first_token_display_enabled: false,
+      openai_ttft_mode: "",
+    }));
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+
+    const displayToggle = wrapper.get('[data-testid="fast-first-token-display-enabled"]');
+    const modeSelect = wrapper.get('[data-testid="openai-ttft-mode"]');
+    await displayToggle.setValue(enabled);
+    await modeSelect.setValue(mode);
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(getSettings).toHaveBeenCalledTimes(2);
+    expect((displayToggle.element as HTMLInputElement).checked).toBe(enabled);
+    expect((modeSelect.element as HTMLSelectElement).value).toBe(mode);
+    expect(showSuccess).toHaveBeenCalledWith("admin.settings.settingsSaved");
+
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({
+      fast_first_token_display_enabled: enabled,
+      openai_ttft_mode: mode,
+    }));
+    expect((displayToggle.element as HTMLInputElement).checked).toBe(enabled);
+    wrapper.unmount();
+  });
+
+  it("uses the persisted first-token value when it differs from the submitted value", async () => {
+    getSettings.mockResolvedValue({
+      ...baseSettingsResponse,
+      fast_first_token_display_enabled: false,
+    });
+    updateSettings.mockImplementation(async (payload) => ({
+      ...baseSettingsResponse,
+      ...payload,
+      fast_first_token_display_enabled: false,
+      openai_ttft_mode: "",
+    }));
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+
+    const displayToggle = wrapper.get('[data-testid="fast-first-token-display-enabled"]');
+    await displayToggle.setValue(true);
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(getSettings).toHaveBeenCalledTimes(2);
+    expect((displayToggle.element as HTMLInputElement).checked).toBe(false);
+    expect((wrapper.get('[data-testid="openai-ttft-mode"]').element as HTMLSelectElement).value).toBe("semantic");
+    wrapper.unmount();
+  });
+
+  it("retains submitted first-token settings and warns when legacy save readback fails", async () => {
+    getSettings
+      .mockResolvedValueOnce({ ...baseSettingsResponse })
+      .mockRejectedValueOnce(new Error("readback unavailable"));
+    updateSettings.mockImplementation(async (payload) => ({
+      ...baseSettingsResponse,
+      ...payload,
+      fast_first_token_display_enabled: false,
+      openai_ttft_mode: "",
+    }));
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    showError.mockClear();
+
+    const displayToggle = wrapper.get('[data-testid="fast-first-token-display-enabled"]');
+    const modeSelect = wrapper.get('[data-testid="openai-ttft-mode"]');
+    await displayToggle.setValue(true);
+    await modeSelect.setValue("visible");
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect((displayToggle.element as HTMLInputElement).checked).toBe(true);
+    expect((modeSelect.element as HTMLSelectElement).value).toBe("visible");
+    expect(displayToggle.attributes("disabled")).toBeUndefined();
+    expect(updateWebSearchEmulationConfig).toHaveBeenCalled();
+    expect(fetchPublicSettings).toHaveBeenCalledWith(true);
+    expect(adminSettingsFetch).toHaveBeenCalledWith(true);
+    expect(showWarning).toHaveBeenCalledWith("admin.settings.settingsSavedRefreshFailed");
+    expect(showSuccess).not.toHaveBeenCalled();
+    expect(showError).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("uses a complete first-token save response without an extra settings read", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+
+    const displayToggle = wrapper.get('[data-testid="fast-first-token-display-enabled"]');
+    await displayToggle.setValue(true);
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(getSettings).toHaveBeenCalledTimes(1);
+    expect((displayToggle.element as HTMLInputElement).checked).toBe(true);
+    expect(showWarning).not.toHaveBeenCalled();
+    wrapper.unmount();
   });
 
   it("loads fail-safe-off Ollama Cloud usage refresh settings and saves an explicit opt-in", async () => {

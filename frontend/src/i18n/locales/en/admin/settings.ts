@@ -1394,6 +1394,7 @@ export default {
       saveSettings: 'Save Settings',
       saving: 'Saving...',
       settingsSaved: 'Settings saved successfully',
+      settingsSavedRefreshFailed: 'Settings saved, but the latest state could not be confirmed. Please refresh the page.',
       smtpConnectionSuccess: 'SMTP connection successful',
       testEmailSent: 'Test email sent successfully',
       failedToLoad: 'Failed to load settings',

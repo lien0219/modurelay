@@ -229,6 +229,7 @@ const removeToast = (id: string) => {
 
 .toast-progress {
   width: 100%;
+  transform-origin: left;
   background-color: var(--toast-tone);
   animation-name: toast-progress-shrink;
   animation-timing-function: linear;
@@ -241,17 +242,17 @@ const removeToast = (id: string) => {
 
 @keyframes toast-progress-shrink {
   from {
-    width: 100%;
+    transform: scaleX(1);
   }
   to {
-    width: 0%;
+    transform: scaleX(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .toast-progress {
     animation: none;
-    width: 0%;
+    transform: scaleX(0);
   }
 }
 
@@ -260,5 +261,51 @@ const removeToast = (id: string) => {
     min-width: 0;
     width: calc(100vw - 2rem);
   }
+}
+</style>
+
+<style scoped>
+/* Shared console appearance is opt-in; other surfaces retain their defaults. */
+html.mr-console-theme .toast-item {
+  border-radius: 18px;
+  background-color: var(--glass-fallback-strong);
+}
+
+html.mr-console-theme .toast-close {
+  display: inline-flex;
+  min-width: 28px;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+}
+
+html.mr-console-theme .toast-close:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.mr-console-theme .toast-item {
+    background-color: var(--glass-bg-strong);
+    -webkit-backdrop-filter: blur(var(--glass-blur-strong)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur-strong)) saturate(var(--glass-saturate));
+  }
+}
+
+@media (pointer: coarse) {
+  html.mr-console-theme .toast-close { min-width: 44px; min-height: 44px; }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme .toast-item {
+    border-color: CanvasText;
+    color: CanvasText;
+    background: Canvas;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  html.mr-console-theme .toast-icon { border-color: currentColor; }
+  html.mr-console-theme .toast-close:focus-visible { outline-color: Highlight; }
 }
 </style>

@@ -1,26 +1,30 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-2xl space-y-6">
+    <div class="console-data-page console-user-operations console-redeem-page">
+      <header class="console-data-heading">
+        <h1 class="console-data-title">{{ t('nav.redeem') }}</h1>
+      </header>
+      <div class="console-redeem-content">
       <!-- Current Balance Card -->
-      <div class="card overflow-hidden">
-        <div class="bg-gradient-to-br from-primary-500 to-primary-600 px-6 py-8 text-center">
+      <div class="card console-redeem-balance overflow-hidden">
+        <div class="console-redeem-balance-content">
           <div
-            class="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm"
+            class="console-redeem-icon mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl"
           >
-            <Icon name="creditCard" size="xl" class="text-white" />
+            <Icon name="creditCard" size="xl" />
           </div>
-          <p class="text-sm font-medium text-primary-100">{{ t('redeem.currentBalance') }}</p>
-          <p class="mt-2 text-4xl font-bold text-white">
+          <p class="console-redeem-label text-sm font-medium">{{ t('redeem.currentBalance') }}</p>
+          <p class="console-redeem-value mt-2 text-4xl font-semibold tabular-nums">
             ${{ user?.balance?.toFixed(2) || '0.00' }}
           </p>
-          <p class="mt-2 text-sm text-primary-100">
+          <p class="console-redeem-label mt-2 text-sm">
             {{ t('redeem.concurrency') }}: {{ user?.concurrency || 0 }} {{ t('redeem.requests') }}
           </p>
         </div>
       </div>
 
       <!-- Redeem Form -->
-      <div class="card">
+      <div class="card console-redeem-form">
         <div class="p-6">
           <form @submit.prevent="handleRedeem" class="space-y-5">
             <div>
@@ -164,7 +168,7 @@
 
       <!-- Information Card -->
       <div
-        class="card border-primary-200 bg-primary-50 dark:border-primary-800/50 dark:bg-primary-900/20"
+        class="card console-redeem-information border-primary-200 bg-primary-50 dark:border-primary-800/50 dark:bg-primary-900/20"
       >
         <div class="p-6">
           <div class="flex items-start gap-4">
@@ -199,7 +203,7 @@
       </div>
 
       <!-- Recent Activity -->
-      <div class="card">
+      <div class="card console-redeem-history">
         <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
           <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
             {{ t('redeem.recentActivity') }}
@@ -339,14 +343,16 @@
             <span>{{ t('common.total') }}: {{ historyTotal }} {{ t('pagination.results') }}</span>
             <label>
               {{ t('pagination.perPage') }}
-              <select
+              <Select
                 v-model="historyPageSize"
-                class="input w-20"
+                class="w-20"
                 :disabled="loadingHistory || submitting"
                 @change="fetchHistory(1)"
-              >
-                <option v-for="size in [20, 50, 100]" :key="size" :value="size">{{ size }}</option>
-              </select>
+                :aria-label="t('pagination.perPage')"
+                :options="[
+                  ...[20, 50, 100].map((size) => ({ value: size, label: String(size) }))
+                ]"
+              />
             </label>
             <button
               class="btn btn-secondary"
@@ -361,11 +367,14 @@
           </div>
         </div>
       </div>
+      </div>
     </div>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
+import '@/styles/console-user-operations.css'
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'

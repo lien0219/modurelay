@@ -1,6 +1,12 @@
 <template>
   <AppLayout>
-    <div class="recharge-page-layout">
+    <div class="console-data-page recharge-page-layout">
+      <header class="console-data-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('recharge.title') }}</h1>
+          <p class="console-data-description">{{ t('recharge.description') }}</p>
+        </div>
+      </header>
       <div class="card flex-1 min-h-0 overflow-hidden">
         <div v-if="loading" class="flex h-full items-center justify-center py-12">
           <div
@@ -69,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-data-pages.css'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores'
@@ -139,26 +146,17 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.recharge-page-layout {
-  @apply flex flex-col;
-  height: calc(100vh - 64px - 4rem);
-}
 
-.recharge-embed-shell {
-  @apply relative h-full w-full overflow-hidden rounded-2xl;
-  @apply bg-gradient-to-b from-gray-50 to-white dark:from-dark-900 dark:to-dark-950;
-}
+.recharge-page-layout { display: flex; min-width: 0; flex-direction: column; gap: 20px; height: calc(100vh - 64px - 4rem); height: calc(100dvh - 64px - 4rem); min-height: 480px; }
+.recharge-page-layout > header { flex-shrink: 0; }
+.recharge-page-layout > .card { min-width: 0; border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-surface); box-shadow: var(--shadow-xs); }
+.recharge-embed-shell { position: relative; height: 100%; width: 100%; overflow: hidden; border-radius: inherit; background: var(--color-surface); }
+.recharge-open-fab { position: absolute; top: 12px; right: 12px; z-index: 10; min-height: 36px; border-color: var(--glass-border); background: var(--color-surface-overlay); box-shadow: var(--shadow-sm); }
+.recharge-embed-frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .recharge-open-fab { background: var(--glass-bg-strong); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); } }
+@media (max-width: 640px) { .recharge-page-layout { height: calc(100vh - 64px - 2rem); height: calc(100dvh - 64px - 2rem); gap: 16px; } }
+@media (pointer: coarse) { .recharge-open-fab { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .recharge-open-fab { transition: none; } }
+@media (forced-colors: active) { .recharge-open-fab { border: 1px solid ButtonText; background: Canvas; } }
 
-.recharge-open-fab {
-  @apply absolute right-3 top-3 z-10;
-  @apply shadow-sm backdrop-blur supports-[backdrop-filter]:bg-white/80 dark:supports-[backdrop-filter]:bg-dark-800/80;
-}
-
-.recharge-embed-frame {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: transparent;
-}
 </style>

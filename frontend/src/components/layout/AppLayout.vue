@@ -1,5 +1,8 @@
 <template>
-  <div class="app-shell min-h-screen">
+  <div class="app-shell console-shell min-h-screen" :class="[
+    { 'console-shell--collapsed': sidebarCollapsed },
+    consoleTheme ? `console-shell--nav-${appStore.navigationPlacement}` : undefined,
+  ]">
 
     <!-- Sidebar -->
     <AppSidebar />
@@ -34,12 +37,15 @@
 <script setup lang="ts">
 import '@/styles/onboarding.css'
 import '@/styles/layout-fixes.css'
+import '@/styles/console-shell.css'
 import { computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
 import { useOnboardingTour } from '@/composables/useOnboardingTour'
 import { useOnboardingStore } from '@/stores/onboarding'
 import { extractSemanticVersion } from '@/utils/version'
+import { isConsoleThemeRoute } from '@/composables/useConsoleThemeScope'
 import AppSidebar from './AppSidebar.vue'
 import AppHeader from './AppHeader.vue'
 
@@ -55,6 +61,8 @@ const props = withDefaults(defineProps<{
 
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const route = useRoute()
+const consoleTheme = computed(() => isConsoleThemeRoute(route, authStore.isAuthenticated))
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const isAdmin = computed(() => authStore.user?.role === 'admin')
 

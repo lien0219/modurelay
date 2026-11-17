@@ -1,6 +1,11 @@
 <template>
   <AppLayout>
-    <TablePageLayout>
+    <TablePageLayout class="console-data-page console-admin-page console-admin-affiliates">
+      <template #heading>
+        <div class="console-data-heading">
+          <h1 class="console-data-title">{{ props.type === 'invites' ? t('nav.affiliateInviteRecords') : props.type === 'rebates' ? t('nav.affiliateRebateRecords') : t('nav.affiliateTransferRecords') }}</h1>
+        </div>
+      </template>
       <template #filters>
         <div class="flex flex-wrap items-center gap-3">
           <div class="relative w-full md:w-80">

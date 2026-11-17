@@ -14,8 +14,8 @@
     </div>
 
     <!-- Detail content -->
-    <div v-else-if="detail" class="space-y-4 text-sm">
-      <div class="grid grid-cols-2 gap-x-6 gap-y-3">
+    <div v-else-if="detail" class="user-error-detail space-y-4 text-sm">
+      <div class="user-error-detail-fields grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
         <!-- Time -->
         <div>
           <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.time') }}</span>
@@ -130,3 +130,20 @@ function statusClass(code: number) {
   return 'badge-gray'
 }
 </script>
+
+<style scoped>
+.user-error-detail-fields > div {
+  min-width: 0;
+}
+
+.user-error-detail p {
+  overflow-wrap: anywhere;
+}
+
+html.mr-console-theme .user-error-detail-fields {
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface-soft);
+}
+</style>

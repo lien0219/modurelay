@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--color-surface-soft)] p-4">
+    <div class="invoice-details-summary flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--color-surface-soft)] p-4">
       <div class="min-w-0">
         <p class="break-all font-mono text-xs text-[var(--color-text-secondary)]">{{ invoice.application_no }}</p>
         <p class="mt-1 text-xl font-semibold tabular-nums">{{ formatInvoiceAmount(invoice.amount_cents) }}</p>
@@ -8,7 +8,7 @@
       <InvoiceStatusBadge :status="invoice.status" />
     </div>
     <!-- <p class="text-xs leading-relaxed text-[var(--color-text-secondary)]">{{ t('invoices.currencyNote') }}</p> -->
-    <dl class="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+    <dl class="invoice-details-fields grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
       <div v-for="field in details" :key="field.key" class="min-w-0" :class="field.wide ? 'sm:col-span-2' : ''">
         <dt class="text-xs text-[var(--color-text-muted)]">{{ t(`invoices.fields.${field.key}`) }}</dt>
         <dd class="mt-1 whitespace-pre-wrap break-words text-[var(--color-text-primary)] [overflow-wrap:anywhere]">{{ field.value || '—' }}</dd>

@@ -1,14 +1,14 @@
 <template>
   <AppLayout>
-    <div class="space-y-6 pb-12">
-      <!-- Ops-style elevated shell: title toolbar + filters (mirrors OpsDashboardHeader) -->
+    <div class="console-data-page console-user-operations console-channel-status-v2">
+      <!-- Compact heading and a separate frosted filter strip -->
       <section
-        class="card sticky top-0 z-20 !rounded-3xl !border-0 !bg-white/95 p-0 shadow-sm ring-1 ring-gray-900/5 dark:!bg-dark-800/95 dark:ring-dark-700"
+        class="console-channel-header sticky top-0 z-20"
       >
-        <header class="page-header mb-0 flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-dark-700 sm:px-6">
+        <header class="page-header console-data-heading console-channel-heading">
           <div class="min-w-0">
-            <h1 class="page-title flex items-center gap-2 text-xl font-black text-gray-900 dark:text-white">
-              <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
+            <h1 class="page-title console-data-title flex items-center gap-2">
+              <span class="console-channel-heading-icon inline-flex h-8 w-8 items-center justify-center rounded-xl">
                 <Icon name="chart" size="sm" />
               </span>
               {{ t('channelMonitorV2.title') }}
@@ -47,6 +47,7 @@
             class="btn btn-secondary btn-icon flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
             type="button"
             :title="t('common.refresh')"
+            :aria-label="t('common.refresh')"
             :disabled="loading"
             @click="reload(false)"
           >
@@ -89,8 +90,8 @@
           </div>
         </div>
 
-        <!-- Single compact toolbar row: range · filters · view controls -->
-        <div class="monitor-toolbar flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 py-3 sm:gap-2 sm:px-5">
+        <!-- Complete filter controls wrap together on smaller screens -->
+        <div class="monitor-toolbar console-data-toolbar">
           <div
             class="tabs inline-flex shrink-0"
             role="group"
@@ -269,7 +270,7 @@
         </div>
       </div>
 
-      <section class="card flex min-h-0 flex-col overflow-hidden !rounded-3xl !border-0 shadow-sm ring-1 ring-gray-900/5 dark:!bg-dark-800 dark:ring-dark-700">
+      <section class="card console-channel-records flex min-h-0 flex-col overflow-hidden">
         <div class="border-b border-gray-100 px-5 pt-4 dark:border-dark-700 sm:px-6">
           <nav class="tabs w-full max-w-md sm:w-auto" role="tablist" :aria-label="t('channelMonitorV2.tabs.aria')">
             <button
@@ -458,6 +459,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-operations.css'
 import { useI18n } from 'vue-i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

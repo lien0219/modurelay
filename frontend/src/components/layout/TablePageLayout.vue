@@ -1,5 +1,8 @@
 <template>
   <div class="table-page-layout" :class="{ 'mobile-mode': isMobile }">
+    <div v-if="$slots.heading" class="layout-section-fixed layout-section-heading">
+      <slot name="heading" />
+    </div>
     <!-- 固定区域：操作按钮 -->
     <div v-if="$slots.actions" class="layout-section-fixed layout-section-actions">
       <slot name="actions" />

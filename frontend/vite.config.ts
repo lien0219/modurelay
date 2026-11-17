@@ -56,7 +56,9 @@ function injectPublicSettings(backendUrl: string): Plugin {
     apply: 'serve',
     transformIndexHtml: {
       order: 'pre',
-      async handler(html) {
+      async handler(html, context) {
+        // Local component preview is isolated from application settings/APIs.
+        if (context.path === '/ui-preview.html' || context.filename?.replace(/\\/g, '/').endsWith('/ui-preview.html')) return html
         try {
           const response = await fetch(`${backendUrl}/api/v1/settings/public`, {
             signal: AbortSignal.timeout(2000)

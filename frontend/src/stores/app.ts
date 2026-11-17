@@ -15,10 +15,28 @@ import {
 } from '@/api/admin/system'
 import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
 
+export type NavigationPlacement = 'left' | 'right' | 'bottom'
+
+const NAVIGATION_PLACEMENT_KEY = 'modurelay-navigation-placement'
+
+function isNavigationPlacement(value: unknown): value is NavigationPlacement {
+  return value === 'left' || value === 'right' || value === 'bottom'
+}
+
+function readNavigationPlacement(): NavigationPlacement {
+  try {
+    const value = localStorage.getItem(NAVIGATION_PLACEMENT_KEY)
+    return isNavigationPlacement(value) ? value : 'left'
+  } catch {
+    return 'left'
+  }
+}
+
 export const useAppStore = defineStore('app', () => {
   // ==================== State ====================
 
   const sidebarCollapsed = ref<boolean>(false)
+  const navigationPlacement = ref<NavigationPlacement>(readNavigationPlacement())
   const mobileOpen = ref<boolean>(false)
   const sidebarScrollTop = ref<number>(0)
   const loading = ref<boolean>(false)
@@ -111,6 +129,16 @@ export const useAppStore = defineStore('app', () => {
    */
   function setSidebarCollapsed(collapsed: boolean): void {
     sidebarCollapsed.value = collapsed
+  }
+
+  function setNavigationPlacement(placement: NavigationPlacement): void {
+    if (!isNavigationPlacement(placement)) return
+    navigationPlacement.value = placement
+    try {
+      localStorage.setItem(NAVIGATION_PLACEMENT_KEY, placement)
+    } catch {
+      // The current session remains usable when browser storage is unavailable.
+    }
   }
 
   /**
@@ -571,6 +599,7 @@ export const useAppStore = defineStore('app', () => {
   return {
     // State
     sidebarCollapsed,
+    navigationPlacement,
     mobileOpen,
     sidebarScrollTop,
     loading,
@@ -609,6 +638,7 @@ export const useAppStore = defineStore('app', () => {
     // Actions
     toggleSidebar,
     setSidebarCollapsed,
+    setNavigationPlacement,
     toggleMobileSidebar,
     setMobileOpen,
     setLoading,

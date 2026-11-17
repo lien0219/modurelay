@@ -1,24 +1,6 @@
 /* Public authentication and usage surfaces share the official home's palette.
    These tokens stay local; console, Station and custom homepage modes are separate. */
 .gateway-public.prism-surface {
-  --prism-bg: #fafbf9;
-  --prism-panel: #ffffff;
-  --prism-soft: #eff3ee;
-  --prism-primary: #278b55;
-  --prism-action: #1b3025;
-  --prism-link: #247c4d;
-  --prism-primary-hover: #2b4938;
-  --prism-on-primary: #ffffff;
-  --prism-mint: #38b873;
-  --prism-mint-ink: #247c4d;
-  --prism-text: #18241e;
-  --prism-body: #526159;
-  --prism-muted: #637168;
-  --prism-border: #dfe6de;
-  --prism-glass: rgba(250, 251, 249, 0.84);
-  --prism-glass-edge: rgba(255, 255, 255, 0.9);
-  --prism-highlight: rgba(255, 255, 255, 0.94);
-  --prism-shadow-color: rgba(31, 58, 41, 0.16);
   --gateway-ring-track: #e3ebe2;
   --gateway-ring-primary: #278b55;
   --gateway-ring-secondary: #378b89;
@@ -32,24 +14,6 @@
 }
 
 .dark .gateway-public.prism-surface {
-  --prism-bg: #0d1210;
-  --prism-panel: #151d18;
-  --prism-soft: #1b2620;
-  --prism-primary: #65dc98;
-  --prism-action: #edf4ee;
-  --prism-link: #82dfa8;
-  --prism-primary-hover: #cde8d6;
-  --prism-on-primary: #14231a;
-  --prism-mint: #65dc98;
-  --prism-mint-ink: #82dfa8;
-  --prism-text: #eaf0eb;
-  --prism-body: #aebbb2;
-  --prism-muted: #8d9d93;
-  --prism-border: #2a372e;
-  --prism-glass: rgba(17, 24, 19, 0.85);
-  --prism-glass-edge: rgba(222, 246, 227, 0.14);
-  --prism-highlight: rgba(222, 246, 227, 0.07);
-  --prism-shadow-color: rgba(0, 0, 0, 0.5);
   --gateway-ring-track: #29382e;
   --gateway-ring-primary: #65dc98;
   --gateway-ring-secondary: #78c7bc;

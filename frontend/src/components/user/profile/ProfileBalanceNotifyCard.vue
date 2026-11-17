@@ -1,6 +1,6 @@
 <template>
-  <div class="card">
-    <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
+  <div class="card profile-card profile-balance-notify">
+    <div class="profile-card-header border-b border-gray-100 px-6 py-4 dark:border-dark-700">
       <h2 class="text-lg font-medium text-gray-900 dark:text-white">
         {{ t('profile.balanceNotify.title') }}
       </h2>
@@ -8,12 +8,12 @@
         {{ t('profile.balanceNotify.description') }}
       </p>
     </div>
-    <div class="px-6 py-6 space-y-6">
+    <div class="profile-card-body space-y-6">
       <!-- Enable toggle -->
-      <div class="flex items-center justify-between">
+      <div class="profile-notify-toggle flex items-center justify-between gap-4">
         <label class="input-label mb-0">{{ t('profile.balanceNotify.enabled') }}</label>
         <label class="relative inline-flex items-center cursor-pointer">
-          <input type="checkbox" v-model="notifyEnabled" @change="handleToggle" class="sr-only peer" />
+          <input type="checkbox" :aria-label="t('profile.balanceNotify.enabled')" v-model="notifyEnabled" @change="handleToggle" class="sr-only peer" />
           <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 dark:peer-focus:ring-primary-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform dark:after:border-gray-600 peer-checked:bg-primary-600"></div>
         </label>
       </div>
@@ -25,7 +25,7 @@
             {{ t('profile.balanceNotify.threshold') }}
             <span class="text-xs text-gray-400 ml-2">{{ t('profile.balanceNotify.thresholdHint') }}</span>
           </label>
-          <div class="flex items-center gap-2">
+          <div class="profile-notify-threshold flex items-center gap-2">
             <span class="text-gray-500">$</span>
             <input
               v-model.number="customThreshold"
@@ -53,15 +53,15 @@
           <!-- Saved email entries -->
           <div v-if="emailEntries.length > 0" class="space-y-2 mb-3">
             <div v-for="(entry, idx) in emailEntries" :key="idx"
-              class="flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-dark-700 rounded-lg">
+              class="profile-notify-email-row">
               <div class="flex items-center gap-2 min-w-0 flex-1">
                 <label class="relative inline-flex items-center cursor-pointer shrink-0">
-                  <input type="checkbox" :checked="!entry.disabled" @change="handleEmailToggle(entry)" class="sr-only peer" />
+                  <input type="checkbox" :aria-label="entry.email" :checked="!entry.disabled" @change="handleEmailToggle(entry)" class="sr-only peer" />
                   <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-transform dark:after:border-gray-500 peer-checked:bg-primary-600"></div>
                 </label>
-                <span class="text-sm text-gray-700 dark:text-gray-300 truncate">{{ entry.email }}</span>
+                <span class="profile-notify-email text-sm text-gray-700 dark:text-gray-300">{{ entry.email }}</span>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
+              <div class="profile-notify-email-actions">
                 <template v-if="!entry.verified">
                   <!-- Inline verify flow for saved unverified emails -->
                   <template v-if="verifyingEmail === entry.email">
@@ -69,7 +69,7 @@
                       v-model="verifyCode"
                       type="text"
                       maxlength="6"
-                      class="w-20 rounded border border-gray-300 px-2 py-1 text-xs dark:border-dark-500 dark:bg-dark-700"
+                      class="input profile-notify-code"
                       :placeholder="t('profile.balanceNotify.codePlaceholder')"
                     />
                     <button @click="verifySavedEmail(entry.email)" :disabled="!verifyCode || verifyCode.length !== 6 || verifyingSaved" class="text-xs text-primary-600 hover:text-primary-700">
@@ -101,9 +101,9 @@
           <!-- Pending (unverified) emails in verification flow -->
           <div v-if="pendingEmails.length > 0" class="space-y-2 mb-3">
             <div v-for="(pe, idx) in pendingEmails" :key="pe.email"
-              class="flex items-center gap-2 px-3 py-2 bg-yellow-50 dark:bg-yellow-900/10 rounded-lg border border-yellow-200 dark:border-yellow-800">
-              <span class="flex-1 text-sm text-gray-700 dark:text-gray-300">{{ pe.email }}</span>
-              <div v-if="!pe.codeSent" class="flex items-center gap-1">
+              class="profile-notify-email-row profile-notify-pending bg-yellow-50 dark:bg-yellow-900/10 border border-yellow-200 dark:border-yellow-800">
+              <span class="profile-notify-email flex-1 text-sm text-gray-700 dark:text-gray-300">{{ pe.email }}</span>
+              <div v-if="!pe.codeSent" class="profile-notify-email-actions">
                 <button @click="sendCodeFor(idx)" :disabled="pe.sending" class="text-xs text-primary-600 hover:text-primary-700">
                   {{ t('profile.balanceNotify.sendCode') }}
                 </button>
@@ -111,12 +111,12 @@
                   {{ t('profile.balanceNotify.removeEmail') }}
                 </button>
               </div>
-              <div v-else class="flex items-center gap-1">
+              <div v-else class="profile-notify-email-actions">
                 <input
                   v-model="pe.code"
                   type="text"
                   maxlength="6"
-                  class="w-20 rounded border border-gray-300 px-2 py-1 text-xs dark:border-dark-500 dark:bg-dark-700"
+                  class="input profile-notify-code"
                   :placeholder="t('profile.balanceNotify.codePlaceholder')"
                 />
                 <button @click="verifyPending(idx)" :disabled="!pe.code || pe.code.length !== 6 || pe.verifying" class="text-xs text-primary-600 hover:text-primary-700">
@@ -131,7 +131,7 @@
           </div>
 
           <!-- Add new email input (hidden when at limit) -->
-          <div v-if="canAddMore" class="flex gap-2">
+          <div v-if="canAddMore" class="profile-notify-add">
             <input
               v-model="newEmail"
               type="email"
@@ -376,3 +376,29 @@ async function verifySavedEmail(email: string) {
   }
 }
 </script>
+
+<style scoped>
+.profile-notify-toggle { padding-bottom: 18px; border-bottom: 1px solid var(--color-border); }
+.profile-notify-toggle > label:first-child { color: var(--color-text-primary); }
+.profile-notify-threshold { max-width: 520px; }
+.profile-notify-threshold > .input { width: 0; min-width: 0; }
+.profile-notify-email-row { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 12px; background-color: var(--color-surface-soft); }
+.profile-notify-email-row > :first-child { flex-basis: 200px; }
+.profile-notify-email { min-width: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.profile-notify-email-actions { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; }
+.profile-notify-email-actions button { min-height: 32px; padding: 3px 4px; border-radius: 6px; font-size: 12px; line-height: 1.5; }
+.profile-notify-email-actions button:disabled { opacity: .5; }
+.profile-notify-pending { border-color: var(--color-warning); background-color: transparent; }
+.profile-notify-code.input { width: 92px; min-width: 76px; min-height: 34px; padding: 5px 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.profile-notify-add { display: flex; min-width: 0; gap: 10px; }
+.profile-notify-add .input { min-width: 0; width: 0; flex: 1; }
+.profile-balance-notify :is(button, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.profile-balance-notify label:focus-within { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: 99px; }
+@media (max-width: 639px) {
+  .profile-notify-email-row { padding: 12px; }
+  .profile-notify-email-actions { justify-content: flex-start; }
+  .profile-notify-email-row > .profile-notify-email-actions { flex-basis: 100%; }
+}
+@media (pointer: coarse) { .profile-notify-email-actions button { min-height: 44px; padding-inline: 7px; } }
+@media (forced-colors: active) { .profile-notify-email-row { border-color: CanvasText; } }
+</style>

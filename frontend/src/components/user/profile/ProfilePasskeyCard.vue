@@ -1,6 +1,6 @@
 <template>
-  <div class="card">
-    <div class="flex items-start justify-between border-b border-gray-100 px-6 py-4 dark:border-dark-700">
+  <div class="card profile-card profile-passkeys">
+    <div class="profile-card-header profile-passkey-header">
       <div>
         <h2 class="text-lg font-medium text-gray-900 dark:text-white">
           {{ t('profile.passkey.title') }}
@@ -20,7 +20,7 @@
       </button>
     </div>
 
-    <div class="px-6 py-6">
+    <div class="profile-card-body">
       <div v-if="!enabled" class="mb-5 text-sm text-gray-500 dark:text-gray-400">
         {{ t('profile.passkey.featureDisabled') }}
       </div>
@@ -30,10 +30,10 @@
       <div>
         <form
           v-if="enabled && supported && showAddForm"
-          class="mb-5 flex flex-col gap-3 rounded-lg border border-gray-200 p-4 dark:border-dark-700"
+          class="profile-passkey-add-form mb-5 flex flex-col gap-3"
           @submit.prevent="addPasskey"
         >
-          <div class="grid gap-3 sm:grid-cols-2">
+          <div class="profile-passkey-fields grid gap-3">
             <div>
               <label for="passkey-name" class="input-label">{{ t('profile.passkey.name') }}</label>
               <input
@@ -59,7 +59,7 @@
               />
             </div>
           </div>
-          <div class="flex justify-end gap-2">
+          <div class="profile-form-actions">
             <button type="button" class="btn btn-secondary" :disabled="busy" @click="cancelAdd">
               {{ t('common.cancel') }}
             </button>
@@ -84,12 +84,12 @@
           <div
             v-for="credential in credentials"
             :key="credential.id"
-            class="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
+            class="profile-passkey-row"
           >
             <div class="min-w-0">
-              <div class="flex items-center gap-2">
+              <div class="profile-passkey-name">
                 <Icon name="key" size="md" class="shrink-0 text-primary-500" />
-                <p class="truncate font-medium text-gray-900 dark:text-white">
+                <p class="font-medium text-gray-900 dark:text-white">
                   {{ credential.name }}
                 </p>
                 <span
@@ -106,7 +106,7 @@
                 </template>
               </p>
             </div>
-            <div class="flex shrink-0 gap-2">
+            <div class="profile-passkey-actions">
               <button
                 type="button"
                 class="btn btn-secondary btn-sm"
@@ -130,13 +130,16 @@
     </div>
 
     <!-- 删除确认：吊销凭据需验证当前密码，防止被窃会话静默移除 Passkey -->
-    <div v-if="deleteTarget" class="fixed inset-0 z-50 overflow-y-auto">
-      <div class="flex min-h-full items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/50 transition-opacity" @click="closeDeleteDialog"></div>
+    <ProfileSecurityDialog v-if="deleteTarget" @close="closeDeleteDialog">
+      <div class="profile-security-modal-center flex min-h-full items-center justify-center p-4">
+        <div class="profile-security-modal-backdrop fixed inset-0 bg-black/50 transition-opacity" @click="closeDeleteDialog"></div>
         <div
-          class="relative w-full max-w-md transform rounded-xl bg-white p-6 shadow-xl transition-ui dark:bg-dark-800"
+          class="profile-security-modal-panel relative w-full max-w-md rounded-xl p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profile-passkey-delete-title"
         >
-          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+          <h3 id="profile-passkey-delete-title" class="text-lg font-semibold text-gray-900 dark:text-white">
             {{ t('profile.passkey.deleteTitle') }}
           </h3>
           <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
@@ -157,7 +160,7 @@
                 autofocus
               />
             </div>
-            <div class="flex justify-end gap-3">
+            <div class="profile-form-actions">
               <button type="button" class="btn btn-secondary" :disabled="busy" @click="closeDeleteDialog">
                 {{ t('common.cancel') }}
               </button>
@@ -172,7 +175,7 @@
           </form>
         </div>
       </div>
-    </div>
+    </ProfileSecurityDialog>
   </div>
 </template>
 
@@ -182,6 +185,7 @@ import { useI18n } from 'vue-i18n'
 import { passkeyAPI, type PasskeyCredentialSummary } from '@/api'
 import { Icon } from '@/components/icons'
 import { useAppStore } from '@/stores/app'
+import ProfileSecurityDialog from './ProfileSecurityDialog.vue'
 
 const props = defineProps<{ enabled: boolean }>()
 
@@ -305,3 +309,27 @@ watch(
   { immediate: true }
 )
 </script>
+
+<style scoped>
+.profile-passkey-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 15px; }
+.profile-passkey-header > div { flex: 1 1 210px; min-width: 0; }
+.profile-passkey-add-form { padding-bottom: 20px; border-bottom: 1px solid var(--color-border); }
+.profile-passkey-fields > div { min-width: 0; }
+.profile-passkey-row { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 13px 18px; padding-block: 16px; }
+.profile-passkey-row:first-child { padding-top: 0; }
+.profile-passkey-row:last-child { padding-bottom: 0; }
+.profile-passkey-row > div:first-child { flex: 1 1 240px; min-width: 0; }
+.profile-passkey-name { display: flex; min-width: 0; flex-wrap: wrap; align-items: flex-start; gap: 7px; }
+.profile-passkey-name p { min-width: 0; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.profile-passkey-name :deep(svg) { margin-top: 2px; }
+.profile-passkey-name > span { flex-shrink: 0; }
+.profile-passkey-actions { display: flex; flex-shrink: 0; flex-wrap: wrap; gap: 6px; }
+.profile-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.profile-security-modal { overscroll-behavior: contain; }
+.profile-security-modal-center { min-height: 100vh; min-height: 100dvh; }
+.profile-security-modal-panel { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--color-border); border-radius: 20px; color: var(--color-text-primary); background: var(--color-surface-overlay); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-overlay); }
+.profile-security-modal-panel p { overflow-wrap: anywhere; line-height: 1.65; }
+.profile-security-modal-panel :is(button, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+@media (max-width: 639px) { .profile-security-modal-panel { padding: 22px 20px; } }
+@media (forced-colors: active) { .profile-security-modal-panel { border-color: CanvasText; box-shadow: none; } }
+</style>

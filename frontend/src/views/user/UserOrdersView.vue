@@ -1,37 +1,49 @@
 <template>
   <AppLayout>
-    <div class="space-y-4">
+    <div class="console-data-page console-orders-page">
+      <header class="console-data-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('nav.myOrders') }}</h1>
+        </div>
+        <div class="console-data-actions">
+          <button class="btn btn-primary" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
+        </div>
+      </header>
       <!-- Filters -->
-      <div class="card p-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <Select v-model="currentFilter" :options="statusFilters" class="w-36" @change="handlePageChange(1)" />
-          <div class="flex flex-1 items-center justify-end gap-2">
-            <button @click="fetchOrders" :disabled="loading" class="btn btn-secondary" :title="t('common.refresh')">
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-            </button>
-            <button class="btn btn-primary" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
-          </div>
+      <div class="console-data-toolbar orders-toolbar">
+        <div class="console-data-field orders-status-filter">
+          <label for="user-order-status" class="input-label">{{ t('payment.orders.status') }}</label>
+          <Select id="user-order-status" v-model="currentFilter" :aria-label="t('payment.orders.status')" :options="statusFilters" @change="handlePageChange(1)" />
+        </div>
+        <div class="console-data-actions">
+          <button @click="fetchOrders" :disabled="loading" class="btn btn-secondary" :title="t('common.refresh')" :aria-label="t('common.refresh')">
+            <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
+            <span>{{ t('common.refresh') }}</span>
+          </button>
         </div>
       </div>
 
       <!-- Table -->
-      <OrderTable :orders="orders" :loading="loading">
-        <template #actions="{ row }">
-          <div class="flex items-center gap-2">
-            <button v-if="row.status === 'PENDING'" @click="handleCancel(row.id)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-900/20">
-              <Icon name="x" size="sm" />
-              <span>{{ t('payment.orders.cancel') }}</span>
-            </button>
-            <button v-if="canRequestRefund(row)" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-purple-600 hover:bg-purple-50 dark:text-purple-400 dark:hover:bg-purple-900/20">
-              <Icon name="dollar" size="sm" />
-              <span>{{ t('payment.orders.requestRefund') }}</span>
-            </button>
-          </div>
-        </template>
-      </OrderTable>
+      <div class="console-data-records orders-records">
+        <OrderTable :orders="orders" :loading="loading">
+          <template #actions="{ row }">
+            <div class="orders-row-actions flex items-center gap-2">
+              <button v-if="row.status === 'PENDING'" @click="handleCancel(row.id)" class="orders-cancel-action inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-900/20">
+                <Icon name="x" size="sm" />
+                <span>{{ t('payment.orders.cancel') }}</span>
+              </button>
+              <button v-if="canRequestRefund(row)" @click="openRefundDialog(row)" class="orders-refund-action inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium">
+                <Icon name="dollar" size="sm" />
+                <span>{{ t('payment.orders.requestRefund') }}</span>
+              </button>
+            </div>
+          </template>
+        </OrderTable>
+      </div>
 
       <!-- Pagination -->
       <Pagination
+        class="console-data-pagination"
         v-if="pagination.total > 0"
         :page="pagination.page"
         :total="pagination.total"
@@ -54,8 +66,8 @@
 
     <!-- Refund Dialog -->
     <BaseDialog :show="!!refundTarget" :title="t('payment.orders.requestRefund')" @close="refundTarget = null">
-      <div v-if="refundTarget" class="space-y-4">
-        <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-800">
+      <div v-if="refundTarget" class="orders-refund-form space-y-4">
+        <div class="orders-refund-summary rounded-xl bg-gray-50 p-4 dark:bg-dark-800">
           <div class="flex justify-between text-sm">
             <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.orderId') }}</span>
             <CopyableIdentifier :value="refundTarget.id" prefix="#" max-width="14rem" />
@@ -66,8 +78,8 @@
           </div>
         </div>
         <div>
-          <label class="input-label">{{ t('payment.refundReason') }}</label>
-          <textarea v-model="refundReason" rows="3" class="input mt-1 w-full" :placeholder="t('payment.refundReasonPlaceholder')" />
+          <label for="order-refund-reason" class="input-label">{{ t('payment.refundReason') }}</label>
+          <textarea id="order-refund-reason" v-model="refundReason" rows="3" class="input mt-1 w-full" :placeholder="t('payment.refundReasonPlaceholder')" />
         </div>
       </div>
       <template #footer>
@@ -95,6 +107,7 @@ import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import OrderTable from '@/components/payment/OrderTable.vue'
 import CopyableIdentifier from '@/components/common/CopyableIdentifier.vue'
+import '@/styles/console-data-pages.css'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -188,3 +201,24 @@ async function loadRefundEligibility() {
 
 onMounted(() => { fetchOrders(); loadRefundEligibility() })
 </script>
+
+<style scoped>
+.console-orders-page { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
+.orders-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 20px; }
+.orders-status-filter { width: 240px; max-width: 100%; }
+.orders-records { min-width: 0; overflow: hidden; }
+.orders-row-actions { flex-wrap: wrap; }
+.orders-row-actions button { min-height: 34px; border: 1px solid var(--color-border); padding: 6px 10px; border-radius: 9px; white-space: nowrap; transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease, border-color var(--motion-fast) ease; }
+.orders-refund-action { color: var(--color-primary-hover); background: var(--color-primary-soft); }
+.orders-refund-action:hover { border-color: var(--color-primary-border); background: var(--color-surface-soft); }
+html.mr-console-theme .orders-refund-summary { border: 1px solid var(--color-border); background: var(--color-surface-soft); }
+.orders-refund-summary > div { min-width: 0; gap: 16px; flex-wrap: wrap; }
+.orders-refund-summary > div > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .console-orders-page { gap: 18px; }
+  .orders-status-filter { flex: 1 1 180px; }
+  .console-orders-page .orders-records { border: 0; background: transparent; box-shadow: none; overflow: visible; }
+}
+@media (pointer: coarse) { .orders-row-actions button { min-height: 44px; } }
+@media (forced-colors: active) { .orders-row-actions button { border-color: ButtonText; } }
+</style>

@@ -1,22 +1,5 @@
 /* Official landing only; custom, Compact, Station and auth keep their own surfaces. */
 .prism-home {
-  --prism-bg: #fafbf9;
-  --prism-panel: #ffffff;
-  --prism-soft: #eff3ee;
-  --prism-primary: #278b55;
-  --prism-action: #1b3025;
-  --prism-link: #247c4d;
-  --prism-primary-hover: #2b4938;
-  --prism-on-primary: #ffffff;
-  --prism-mint: #38b873;
-  --prism-mint-ink: #247c4d;
-  --prism-text: #18241e;
-  --prism-body: #526159;
-  --prism-muted: #6a776f;
-  --prism-border: #dfe6de;
-  --prism-glass: rgba(250, 251, 249, 0.84);
-  --prism-highlight: rgba(255, 255, 255, 0.94);
-  --prism-shadow-color: rgba(31, 58, 41, 0.16);
   --home-accent: #278b55;
   --home-line: #dce5db;
   --home-panel: #f9fcf8;
@@ -34,23 +17,6 @@
   background: var(--prism-bg);
 }
 .dark .prism-home {
-  --prism-bg: #0d1210;
-  --prism-panel: #151d18;
-  --prism-soft: #1b2620;
-  --prism-primary: #65dc98;
-  --prism-action: #edf4ee;
-  --prism-link: #82dfa8;
-  --prism-primary-hover: #cde8d6;
-  --prism-on-primary: #14231a;
-  --prism-mint: #65dc98;
-  --prism-mint-ink: #82dfa8;
-  --prism-text: #eaf0eb;
-  --prism-body: #aebbb2;
-  --prism-muted: #8d9d93;
-  --prism-border: #2a372e;
-  --prism-glass: rgba(17, 24, 19, 0.85);
-  --prism-highlight: rgba(222, 246, 227, 0.07);
-  --prism-shadow-color: rgba(0, 0, 0, 0.5);
   --home-accent: #65dc98;
   --home-line: #2e3d32;
   --home-panel: #17211a;

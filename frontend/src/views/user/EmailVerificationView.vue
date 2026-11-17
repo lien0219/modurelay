@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <main class="email-page">
+    <main class="email-page console-data-page console-user-operations console-email-page">
       <div class="email-shell">
         <section class="email-hero">
           <div class="email-hero__copy">
@@ -40,7 +40,7 @@
           </div>
         </section>
 
-        <nav class="email-tabs" role="tablist" :aria-label="t('nav.emailService')">
+        <nav class="email-tabs console-operation-tabs" role="tablist" :aria-label="t('nav.emailService')">
           <button
             type="button"
             :class="{ 'is-active': activeTab === 'public' }"
@@ -444,6 +444,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-operations.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'

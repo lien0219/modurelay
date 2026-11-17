@@ -1,8 +1,8 @@
 <template>
-  <div :class="props.embedded ? 'space-y-4' : 'card'">
+  <div class="profile-card" :class="props.embedded ? 'profile-embedded' : 'card'">
     <div
       v-if="!props.embedded"
-      class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
+      class="profile-card-header border-b border-gray-100 px-6 py-4 dark:border-dark-700"
     >
       <h2 class="text-lg font-medium text-gray-900 dark:text-white">
         {{ t('profile.avatar.title') }}
@@ -12,8 +12,9 @@
       </p>
     </div>
 
-    <div :class="props.embedded ? 'space-y-3' : 'flex flex-col gap-5 px-6 py-6 sm:flex-row sm:items-start'">
+    <div class="profile-avatar-body" :class="props.embedded ? 'profile-avatar-embedded' : 'profile-card-body'">
       <div
+        class="profile-avatar-preview"
         :class="props.embedded
           ? 'flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 text-xl font-bold text-white shadow-lg shadow-primary-500/20'
           : 'flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 text-3xl font-bold text-white shadow-lg shadow-primary-500/20'"
@@ -42,12 +43,12 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
-          <label class="btn btn-secondary btn-sm cursor-pointer">
+          <label class="profile-avatar-upload btn btn-secondary btn-sm cursor-pointer">
             <input
               data-testid="profile-avatar-file-input"
               type="file"
               accept="image/*"
-              class="hidden"
+              class="sr-only"
               @change="handleAvatarFileChange"
             >
             {{ t('profile.avatar.uploadAction') }}
@@ -268,3 +269,12 @@ async function handleAvatarDelete() {
   }
 }
 </script>
+
+<style scoped>
+.profile-avatar-body { display: flex; min-width: 0; align-items: flex-start; gap: 18px; }
+.profile-avatar-preview { background-image: none; border: 1px solid var(--color-primary-border); color: var(--color-primary-hover); background-color: var(--color-primary-soft); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+.profile-avatar-upload:focus-within { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.profile-avatar-body p { overflow-wrap: anywhere; }
+.profile-embedded.profile-card { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+@media (max-width: 639px) { .profile-avatar-body { flex-direction: column; gap: 14px; } }
+</style>

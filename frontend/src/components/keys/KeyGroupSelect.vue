@@ -321,12 +321,12 @@ onUnmounted(removeListeners)
 </script>
 
 <style scoped>
-.key-group-select { min-width: 0; }
+.key-group-select { min-width: 0; max-width: 100%; }
 .key-group-trigger {
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 42px;
+  min-height: 36px;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -335,11 +335,13 @@ onUnmounted(removeListeners)
   padding: 8px 12px;
   color: var(--color-text-primary);
   background: var(--color-surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
   font-size: 14px;
   text-align: left;
   transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
-.key-group-trigger:hover { border-color: var(--color-border-strong); }
+.key-group-trigger:hover { border-color: var(--color-primary-border); }
+.key-group-trigger[aria-expanded='true'] { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-ring); }
 .key-group-trigger:disabled { cursor: not-allowed; opacity: 0.6; }
 .key-group-trigger:focus-visible,
 .key-group-heading:focus-visible,
@@ -350,12 +352,14 @@ onUnmounted(removeListeners)
 .key-group-value { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; overflow: hidden; }
 .key-group-value :deep(> span) { min-width: 0; max-width: 100%; }
 .key-group-select-compact .key-group-trigger {
-  width: auto;
+  width: 100%;
+  max-width: 100%;
   min-height: 36px;
   border-color: transparent;
   border-radius: 8px;
   padding: 4px 8px;
   background: transparent;
+  box-shadow: none;
 }
 .key-group-select-compact .key-group-trigger:hover { background: var(--color-surface-soft); }
 .key-group-popup {
@@ -364,10 +368,16 @@ onUnmounted(removeListeners)
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  color: var(--color-text-primary);
+  background: var(--color-surface-overlay);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-overlay);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   pointer-events: auto;
 }
-.key-group-search { display: flex; flex-shrink: 0; align-items: center; gap: 8px; border-bottom: 1px solid var(--color-border-subtle); padding: 10px 12px; }
+.key-group-search { display: flex; min-height: 44px; flex-shrink: 0; align-items: center; gap: 8px; border-bottom: 1px solid var(--color-border-subtle); padding: 10px 12px; background: var(--color-surface-soft); }
 .key-group-search input {
   width: 0;
   min-width: 0;
@@ -386,6 +396,7 @@ onUnmounted(removeListeners)
   padding: 4px;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-strong) transparent;
+  background: var(--color-surface-overlay);
 }
 .key-group-options::-webkit-scrollbar { width: 6px; }
 .key-group-options::-webkit-scrollbar-thumb { border-radius: 6px; background: var(--color-border-strong); }
@@ -419,6 +430,7 @@ onUnmounted(removeListeners)
 .key-group-option-selected { background: var(--color-primary-soft); }
 .key-group-option-unauthorized { cursor: not-allowed; color: var(--color-text-muted); }
 .key-group-popup :deep(.groupOptionItemBadge) { min-width: 0; max-width: 100%; }
+.key-group-popup :deep(.groupOptionItemBadge > .truncate) { overflow: visible; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 .key-group-empty { padding: 24px 12px; text-align: center; font-size: 14px; color: var(--color-text-muted); }
 .key-group-denial { flex-shrink: 0; border-top: 1px solid var(--color-border-subtle); padding: 8px 12px; font-size: 12px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .key-group-popup-enter-active,
@@ -428,6 +440,16 @@ onUnmounted(removeListeners)
 @media (max-width: 640px) {
   .key-group-trigger,
   .key-group-heading { min-height: 44px; }
+}
+@media (pointer: coarse) {
+  .key-group-trigger,
+  .key-group-heading,
+  .key-group-select-compact .key-group-trigger { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .key-group-trigger,
+  .key-group-popup { border-color: ButtonText; box-shadow: none; }
+  .key-group-option-selected { color: HighlightText; background: Highlight; }
 }
 @media (prefers-reduced-motion: reduce) {
   .key-group-trigger,

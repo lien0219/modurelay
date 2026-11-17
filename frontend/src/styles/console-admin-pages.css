@@ -1,0 +1,408 @@
+@import './console-data-pages.css';
+
+/* Official Admin compositions opt in here. Data, forms and charts stay opaque;
+   only bounded navigation and filter layers use the shared Glass material. */
+html.mr-console-theme .console-admin-page {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+html.mr-console-theme .console-admin-heading {
+  align-items: center;
+}
+
+html.mr-console-theme .console-admin-page .console-data-title {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+
+html.mr-console-theme .console-admin-page .console-data-description {
+  max-width: 56rem;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+html.mr-console-theme .console-admin-page .console-data-heading .btn {
+  flex-shrink: 0;
+}
+
+html.mr-console-theme .console-admin-page .layout-section-filters > div,
+html.mr-console-theme .console-admin-page .console-admin-filter-fields {
+  min-width: 0;
+}
+
+html.mr-console-theme .console-admin-page .layout-section-filters .input-label {
+  font-size: 12px;
+  font-weight: 550;
+}
+
+html.mr-console-theme .console-admin-page .layout-section-scrollable ~ .layout-section-fixed {
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+}
+
+html.mr-console-theme .console-admin-page .layout-section-scrollable ~ .layout-section-fixed > div {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+html.mr-console-theme .console-admin-page .layout-section-scrollable ~ .layout-section-fixed:empty {
+  display: none;
+}
+
+/* Preserve the existing KPI order, values and status colors without stacking
+   multiple blurred cards inside a dense operational dashboard. */
+html.mr-console-theme .console-admin-dashboard .console-admin-kpi {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+html.mr-console-theme .console-admin-dashboard .console-admin-kpi > div > div:last-child {
+  min-width: 0;
+}
+
+html.mr-console-theme .console-admin-dashboard .console-admin-kpi .kpi-value {
+  margin-block: 5px;
+  font-size: clamp(20px, 1.7vw, 26px);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+html.mr-console-theme .console-admin-dashboard .console-admin-kpi > div > div:first-child {
+  flex-shrink: 0;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 12px;
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+}
+
+html.mr-console-theme .console-admin-dashboard .console-admin-kpi > div > div:first-child > svg {
+  color: inherit;
+}
+
+html.mr-console-theme .console-admin-usage-controls > div {
+  gap: 12px 20px;
+}
+
+html.mr-console-theme .console-admin-usage-controls > div > div {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+html.mr-console-theme .console-admin-usage .card > .border-b {
+  border-color: var(--color-border);
+}
+
+html.mr-console-theme .console-admin-usage [data-testid='usage-detail-tab'] {
+  min-height: 40px;
+  font-size: 13px;
+}
+
+/* Settings labels retain their full text at every width. The native scroll
+   area keeps touch, trackpad, wheel and existing keyboard navigation intact. */
+html.mr-console-theme .console-admin-settings {
+  max-width: none;
+}
+
+html.mr-console-theme .console-admin-settings .settings-tabs-shell {
+  top: calc(var(--console-shell-edge, 12px) + var(--console-toolbar-height, 64px) + 12px);
+  margin-inline: 0;
+  padding: 6px;
+  border-color: var(--color-border);
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+  isolation: isolate;
+}
+
+html.mr-console-theme .console-admin-settings .settings-tabs-shell::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-surface);
+  pointer-events: none;
+  content: '';
+}
+
+html.mr-console-theme .console-admin-settings .settings-tabs-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+  overscroll-behavior-x: contain;
+}
+
+html.mr-console-theme .console-admin-settings .settings-tabs-scroll::-webkit-scrollbar {
+  display: block;
+  height: 4px;
+}
+
+html.mr-console-theme .console-admin-settings .settings-tabs-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--color-border-strong);
+}
+
+html.mr-console-theme .console-admin-settings .settings-tabs {
+  min-width: max-content;
+  gap: 4px;
+}
+
+html.mr-console-theme .console-admin-settings .settings-tab {
+  min-width: 0;
+  min-height: 40px;
+  height: auto;
+  flex: 0 0 auto;
+  gap: 7px;
+  padding: 8px 12px;
+  overflow: visible;
+  border-radius: 11px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+html.mr-console-theme .console-admin-settings .settings-tab::before {
+  background: var(--color-surface-soft);
+}
+
+html.mr-console-theme .console-admin-settings .settings-tab-label {
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.5;
+}
+
+html.mr-console-theme .console-admin-settings .settings-tab-icon {
+  width: 24px;
+  height: 24px;
+  color: inherit;
+}
+
+html.mr-console-theme .console-admin-settings .settings-tab-active {
+  border-color: var(--color-primary-border);
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+html.mr-console-theme .console-admin-settings .settings-tab-active::after {
+  right: 14px;
+  bottom: 3px;
+  left: 14px;
+  background: var(--color-primary);
+}
+
+html.mr-console-theme .console-admin-settings .settings-tab-active .settings-tab-icon {
+  color: inherit;
+  background: transparent;
+}
+
+html.mr-console-theme .console-admin-settings .settings-tab:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+html.mr-console-theme .console-admin-settings .settings-save-dock {
+  bottom: calc(0.75rem + var(--console-dock-clearance, 0px));
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+html.mr-console-theme .console-admin-settings-form > div,
+html.mr-console-theme .console-admin-backup {
+  min-width: 0;
+}
+
+html.mr-console-theme .console-admin-segmented {
+  gap: 3px;
+  padding: 4px;
+  border-color: var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+html.mr-console-theme .console-admin-segmented > button {
+  min-height: 32px;
+  border-radius: 8px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+
+html.mr-console-theme .console-admin-segmented > button[aria-pressed='true'] {
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+}
+
+html.mr-console-theme .console-admin-subnav {
+  gap: 6px;
+  padding: 6px;
+  border-color: var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+
+html.mr-console-theme .console-admin-subnav > a {
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--color-text-secondary);
+  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+
+html.mr-console-theme .console-admin-subnav > a[aria-current='page'] {
+  border-color: var(--color-primary-border);
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+}
+
+html.mr-console-theme .console-admin-monitor-heading {
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+html.mr-console-theme .console-admin-monitor-heading .console-data-title > span {
+  border: 1px solid var(--color-primary-border);
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+}
+
+html.mr-console-theme .console-admin-plugins .console-admin-heading {
+  padding-bottom: 20px;
+  border-color: var(--color-border);
+}
+
+html.mr-console-theme .console-admin-billing .billing-heading,
+html.mr-console-theme .console-admin-detection .page-heading h1,
+html.mr-console-theme .console-admin-distribution .distribution-admin__hero h1 {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+
+html.mr-console-theme .console-admin-billing .billing-hero,
+html.mr-console-theme .console-admin-distribution .distribution-admin__hero {
+  padding: 20px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-xs);
+}
+
+html.mr-console-theme .console-admin-distribution {
+  gap: 24px;
+}
+
+html.mr-console-theme .console-admin-official-pricing {
+  padding: 0;
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html.mr-console-theme .console-admin-settings .settings-tabs-shell::before {
+    background: var(--glass-bg-strong);
+    -webkit-backdrop-filter: blur(12px) saturate(var(--glass-saturate));
+    backdrop-filter: blur(12px) saturate(var(--glass-saturate));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html.mr-console-theme .console-admin-segmented > button:not([aria-pressed='true']):hover,
+  html.mr-console-theme .console-admin-subnav > a:not([aria-current='page']):hover {
+    color: var(--color-text-primary);
+    background: var(--color-surface-soft);
+  }
+}
+
+@media (max-width: 639px) {
+  html.mr-console-theme .console-admin-page .console-data-title,
+  html.mr-console-theme .console-admin-billing .billing-heading,
+  html.mr-console-theme .console-admin-detection .page-heading h1,
+  html.mr-console-theme .console-admin-distribution .distribution-admin__hero h1 {
+    font-size: 22px;
+  }
+
+  html.mr-console-theme .console-admin-page .layout-section-filters > .flex > .flex-1,
+  html.mr-console-theme .console-admin-page .layout-section-filters > .flex > .relative,
+  html.mr-console-theme .console-admin-invoice-filters > .min-w-48 {
+    min-width: 0;
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  html.mr-console-theme .console-admin-usage-controls > div > div {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+
+  html.mr-console-theme .console-admin-dashboard .console-admin-kpi {
+    padding: 14px;
+  }
+
+  html.mr-console-theme .console-admin-dashboard .console-admin-kpi > div {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  html.mr-console-theme .console-admin-monitor-heading,
+  html.mr-console-theme .console-admin-billing .billing-hero,
+  html.mr-console-theme .console-admin-distribution .distribution-admin__hero {
+    padding: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  html.mr-console-theme .console-admin-segmented > button,
+  html.mr-console-theme .console-admin-subnav > a,
+  html.mr-console-theme .console-admin-settings .settings-tab {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mr-console-theme .console-admin-segmented > button,
+  html.mr-console-theme .console-admin-subnav > a,
+  html.mr-console-theme .console-admin-settings .settings-tab {
+    transition-duration: 0ms;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html.mr-console-theme .console-admin-settings .settings-tabs-shell::before {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme .console-admin-segmented > button[aria-pressed='true'],
+  html.mr-console-theme .console-admin-subnav > a[aria-current='page'],
+  html.mr-console-theme .console-admin-settings .settings-tab-active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    color: Highlight;
+  }
+
+  html.mr-console-theme .console-admin-settings .settings-tabs-shell::before {
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
