@@ -189,7 +189,8 @@
                       :style="{ '--motion-order': index }"
                     >
                       <span aria-hidden="true">{{ index === 0 ? '◇' : '☷' }}</span
-                      >{{ item }}<i aria-hidden="true">↗</i>
+                      ><span class="service-phone-item-label">{{ item }}</span
+                      ><i aria-hidden="true">↗</i>
                     </div>
                     <div class="service-phone-nav" aria-hidden="true">
                       <span>⌂</span><span>▦</span><span>○</span>
@@ -595,6 +596,16 @@ onBeforeUnmount(() => {
   pointer-events: none;
   content: '';
 }
+/* Share the preview/content tracks so larger fonts stay aligned across a row.
+   The flex layout above remains the fallback for browsers without subgrid. */
+@supports (grid-template-rows: subgrid) {
+  .home-service-card {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+}
 @media (hover: hover) {
   .home-service-card:hover {
     border-color: color-mix(in srgb, var(--service-accent) 28%, var(--service-line));
@@ -603,7 +614,10 @@ onBeforeUnmount(() => {
 }
 .home-service-scene {
   position: relative;
-  height: 270px;
+  display: grid;
+  min-height: 290px;
+  flex-shrink: 0;
+  grid-template-rows: auto minmax(246px, auto);
   overflow: hidden;
   border-bottom: 1px solid var(--service-line);
   background:
@@ -651,7 +665,7 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 2;
   display: flex;
-  height: 44px;
+  min-height: 44px;
   align-items: center;
   gap: 7px;
   padding: 0 20px;
@@ -668,11 +682,12 @@ onBeforeUnmount(() => {
   letter-spacing: 1px;
 }
 .home-service-scene-body {
-  position: absolute;
+  position: relative;
   z-index: 1;
-  inset: 44px 0 0;
   display: grid;
   min-width: 0;
+  grid-area: 2 / 1;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   padding: 12px 34px 24px;
 }
@@ -817,8 +832,8 @@ onBeforeUnmount(() => {
 }
 .service-small-check {
   display: grid;
-  width: 16px;
-  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
   flex: 0 0 auto;
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--service-accent) 20%, var(--service-line));
@@ -826,6 +841,7 @@ onBeforeUnmount(() => {
   background: var(--service-tint);
   color: var(--prism-link, var(--service-accent));
   font-size: 9px;
+  line-height: 1.4;
 }
 .service-composer {
   display: flex;
@@ -934,7 +950,7 @@ onBeforeUnmount(() => {
 .service-note-stack > span {
   display: flex;
   width: 31%;
-  height: 58px;
+  min-height: 58px;
   flex-direction: column;
   align-items: center;
   gap: 4px;
@@ -1043,12 +1059,18 @@ onBeforeUnmount(() => {
 .service-token-scope {
   position: relative;
   isolation: isolate;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 7px;
   min-height: 28px;
   color: var(--prism-body);
   font-size: 10px;
+  line-height: 1.5;
+}
+.service-token-scope > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .service-token-scope-icon {
   color: var(--service-accent);
@@ -1135,6 +1157,7 @@ onBeforeUnmount(() => {
 .service-software-modules > span {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 4px;
@@ -1156,35 +1179,44 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   min-height: 27px;
+  padding-block: 5px;
   border-top: 1px solid var(--service-line);
   color: var(--prism-body);
   font-size: 9px;
+  line-height: 1.5;
+}
+.service-software-list > div > span:not(.service-software-arrow) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .service-software-list i {
   display: grid;
-  width: 13px;
-  height: 13px;
+  min-width: 16px;
+  min-height: 16px;
+  flex: 0 0 auto;
   place-items: center;
   border-radius: 3px;
   background: var(--prism-soft);
   color: var(--prism-muted);
   font-size: 8px;
   font-style: normal;
+  line-height: 1.4;
 }
 .service-software-arrow {
+  flex: 0 0 auto;
   margin-left: auto;
   color: var(--prism-muted);
 }
 .service-app {
   position: relative;
   width: 100%;
-  height: 100%;
   max-width: 355px;
   margin-inline: auto;
 }
 .service-phone {
   position: relative;
-  width: 163px;
+  width: 190px;
+  max-width: 100%;
   min-height: 210px;
   margin-inline: auto;
   padding: 19px 11px 9px;
@@ -1245,15 +1277,24 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 5px;
   min-height: 26px;
+  padding-block: 5px;
   border-bottom: 1px solid var(--service-line);
   color: var(--prism-body);
   font-size: 8px;
+  line-height: 1.5;
 }
-.service-phone-item > span {
+.service-phone-item > span:first-child {
+  flex: 0 0 auto;
   color: var(--service-accent);
   font-size: 12px;
 }
+.service-phone-item-label {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
 .service-phone-item > i {
+  flex: 0 0 auto;
   margin-left: auto;
   color: var(--prism-muted);
   font-style: normal;

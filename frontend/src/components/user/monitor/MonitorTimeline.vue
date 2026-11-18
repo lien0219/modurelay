@@ -17,7 +17,7 @@
       <div
         v-for="(bar, idx) in displayBars"
         :key="idx"
-        class="flex-1 min-w-0 rounded-sm"
+        class="monitor-timeline-bar flex-1 min-w-0 rounded-sm"
         :class="bar.colorClass"
         :style="{ height: bar.heightPct + '%' }"
         :title="bar.title"
@@ -113,3 +113,10 @@ const displayBars = computed<Bar[]>(() => {
   return bars
 })
 </script>
+
+<style scoped>
+.monitor-timeline-bar {
+  background-image: linear-gradient(180deg, var(--glass-highlight), transparent 65%);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+</style>

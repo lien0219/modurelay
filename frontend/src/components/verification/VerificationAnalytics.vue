@@ -15,7 +15,7 @@
           <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ section.title }}</h3>
         </div>
         <div v-if="section.items.length" class="h-52">
-          <Bar :data="successRateData(section.key, section.items)" :options="rateOptions" />
+          <Bar :data="successRateData(section.key, section.items)" :options="rateOptions" :plugins="glassPlugins" />
         </div>
         <p v-else class="flex h-52 items-center justify-center text-sm text-gray-500 dark:text-gray-400">{{ t('verificationRecords.analytics.empty') }}</p>
         <div v-if="section.items.length" class="mt-4 max-h-40 overflow-auto border-t border-gray-100 pt-2 dark:border-dark-700">
@@ -33,7 +33,7 @@
         <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('verificationRecords.analytics.profitTitle') }}</h3>
       </div>
       <div class="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(320px,.8fr)] lg:items-center">
-        <div class="h-64"><Bar :data="financialData" :options="financialOptions" /></div>
+        <div class="h-64"><Bar :data="financialData" :options="financialOptions" :plugins="glassPlugins" /></div>
         <div class="overflow-x-auto">
           <table class="w-full min-w-[420px] text-sm">
             <thead class="text-xs text-gray-500 dark:text-gray-400"><tr><th class="py-2 text-left">{{ t('verificationRecords.analytics.currency') }}</th><th class="py-2 text-right">{{ t('verificationRecords.summary.grossAmount') }}</th><th class="py-2 text-right">{{ t('verificationRecords.summary.netRevenue') }}</th><th class="py-2 text-right">{{ t('verificationRecords.summary.netProviderCost') }}</th><th class="py-2 text-right">{{ t('verificationRecords.summary.netProfit') }}</th></tr></thead>
@@ -55,12 +55,14 @@ import type { VerificationRecordAnalytics, VerificationRecordBreakdown } from '@
 import { formatCurrency } from '@/utils/format'
 import { getChartJsAnimation } from '@/utils/chartAnimation'
 import { useChartThemeColors, withChartAlpha } from '@/utils/chartColors'
+import { useGlassChart } from '@/composables/useGlassChart'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend)
 
 const props = defineProps<{ analytics: VerificationRecordAnalytics; admin: boolean; verificationType?: string; platformLabels?: Record<string, string>; countryLabels?: Record<string, string> }>()
 const { t } = useI18n()
 const theme = useChartThemeColors()
+const { glassPlugins } = useGlassChart()
 
 const rateSections = computed(() => {
   const platform = { key: 'platform', title: t('verificationRecords.analytics.byPlatform'), icon: 'grid' as const, items: props.analytics.by_platform.slice(0, 10) }
@@ -108,7 +110,7 @@ const financialData = computed(() => ({
     { label: t('verificationRecords.summary.grossAmount'), data: props.analytics.financial.map(item => item.sale_amount), backgroundColor: withChartAlpha(theme.value.primary, 0.72), borderColor: theme.value.primary, borderWidth: 1, borderRadius: 4 },
     { label: t('verificationRecords.summary.netRevenue'), data: props.analytics.financial.map(item => item.net_revenue), backgroundColor: withChartAlpha(theme.value.secondary, 0.72), borderColor: theme.value.secondary, borderWidth: 1, borderRadius: 4 },
     { label: t('verificationRecords.summary.netProviderCost'), data: props.analytics.financial.map(item => item.provider_cost), backgroundColor: withChartAlpha(theme.value.primary, 0.48), borderColor: theme.value.primary, borderWidth: 1, borderRadius: 4 },
-    { label: t('verificationRecords.summary.netProfit'), data: props.analytics.financial.map(item => item.estimated_profit), backgroundColor: withChartAlpha(theme.value.success, 0.72), borderColor: theme.value.success, borderWidth: 1, borderRadius: 4 },
+    { label: t('verificationRecords.summary.netProfit'), data: props.analytics.financial.map(item => item.estimated_profit), backgroundColor: props.analytics.financial.map(item => withChartAlpha(item.estimated_profit < 0 ? theme.value.danger : theme.value.success, 0.72)), borderColor: props.analytics.financial.map(item => item.estimated_profit < 0 ? theme.value.danger : theme.value.success), borderWidth: 1, borderRadius: 4 },
   ],
 }))
 

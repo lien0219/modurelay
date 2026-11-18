@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <div class="console-data-page console-admin-page console-admin-official-pricing mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
+    <div class="console-data-page console-admin-page console-admin-official-pricing w-full min-w-0 space-y-5">
       <header class="console-data-heading console-admin-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 class="console-data-title text-2xl font-bold text-gray-900 dark:text-white">{{ english ? 'Official pricing source monitor' : '官方价格来源监控（只读版）' }}</h1>

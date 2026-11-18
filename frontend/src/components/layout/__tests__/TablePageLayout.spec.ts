@@ -24,7 +24,7 @@ describe('TablePageLayout responsive table scrolling', () => {
     )
   })
 
-  it('keeps the scrolling table and its header on stable rendering layers', () => {
+  it('keeps stable rendering layers without reserving an empty scrollbar track', () => {
     const wrapperBlock = componentSource.match(
       /\.table-scroll-container :deep\(\.table-wrapper\)\s*\{([^}]*)\}/
     )
@@ -33,7 +33,7 @@ describe('TablePageLayout responsive table scrolling', () => {
     )
 
     expect(wrapperBlock?.[1]).toContain('overscroll-behavior: contain')
-    expect(wrapperBlock?.[1]).toContain('scrollbar-gutter: stable')
+    expect(wrapperBlock?.[1]).toContain('scrollbar-gutter: auto')
     expect(headerBlock?.[1]).toContain('background-color: var(--color-surface-raised)')
     expect(headerBlock?.[1]).not.toContain('backdrop-filter')
   })

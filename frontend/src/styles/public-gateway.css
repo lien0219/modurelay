@@ -201,10 +201,52 @@
 }
 
 .gateway-auth-dialog .gateway-dialog-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 1px solid var(--prism-border);
   color: var(--prism-text);
   background: var(--prism-panel);
   box-shadow: inset 0 1px 0 var(--prism-highlight), 0 24px 72px -24px var(--prism-shadow-color);
+}
+
+/* Bound the agreement to the dynamic viewport. Roomy windows keep its header
+   and actions in place while the document list uses the remaining height. */
+.gateway-agreement-scrim .gateway-dialog-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+}
+
+.gateway-agreement-scrim .gateway-dialog-header,
+.gateway-agreement-scrim .gateway-dialog-footer {
+  flex-shrink: 0;
+}
+
+.gateway-agreement-scrim .gateway-dialog-panel > .overflow-y-auto {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.gateway-auth-dialog .gateway-dialog-footer button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Text scaling can make the header and actions taller than a landscape
+   viewport. One panel scroll owner keeps every document and action reachable. */
+@media (max-height: 480px) {
+  .gateway-agreement-scrim .gateway-dialog-panel {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .gateway-agreement-scrim .gateway-dialog-panel > .overflow-y-auto {
+    max-height: none;
+    overflow-y: visible;
+  }
 }
 
 .gateway-auth-dialog :where(h2, h3),

@@ -49,7 +49,7 @@ func TestRedeemPositiveBalanceGrantsActivityQualification(t *testing.T) {
 	require.Equal(t, int64(201), qualifier.input.RedeemCodeID)
 	require.Equal(t, int64(7), qualifier.input.UserID)
 	require.Equal(t, "100", qualifier.input.RechargeAmount)
-	require.Equal(t, "CNY", qualifier.input.Currency)
+	require.Equal(t, "USD", qualifier.input.Currency)
 	require.False(t, qualifier.input.RedeemedAt.IsZero())
 }
 

@@ -8,22 +8,21 @@ interface ThemeRoute {
 }
 
 /** Presentation boundary only: never used to grant access to a route. */
-export function isConsoleThemeRoute(route: ThemeRoute, authenticated = false): boolean {
-  // Match ModelPlazaView's existing presentation choice: an anonymous or
-  // standalone plaza retains its own skin, while the signed-in embedded
-  // version renders AppLayout and must keep the console theme.
-  const embeddedPlaza = (route.name === 'ModelPlaza' || route.path === '/model-plaza') &&
-    route.query?.embedded === '1' && authenticated
-  if (route.meta.requiresAuth !== true && !embeddedPlaza) return false
+export function isConsoleThemeRoute(route: ThemeRoute): boolean {
+  // The official public catalog shares the console's data controls, including
+  // body-mounted Select menus. Both plaza layouts use this visual scope;
+  // authentication still decides the layout and access in the existing guards.
+  const officialPlaza = route.name === 'ModelPlaza' || route.path === '/model-plaza'
+  if (route.meta.requiresAuth !== true && !officialPlaza) return false
   // Authored HTML and the independent canvas application retain their skin.
   return !/^\/(?:custom|canvas|station|portal)(?:\/|$)/i.test(route.path)
 }
 
 /** Apply before route children render so portals and Canvas charts inherit
- * the same theme. Public/custom routes immediately relinquish the scope. */
-export function useConsoleThemeScope(getRoute: () => ThemeRoute, getAuthenticated: () => boolean = () => false) {
+ * the same theme. Other public/custom routes relinquish the scope. */
+export function useConsoleThemeScope(getRoute: () => ThemeRoute) {
   const stop = watch(
-    () => isConsoleThemeRoute(getRoute(), getAuthenticated()),
+    () => isConsoleThemeRoute(getRoute()),
     (enabled) => {
       if (typeof document !== 'undefined') {
         document.documentElement.classList.toggle('mr-console-theme', enabled)

@@ -617,7 +617,7 @@ onBeforeUnmount(() => {
 .learning-solid-button:hover::after, .learning-primary-button:hover::after { transform: skewX(-18deg) translateX(670%); }
 .learning-solid-button:hover, .learning-primary-button:hover { box-shadow: 0 15px 30px color-mix(in srgb, var(--mr-primary) 30%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.45); filter: saturate(1.08); transform: translateY(-2px); }
 .learning-main { position: relative; z-index: 1; width: min(100% - 48px, 1180px); margin: 0 auto; }
-.learning-main-app { width: 100%; max-width: 1220px; padding: 0 4px; }
+.learning-main-app { width: 100%; min-width: 0; max-width: none; padding: 0; }
 .learning-hero { display: grid; min-height: min(760px, calc(100vh - 72px)); grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); align-items: center; gap: 54px; padding: 82px 0 92px; }
 .learning-hero-copy { max-width: 550px; }
 .learning-hero-badge { display: flex; width: fit-content; max-width: 100%; align-items: center; gap: 9px; min-height: 34px; margin-bottom: 14px; padding: 0 13px 0 7px; border: 1px solid color-mix(in srgb, var(--mr-primary) 40%, var(--learning-border)); border-radius: 999px; color: var(--mr-primary); background: color-mix(in srgb, var(--mr-primary) 10%, var(--mr-surface)); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 9px 20px color-mix(in srgb, var(--mr-primary) 9%, transparent); font-size: 12px; font-weight: 750; }

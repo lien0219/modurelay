@@ -9,6 +9,7 @@ import type { ChartState } from '../types'
 import { formatHistoryLabel, sumNumbers } from '../utils/opsFormatters'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import { useGlassChart } from '@/composables/useGlassChart'
 import { formatNumber } from '@/utils/format'
 import {
   getChartSeriesStyle,
@@ -49,6 +50,7 @@ watch(
 )
 
 const chartTheme = useChartThemeColors()
+const { glassPlugins } = useGlassChart({ realtime: true })
 const colors = computed(() => {
   const theme = chartTheme.value
   return {
@@ -265,7 +267,7 @@ function downloadChart() {
     </div>
 
     <div class="min-h-0 min-w-0 flex-1">
-      <Line v-if="state === 'ready' && chartData" ref="throughputChartRef" :data="chartData" :options="options" />
+      <Line v-if="state === 'ready' && chartData" ref="throughputChartRef" :data="chartData" :options="options" :plugins="glassPlugins" />
       <div v-else class="flex h-full items-center justify-center">
         <div v-if="state === 'loading'" class="animate-pulse text-sm text-[var(--color-text-muted)]">{{ t('common.loading') }}</div>
         <EmptyState v-else :title="t('common.noData')" :description="t('admin.ops.charts.emptyRequest')" />

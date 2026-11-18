@@ -171,7 +171,7 @@
                     </div>
                     <div class="summary-row">
                       <dt>{{ t('activityCenter.lottery.totalRewards') }}</dt>
-                      <dd>¥{{ money(selectedActivity.participation?.reward_total) }}</dd>
+                      <dd>${{ money(selectedActivity.participation?.reward_total) }}</dd>
                     </div>
                   </dl>
                 </section>
@@ -292,7 +292,7 @@
 
               <div v-if="selectedBenefitClaim" class="benefit-result" role="status" data-testid="benefit-claim-result">
                 <span>{{ t('activityCenter.benefit.received') }}</span>
-                <strong>+¥{{ money(selectedBenefitClaim.reward_amount) }}</strong>
+                <strong>+${{ money(selectedBenefitClaim.reward_amount) }}</strong>
               </div>
 
               <button
@@ -342,7 +342,7 @@
                   <strong>{{ reward.activity_title }}</strong>
                   <small>{{ t('activityCenter.rewards.' + reward.source_type) }} · {{ formatDate(reward.created_at) }}</small>
                 </span>
-                <strong class="reward-row__amount">+¥{{ money(reward.amount) }}</strong>
+                <strong class="reward-row__amount">+${{ money(reward.amount) }}</strong>
               </div>
             </div>
 
@@ -386,6 +386,11 @@ const wheelDisc = ref<HTMLElement | null>(null)
 const wheelRotation = ref(0)
 const reduceWheelMotion = ref(false)
 const pendingRequestIDs = new Map<string, string>()
+const activityReadVersions = new Map<string, number>()
+const pendingActivityActions = new Set<string>()
+let activityReadSequence = 0
+let listReadSequence = 0
+let rewardReadSequence = 0
 const WHEEL_TONE_COUNT = 12
 const WHEEL_BASE_TONE_COUNT = 6
 const WHEEL_FULL_TURNS = 5
@@ -654,28 +659,78 @@ function errorMessage(error: unknown): string {
   return String((error as { message?: string })?.message || t('common.unknownError'))
 }
 
+function isCurrentChinaDay(createdAt: string): boolean {
+  const timestamp = Date.parse(createdAt)
+  if (!Number.isFinite(timestamp)) return false
+  const day = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  })
+  return day.format(timestamp) === day.format(Date.now())
+}
+
 async function loadAll(): Promise<void> {
+  const listRequest = ++listReadSequence
+  const activityRequest = ++activityReadSequence
+  const rewardRequest = ++rewardReadSequence
   loading.value = true
   try {
     const [activityItems, rewardItems] = await Promise.all([activityAPI.listActivities(), activityAPI.listRewards()])
-    activities.value = activityItems
-    rewards.value = rewardItems
-    if (!selectedSlug.value || !activityItems.some(item => item.slug === selectedSlug.value && item.availability === 'active')) {
-      selectedSlug.value = activityItems.find(item => item.availability === 'active')?.slug || ''
+    if (listRequest !== listReadSequence) return
+    const current = new Map(activities.value.map(item => [item.slug, item]))
+    const protectedSlugs = new Set(activities.value
+      .filter(item => pendingActivityActions.has(item.slug) || (activityReadVersions.get(item.slug) || 0) > activityRequest)
+      .map(item => item.slug))
+    const merged = activityItems.map(item => {
+      if (protectedSlugs.has(item.slug)) return current.get(item.slug)!
+      activityReadVersions.set(item.slug, activityRequest)
+      return item
+    })
+    for (const slug of protectedSlugs) {
+      if (!merged.some(item => item.slug === slug)) merged.push(current.get(slug)!)
+    }
+    activities.value = merged
+    if (rewardRequest === rewardReadSequence) rewards.value = rewardItems
+    if (!selectedSlug.value || !merged.some(item => item.slug === selectedSlug.value && item.availability === 'active')) {
+      selectedSlug.value = merged.find(item => item.availability === 'active')?.slug || ''
     }
   } catch (error) {
-    appStore.showError(errorMessage(error) || t('activityCenter.loadFailed'))
+    if (listRequest === listReadSequence) appStore.showError(errorMessage(error) || t('activityCenter.loadFailed'))
   } finally {
-    loading.value = false
+    if (listRequest === listReadSequence) loading.value = false
   }
 }
 
-async function refreshSelected(): Promise<void> {
-  if (!selectedSlug.value) return
-  const activity = await activityAPI.getActivity(selectedSlug.value)
-  const index = activities.value.findIndex(item => item.slug === activity.slug)
-  if (index >= 0) activities.value[index] = activity
-  rewards.value = await activityAPI.listRewards()
+function invalidateActivityReads(slug: string): void {
+  activityReadVersions.set(slug, ++activityReadSequence)
+  rewardReadSequence += 1
+}
+
+async function refreshSelected(slug: string): Promise<void> {
+  const activityRequest = ++activityReadSequence
+  const rewardRequest = ++rewardReadSequence
+  activityReadVersions.set(slug, activityRequest)
+  const results = await Promise.allSettled([
+    activityAPI.getActivity(slug).then(activity => {
+      if (activityReadVersions.get(slug) !== activityRequest || activity.slug !== slug) return
+      const index = activities.value.findIndex(item => item.slug === slug)
+      if (index >= 0) activities.value[index] = activity
+    }),
+    activityAPI.listRewards().then(items => {
+      if (rewardRequest === rewardReadSequence) rewards.value = items
+    }),
+  ])
+  const failed = results.find(result => result.status === 'rejected')
+  if (failed?.status === 'rejected') throw failed.reason
+}
+
+async function refreshAfterAction(slug: string, action: 'lottery' | 'benefit', refreshBalance: boolean): Promise<void> {
+  const results = await Promise.allSettled([
+    refreshSelected(slug),
+    ...(refreshBalance ? [authStore.refreshUser()] : []),
+  ])
+  if (results.some(result => result.status === 'rejected')) {
+    appStore.showWarning(t(`activityCenter.${action}.refreshFailed`))
+  }
 }
 
 async function spinLottery(): Promise<void> {
@@ -686,26 +741,38 @@ async function spinLottery(): Promise<void> {
     return
   }
   spinning.value = true
+  pendingActivityActions.add(activity.slug)
+  invalidateActivityReads(activity.slug)
   const idempotencyKey = pendingRequestID('draw', activity.slug)
   try {
     const result = await activityAPI.drawLottery(activity.slug, idempotencyKey)
     clearPendingRequest('draw', activity.slug)
+    invalidateActivityReads(activity.slug)
+    pendingActivityActions.delete(activity.slug)
+    const index = activities.value.findIndex(item => item.slug === activity.slug)
+    if (index >= 0) {
+      const current = activities.value[index]!
+      activities.value[index] = {
+        ...current,
+        participation: { ...current.participation, available_draws: result.available_draws },
+      }
+    }
     const prizeIndex = Math.max(0, activity.lottery.prizes.findIndex(prize => prize.id === result.prize_id))
     const segment = 360 / Math.max(1, activity.lottery.prizes.length)
     const target = 360 - (prizeIndex + 0.5) * segment
-    await animateWheel(nextWheelRotation(target))
+    if (selectedSlug.value === activity.slug) await animateWheel(nextWheelRotation(target))
     if (Number(result.reward_amount) > 0) {
       appStore.showSuccess(t('activityCenter.lottery.won', { name: result.prize_name, amount: money(result.reward_amount) }))
-      await authStore.refreshUser()
     } else {
       appStore.showInfo(t('activityCenter.lottery.noReward', { name: result.prize_name }))
     }
-    await refreshSelected()
+    await refreshAfterAction(activity.slug, 'lottery', Number(result.reward_amount) > 0)
   } catch (error) {
     if (isTerminalActionError(error)) clearPendingRequest('draw', activity.slug)
     const code = errorCode(error)
     appStore.showError(code === 'LOTTERY_NO_CHANCE' ? t('activityCenter.lottery.noChance') : errorMessage(error))
   } finally {
+    pendingActivityActions.delete(activity.slug)
     spinning.value = false
   }
 }
@@ -714,13 +781,31 @@ async function claimBenefit(): Promise<void> {
   const activity = selectedActivity.value
   if (!activity?.benefit || claiming.value || !canClaimBenefit.value) return
   claiming.value = true
+  pendingActivityActions.add(activity.slug)
+  invalidateActivityReads(activity.slug)
   const idempotencyKey = pendingRequestID('claim', activity.slug)
   try {
     const result = await activityAPI.claimBenefit(activity.slug, idempotencyKey)
     clearPendingRequest('claim', activity.slug)
+    invalidateActivityReads(activity.slug)
+    pendingActivityActions.delete(activity.slug)
+    const index = activities.value.findIndex(item => item.slug === activity.slug)
+    if (index >= 0) {
+      const current = activities.value[index]!
+      activities.value[index] = {
+        ...current,
+        participation: {
+          ...current.participation,
+          remaining_stock: result.remaining_stock,
+          ...(isCurrentChinaDay(result.created_at) ? {
+            benefit_claims_today: Math.max(current.participation?.benefit_claims_today || 0, current.benefit?.daily_claim_limit || 1),
+          } : {}),
+        },
+      }
+    }
     lastBenefitClaim.value = { ...result, activity_id: activity.id }
     appStore.showSuccess(t('activityCenter.benefit.success', { amount: money(result.reward_amount), balance: money(result.balance_after) }))
-    await Promise.all([authStore.refreshUser(), refreshSelected()])
+    await refreshAfterAction(activity.slug, 'benefit', true)
   } catch (error) {
     if (isTerminalActionError(error)) clearPendingRequest('claim', activity.slug)
     const code = errorCode(error)
@@ -728,6 +813,7 @@ async function claimBenefit(): Promise<void> {
     else if (code === 'BENEFIT_EXHAUSTED') appStore.showWarning(t('activityCenter.benefit.exhausted'))
     else appStore.showError(errorMessage(error))
   } finally {
+    pendingActivityActions.delete(activity.slug)
     claiming.value = false
   }
 }

@@ -161,6 +161,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import { getVisibleViewport } from '@/utils/viewport'
 
 const { t } = useI18n()
 
@@ -252,8 +253,10 @@ const optionsListRef = ref<HTMLElement | null>(null)
 const dropdownPosition = ref<'bottom' | 'top'>('bottom')
 const triggerRect = ref<DOMRect | null>(null)
 const viewportHeight = ref(0)
+const visibleViewport = ref(getVisibleViewport())
 const dropdownViewportPadding = 8
 const dropdownMinimumWidth = 200
+let positionFrame: number | undefined
 
 // i18n placeholders
 const placeholderText = computed(() => props.placeholder ?? t('common.selectOption'))
@@ -276,9 +279,11 @@ const dropdownStyle = computed(() => {
   if (!triggerRect.value) return {}
 
   const rect = triggerRect.value
-  const viewportRight = Math.max(dropdownViewportPadding, window.innerWidth - dropdownViewportPadding)
+  const viewport = visibleViewport.value
+  const viewportLeft = viewport.left + dropdownViewportPadding
+  const viewportRight = Math.max(viewportLeft, viewport.right - dropdownViewportPadding)
   const left = Math.min(
-    Math.max(dropdownViewportPadding, rect.left),
+    Math.max(viewportLeft, rect.left),
     viewportRight
   )
   const availableWidth = Math.max(0, viewportRight - left)
@@ -293,15 +298,15 @@ const dropdownStyle = computed(() => {
   }
 
   if (dropdownPosition.value === 'top') {
-    const bottom = Math.min(viewportHeight.value - dropdownViewportPadding,
-      Math.max(dropdownViewportPadding, rect.top - 4))
+    const bottom = Math.min(viewport.bottom - dropdownViewportPadding,
+      Math.max(viewport.top + dropdownViewportPadding, rect.top - 4))
     style.bottom = `${viewportHeight.value - bottom}px`
-    style.maxHeight = `${Math.max(0, bottom - dropdownViewportPadding)}px`
+    style.maxHeight = `${Math.max(0, bottom - viewport.top - dropdownViewportPadding)}px`
   } else {
-    const top = Math.min(viewportHeight.value - dropdownViewportPadding,
-      Math.max(dropdownViewportPadding, rect.bottom + 4))
+    const top = Math.min(viewport.bottom - dropdownViewportPadding,
+      Math.max(viewport.top + dropdownViewportPadding, rect.bottom + 4))
     style.top = `${top}px`
-    style.maxHeight = `${Math.max(0, viewportHeight.value - top - dropdownViewportPadding)}px`
+    style.maxHeight = `${Math.max(0, viewport.bottom - top - dropdownViewportPadding)}px`
   }
 
   return style
@@ -427,8 +432,9 @@ const handleOptionMouseEnter = (option: any, index: number) => {
 // Update trigger rect periodically while open to follow scroll/resize
 const updateTriggerRect = () => {
   viewportHeight.value = window.innerHeight
-  if (containerRef.value) {
-    triggerRect.value = containerRef.value.getBoundingClientRect()
+  visibleViewport.value = getVisibleViewport()
+  if (triggerRef.value) {
+    triggerRect.value = triggerRef.value.getBoundingClientRect()
   }
 }
 
@@ -446,8 +452,8 @@ const calculateDropdownPosition = () => {
       ? Math.max(0, Math.min(list.scrollHeight, listMaxHeight) - list.offsetHeight)
       : 0
     const dropdownHeight = (dropdownRef.value.offsetHeight || 240) + clippedListHeight
-    const spaceBelow = window.innerHeight - triggerRect.value.bottom - 4 - dropdownViewportPadding
-    const spaceAbove = triggerRect.value.top - 4 - dropdownViewportPadding
+    const spaceBelow = visibleViewport.value.bottom - triggerRect.value.bottom - 4 - dropdownViewportPadding
+    const spaceAbove = triggerRect.value.top - visibleViewport.value.top - 4 - dropdownViewportPadding
 
     if (spaceBelow < dropdownHeight && spaceAbove > spaceBelow) {
       dropdownPosition.value = 'top'
@@ -462,7 +468,16 @@ const calculateDropdownPosition = () => {
 
 const handleScroll = (event: Event) => {
   if (event.target instanceof Node && dropdownRef.value?.contains(event.target)) return
-  calculateDropdownPosition()
+  if (positionFrame !== undefined) return
+  positionFrame = window.requestAnimationFrame(() => {
+    positionFrame = undefined
+    if (isOpen.value) calculateDropdownPosition()
+  })
+}
+
+const cancelPositionFrame = () => {
+  if (positionFrame !== undefined) window.cancelAnimationFrame(positionFrame)
+  positionFrame = undefined
 }
 
 const toggle = () => {
@@ -497,7 +512,10 @@ watch(isOpen, (open) => {
     // Add scroll listener to update position
     window.addEventListener('scroll', handleScroll, { capture: true, passive: true })
     window.addEventListener('resize', calculateDropdownPosition)
+    window.visualViewport?.addEventListener('resize', calculateDropdownPosition, { passive: true })
+    window.visualViewport?.addEventListener('scroll', calculateDropdownPosition, { passive: true })
   } else {
+    cancelPositionFrame()
     searchQuery.value = ''
     focusedIndex.value = -1
     // 关闭时取消仍在排队的远程搜索（避免关闭后尾随 emit 一次 search(''))。
@@ -507,6 +525,8 @@ watch(isOpen, (open) => {
     }
     window.removeEventListener('scroll', handleScroll, { capture: true })
     window.removeEventListener('resize', calculateDropdownPosition)
+    window.visualViewport?.removeEventListener('resize', calculateDropdownPosition)
+    window.visualViewport?.removeEventListener('scroll', calculateDropdownPosition)
   }
 })
 
@@ -609,9 +629,12 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  cancelPositionFrame()
   document.removeEventListener('click', handleClickOutside)
   window.removeEventListener('scroll', handleScroll, { capture: true })
   window.removeEventListener('resize', calculateDropdownPosition)
+  window.visualViewport?.removeEventListener('resize', calculateDropdownPosition)
+  window.visualViewport?.removeEventListener('scroll', calculateDropdownPosition)
   if (remoteSearchTimer) {
     clearTimeout(remoteSearchTimer)
     remoteSearchTimer = null

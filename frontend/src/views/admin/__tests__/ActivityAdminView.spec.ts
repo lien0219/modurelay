@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Activity } from '@/types'
+import Select from '@/components/common/Select.vue'
 import ActivityAdminView from '../ActivityAdminView.vue'
 
 const {
@@ -10,6 +11,8 @@ const {
   updateActivity,
   publishLotteryConfig,
   publishBenefitConfig,
+  listRecords,
+  getRecord,
   stepUpRun,
   fetchPublicSettings,
 } = vi.hoisted(() => ({
@@ -18,12 +21,14 @@ const {
   updateActivity: vi.fn(),
   publishLotteryConfig: vi.fn(),
   publishBenefitConfig: vi.fn(),
+  listRecords: vi.fn(),
+  getRecord: vi.fn(),
   stepUpRun: vi.fn((action: () => Promise<unknown>) => action()),
   fetchPublicSettings: vi.fn(),
 }))
 
 vi.mock('@/api/admin/activity', () => ({
-  default: { getActivityCenter, updateCenterSettings, updateActivity, publishLotteryConfig, publishBenefitConfig },
+  default: { getActivityCenter, updateCenterSettings, updateActivity, publishLotteryConfig, publishBenefitConfig, listRecords, getRecord },
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -63,7 +68,7 @@ const lotteryActivity: Activity = {
   lottery: {
     id: 1,
     version: 1,
-    currency: 'CNY',
+    currency: 'USD',
     recharge_threshold: '100',
     draws_per_threshold: 1,
     max_chances_per_order: 10,
@@ -96,7 +101,7 @@ const benefitActivity: Activity = {
   benefit: {
     id: 2,
     version: 1,
-    currency: 'CNY',
+    currency: 'USD',
     reward_amount: '5',
     random_min_amount: '0',
     random_max_amount: '0',
@@ -125,8 +130,40 @@ function mountView() {
 describe('ActivityAdminView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    listRecords.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 })
     getActivityCenter.mockResolvedValue({ enabled: false, activities: [lotteryActivity] })
     updateCenterSettings.mockResolvedValue({ enabled: true, activities: [lotteryActivity] })
+  })
+
+  it('loads record tabs lazily and preserves unsaved configuration across tab changes', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const title = wrapper.get('input[type="text"][maxlength="120"]')
+    await title.setValue('Unsaved activity name')
+    expect(listRecords).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="activity-admin-tab-lottery"]').trigger('click')
+    await flushPromises()
+    expect(listRecords).toHaveBeenLastCalledWith({ kind: 'lottery', page: 1, page_size: 20, sort_by: 'created_at', sort_order: 'desc' })
+    expect(wrapper.get('[data-testid="activity-admin-tab-lottery"]').attributes('aria-selected')).toBe('true')
+    await wrapper.get('[data-testid="activity-admin-tab-benefit"]').trigger('click')
+    await flushPromises()
+    expect(listRecords).toHaveBeenLastCalledWith({ kind: 'benefit', page: 1, page_size: 20, sort_by: 'created_at', sort_order: 'desc' })
+    await wrapper.get('[data-testid="activity-admin-tab-config"]').trigger('click')
+    expect((wrapper.get('input[type="text"][maxlength="120"]').element as HTMLInputElement).value).toBe('Unsaved activity name')
+    expect(getActivityCenter).toHaveBeenCalledOnce()
+  })
+
+  it('allows record tabs to be selected with the keyboard', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="activity-admin-tab-config"]').trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="activity-admin-tab-lottery"]').attributes('aria-selected')).toBe('true')
+    await wrapper.get('[data-testid="activity-admin-tab-lottery"]').trigger('keydown', { key: 'End' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="activity-admin-tab-benefit"]').attributes('tabindex')).toBe('0')
+    await wrapper.get('[data-testid="activity-admin-tab-benefit"]').trigger('keydown', { key: 'Home' })
+    expect(wrapper.get('[data-testid="activity-admin-tab-config"]').attributes('aria-selected')).toBe('true')
   })
 
   it('rejects a probability total other than 100 percent before publishing', async () => {
@@ -264,5 +301,99 @@ describe('ActivityAdminView', () => {
       random_min_amount: '0',
       random_max_amount: '0',
     }))
+  })
+
+  it('preserves all basic settings controls and sends the original update fields', async () => {
+    updateActivity.mockResolvedValue(lotteryActivity)
+    const wrapper = mountView()
+    await flushPromises()
+    const base = wrapper.get('.activity-admin-base')
+    await base.get('input[type="text"]').setValue('Updated activity')
+    await base.get('textarea').setValue('Complete activity description')
+    await base.get('input[type="number"]').setValue('30')
+    base.getComponent(Select).vm.$emit('update:modelValue', 'draft')
+    await base.trigger('submit')
+    await flushPromises()
+
+    expect(updateActivity).toHaveBeenCalledWith('recharge-lottery', {
+      title: 'Updated activity', description: 'Complete activity description',
+      status: 'draft', enabled: false, sort_order: 30,
+    })
+  })
+
+  it('keeps qualification, limit, schedule and prize fields connected to the complete lottery payload', async () => {
+    publishLotteryConfig.mockResolvedValue(lotteryActivity)
+    const wrapper = mountView()
+    await flushPromises()
+    const config = wrapper.get('.activity-admin-config--lottery')
+    const eligibility = config.get('.activity-admin-fieldset--eligibility').findAll('input')
+    expect((eligibility[0].element as HTMLInputElement).value).toBe('$')
+    expect(eligibility[0].attributes('disabled')).toBeDefined()
+    await eligibility[1].setValue('250.25')
+    await eligibility[2].setValue('2')
+    const limits = config.get('.activity-admin-fieldset--limits').findAll('input')
+    await limits[0].setValue('3')
+    await limits[1].setValue('4')
+    await limits[2].setValue('5')
+    const schedule = config.get('.activity-admin-fieldset--schedule').findAll('input')
+    await schedule[0].setValue('UTC')
+    await schedule[1].setValue('2026-11-17T10:00')
+    await schedule[2].setValue('2026-11-18T10:00')
+    await config.get('[aria-label="admin.activities.prizeName 1"]').setValue('Updated reward')
+    await config.get('[aria-label="admin.activities.prizeAmount 1"]').setValue('20.25')
+    await config.trigger('submit')
+    await flushPromises()
+
+    expect(publishLotteryConfig).toHaveBeenCalledWith('recharge-lottery', {
+      currency: 'USD', recharge_threshold: '250.25', draws_per_threshold: 2,
+      max_chances_per_order: 3, per_user_draw_limit: 4, daily_draw_limit: 5,
+      daily_limit_timezone: 'UTC',
+      starts_at: new Date('2026-11-17T10:00').toISOString(),
+      ends_at: new Date('2026-11-18T10:00').toISOString(),
+      prizes: [
+        { name: 'Updated reward', amount: '20.25', probability_ppm: 100_000, sort_order: 10 },
+        { name: 'Try again', amount: '0', probability_ppm: 900_000, sort_order: 20 },
+      ],
+    })
+  })
+
+  it('retains accessible prize editing and the two-prize minimum for add and remove actions', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.findAll('.activity-admin-prize-table tbody tr')).toHaveLength(2)
+    expect(wrapper.findAll('.activity-admin-remove-prize').every(button => button.attributes('disabled') !== undefined)).toBe(true)
+    await wrapper.get('.activity-admin-add-prize').trigger('click')
+    expect(wrapper.findAll('.activity-admin-prize-table tbody tr')).toHaveLength(3)
+    expect(wrapper.get('[aria-label="admin.activities.prizeName 3"]').exists()).toBe(true)
+    await wrapper.findAll('.activity-admin-remove-prize')[2].trigger('click')
+    expect(wrapper.findAll('.activity-admin-prize-table tbody tr')).toHaveLength(2)
+    expect(wrapper.findAll('.activity-admin-remove-prize').every(button => button.attributes('disabled') !== undefined)).toBe(true)
+  })
+
+  it('keeps the fixed benefit amount, inventory, schedule and daily claim meaning when publishing', async () => {
+    getActivityCenter.mockResolvedValue({ enabled: true, activities: [benefitActivity] })
+    publishBenefitConfig.mockResolvedValue(benefitActivity)
+    const wrapper = mountView()
+    await flushPromises()
+    const config = wrapper.get('.activity-admin-config--benefit')
+    const fields = config.findAll('fieldset')[0].findAll('input')
+    expect((fields[0].element as HTMLInputElement).value).toBe('$')
+    expect(fields[0].attributes('disabled')).toBeDefined()
+    await fields[1].setValue('8.25')
+    await fields[2].setValue('99')
+    const dates = config.findAll('input[type="datetime-local"]')
+    await dates[0].setValue('2026-11-17T10:00')
+    await dates[1].setValue('2026-11-18T10:00')
+    expect(config.get('[data-testid="benefit-daily-claim-rule"]').text()).toBe('admin.activities.dailyBenefitRule')
+    expect(config.findAll('[aria-live="polite"]')).toHaveLength(1)
+    await config.trigger('submit')
+    await flushPromises()
+
+    expect(publishBenefitConfig).toHaveBeenCalledWith('limited-time-benefit', {
+      currency: 'USD', reward_amount: '8.25', random_min_amount: '0', random_max_amount: '0',
+      total_stock: 99, per_user_limit: 1,
+      starts_at: new Date('2026-11-17T10:00').toISOString(),
+      ends_at: new Date('2026-11-18T10:00').toISOString(),
+    })
   })
 })

@@ -2180,11 +2180,6 @@ input[type='checkbox']:focus-visible {
 }
 
 @media (min-width: 721px) and (max-width: 1024px) {
-  .detection-center {
-    padding-right: 2px;
-    padding-left: 2px;
-  }
-
   .config-footer {
     align-items: flex-start;
   }

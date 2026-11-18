@@ -10,7 +10,7 @@
         </div>
       </template>
       <template #filters>
-        <div class="filter-bar flex flex-wrap items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <!-- Left: Search + Filters -->
           <div class="flex-1 sm:max-w-64">
             <input

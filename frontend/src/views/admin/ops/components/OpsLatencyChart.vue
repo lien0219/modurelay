@@ -8,6 +8,7 @@ import type { ChartState } from '../types'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { useChartThemeColors } from '@/utils/chartColors'
+import { useGlassChart } from '@/composables/useGlassChart'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend)
 
@@ -20,6 +21,7 @@ const props = defineProps<Props>()
 const { t } = useI18n()
 
 const colors = useChartThemeColors()
+const { glassPlugins } = useGlassChart({ realtime: true })
 
 const hasData = computed(() => (props.latencyData?.total_requests ?? 0) > 0)
 
@@ -87,7 +89,7 @@ const options = computed(() => {
     </div>
 
     <div class="min-h-0 flex-1">
-      <Bar v-if="state === 'ready' && chartData" :data="chartData" :options="options" />
+      <Bar v-if="state === 'ready' && chartData" :data="chartData" :options="options" :plugins="glassPlugins" />
       <div v-else class="flex h-full items-center justify-center">
         <div v-if="state === 'loading'" class="animate-pulse text-sm text-[var(--color-text-muted)]">{{ t('common.loading') }}</div>
         <EmptyState v-else :title="t('common.noData')" :description="t('admin.ops.charts.emptyRequest')" />

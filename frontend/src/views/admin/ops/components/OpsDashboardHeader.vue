@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import OpsDatabaseCapacity from './OpsDatabaseCapacity.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Select from '@/components/common/Select.vue'
 import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'
@@ -13,6 +13,7 @@ import type { OpsRequestDetailsPreset } from './OpsRequestDetailsModal.vue'
 import { useAdminSettingsStore } from '@/stores'
 import { formatDateTimeLocalInput, formatNumber } from '@/utils/format'
 import { formatMemorySizeMB } from '../utils/opsFormatters'
+import { useChartThemeColors } from '@/utils/chartColors'
 
 type RealtimeWindow = '1min' | '5min' | '30min' | '1h'
 
@@ -51,6 +52,10 @@ const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
 const { t } = useI18n()
+const chartTheme = useChartThemeColors()
+const svgId = useId()
+const healthGradientId = `${svgId}-ops-health`
+const trafficGradientId = `${svgId}-ops-traffic`
 const adminSettingsStore = useAdminSettingsStore()
 
 const realtimeWindow = ref<RealtimeWindow>('1min')
@@ -438,12 +443,12 @@ const healthScoreValue = computed<number | null>(() => {
 })
 
 const healthScoreColor = computed(() => {
-  if (isSystemIdle.value) return 'var(--color-text-muted)'
+  if (isSystemIdle.value) return chartTheme.value.neutral
   const score = healthScoreValue.value
-  if (score == null) return 'var(--color-text-muted)'
-  if (score >= 90) return 'var(--color-success)'
-  if (score >= 60) return 'var(--color-warning)'
-  return 'var(--color-danger)'
+  if (score == null) return chartTheme.value.neutral
+  if (score >= 90) return chartTheme.value.success
+  if (score >= 60) return chartTheme.value.warning
+  return chartTheme.value.danger
 })
 
 const healthScoreClass = computed(() => {
@@ -1064,15 +1069,22 @@ function handleToolbarRefresh() {
             </div>
 
             <div class="relative flex items-center justify-center">
-              <svg :width="circleSize" :height="circleSize" class="-rotate-90 transform">
+              <svg :width="circleSize" :height="circleSize" class="-rotate-90 transform" aria-hidden="true" focusable="false">
+                <defs>
+                  <linearGradient :id="healthGradientId" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" :stop-color="healthScoreColor" stop-opacity="0.7" />
+                    <stop offset="45%" :stop-color="healthScoreColor" />
+                    <stop offset="100%" :stop-color="healthScoreColor" stop-opacity="0.88" />
+                  </linearGradient>
+                </defs>
                 <circle
                   :cx="circleSize / 2"
                   :cy="circleSize / 2"
                   :r="radius"
                   :stroke-width="strokeWidth"
                   fill="transparent"
-                  class="text-[var(--color-text-muted)]"
-                  stroke="currentColor"
+                  :stroke="chartTheme.grid"
+                  stroke-opacity="0.45"
                 />
                 <circle
                   :cx="circleSize / 2"
@@ -1080,11 +1092,24 @@ function handleToolbarRefresh() {
                   :r="radius"
                   :stroke-width="strokeWidth"
                   fill="transparent"
-                  :stroke="healthScoreColor"
+                  :stroke="`url(#${healthGradientId})`"
                   stroke-linecap="round"
                   :stroke-dasharray="circumference"
                   :stroke-dashoffset="dashOffset"
-                  class="transition-[stroke-dashoffset] duration-1000 ease-out"
+                  class="transition-[stroke-dashoffset] duration-[240ms] ease-out motion-reduce:transition-none"
+                />
+                <circle
+                  :cx="circleSize / 2"
+                  :cy="circleSize / 2"
+                  :r="radius"
+                  stroke-width="1"
+                  fill="transparent"
+                  :stroke="chartTheme.surfaceRaised"
+                  stroke-opacity="0.38"
+                  stroke-linecap="round"
+                  :stroke-dasharray="circumference"
+                  :stroke-dashoffset="dashOffset"
+                  class="transition-[stroke-dashoffset] duration-[240ms] ease-out motion-reduce:transition-none"
                 />
               </svg>
 
@@ -1191,26 +1216,24 @@ function handleToolbarRefresh() {
                 </div>
               </div>
 
-              <!-- Animated Pulse Line (Heart Beat Animation) -->
-              <div class="h-8 w-full overflow-hidden opacity-50">
-                <svg class="h-full w-full" viewBox="0 0 280 32" preserveAspectRatio="none">
+              <!-- Decorative accent; sampled traffic values are displayed above. -->
+              <div class="ops-traffic-accent h-8 w-full overflow-hidden" aria-hidden="true">
+                <svg class="h-full w-full" viewBox="0 0 280 32" preserveAspectRatio="none" focusable="false">
+                  <defs>
+                    <linearGradient :id="trafficGradientId" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" :stop-color="chartTheme.primary" stop-opacity="0.15" />
+                      <stop offset="45%" :stop-color="chartTheme.primary" />
+                      <stop offset="70%" :stop-color="chartTheme.secondary" />
+                      <stop offset="100%" :stop-color="chartTheme.secondary" stop-opacity="0.15" />
+                    </linearGradient>
+                  </defs>
                   <path
                     d="M0 16 Q 20 16, 40 16 T 80 16 T 120 10 T 160 22 T 200 16 T 240 16 T 280 16"
                     fill="none"
-                    stroke="var(--color-primary)"
+                    :stroke="`url(#${trafficGradientId})`"
                     stroke-width="2"
                     vector-effect="non-scaling-stroke"
-                  >
-                    <animate
-                      attributeName="d"
-                      dur="2s"
-                      repeatCount="indefinite"
-                      values="M0 16 Q 20 16, 40 16 T 80 16 T 120 10 T 160 22 T 200 16 T 240 16 T 280 16;
-                              M0 16 Q 20 16, 40 16 T 80 16 T 120 16 T 160 16 T 200 10 T 240 22 T 280 16;
-                              M0 16 Q 20 16, 40 16 T 80 16 T 120 16 T 160 16 T 200 16 T 240 16 T 280 16"
-                      keyTimes="0;0.5;1"
-                    />
-                  </path>
+                  />
                 </svg>
               </div>
             </div>
@@ -1668,3 +1691,27 @@ function handleToolbarRefresh() {
     </BaseDialog>
   </div>
 </template>
+
+<style scoped>
+.ops-traffic-accent {
+  opacity: 0.65;
+  animation: ops-traffic-reveal 240ms ease-out;
+  transition: opacity 180ms ease-out;
+}
+
+.ops-traffic-accent:hover {
+  opacity: 0.85;
+}
+
+@keyframes ops-traffic-reveal {
+  from { opacity: 0; }
+  to { opacity: 0.65; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ops-traffic-accent {
+    animation: none;
+    transition: none;
+  }
+}
+</style>

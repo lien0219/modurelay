@@ -37,10 +37,10 @@
         <div
           v-if="showPopover"
           ref="popoverRef"
-          class="fixed z-50 min-w-48 max-w-96 rounded-lg border border-gray-200 bg-white p-3 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+          class="account-groups-popover fixed z-50 flex min-w-48 max-w-96 flex-col rounded-lg border border-gray-200 bg-white p-3 shadow-lg dark:border-dark-600 dark:bg-dark-800"
           :style="popoverStyle"
         >
-          <div class="mb-2 flex items-center justify-between">
+          <div ref="popoverHeaderRef" class="mb-2 flex shrink-0 items-center justify-between">
             <span class="text-xs font-medium text-gray-500 dark:text-gray-400">
               {{ t('admin.accounts.groupCountTotal', { count: groups.length }) }}
             </span>
@@ -53,7 +53,7 @@
               </svg>
             </button>
           </div>
-          <div class="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto">
+          <div ref="popoverContentRef" class="flex min-h-0 max-h-64 flex-wrap gap-1.5 overflow-y-auto">
             <GroupBadge
               v-for="group in groups"
               :key="group.id"
@@ -81,10 +81,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import type { Group } from '@/types'
+import { getVisibleViewport } from '@/utils/viewport'
 
 interface Props {
   groups: Group[] | null | undefined
@@ -99,7 +100,14 @@ const { t } = useI18n()
 
 const moreButtonRef = ref<HTMLElement | null>(null)
 const popoverRef = ref<HTMLElement | null>(null)
+const popoverHeaderRef = ref<HTMLElement | null>(null)
+const popoverContentRef = ref<HTMLElement | null>(null)
 const showPopover = ref(false)
+const popoverStyle = ref<Record<string, string>>({ visibility: 'hidden' })
+let positionFrame: number | undefined
+let resizeObserver: ResizeObserver | undefined
+let listenedViewport: VisualViewport | null = null
+let listening = false
 
 // 显示的分组（最多显示 maxDisplay 个）
 const displayGroups = computed(() => {
@@ -119,30 +127,48 @@ const hiddenCount = computed(() => {
 })
 
 // Popover 位置样式
-const popoverStyle = computed(() => {
-  if (!moreButtonRef.value) return {}
-  const rect = moreButtonRef.value.getBoundingClientRect()
-  const viewportHeight = window.innerHeight
-  const viewportWidth = window.innerWidth
-
-  let top = rect.bottom + 8
-  let left = rect.left
-
-  // 如果下方空间不足，显示在上方
-  if (top + 280 > viewportHeight) {
-    top = Math.max(8, rect.top - 280)
+function updatePosition() {
+  const trigger = moreButtonRef.value
+  const popover = popoverRef.value
+  if (!trigger || !popover) return
+  const rect = trigger.getBoundingClientRect()
+  const viewport = getVisibleViewport()
+  const padding = 8
+  const gap = 8
+  const maxWidth = Math.max(0, Math.min(384, viewport.width - padding * 2))
+  const width = Math.min(popover.offsetWidth || 384, maxWidth)
+  const anchorTop = Math.max(viewport.top + padding, Math.min(rect.top, viewport.bottom - padding))
+  const anchorBottom = Math.max(viewport.top + padding, Math.min(rect.bottom, viewport.bottom - padding))
+  const above = Math.max(0, anchorTop - viewport.top - padding - gap)
+  const below = Math.max(0, viewport.bottom - padding - anchorBottom - gap)
+  const style = window.getComputedStyle(popover)
+  const insets = [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]
+    .reduce((total, value) => total + (Number.parseFloat(value) || 0), 0)
+  const contentHeight = popoverContentRef.value?.scrollHeight ?? 0
+  const preferredHeight = contentHeight > 0
+    ? (popoverHeaderRef.value?.offsetHeight ?? 0) + 8 + Math.min(256, contentHeight) + insets
+    : popover.scrollHeight || popover.offsetHeight
+  const openAbove = below < preferredHeight && above > below
+  const maxHeight = openAbove ? above : below
+  const height = Math.min(preferredHeight, maxHeight)
+  const left = Math.max(viewport.left + padding, Math.min(rect.left, viewport.right - padding - width))
+  popoverStyle.value = {
+    top: `${openAbove ? anchorTop - gap - height : anchorBottom + gap}px`,
+    left: `${left}px`,
+    minWidth: `${Math.min(192, maxWidth)}px`,
+    maxWidth: `${maxWidth}px`,
+    maxHeight: `${maxHeight}px`,
   }
+}
 
-  // 如果右侧空间不足，向左偏移
-  if (left + 384 > viewportWidth) {
-    left = Math.max(8, viewportWidth - 392)
-  }
-
-  return {
-    top: `${top}px`,
-    left: `${left}px`
-  }
-})
+function onViewportChange(event?: Event) {
+  if (!showPopover.value || (event?.target instanceof Node && popoverRef.value?.contains(event.target))) return
+  if (positionFrame !== undefined) return
+  positionFrame = window.requestAnimationFrame(() => {
+    positionFrame = undefined
+    if (showPopover.value) updatePosition()
+  })
+}
 
 // 关闭 popover 的键盘事件
 const handleKeydown = (e: KeyboardEvent) => {
@@ -151,11 +177,46 @@ const handleKeydown = (e: KeyboardEvent) => {
   }
 }
 
-onMounted(() => {
+function startListeners() {
+  if (listening) return
+  listening = true
   window.addEventListener('keydown', handleKeydown)
-})
+  window.addEventListener('resize', onViewportChange, { passive: true })
+  window.addEventListener('scroll', onViewportChange, { capture: true, passive: true })
+  listenedViewport = window.visualViewport
+  listenedViewport?.addEventListener('resize', onViewportChange, { passive: true })
+  listenedViewport?.addEventListener('scroll', onViewportChange, { passive: true })
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => onViewportChange())
+    if (popoverRef.value) resizeObserver.observe(popoverRef.value)
+    if (moreButtonRef.value) resizeObserver.observe(moreButtonRef.value)
+    if (popoverContentRef.value) resizeObserver.observe(popoverContentRef.value)
+  }
+}
 
-onUnmounted(() => {
+function stopListeners() {
+  if (positionFrame !== undefined) window.cancelAnimationFrame(positionFrame)
+  positionFrame = undefined
+  resizeObserver?.disconnect()
+  resizeObserver = undefined
+  if (!listening) return
+  listening = false
   window.removeEventListener('keydown', handleKeydown)
-})
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange, true)
+  listenedViewport?.removeEventListener('resize', onViewportChange)
+  listenedViewport?.removeEventListener('scroll', onViewportChange)
+  listenedViewport = null
+}
+
+watch(showPopover, (open) => {
+  if (open) {
+    startListeners()
+    updatePosition()
+  } else {
+    stopListeners()
+    popoverStyle.value = { visibility: 'hidden' }
+  }
+}, { flush: 'post' })
+onBeforeUnmount(stopListeners)
 </script>

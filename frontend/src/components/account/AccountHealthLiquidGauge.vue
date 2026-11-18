@@ -1,5 +1,6 @@
 <template>
   <span
+    ref="gauge"
     class="account-health-liquid-gauge"
     :class="`account-health-liquid-gauge--${state}`"
     aria-hidden="true"
@@ -41,12 +42,29 @@ const normalizedScore = computed(() => {
 
 const primaryWave = ref<HTMLElement | null>(null)
 const secondaryWave = ref<HTMLElement | null>(null)
+const gauge = ref<HTMLElement | null>(null)
 let motionContext: ReturnType<typeof gsap.matchMedia> | null = null
+let waveTween: gsap.core.Tween | null = null
+let visibilityObserver: IntersectionObserver | null = null
+let inViewport = typeof IntersectionObserver === 'undefined'
+
+function updateWaveVisibility(): void {
+  waveTween?.paused(!inViewport || document.visibilityState === 'hidden')
+}
 
 onMounted(() => {
   const primary = primaryWave.value
   const secondary = secondaryWave.value
   if (!primary || !secondary) return
+
+  document.addEventListener('visibilitychange', updateWaveVisibility)
+  if (typeof IntersectionObserver !== 'undefined' && gauge.value) {
+    visibilityObserver = new IntersectionObserver(([entry]) => {
+      inViewport = entry?.isIntersecting ?? false
+      updateWaveVisibility()
+    })
+    visibilityObserver.observe(gauge.value)
+  }
 
   motionContext = gsap.matchMedia()
   motionContext.add('(prefers-reduced-motion: no-preference)', () => {
@@ -59,17 +77,27 @@ onMounted(() => {
       duration: 2.4,
       ease: 'sine.inOut',
       repeat: -1,
+      paused: true,
       yoyo: true,
       stagger: 0.18
     })
+    waveTween = tween
+    updateWaveVisibility()
 
-    return () => tween.kill()
+    return () => {
+      tween.kill()
+      waveTween = null
+    }
   })
 })
 
 onUnmounted(() => {
+  visibilityObserver?.disconnect()
+  visibilityObserver = null
+  document.removeEventListener('visibilitychange', updateWaveVisibility)
   motionContext?.revert()
   motionContext = null
+  waveTween = null
 })
 </script>
 
@@ -79,14 +107,15 @@ onUnmounted(() => {
 
   position: relative;
   display: inline-block;
-  width: 1rem;
-  height: 1.5rem;
-  flex: 0 0 1rem;
+  width: 1.125rem;
+  height: 1.625rem;
+  flex: 0 0 1.125rem;
   overflow: hidden;
   border: 1px solid var(--color-border-strong);
+  border-color: color-mix(in srgb, var(--health-liquid-color) 70%, var(--color-border-strong));
   border-radius: 0.2rem 0.2rem 0.35rem 0.35rem;
-  background-color: var(--color-surface-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-surface) 55%, transparent);
+  background-color: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--glass-highlight);
   vertical-align: middle;
 }
 
@@ -98,7 +127,7 @@ onUnmounted(() => {
   left: 0.18rem;
   height: 1px;
   border-radius: 999px;
-  background-color: color-mix(in srgb, var(--color-border-strong) 75%, transparent);
+  background-color: var(--health-liquid-color);
   content: '';
 }
 
@@ -126,7 +155,9 @@ onUnmounted(() => {
   left: 0;
   min-height: 0;
   overflow: visible;
-  background-color: color-mix(in srgb, var(--health-liquid-color) 78%, transparent);
+  background-color: var(--health-liquid-color);
+  box-shadow: inset -2px 0 0 color-mix(in srgb, var(--color-text-primary) 12%, transparent),
+    inset 2px 0 0 var(--glass-highlight);
   transition: background-color var(--motion-base) var(--ease-standard);
 }
 
@@ -141,14 +172,15 @@ onUnmounted(() => {
 }
 
 .account-health-liquid-gauge__wave--primary {
-  background-color: color-mix(in srgb, var(--health-liquid-color) 72%, var(--color-surface));
+  background-color: var(--health-liquid-color);
+  background-color: color-mix(in srgb, var(--health-liquid-color) 90%, var(--color-surface));
 }
 
 .account-health-liquid-gauge__wave--secondary {
   top: -0.1rem;
   left: -50%;
-  background-color: color-mix(in srgb, var(--health-liquid-color) 84%, transparent);
-  opacity: 0.72;
+  background-color: var(--health-liquid-color);
+  opacity: 0.85;
 }
 
 .account-health-liquid-gauge__highlight {
@@ -159,7 +191,7 @@ onUnmounted(() => {
   left: 0.16rem;
   width: 1px;
   border-radius: 999px;
-  background-color: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  background-color: var(--glass-highlight);
   pointer-events: none;
 }
 
@@ -167,5 +199,11 @@ onUnmounted(() => {
   .account-health-liquid-gauge__wave {
     will-change: auto;
   }
+}
+
+@media (forced-colors: active) {
+  .account-health-liquid-gauge { border-color: CanvasText; box-shadow: none; }
+  .account-health-liquid-gauge__fill,
+  .account-health-liquid-gauge__wave { background-color: Highlight; forced-color-adjust: none; }
 }
 </style>

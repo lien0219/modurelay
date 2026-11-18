@@ -73,7 +73,7 @@
     </div>
     <div v-else-if="displayEndpointStats.length > 0 && chartData" class="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
       <div class="h-48 w-48 shrink-0">
-        <Doughnut :data="chartData" :options="doughnutOptions" />
+        <Doughnut :data="chartData" :options="doughnutOptions" :plugins="glassPlugins" />
       </div>
       <div class="max-h-48 w-full min-w-0 flex-1 overflow-auto">
         <table class="w-full text-xs">
@@ -87,14 +87,23 @@
             </tr>
           </thead>
           <tbody>
-            <template v-for="item in displayEndpointStats" :key="item.endpoint">
+            <template v-for="(item, index) in displayEndpointStats" :key="item.endpoint">
               <tr
-                class="border-t border-gray-100 transition-colors dark:border-dark-700"
+                class="glass-chart-linked-row border-t border-gray-100 transition-colors dark:border-dark-700"
+                :data-chart-active="activeIndex === index || undefined"
+                tabindex="0"
                 :class="enableBreakdown ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
+                @mouseenter="setActiveIndex(index)"
+                @mouseleave="setActiveIndex(null)"
+                @focusin="setActiveIndex(index)"
+                @focusout="setActiveIndex(null)"
                 @click="enableBreakdown && toggleBreakdown(item.endpoint)"
+                @keydown.enter.prevent="enableBreakdown && toggleBreakdown(item.endpoint)"
+                @keydown.space.prevent="enableBreakdown && toggleBreakdown(item.endpoint)"
               >
                 <td class="max-w-[180px] truncate py-1.5 font-medium" :class="enableBreakdown ? 'text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300' : 'text-gray-900 dark:text-white'" :title="item.endpoint">
                   <span class="inline-flex items-center gap-1">
+                    <span class="h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: chartColors[index % chartColors.length] }" aria-hidden="true"></span>
                     <svg v-if="enableBreakdown && expandedKey === item.endpoint" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     <svg v-else-if="enableBreakdown" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     {{ item.endpoint }}
@@ -135,6 +144,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useGlassChart } from '@/composables/useGlassChart'
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js'
 import { Doughnut } from 'vue-chartjs'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -146,6 +156,7 @@ import { expandChartPalette, useChartPalette, useChartThemeColors } from '@/util
 ChartJS.register(ArcElement, Tooltip, Legend)
 
 const { t } = useI18n()
+const { glassPlugins, activeIndex, setActiveIndex } = useGlassChart()
 
 type DistributionMetric = 'tokens' | 'actual_cost'
 type EndpointSource = 'inbound' | 'upstream' | 'path'

@@ -40,6 +40,12 @@ html.mr-console-theme {
   --color-danger-border: #e5bcc3;
   --color-info-soft: #ecf5f5;
   --color-info-border: #bed8d9;
+  /* User-selected catalog colors are data values, separate from brand actions. */
+  --color-swatch-indigo: #6366f1;
+  --color-swatch-emerald: #059669;
+  --color-swatch-amber: #d97706;
+  --color-swatch-rose: #e11d48;
+  --color-swatch-slate: #64748b;
   --chart-text: var(--prism-body);
   --chart-grid: var(--prism-border);
   --chart-series-1: #278b55;
@@ -127,6 +133,11 @@ html.mr-console-theme {
 }
 
 html.dark.mr-console-theme {
+  --color-swatch-indigo: #a5b4fc;
+  --color-swatch-emerald: #6ee7b7;
+  --color-swatch-amber: #fcd34d;
+  --color-swatch-rose: #fda4af;
+  --color-swatch-slate: #cbd5e1;
   --color-success-soft: #183322;
   --color-success-border: #315940;
   --color-warning-soft: #342c1e;
@@ -317,6 +328,45 @@ html.mr-console-theme ::selection {
   border-color: var(--color-border);
 }
 
+/* Long model/workspace titles must not move a dialog's close action outside
+   its panel. Keep wrapping local to official dialogs and their action rows. */
+html.mr-console-theme .modal-content {
+  min-width: 0;
+  max-height: min(95vh, calc(100vh - 16px));
+  max-height: min(95dvh, calc(100dvh - 16px));
+}
+
+html.mr-console-theme .modal-header {
+  min-width: 0;
+  gap: 12px;
+}
+
+html.mr-console-theme .modal-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+html.mr-console-theme .modal-header > button {
+  flex-shrink: 0;
+}
+
+html.mr-console-theme .modal-footer {
+  flex-wrap: wrap;
+}
+
+html.mr-console-theme .modal-footer > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  html.mr-console-theme .modal-content {
+    max-height: min(90vh, calc(100vh - 32px));
+    max-height: min(90dvh, calc(100dvh - 32px));
+  }
+}
+
 @media (hover: none), (pointer: coarse) {
   .mr-console-theme .btn {
     min-height: 44px;
@@ -331,6 +381,7 @@ html.mr-console-theme ::selection {
     --motion-fast: 0ms;
     --motion-base: 0ms;
     --motion-slow: 0ms;
+    scroll-behavior: auto;
   }
   .mr-console-theme .btn:not(:disabled):not(.btn-loading):is(:hover, :active) {
     transform: none;

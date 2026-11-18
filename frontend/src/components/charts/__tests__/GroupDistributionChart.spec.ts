@@ -130,4 +130,27 @@ describe('GroupDistributionChart', () => {
     expect(wrapper.findAll('thead th')).toHaveLength(5)
     expect(wrapper.findAll('tbody tr')[0].findAll('td')).toHaveLength(5)
   })
+
+  it('links pointer and keyboard focus to the sorted chart categories without changing their values', async () => {
+    const wrapper = mount(GroupDistributionChart, {
+      props: { groupStats, metric: 'actual_cost', enableBreakdown: false },
+    })
+    const before = wrapper.get('.chart-data').text()
+    const rows = wrapper.findAll('.glass-chart-linked-row')
+    expect(rows[0].text()).toContain('group-b')
+    expect(rows[0].attributes('tabindex')).toBe('0')
+
+    await rows[1].trigger('mouseenter')
+    expect(rows[1].attributes('data-chart-active')).toBe('true')
+    expect(rows[0].attributes('data-chart-active')).toBeUndefined()
+    await rows[1].trigger('mouseleave')
+    expect(rows[1].attributes('data-chart-active')).toBeUndefined()
+
+    await rows[0].trigger('focusin')
+    expect(rows[0].attributes('data-chart-active')).toBe('true')
+    await rows[0].trigger('focusout')
+    expect(rows[0].attributes('data-chart-active')).toBeUndefined()
+    expect(wrapper.get('.chart-data').text()).toBe(before)
+    wrapper.unmount()
+  })
 })

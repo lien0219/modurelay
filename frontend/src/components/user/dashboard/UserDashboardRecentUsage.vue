@@ -2,13 +2,19 @@
   <div class="dashboard-recent">
     <div class="dashboard-recent__header">
       <h2 class="dashboard-recent__title">{{ t('dashboard.recentUsage') }}</h2>
-      <span class="dashboard-recent__range">{{ t('dashboard.last7Days') }}</span>
+      <div class="dashboard-recent__tools">
+        <span class="dashboard-recent__range">{{ t('dashboard.last7Days') }}</span>
+        <router-link to="/usage" class="dashboard-usage-all">
+          {{ t('dashboard.viewAllUsage') }}
+          <Icon name="arrowRight" size="sm" aria-hidden="true" />
+        </router-link>
+      </div>
     </div>
     <div class="dashboard-recent__body">
       <div v-if="loading" class="flex items-center justify-center py-12">
         <LoadingSpinner size="lg" />
       </div>
-      <div v-else-if="data.length === 0" class="py-8">
+      <div v-else-if="data.length === 0" class="dashboard-recent-empty">
         <EmptyState :title="t('dashboard.noUsageRecords')" :description="t('dashboard.startUsingApi')" />
       </div>
       <div v-else class="dashboard-usage-list">
@@ -19,9 +25,9 @@
             </div>
             <div class="dashboard-usage-entry__copy">
               <p class="dashboard-usage-entry__model">{{ log.model }}</p>
-              <p class="text-xs text-gray-500 dark:text-dark-400">{{ formatDateTime(log.created_at) }}</p>
             </div>
           </div>
+          <p class="dashboard-usage-entry__time">{{ formatDateTime(log.created_at) }}</p>
           <div class="dashboard-usage-entry__amounts">
             <p class="dashboard-usage-entry__cost">
               <span class="text-green-600 dark:text-green-400" :title="t('dashboard.actual')">${{ formatCost(log.actual_cost) }}</span>
@@ -30,11 +36,6 @@
             <p class="text-xs text-gray-500 dark:text-dark-400">{{ (log.input_tokens + log.output_tokens).toLocaleString() }} tokens</p>
           </div>
         </div>
-
-        <router-link to="/usage" class="dashboard-usage-all">
-          {{ t('dashboard.viewAllUsage') }}
-          <Icon name="arrowRight" size="sm" />
-        </router-link>
       </div>
     </div>
   </div>
@@ -62,7 +63,7 @@ const formatCost = (c: number | null | undefined): string => {
 .dashboard-recent {
   min-width: 0;
   border: 1px solid var(--color-border);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--color-surface);
   box-shadow: var(--shadow-xs);
 }
@@ -73,7 +74,7 @@ const formatCost = (c: number | null | undefined): string => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 20px 22px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
@@ -92,18 +93,50 @@ const formatCost = (c: number | null | undefined): string => {
   font-size: 12px;
 }
 
+.dashboard-recent__tools {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
 .dashboard-recent__body {
   min-width: 0;
-  padding: 0 22px;
+  padding: 0 20px;
+}
+
+.dashboard-recent-empty :deep(.empty-state) {
+  padding: 24px 12px;
+}
+
+.dashboard-recent-empty :deep(.empty-state > div:first-child) {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  color: var(--color-primary);
+  background: var(--color-surface-soft);
+}
+
+.dashboard-recent-empty :deep(.empty-state-title) {
+  font-size: 14px;
+}
+
+.dashboard-recent-empty :deep(.empty-state-description) {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
 }
 
 .dashboard-usage-entry {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(0, 1fr) minmax(160px, .6fr) minmax(180px, .7fr);
   align-items: center;
   gap: 16px;
   min-width: 0;
-  padding: 17px 0;
+  padding: 14px 0;
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
@@ -134,11 +167,20 @@ const formatCost = (c: number | null | undefined): string => {
 }
 
 .dashboard-usage-entry__model {
-  margin-bottom: 4px;
   color: var(--color-text-primary);
   font-size: 13px;
   font-weight: 500;
   overflow-wrap: anywhere;
+}
+
+.dashboard-usage-entry__time {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-usage-entry:last-child {
+  border-bottom: 0;
 }
 
 .dashboard-usage-entry__amounts {
@@ -169,11 +211,12 @@ const formatCost = (c: number | null | undefined): string => {
 
 .dashboard-usage-all {
   display: flex;
-  min-height: 52px;
+  min-height: 36px;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 9px;
+  padding: 0 8px;
+  border-radius: 8px;
   color: var(--color-primary);
   font-size: 13px;
   font-weight: 500;
@@ -190,7 +233,7 @@ const formatCost = (c: number | null | undefined): string => {
   outline-offset: 2px;
 }
 
-@media (max-width: 599px) {
+@media (max-width: 767px) {
   .dashboard-recent {
     border-radius: 15px;
   }
@@ -204,8 +247,30 @@ const formatCost = (c: number | null | undefined): string => {
   }
 
   .dashboard-usage-entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+
+  .dashboard-usage-entry__identity {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-usage-entry__time {
+    padding-left: 48px;
+  }
+
+  .dashboard-usage-entry__amounts {
+    text-align: right;
+  }
+
+  .dashboard-usage-entry__cost {
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 479px) {
+  .dashboard-usage-entry {
     grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
   }
 
   .dashboard-usage-entry__amounts {

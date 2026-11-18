@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <div class="console-data-page console-user-operations console-verification-records mx-auto w-full min-w-0 max-w-[1800px] space-y-5">
+    <div class="console-data-page console-user-operations console-verification-records w-full min-w-0 space-y-5">
       <header class="console-data-heading">
         <div class="min-w-0">
           <p class="console-operations-eyebrow">{{ t(isAdmin ? 'verificationRecords.adminEyebrow' : 'verificationRecords.eyebrow') }}</p>
@@ -13,14 +13,14 @@
       </header>
 
       <section class="console-verification-summary" :aria-label="t('verificationRecords.summary.title')">
-        <div v-for="item in summaryItems" :key="item.key" class="card min-w-0 p-4">
-          <div class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ item.label }}</div>
-          <div class="mt-1 break-words font-semibold tabular-nums text-gray-900 dark:text-white" :class="item.compact ? 'text-base leading-6' : 'text-2xl'">{{ item.value }}</div>
+        <div v-for="item in summaryItems" :key="item.key" class="card verification-summary-item min-w-0" :class="{ 'verification-summary-item--financial': item.compact }">
+          <div class="verification-summary-label">{{ item.label }}</div>
+          <div class="verification-summary-value" :class="{ 'verification-summary-value--financial': item.compact }">{{ item.value }}</div>
         </div>
       </section>
 
       <form class="console-data-toolbar min-w-0" @submit.prevent="applyFilters">
-        <div class="grid min-w-0 grid-cols-1 items-end gap-3 md:grid-cols-2 xl:grid-cols-4 min-[2000px]:grid-cols-[150px_170px_minmax(190px,1fr)_minmax(190px,1fr)_minmax(230px,1.2fr)_160px_160px_auto]">
+        <div class="verification-filter-grid min-w-0 items-end gap-3">
           <Select v-model="draftFilters.type" class="min-w-0" :label="t('verificationRecords.filters.type')" :options="typeOptions" clearable />
           <Select v-model="draftFilters.outcome" class="min-w-0" :label="t('verificationRecords.filters.outcome')" :options="outcomeOptions" clearable />
           <Select
@@ -56,10 +56,10 @@
             <template #selected="{ option }"><VerificationIdentity v-if="option" kind="country" :code="String(option.value)" :label="String(option.label)" :show-code="false" /><span v-else>{{ t('verificationRecords.filters.allCountries') }}</span></template>
             <template #option="{ option }"><VerificationIdentity kind="country" :code="String(option.value)" :label="String(option.label)" /></template>
           </Select>
-          <label class="block min-w-0"><span class="input-label">{{ t('verificationRecords.filters.keyword') }}</span><input v-model.trim="draftFilters.keyword" class="input h-[42px] min-w-0" :placeholder="t(isAdmin ? 'verificationRecords.filters.adminKeywordPlaceholder' : 'verificationRecords.filters.keywordPlaceholder')" /></label>
-          <label class="block min-w-0"><span class="input-label">{{ t('verificationRecords.filters.from') }}</span><input v-model="draftFilters.created_from" type="date" class="input h-[42px] min-w-0" /></label>
-          <label class="block min-w-0"><span class="input-label">{{ t('verificationRecords.filters.to') }}</span><input v-model="draftFilters.created_to" type="date" class="input h-[42px] min-w-0" /></label>
-          <div class="flex min-w-0 flex-wrap items-center gap-2 self-end">
+          <label class="verification-filter-keyword block min-w-0"><span class="input-label">{{ t('verificationRecords.filters.keyword') }}</span><input v-model.trim="draftFilters.keyword" class="input h-[42px] min-w-0" :placeholder="t(isAdmin ? 'verificationRecords.filters.adminKeywordPlaceholder' : 'verificationRecords.filters.keywordPlaceholder')" /></label>
+          <label class="verification-filter-date block min-w-0"><span class="input-label">{{ t('verificationRecords.filters.from') }}</span><input v-model="draftFilters.created_from" type="date" class="input h-[42px] min-w-0" /></label>
+          <label class="verification-filter-date block min-w-0"><span class="input-label">{{ t('verificationRecords.filters.to') }}</span><input v-model="draftFilters.created_to" type="date" class="input h-[42px] min-w-0" /></label>
+          <div class="verification-filter-actions flex min-w-0 flex-wrap items-center gap-2 self-end">
             <button type="submit" class="btn btn-primary h-[42px] shrink-0 whitespace-nowrap" :disabled="loading"><Icon name="search" size="sm" aria-hidden="true" /><span>{{ t('common.search') }}</span></button>
             <button type="button" class="btn btn-secondary h-[42px] shrink-0 whitespace-nowrap" :disabled="loading" @click="resetFilters"><Icon name="eraser" size="sm" aria-hidden="true" /><span>{{ t('common.reset') }}</span></button>
           </div>
@@ -292,3 +292,82 @@ function exportSelected(): void {
 watch(() => draftFilters.type, type => { if (type === 'email') draftFilters.country = ''; void loadCatalog('platform'); if (type !== 'email' && countryCatalog.items.length === 0) void loadCatalog('country') })
 onMounted(() => { void Promise.all([loadCatalog('platform'), loadCatalog('country'), loadRecords()]) })
 </script>
+
+<style scoped>
+.console-verification-records .console-verification-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.console-verification-records .verification-summary-item {
+  display: flex;
+  min-height: 94px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 20px;
+}
+
+.console-verification-records .verification-summary-item--financial {
+  grid-column: span 2;
+  background: var(--color-surface-soft);
+}
+
+.verification-summary-label {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.verification-summary-value {
+  color: var(--color-text-primary);
+  font-size: 26px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.verification-summary-value--financial { font-size: 18px; line-height: 1.5; }
+
+.verification-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.verification-filter-keyword,
+.verification-filter-actions { grid-column: 1 / -1; }
+.verification-filter-actions { justify-content: flex-end; }
+.verification-filter-actions .btn { flex: 1 1 0; }
+.verification-filter-grid input { width: 100%; max-width: 100%; }
+.verification-filter-grid .input-label { margin-bottom: 6px; font-size: 12px; }
+.verification-filter-grid :deep(.input-label) { margin-bottom: 6px; font-size: 12px; }
+.verification-filter-grid :deep(.select-trigger) { min-height: 42px; }
+
+@media (min-width: 640px) {
+  .console-verification-records .console-verification-summary { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .verification-summary-item { grid-column: span 2; }
+  .verification-filter-actions .btn { flex: 0 0 auto; }
+}
+
+@media (min-width: 768px) {
+  .verification-filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .verification-filter-keyword { grid-column: span 2; }
+}
+
+@media (min-width: 1280px) {
+  .console-verification-records .console-verification-summary { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .console-verification-records .verification-summary-item--financial { grid-column: span 4; }
+  .verification-filter-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .verification-filter-grid > * { grid-column: span 3; }
+  .verification-filter-grid > .verification-filter-keyword,
+  .verification-filter-grid > .verification-filter-actions { grid-column: span 4; }
+  .verification-filter-grid > .verification-filter-date { grid-column: span 2; }
+}
+
+@media (max-width: 639px) {
+  .console-verification-records .verification-summary-item { min-height: 88px; padding: 14px 16px; }
+  .console-verification-records .verification-summary-item--financial { min-height: 76px; }
+}
+</style>

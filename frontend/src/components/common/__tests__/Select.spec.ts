@@ -65,6 +65,7 @@ afterEach(() => {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight })
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('Select dropdown viewport constraints', () => {
@@ -169,6 +170,65 @@ describe('Select dropdown viewport constraints', () => {
     await flushPromises()
     expect(dropdown?.style.top).toBe('104px')
     expect(dropdown?.style.maxHeight).toBe('88px')
+  })
+
+  it('repositions above the soft keyboard when only the visual viewport resizes', async () => {
+    const viewport = Object.assign(new EventTarget(), { offsetLeft: 0, offsetTop: 0, width: 390, height: 800 })
+    vi.stubGlobal('visualViewport', viewport)
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
+    mockTriggerRect(20, 200, 260)
+    const dropdown = await openSelect()
+    await flushPromises()
+    expect(dropdown?.style.top).toBe('304px')
+
+    viewport.height = 360
+    viewport.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(dropdown?.style.top).toBe('')
+    expect(dropdown?.style.bottom).toBe('544px')
+    expect(dropdown?.style.maxHeight).toBe('248px')
+  })
+
+  it('bounds the menu to the panned visual viewport and removes viewport listeners on close', async () => {
+    const viewport = Object.assign(new EventTarget(), { offsetLeft: 80, offsetTop: 120, width: 250, height: 300 })
+    const remove = vi.spyOn(viewport, 'removeEventListener')
+    vi.stubGlobal('visualViewport', viewport)
+    mockTriggerRect(20, 200, 150)
+    const dropdown = await openSelect()
+    await flushPromises()
+    expect(dropdown?.style.left).toBe('88px')
+    expect(dropdown?.style.maxWidth).toBe('234px')
+    expect(dropdown?.style.top).toBe('194px')
+    expect(dropdown?.style.maxHeight).toBe('218px')
+    unmountWrapper?.()
+    unmountWrapper = undefined
+    expect(remove.mock.calls.map(call => call[0])).toEqual(expect.arrayContaining(['resize', 'scroll']))
+  })
+
+  it('batches scroll measurements per frame and cancels pending work on unmount', async () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => { frames.push(callback); return frames.length }))
+    const cancel = vi.fn()
+    vi.stubGlobal('cancelAnimationFrame', cancel)
+    mockTriggerRect(20, 200)
+    await openSelect()
+    await flushPromises()
+    const initialFrameCount = frames.length
+    const measure = vi.mocked(HTMLElement.prototype.getBoundingClientRect)
+    measure.mockClear()
+    window.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('scroll'))
+    expect(frames).toHaveLength(initialFrameCount + 1)
+    expect(measure).not.toHaveBeenCalled()
+    frames[initialFrameCount](0)
+    await flushPromises()
+    expect(measure.mock.contexts.filter(element => (element as HTMLElement).classList.contains('select-trigger'))).toHaveLength(1)
+    window.dispatchEvent(new Event('scroll'))
+    const pendingFrameId = frames.length
+    unmountWrapper?.()
+    unmountWrapper = undefined
+    expect(cancel).toHaveBeenCalledWith(pendingFrameId)
   })
 })
 

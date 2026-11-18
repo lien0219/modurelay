@@ -62,7 +62,7 @@ const props = withDefaults(defineProps<{
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const route = useRoute()
-const consoleTheme = computed(() => isConsoleThemeRoute(route, authStore.isAuthenticated))
+const consoleTheme = computed(() => isConsoleThemeRoute(route))
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const isAdmin = computed(() => authStore.user?.role === 'admin')
 

@@ -45,3 +45,30 @@ html.dark.mr-console-theme {
   --prism-highlight: rgba(222, 246, 227, 0.07);
   --prism-shadow-color: rgba(0, 0, 0, 0.5);
 }
+
+/* Shared offer accents for the embedded console and the standalone catalog. */
+html.mr-console-theme,
+.plaza-catalog {
+  --mr-promo-surface: #fff8f0;
+  --mr-promo-soft: #ffecd9;
+  --mr-promo-ink: #7d3a1d;
+  --mr-promo-number: #b9381d;
+  --mr-promo-border: #efc6a5;
+  --mr-promo-badge: #ad351c;
+  --mr-promo-on-badge: #ffffff;
+  --mr-promo-sheen: rgba(233, 139, 57, 0.2);
+  --mr-promo-highlight: rgba(255, 255, 255, 0.8);
+}
+
+html.dark.mr-console-theme,
+.dark .plaza-catalog {
+  --mr-promo-surface: #261b17;
+  --mr-promo-soft: #35251b;
+  --mr-promo-ink: #f2c6a1;
+  --mr-promo-number: #ffaf87;
+  --mr-promo-border: #684630;
+  --mr-promo-badge: #f2b16f;
+  --mr-promo-on-badge: #342013;
+  --mr-promo-sheen: rgba(255, 173, 98, 0.17);
+  --mr-promo-highlight: rgba(255, 219, 173, 0.13);
+}

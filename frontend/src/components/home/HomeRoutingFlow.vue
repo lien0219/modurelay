@@ -297,7 +297,7 @@ function outputPath(index: number) {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 320px;
+  height: 100%;
   overflow: visible;
   pointer-events: none;
 }
@@ -322,8 +322,9 @@ function outputPath(index: number) {
   z-index: 1;
   display: grid;
   min-width: 0;
-  height: 320px;
-  grid-auto-rows: minmax(0, 1fr);
+  min-height: 320px;
+  grid-auto-rows: minmax(min-content, 1fr);
+  align-self: stretch;
 }
 .home-flow-item {
   position: relative;
@@ -334,6 +335,7 @@ function outputPath(index: number) {
   align-self: center;
   align-items: center;
   gap: 12px;
+  margin-block: 6px;
   padding: 13px 15px;
   border: 1px solid var(--flow-glass-edge);
   border-radius: 19px;
@@ -713,13 +715,14 @@ function outputPath(index: number) {
     display: none;
   }
   .home-flow-list {
-    height: auto;
+    min-height: 0;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
   .home-flow-item {
     min-height: 64px;
     gap: 8px;
+    margin-block: 0;
     padding: 11px 12px;
     border-radius: 16px;
     font-size: 12px;

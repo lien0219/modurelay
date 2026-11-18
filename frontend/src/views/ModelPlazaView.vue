@@ -11,9 +11,9 @@
   </AppLayout>
 
   <!-- 独立形态:自带导航条(logo/站名 + 登录/回后台) -->
-  <div v-else class="min-h-screen bg-gray-50 dark:bg-dark-950">
+  <div v-else class="plaza-public">
     <PlazaNavBar />
-    <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <main class="plaza-public-main">
       <ModelPlazaContent :response="data" :loading="loading" :error="loadFailed" />
     </main>
   </div>
@@ -55,3 +55,27 @@ onMounted(async () => {
   }
 })
 </script>
+
+<style scoped>
+.plaza-public {
+  --plaza-page-inset: clamp(16px, 2.5vw, 64px);
+  min-width: 0;
+  min-height: 100vh;
+  color: var(--color-text-primary);
+  background: var(--color-bg);
+}
+
+.plaza-public-main {
+  width: 100%;
+  min-width: 0;
+  padding: 28px var(--plaza-page-inset) 40px;
+}
+
+@supports (min-height: 100svh) {
+  .plaza-public { min-height: 100svh; }
+}
+
+@media (max-width: 639px) {
+  .plaza-public-main { padding-block: 20px 28px; }
+}
+</style>

@@ -7,7 +7,7 @@
       <div v-if="loading" class="flex h-full items-center justify-center">
         <LoadingSpinner size="md" />
       </div>
-      <Line v-else-if="chartData" :data="chartData" :options="chartOptions" />
+      <Line v-else-if="chartData" :data="chartData" :options="chartOptions" :plugins="glassPlugins" />
       <div
         v-else
         class="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400"
@@ -21,6 +21,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useGlassChart } from '@/composables/useGlassChart'
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -45,6 +46,7 @@ import {
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend, Filler)
 
 const { t } = useI18n()
+const { glassPlugins } = useGlassChart()
 
 const props = defineProps<{
   data: DailyPaymentStats[]

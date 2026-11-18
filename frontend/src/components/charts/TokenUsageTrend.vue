@@ -7,13 +7,13 @@
       <LoadingSpinner />
     </div>
     <div v-else-if="trendData.length > 0 && chartData" class="h-48">
-      <Line :data="chartData" :options="lineOptions" />
+      <Line :data="chartData" :options="lineOptions" :plugins="glassPlugins" />
     </div>
     <div
       v-else
       class="flex h-48 items-center justify-center text-sm text-gray-500 dark:text-gray-400"
     >
-      {{ t('admin.dashboard.noDataAvailable') }}
+      <slot name="empty">{{ t('admin.dashboard.noDataAvailable') }}</slot>
     </div>
   </div>
 </template>
@@ -21,6 +21,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useGlassChart } from '@/composables/useGlassChart'
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -55,6 +56,7 @@ ChartJS.register(
 )
 
 const { t } = useI18n()
+const { glassPlugins } = useGlassChart()
 
 const props = defineProps<{
   trendData: TrendDataPoint[]

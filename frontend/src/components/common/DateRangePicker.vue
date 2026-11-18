@@ -21,7 +21,7 @@
     </button>
 
     <Transition name="date-picker-dropdown">
-      <div v-if="isOpen" class="date-picker-dropdown">
+      <div v-if="isOpen" ref="dropdownRef" class="date-picker-dropdown" :style="dropdownStyle">
         <!-- Quick presets -->
         <div class="date-picker-presets">
           <button
@@ -79,6 +79,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import { getVisibleViewport } from '@/utils/viewport'
 
 interface DatePreset {
   labelKey: string
@@ -104,6 +105,12 @@ const { t, locale } = useI18n()
 
 const isOpen = ref(false)
 const containerRef = ref<HTMLElement | null>(null)
+const dropdownRef = ref<HTMLElement | null>(null)
+const dropdownStyle = ref<Record<string, string>>({})
+let positionFrame: number | undefined
+let resizeObserver: ResizeObserver | undefined
+let listenedViewport: VisualViewport | null = null
+let listening = false
 const localStartDate = ref(props.startDate)
 const localEndDate = ref(props.endDate)
 const activePreset = ref<string | null>('last24Hours')
@@ -283,6 +290,71 @@ const handleEscape = (event: KeyboardEvent) => {
   }
 }
 
+// Keep the existing local dropdown while constraining it to the visible window.
+function updatePosition() {
+  const container = containerRef.value
+  const dropdown = dropdownRef.value
+  if (!container || !dropdown) return
+  const rect = container.getBoundingClientRect()
+  const viewport = getVisibleViewport()
+  const padding = 8
+  const maxWidth = Math.max(0, viewport.width - padding * 2)
+  const minWidth = Math.min(320, maxWidth)
+  const width = Math.min(Math.max(dropdown.offsetWidth, minWidth), maxWidth)
+  const originLeft = rect.left + container.clientLeft - container.scrollLeft
+  const left = Math.max(viewport.left + padding, Math.min(originLeft, viewport.right - padding - width))
+  dropdownStyle.value = {
+    left: `${left - originLeft}px`,
+    minWidth: `${minWidth}px`,
+    maxWidth: `${maxWidth}px`,
+  }
+}
+
+function onViewportChange(event?: Event) {
+  if (!isOpen.value || (event?.target instanceof Node && dropdownRef.value?.contains(event.target))) return
+  if (positionFrame !== undefined) return
+  positionFrame = window.requestAnimationFrame(() => {
+    positionFrame = undefined
+    if (isOpen.value) updatePosition()
+  })
+}
+
+function startPositionListeners() {
+  if (listening) return
+  listening = true
+  window.addEventListener('resize', onViewportChange, { passive: true })
+  window.addEventListener('scroll', onViewportChange, { capture: true, passive: true })
+  listenedViewport = window.visualViewport
+  listenedViewport?.addEventListener('resize', onViewportChange, { passive: true })
+  listenedViewport?.addEventListener('scroll', onViewportChange, { passive: true })
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => onViewportChange())
+    if (containerRef.value) resizeObserver.observe(containerRef.value)
+    if (dropdownRef.value) resizeObserver.observe(dropdownRef.value)
+  }
+}
+
+function stopPositionListeners() {
+  if (positionFrame !== undefined) window.cancelAnimationFrame(positionFrame)
+  positionFrame = undefined
+  resizeObserver?.disconnect()
+  resizeObserver = undefined
+  if (!listening) return
+  listening = false
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange, true)
+  listenedViewport?.removeEventListener('resize', onViewportChange)
+  listenedViewport?.removeEventListener('scroll', onViewportChange)
+  listenedViewport = null
+}
+
+watch(isOpen, (open) => {
+  if (open) {
+    startPositionListeners()
+    updatePosition()
+  } else stopPositionListeners()
+}, { flush: 'post' })
+
 // Restore the applied range after dismissal, including parent updates from Apply.
 watch(isOpen, (open) => {
   if (open) return
@@ -316,6 +388,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  stopPositionListeners()
   document.removeEventListener('click', handleClickOutside)
   document.removeEventListener('keydown', handleEscape)
 })
@@ -401,6 +474,7 @@ onUnmounted(() => {
 
 .date-picker-field {
   @apply flex-1;
+  min-width: 0;
 }
 
 .date-picker-label {
@@ -408,6 +482,8 @@ onUnmounted(() => {
 }
 
 .date-picker-input {
+  min-width: 0;
+  max-width: 100%;
   @apply w-full rounded-md px-2 py-1.5 text-sm;
   @apply bg-gray-50 dark:bg-dark-700;
   @apply border border-gray-200 dark:border-dark-600;

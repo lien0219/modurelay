@@ -8,6 +8,7 @@ import Icon from '@/components/icons/Icon.vue'
 import Select from '@/components/common/Select.vue'
 import { opsAPI, type OpsMonitoringCapabilities, type OpsMonitoringQuery, type OpsMonitoringResult, type OpsMonitoringResources, type OpsMonitoringResourceScope } from '@/api/admin/ops'
 import { getChartSeriesStyle, useChartThemeColors } from '@/utils/chartColors'
+import { useGlassChart } from '@/composables/useGlassChart'
 import OpsKubernetesEvents from './OpsKubernetesEvents.vue'
 import './ops-monitoring.css'
 import { httpDimensionKeys, httpDimensionsFor, monitoringProtocols, monitoringRoutes, isHTTPMonitoringMetric } from '../monitoringFilters'
@@ -18,6 +19,8 @@ const { t, te } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const colors = useChartThemeColors()
+const { glassPlugins: primaryGlassPlugins } = useGlassChart({ realtime: true })
+const { glassPlugins: secondaryGlassPlugins } = useGlassChart({ realtime: true })
 const capabilities = ref<OpsMonitoringCapabilities | null>(null)
 const result = ref<OpsMonitoringResult | null>(null)
 const comparison = ref<OpsMonitoringResult | null>(null)
@@ -458,11 +461,11 @@ onBeforeUnmount(() => { sequence++; controller?.abort(); resourcesController?.ab
           <h4 class="text-sm font-semibold">{{ labelFor(metric) }}</h4>
           <div v-if="latestPoint" class="monitor-latest"><span class="ops-monitor-meta">{{ t('admin.ops.monitoring.latestSample') }}</span><strong>{{ latestPoint.value == null ? t(`admin.ops.monitoring.states.${latestPoint.state ?? 'Unknown'}`) : formatValue(latestPoint.value) }}</strong><span class="ops-monitor-meta">{{ displayUnit }}</span></div>
         </div>
-        <div class="monitor-plot-canvas"><Line ref="primaryChart" :data="chartData" :options="chartOptions" :plugins="[linkedCursor]" :aria-label="labelFor(metric)" /></div>
+        <div class="monitor-plot-canvas"><Line ref="primaryChart" :data="chartData" :options="chartOptions" :plugins="[...primaryGlassPlugins, linkedCursor]" :aria-label="labelFor(metric)" /></div>
         <p v-if="cursorIndex >= 0" class="mt-2 break-words text-xs">{{ displayedSeries.map((series, index) => `${shortSeriesName(series.labels, index)}: ${chartData.datasets[index].data[cursorIndex] == null ? t(`admin.ops.monitoring.states.${pointStateMaps[index].get(timestamps[cursorIndex]) ?? 'Unknown'}`) : Number(chartData.datasets[index].data[cursorIndex]).toLocaleString(undefined, { maximumFractionDigits: 3 })} ${displayUnit}`).join(' · ') }}</p>
       </div>
       <div v-if="secondaryResult" class="monitor-plot"><div class="ops-monitor-row monitor-plot-heading"><h4 class="text-sm font-semibold">{{ labelFor(secondaryMetric) }}</h4><span class="ops-monitor-state" :data-state="secondaryResult.state">{{ t(`admin.ops.monitoring.states.${secondaryResult.state}`) }}</span></div>
-        <div v-if="secondaryHasValues" class="monitor-plot-canvas"><Line ref="secondaryChart" :data="secondaryChartData" :options="secondaryChartOptions" :plugins="[linkedCursor]" :aria-label="labelFor(secondaryMetric)" /></div>
+        <div v-if="secondaryHasValues" class="monitor-plot-canvas"><Line ref="secondaryChart" :data="secondaryChartData" :options="secondaryChartOptions" :plugins="[...secondaryGlassPlugins, linkedCursor]" :aria-label="labelFor(secondaryMetric)" /></div>
         <p v-else class="py-8 text-sm">{{ t('admin.ops.monitoring.noValues') }}</p>
         <p v-if="cursorIndex >= 0" class="mt-2 break-words text-xs">{{ secondaryChartData.datasets.map((series, index) => `${series.label}: ${series.data[cursorIndex] == null ? t(`admin.ops.monitoring.states.${secondaryPointStateMaps[index].get(timestamps[cursorIndex]) ?? 'Unknown'}`) : Number(series.data[cursorIndex]).toLocaleString(undefined, { maximumFractionDigits: 3 })} ${secondaryUnit}`).join(' · ') }}</p>
         <details class="mt-3 text-sm"><summary class="cursor-pointer py-2">{{ t('admin.ops.monitoring.latestValues') }}</summary><ul class="space-y-2"><li v-for="(series, index) in secondaryResult.series" :key="index" class="break-words font-mono text-xs">{{ index + 1 }}. {{ seriesName(series.labels) }} · {{ series.points.at(-1)?.value ?? t('admin.ops.monitoring.states.Unknown') }} {{ secondaryResult.unit }}</li></ul></details>

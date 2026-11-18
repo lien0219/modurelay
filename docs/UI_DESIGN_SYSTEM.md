@@ -38,14 +38,16 @@ unless the user has saved a light preference.
 ### Shared Official Brand Palette
 
 `frontend/src/styles/brand-theme.css` is the single palette source for the
-official homepage, `/login`, `/register`, `/key-usage` and authenticated
+official homepage, `/login`, `/register`, `/key-usage`, `/model-plaza` and authenticated
 console. `public-gateway.css` maps public semantic tokens locally;
 `console-theme.css` maps console tokens, chart colors, glass materials,
 action colors and compatibility utility scales. Do not duplicate the palette.
 
 The application applies `html.mr-console-theme` synchronously for official
-authenticated routes so body-mounted overlays and Canvas charts inherit the
-same tokens. Public routes relinquish that scope. Authored custom pages,
+authenticated routes and the official `/model-plaza` catalog so body-mounted
+overlays and Canvas charts inherit the same tokens. The catalog uses the same
+data controls in standalone and embedded layouts; this scope is visual only.
+Other public routes relinquish that scope. Authored custom pages,
 independent canvas routes, Station and portal surfaces remain isolated.
 Never use the visual scope as an authorization check. Keep the existing
 permission guards, API behavior and billing meaning unchanged.
@@ -208,6 +210,20 @@ visual direction to Station only when the Station task explicitly includes it.
   and controls, not behind dense plotting detail.
 - Provide an adjacent table, labels, or a concise text summary for important
   values that cannot be recovered without pointer hover.
+- Official Chart.js consumers opt into `useGlassChart()` with
+  `:plugins="glassPlugins"`. The local material layer caches gradients per
+  canvas, preserves dataset values and tooltip callbacks, and supplies the
+  body-mounted frosted tooltip without replacing caller-owned external tooltips.
+- Give arcs a restrained radial highlight, bars a rounded directional gradient,
+  and filled trends a transparent area gradient. Keep primary lines and
+  semantic profit/loss colors legible in both themes; leave the plot surface
+  opaque. Adjacent distribution rows may use `activeIndex` and `setActiveIndex`
+  to link pointer and keyboard focus with the matching segment.
+- Use one short entrance and brief data-update transitions. Pass
+  `{ realtime: true }` for monitoring charts so subsequent updates are immediate;
+  preserve explicit `animation: false`. Honor live reduced-motion changes,
+  stop offscreen/background animation, and release chart overlays and observers
+  on unmount. Avoid continuously animating statistical marks.
 
 ## Buttons And Forms
 

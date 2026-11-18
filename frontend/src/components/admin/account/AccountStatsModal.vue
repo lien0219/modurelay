@@ -398,7 +398,7 @@
             {{ t('admin.accounts.stats.usageTrend') }}
           </h3>
           <div class="h-64">
-            <Line v-if="trendChartData" :data="trendChartData" :options="lineChartOptions" />
+            <Line v-if="trendChartData" :data="trendChartData" :options="lineChartOptions" :plugins="glassPlugins" />
             <div
               v-else
               class="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400"
@@ -450,6 +450,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useGlassChart } from '@/composables/useGlassChart'
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -488,6 +489,7 @@ ChartJS.register(
 )
 
 const { t } = useI18n()
+const { glassPlugins } = useGlassChart()
 
 const props = defineProps<{
   show: boolean

@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <div class="console-data-page console-admin-page console-admin-settings mx-auto max-w-6xl space-y-6">
+    <div class="console-data-page console-admin-page console-admin-settings w-full min-w-0 space-y-6">
       <header class="console-data-heading">
         <div>
           <h1 class="console-data-title">{{ t('admin.settings.title') }}</h1>

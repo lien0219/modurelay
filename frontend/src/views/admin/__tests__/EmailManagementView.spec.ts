@@ -123,7 +123,9 @@ describe('EmailManagementView', () => {
     })
     await flushPromises()
 
-    expect(wrapper.get('main > div').classes()).toContain('max-w-[1800px]')
+    const pageClasses = wrapper.get('main > div').classes()
+    expect(pageClasses).toEqual(expect.arrayContaining(['w-full', 'min-w-0']))
+    expect(pageClasses.some(name => name.startsWith('max-w-'))).toBe(false)
     expect(wrapper.text()).toContain('email.admin.billingGuide')
     expect(wrapper.text()).toContain('email.admin.billingHints.costMode')
     const costMode = wrapper.getComponent(Select)

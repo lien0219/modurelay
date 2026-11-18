@@ -89,12 +89,20 @@
           <label class="input-label">{{ t('planCatalog.fields.badge') }}<input v-model="form.badge" class="input mt-1" maxlength="40" /></label>
           <label class="input-label">{{ t('planCatalog.fields.accent') }}<Select
             v-model="form.accent"
-            class="mt-1"
+            class="plan-accent-select mt-1"
             :aria-label="t('planCatalog.fields.accent')"
-            :options="[
-              ...accents.map((v) => ({ value: v, label: (v) }))
-            ]"
-          /></label>
+            :options="accentOptions"
+          >
+            <template #selected="{ option }">
+              <span class="plan-accent-swatch" :class="`plan-accent-swatch--${option?.value || form.accent}`" aria-hidden="true"></span>
+              <span class="sr-only">{{ option?.label }}</span>
+            </template>
+            <template #option="{ option, selected }">
+              <span class="plan-accent-swatch" :class="`plan-accent-swatch--${option.value}`" aria-hidden="true"></span>
+              <span class="sr-only">{{ option.label }}</span>
+              <Icon v-if="selected" name="check" size="sm" class="select-option-check" aria-hidden="true" />
+            </template>
+          </Select></label>
           <label class="input-label">{{ t('planCatalog.fields.sortOrder') }}<input v-model.number="form.sort_order" class="input mt-1" type="number" step="1" /></label>
           <label class="input-label sm:col-span-2">{{ t('planCatalog.fields.paymentUrl') }}<input v-model="form.payment_url" class="input mt-1 font-mono text-sm" type="url" required /></label>
           <label class="input-label sm:col-span-2">{{ t('planCatalog.fields.benefits') }}<textarea v-model="benefitsText" class="input mt-1 min-h-28" :placeholder="t('planCatalog.fields.benefitsHint')" /></label>
@@ -115,6 +123,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
+import Icon from '@/components/icons/Icon.vue'
 import { adminPlanCatalogAPI } from '@/api/admin/planCatalog'
 import type { PlanCatalogInput, PlanCatalogItem } from '@/types/planCatalog'
 import type { Column } from '@/components/common/types'
@@ -122,6 +131,7 @@ import type { Column } from '@/components/common/types'
 const { t } = useI18n()
 const items = ref<PlanCatalogItem[]>([]); const loading = ref(false); const dialog = ref(false); const editing = ref<number | null>(null); const duplicating = ref(false); const saving = ref(false); const search = ref(''); const statusFilter = ref(''); const page = ref(1); const pageSize = ref(10); const selectedKeys = ref<Array<string | number>>([]); const sortKey = ref('sort_order'); const sortOrder = ref<'asc' | 'desc'>('asc'); const showColumns = ref(false); const columnMenuRef = ref<HTMLElement | null>(null)
 const currencies = ['CNY','USD','EUR','HKD'] as const; const periods = ['monthly','quarterly','yearly','one_time','custom'] as const; const accents = ['indigo','emerald','amber','rose','slate'] as const; const benefitsText = ref('')
+const accentOptions = computed(() => accents.map(value => ({ value, label: t(`planCatalog.accentColors.${value}`) })))
 const blank = (): PlanCatalogInput => ({ name:'', subtitle:'', description:'', price:'0', original_price:null, currency:'CNY', billing_period:'monthly', badge:'', accent:'indigo', group_name:'', provider:'', rate_multiplier:'1', daily_limit_usd:null, weekly_limit_usd:null, monthly_limit_usd:null, benefits:[], payment_url:'https://', is_published:false, is_featured:false, sort_order:0 })
 const form = reactive<PlanCatalogInput>(blank())
 const dialogTitle = computed(() => editing.value ? t('common.edit') : duplicating.value ? t('planCatalog.duplicatePlan') : t('planCatalog.newPlan'))
@@ -198,3 +208,26 @@ async function batchDelete(){ if(!selectedKeys.value.length || !window.confirm(t
 watch([search, statusFilter], () => { page.value = 1 })
 onMounted(load)
 </script>
+
+<style scoped>
+.plan-accent-swatch {
+  display: inline-block;
+  width: 100%;
+  min-width: 36px;
+  height: 18px;
+  flex: 1 1 auto;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
+  background: var(--plan-swatch-color);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+.plan-accent-swatch--indigo { --plan-swatch-color: var(--color-swatch-indigo); }
+.plan-accent-swatch--emerald { --plan-swatch-color: var(--color-swatch-emerald); }
+.plan-accent-swatch--amber { --plan-swatch-color: var(--color-swatch-amber); }
+.plan-accent-swatch--rose { --plan-swatch-color: var(--color-swatch-rose); }
+.plan-accent-swatch--slate { --plan-swatch-color: var(--color-swatch-slate); }
+.plan-accent-select :deep(.select-value) { display: flex; align-items: center; width: 100%; }
+@media (forced-colors: active) {
+  .plan-accent-swatch { forced-color-adjust: none; }
+}
+</style>

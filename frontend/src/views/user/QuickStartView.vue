@@ -1,6 +1,6 @@
 <template>
   <AppLayout :enable-onboarding="false">
-    <main class="quick-start-page console-data-page console-user-operations console-quick-start mx-auto max-w-6xl space-y-6">
+    <main class="quick-start-page console-data-page console-user-operations console-quick-start w-full min-w-0 space-y-6">
       <header class="console-data-heading">
         <div class="min-w-0">
           <p class="text-sm font-medium text-primary-600 dark:text-primary-300">{{ t('quickStart.eyebrow') }}</p>

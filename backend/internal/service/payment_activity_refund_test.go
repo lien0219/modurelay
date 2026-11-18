@@ -14,15 +14,44 @@ import (
 )
 
 type paymentActivityServiceStub struct {
-	revoked      int
-	revokeErr    error
-	refundAmount string
-	orderID      int64
-	txObserved   bool
+	revoked         int
+	revokeErr       error
+	refundAmount    string
+	orderID         int64
+	txObserved      bool
+	completionInput CompleteActivityPaymentInput
+	completionCalls int
 }
 
-func (s *paymentActivityServiceStub) CompleteBalancePayment(context.Context, CompleteActivityPaymentInput) (*ActivityPaymentCompletion, error) {
-	return &ActivityPaymentCompletion{}, nil
+func (s *paymentActivityServiceStub) CompleteBalancePayment(_ context.Context, input CompleteActivityPaymentInput) (*ActivityPaymentCompletion, error) {
+	s.completionCalls++
+	s.completionInput = input
+	return &ActivityPaymentCompletion{Completed: true}, nil
+}
+
+func TestPaymentActivityQualificationUsesCreditedUSDRegardlessOfGatewayCurrency(t *testing.T) {
+	for _, currency := range []string{"CNY", "USD"} {
+		t.Run(currency, func(t *testing.T) {
+			ctx := context.Background()
+			client := newPaymentConfigServiceTestClient(t)
+			order := createActivityRefundOrderForTest(t, ctx, client, "activity-payment-"+currency)
+			order.Amount = 125.5
+			order.PayAmount = 100
+			order.ProviderSnapshot = map[string]any{"currency": currency}
+			activity := &paymentActivityServiceStub{}
+			svc := &PaymentService{entClient: client, activityService: activity}
+			lease := &paymentFulfillmentLease{version: time.Now().UTC()}
+			require.NoError(t, svc.markCompleted(ctx, order, lease, "RECHARGE_SUCCESS"))
+			require.Equal(t, 1, activity.completionCalls)
+			require.Equal(t, "USD", activity.completionInput.Currency)
+			require.Equal(t, "125.5", activity.completionInput.RechargeAmount)
+			require.Equal(t, order.ID, activity.completionInput.OrderID)
+			require.Equal(t, order.UserID, activity.completionInput.UserID)
+			require.Equal(t, lease.version, activity.completionInput.LeaseVersion)
+			require.Equal(t, currency, PaymentOrderCurrency(order))
+			require.Equal(t, float64(100), order.PayAmount)
+		})
+	}
 }
 
 func (s *paymentActivityServiceStub) RevokeRechargeQualificationTx(ctx context.Context, executor ActivityTxExecutor, orderID int64, refundAmount string, _ time.Time) (int, error) {

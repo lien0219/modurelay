@@ -1,0 +1,92 @@
+.glass-chart-tooltip {
+  position: fixed;
+  z-index: 45;
+  display: grid;
+  gap: 5px;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border, var(--color-border));
+  border-radius: 14px;
+  background: var(--glass-fallback-strong, var(--color-surface-overlay, var(--color-surface)));
+  color: var(--color-text-primary);
+  box-shadow: var(--glass-shadow, var(--shadow-lg));
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(3px);
+  transition: opacity 120ms ease, transform 120ms ease, visibility 120ms;
+}
+
+.glass-chart-tooltip[data-visible='true'] {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-chart-tooltip {
+    background: var(--glass-bg-strong, var(--color-surface-overlay));
+    -webkit-backdrop-filter: blur(14px) saturate(125%);
+    backdrop-filter: blur(14px) saturate(125%);
+  }
+}
+
+.glass-chart-tooltip__title {
+  margin-bottom: 2px;
+  font-weight: 650;
+}
+
+.glass-chart-tooltip__row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.glass-chart-tooltip__swatch {
+  display: inline-block;
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--glass-highlight);
+}
+
+.glass-chart-tooltip__text {
+  color: var(--color-text-secondary);
+}
+
+.glass-chart-tooltip__footer {
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1px solid var(--glass-border, var(--color-border));
+  font-weight: 550;
+}
+
+.glass-chart-linked-row {
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.glass-chart-linked-row[data-chart-active='true'] {
+  background-color: var(--color-primary-soft, var(--color-surface));
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+
+.glass-chart-linked-row:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-chart-tooltip,
+  .glass-chart-linked-row {
+    transition: none;
+    transform: none;
+  }
+}

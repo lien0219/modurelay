@@ -55,6 +55,13 @@ html.mr-console-theme .console-admin-page .layout-section-scrollable ~ .layout-s
   display: none;
 }
 
+/* The page footer owns its edge; nested pagination needs no second divider. */
+html.mr-console-theme .console-admin-page .layout-section-scrollable ~ .layout-section-fixed > .pagination-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
 /* Preserve the existing KPI order, values and status colors without stacking
    multiple blurred cards inside a dense operational dashboard. */
 html.mr-console-theme .console-admin-dashboard .console-admin-kpi {

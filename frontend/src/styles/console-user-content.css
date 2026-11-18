@@ -1309,99 +1309,12 @@
   font-size: 12px;
 }
 
-/* Model tables keep their prices and grouping; only the embedded branch opts in. */
-.console-content-page.console-model-catalog {
-  width: 100%;
-  max-width: 100%;
-}
-
+/* Model catalog components own their layout in both presentation modes. */
+.console-content-page.console-model-catalog,
 .console-content-page.console-model-catalog .console-model-catalog__content {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.console-content-page.console-model-catalog .console-model-catalog__content > * {
-  min-width: 0;
-  margin-top: 0;
-  margin-bottom: 0;
-}
-
-.console-content-page.console-model-catalog .plaza-description {
-  border-color: var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-  box-shadow: none;
-  line-height: 1.7;
-}
-
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-3 {
-  padding: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface-soft);
-  box-shadow: inset 0 1px 0 var(--glass-highlight);
-}
-
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-3 button {
+  width: 100%;
   min-width: 0;
   max-width: 100%;
-  min-height: 36px;
-  border-radius: 9px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  transition-property: background-color, border-color, color, box-shadow;
-  transition-duration: var(--motion-fast);
-}
-
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-5 > section {
-  min-width: 0;
-  max-width: 100%;
-  border-color: var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-  box-shadow: none;
-}
-
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-5 > section > header {
-  background: var(--color-surface-soft);
-  border-color: var(--color-border-subtle);
-}
-
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-3 > div,
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-3 > div > div,
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-5,
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-5 > section > div,
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-5 > section > header > div,
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-5 > section > header > div > span,
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-5 > section > header > p {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-3 > div > div {
-  flex: 1 1 0%;
-}
-
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-5 > section > header > div > span {
-  flex-wrap: wrap;
-}
-
-.console-content-page.console-model-catalog .console-model-catalog__content > .space-y-5 > section > header .truncate {
-  min-width: 0;
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
-}
-
-.console-content-page.console-model-catalog .plaza-pricing-table {
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
 }
 
 .console-batch-image-page .batch-image-filter-fields {
@@ -1612,9 +1525,7 @@
   .console-content-page.console-activity-page .activity-switch[aria-pressed='true'],
   .console-content-page.console-learning-page .learning-resource-options button.is-active,
   .console-content-page.console-learning-page .learning-bubble.is-active,
-  .console-content-page.console-learning-page .learning-module-tab.is-active,
-  .console-content-page.console-model-catalog .console-model-catalog__content > .space-y-3 button.chip-tinted-active,
-  .console-content-page.console-model-catalog .console-model-catalog__content > .space-y-3 button.bg-gradient-to-r {
+  .console-content-page.console-learning-page .learning-module-tab.is-active {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

@@ -426,24 +426,6 @@
   isolation: isolate;
   margin-top: 40px;
 }
-.prism-home .prism-service-showcase::before {
-  position: absolute;
-  z-index: -1;
-  inset: -30px 0 40px;
-  background:
-    radial-gradient(
-      ellipse at 10% 20%,
-      color-mix(in srgb, var(--home-accent) 9%, transparent),
-      transparent 42%
-    ),
-    radial-gradient(
-      ellipse at 90% 75%,
-      color-mix(in srgb, var(--home-accent) 7%, transparent),
-      transparent 40%
-    );
-  pointer-events: none;
-  content: '';
-}
 .prism-home .prism-industries {
   display: flex;
   grid-column: 1 / -1;

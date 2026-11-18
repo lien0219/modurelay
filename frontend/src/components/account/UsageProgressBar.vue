@@ -43,7 +43,7 @@
       <!-- Progress bar container -->
       <div class="h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
         <div
-          :class="['h-full transition-[width] duration-300', barClass]"
+          :class="['usage-capacity-fill h-full', barClass]"
           :style="{ width: barWidth }"
         ></div>
       </div>
@@ -242,3 +242,11 @@ const formatUserCost = computed(() => {
 })
 
 </script>
+
+<style scoped>
+.usage-capacity-fill {
+  border-radius: inherit;
+  background-image: linear-gradient(180deg, var(--glass-highlight), transparent 65%);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+</style>

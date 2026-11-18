@@ -5,9 +5,12 @@ html.mr-console-theme .console-shell {
   --console-toolbar-height: 64px;
   --console-content-padding: 24px;
   --console-rail-width: 248px;
+  --console-main-inset-left: 0px;
+  --console-main-inset-right: 0px;
   --console-dock-height: 96px;
   --console-dock-clearance: 0px;
   --console-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --console-fixed-actions-gap: calc(var(--console-shell-edge) + var(--console-safe-bottom));
   background: var(--color-bg);
 }
 
@@ -15,6 +18,8 @@ html.mr-console-theme .console-shell--collapsed { --console-rail-width: 76px; }
 
 html.mr-console-theme .console-shell--nav-bottom {
   --console-dock-clearance: calc(var(--console-dock-height) + var(--console-shell-edge) * 2 + var(--console-safe-bottom));
+  /* The Dock clearance already includes the device safe area. */
+  --console-fixed-actions-gap: var(--console-shell-edge);
 }
 
 html.mr-console-theme .console-shell .app-main-column {
@@ -44,6 +49,13 @@ html.mr-console-theme .console-shell .app-main-content {
   width: 100%;
   min-width: 0;
   max-width: none;
+}
+
+/* Fixed page actions follow the same edges and Dock clearance as the toolbar. */
+html.mr-console-theme .console-shell .console-fixed-actions {
+  left: calc(var(--console-main-inset-left) + var(--console-shell-edge));
+  right: calc(var(--console-main-inset-right) + var(--console-shell-edge));
+  bottom: calc(var(--console-dock-clearance) + var(--console-fixed-actions-gap));
 }
 
 html.mr-console-theme .console-shell :is(.app-main-content--workspace, .app-main-content--full-bleed) {
@@ -215,7 +227,7 @@ html.mr-console-theme .console-sidebar .sidebar-link-active::after {
 }
 
 html.mr-console-theme .console-sidebar .console-nav-break {
-  margin-top: 17px;
+  margin-top: 0;
 }
 
 html.mr-console-theme .console-sidebar .console-sidebar-children {
@@ -386,6 +398,7 @@ html.mr-console-theme .console-toolbar .app-balance-details {
 }
 
 html.mr-console-theme .console-toolbar .console-user-menu {
+  max-height: calc(100vh - 96px);
   max-height: calc(100dvh - 96px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -424,15 +437,20 @@ html.mr-console-theme .console-shell :is(.sidebar-link, .sidebar-logo, .sidebar-
 }
 
 @media (min-width: 1024px) {
+  html.mr-console-theme .console-shell {
+    --console-main-inset-left: calc(var(--console-rail-width) + var(--console-shell-edge));
+  }
+  html.mr-console-theme .console-shell--nav-right {
+    --console-main-inset-left: 0px;
+    --console-main-inset-right: calc(var(--console-rail-width) + var(--console-shell-edge));
+  }
+  html.mr-console-theme .console-shell--nav-bottom {
+    --console-main-inset-left: 0px;
+  }
   html.mr-console-theme .console-shell .app-main-column {
-    margin-left: calc(var(--console-rail-width) + var(--console-shell-edge));
-    margin-right: 0;
+    margin-left: var(--console-main-inset-left);
+    margin-right: var(--console-main-inset-right);
   }
-  html.mr-console-theme .console-shell--nav-right .app-main-column {
-    margin-left: 0;
-    margin-right: calc(var(--console-rail-width) + var(--console-shell-edge));
-  }
-  html.mr-console-theme .console-shell--nav-bottom .app-main-column { margin-inline: 0; }
   html.mr-console-theme .console-shell .table-page-layout {
     height: calc(100vh - var(--console-toolbar-height) - var(--console-shell-edge) - var(--console-content-padding) * 2 - var(--console-dock-clearance));
     height: calc(100dvh - var(--console-toolbar-height) - var(--console-shell-edge) - var(--console-content-padding) * 2 - var(--console-dock-clearance));

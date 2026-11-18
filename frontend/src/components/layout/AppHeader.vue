@@ -340,7 +340,7 @@ const userTriggerRef = ref<HTMLButtonElement | null>(null)
 const userMenuRef = ref<HTMLElement | { $el: HTMLElement } | null>(null)
 const balanceRef = ref<HTMLElement | null>(null)
 const balanceOpen = ref(false)
-const consoleTheme = computed(() => isConsoleThemeRoute(route, authStore.isAuthenticated))
+const consoleTheme = computed(() => isConsoleThemeRoute(route))
 const isDark = useThemeMode()
 const prefersReducedMotion = usePrefersReducedMotion()
 

@@ -8,6 +8,7 @@ import type { ChartState } from '../types'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { useChartThemeColors } from '@/utils/chartColors'
+import { useGlassChart } from '@/composables/useGlassChart'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -23,6 +24,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const chartTheme = useChartThemeColors()
+const { glassPlugins, activeIndex, setActiveIndex } = useGlassChart({ realtime: true })
 const colors = computed(() => ({
   blue: chartTheme.value.info,
   red: chartTheme.value.danger,
@@ -90,6 +92,7 @@ const chartData = computed(() => {
         backgroundColor: categories.value.map((c) => c.color),
         borderColor: chartTheme.value.surface,
         borderWidth: 2,
+        hoverOffset: 5,
         spacing: 1
       }
     ]
@@ -116,7 +119,7 @@ const options = computed(() => ({
   <div class="flex h-full flex-col rounded-2xl bg-[var(--color-surface)] p-6 shadow-sm ring-1 ring-[var(--color-border-subtle)]">
     <div class="mb-4 flex items-center justify-between">
       <h3 class="flex items-center gap-2 text-sm font-bold text-[var(--color-text-primary)]">
-        <svg class="h-4 w-4 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg class="h-4 w-4 text-[var(--color-danger)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -141,17 +144,28 @@ const options = computed(() => ({
     <div class="relative min-h-0 flex-1">
       <div v-if="state === 'ready' && chartData" class="flex h-full flex-col">
         <div class="flex-1">
-          <Doughnut :data="chartData" :options="{ ...options, cutout: '65%' }" />
+          <Doughnut :data="chartData" :options="{ ...options, cutout: '65%' }" :plugins="glassPlugins" />
         </div>
         <div class="mt-4 flex flex-col items-center gap-2">
           <div v-if="topReason" class="text-xs font-bold text-[var(--color-text-primary)]">
             {{ t('admin.ops.top') }}: <span :style="{ color: topReason.color }">{{ topReason.label }}</span>
           </div>
           <div class="flex flex-wrap justify-center gap-3">
-            <div v-for="item in categories" :key="item.label" class="flex items-center gap-1.5 text-xs">
+            <button
+              v-for="(item, index) in categories"
+              :key="item.label"
+              type="button"
+              class="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-[color,background-color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] motion-reduce:transition-none"
+              :class="activeIndex === index ? 'bg-[var(--color-surface-soft)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)]'"
+              @mouseenter="setActiveIndex(index)"
+              @mouseleave="setActiveIndex(null)"
+              @focus="setActiveIndex(index)"
+              @blur="setActiveIndex(null)"
+              @click="setActiveIndex(index)"
+            >
               <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: item.color }"></span>
-              <span class="text-[var(--color-text-secondary)]">{{ item.label }} {{ item.count }}</span>
-            </div>
+              <span>{{ item.label }} {{ item.count }}</span>
+            </button>
           </div>
         </div>
       </div>

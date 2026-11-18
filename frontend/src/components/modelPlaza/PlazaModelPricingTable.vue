@@ -1,15 +1,23 @@
 <template>
-  <div class="plaza-pricing-table overflow-x-auto" :style="accentStyle">
-    <table class="w-full min-w-[1000px] table-auto border-collapse text-sm tabular-nums">
+  <div class="plaza-pricing-block">
+    <PlazaDiscountBadge v-if="headlineOffer" :offer="headlineOffer" />
+  <div
+    ref="pricingRegion"
+    class="plaza-pricing-table"
+    role="region"
+    :aria-label="`${t('modelPlaza.table.paidPrice')} / ${t('modelPlaza.table.officialPrice')}`"
+    tabindex="0"
+  >
+    <table class="w-full table-fixed border-collapse text-sm tabular-nums">
       <colgroup>
-        <col class="w-[25%]" />
-        <col class="w-[11%]" />
-        <col class="w-[9%]" />
-        <col class="w-[14%]" />
-        <col class="w-[11%]" />
-        <col class="w-[8%]" />
-        <col class="w-[14%]" />
-        <col class="w-[8%]" />
+        <col class="pz-col-model" />
+        <col class="pz-col-input" />
+        <col class="pz-col-output" />
+        <col class="pz-col-cache" />
+        <col class="pz-col-input" />
+        <col class="pz-col-output" />
+        <col class="pz-col-cache" />
+        <col class="pz-col-rate" />
       </colgroup>
       <thead>
         <tr
@@ -17,11 +25,12 @@
         >
           <th
             rowspan="2"
-            class="border-r border-gray-100 py-2.5 pl-5 pr-4 text-left align-middle dark:border-dark-700/60"
+            scope="col"
+            class="pz-model-cell border-r border-gray-100 py-2.5 pl-5 pr-4 text-left align-middle dark:border-dark-700/60"
           >
             {{ t('modelPlaza.table.model') }}
           </th>
-          <th colspan="3" class="pz-bg pt-2 text-center">
+          <th scope="colgroup" colspan="3" class="pz-bg pt-2 text-center">
             <div class="pz-title border-b pb-2 font-semibold">
               {{ t('modelPlaza.table.paidPrice') }}
               <span class="pz-unit ml-1 normal-case font-normal">{{ t('modelPlaza.table.unitPerMillion') }}</span>
@@ -29,7 +38,8 @@
           </th>
           <th
             colspan="3"
-            class="border-l border-gray-100 pt-2 text-center dark:border-dark-700/60"
+            scope="colgroup"
+            class="pz-official-heading border-l border-gray-100 pt-2 text-center dark:border-dark-700/60"
           >
             <div class="border-b border-gray-200 pb-2 text-gray-400 dark:border-dark-600 dark:text-dark-500">
               {{ t('modelPlaza.table.officialPrice') }}
@@ -38,7 +48,8 @@
           </th>
           <th
             rowspan="2"
-            class="border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle dark:border-dark-700/60"
+            scope="col"
+            class="pz-rate-cell border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle dark:border-dark-700/60"
           >
             {{ t('modelPlaza.table.rate') }}
           </th>
@@ -46,26 +57,31 @@
         <tr
           class="border-b border-gray-200 text-left text-[11px] font-medium uppercase leading-4 tracking-wide text-gray-400 dark:border-dark-700 dark:text-dark-500"
         >
-          <th class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.input') }}</th>
-          <th class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.output') }}</th>
-          <th class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.cache') }}</th>
-          <th class="border-l border-gray-100 px-3 py-2 font-medium dark:border-dark-700/60">
+          <th scope="col" class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.input') }}</th>
+          <th scope="col" class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.output') }}</th>
+          <th scope="col" class="pz-bg px-3 py-2 font-medium">{{ t('modelPlaza.table.cache') }}</th>
+          <th scope="col" class="border-l border-gray-100 px-3 py-2 font-medium dark:border-dark-700/60">
             {{ t('modelPlaza.table.input') }}
           </th>
-          <th class="px-3 py-2 font-medium">{{ t('modelPlaza.table.output') }}</th>
-          <th class="px-3 py-2 font-medium">{{ t('modelPlaza.table.cache') }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t('modelPlaza.table.output') }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t('modelPlaza.table.cache') }}</th>
         </tr>
       </thead>
       <tbody>
         <tr
-          v-for="{ model: m, period, key } in rows"
+          v-for="{ model: m, period, key, offer } in rows"
           :key="key"
+          :class="{
+            'pz-offer-row': offer,
+            'pz-extended-cache-row': tokenIntervals(m).some(iv => iv.cache_write_1h_price != null || iv.cache_write_12h_price != null)
+              || officialIntervals(m).some(iv => iv.cache_write_1h_price != null || iv.cache_write_12h_price != null)
+          }"
           class="border-b border-gray-100 transition-colors last:border-b-0 hover:bg-gray-50/70 dark:border-dark-800 dark:hover:bg-dark-800/50"
         >
           <!-- 模型名 + 非 token 计费模式徽章;分时时段行额外标注时段 -->
-          <td class="border-r border-gray-100 py-2.5 pl-5 pr-4 align-middle dark:border-dark-700/60">
+          <td class="pz-model-cell border-r border-gray-100 py-2.5 pl-5 pr-4 align-middle dark:border-dark-700/60">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="font-medium text-gray-900 dark:text-white">{{ m.name }}</span>
+              <span class="pz-model-name font-medium text-gray-900 dark:text-white">{{ m.name }}</span>
               <!-- 时段徽章紧跟模型名,其余徽章排在后面,空间不足时先换行的是它们 -->
               <span
                 v-if="period"
@@ -109,6 +125,7 @@
                 {{ t('modelPlaza.table.reasoningMultiplierBadge', { effort, multiplier }) }}
               </span>
             </div>
+            <PlazaDiscountBadge v-if="offer" :offer="offer" compact />
           </td>
 
           <!-- token 计费:输入 / 输出 / 缓存(写/读),有阶梯时每档一行;档位标签只放输入列,其余列按行对齐 -->
@@ -118,10 +135,10 @@
                 <div
                   v-for="(iv, idx) in tokenIntervals(m)"
                   :key="idx"
-                  class="whitespace-nowrap text-xs leading-5"
+                  class="pz-tier-row pz-tier-price text-xs leading-5"
                 >
-                  <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500" :title="tierHint(m)">{{ tierLabel(iv) }}</span>
-                  {{ paidPerMillion(iv.input_price, period) }}
+                  <span class="pz-tier-label font-sans font-normal text-gray-400 dark:text-dark-500" :title="tierHint(m)">{{ tierLabel(iv) }}</span>{{ ' ' }}
+                  <span class="pz-price-value">{{ paidPerMillion(iv.input_price, period) }}</span>
                 </div>
               </template>
               <template v-else>{{ paidPerMillion(m.pricing?.input_price, period) }}</template>
@@ -131,56 +148,58 @@
                 <div
                   v-for="(iv, idx) in tokenIntervals(m)"
                   :key="idx"
-                  class="whitespace-nowrap text-xs leading-5"
+                  class="pz-tier-row pz-tier-price text-xs leading-5"
                   :title="tierHint(m)"
                 >
-                  {{ paidPerMillion(iv.output_price, period) }}
+                  <span class="pz-price-value">{{ paidPerMillion(iv.output_price, period) }}</span>
                 </div>
               </template>
               <template v-else>{{ paidPerMillion(m.pricing?.output_price, period) }}</template>
             </td>
-            <td class="pz-cell px-3 py-2.5 align-middle">
+            <td class="pz-cell pz-cache-cell px-3 py-2.5 align-middle">
               <template v-if="hasTierCachePricing(tokenIntervals(m))">
                 <div
                   v-for="(iv, idx) in tokenIntervals(m)"
                   :key="idx"
-                  class="whitespace-nowrap font-mono text-xs leading-5 text-gray-800 dark:text-gray-200"
+                  class="pz-tier-row pz-cache-stack font-mono text-xs leading-5 text-gray-800 dark:text-gray-200"
                   :title="tierHint(m)"
                 >
                   <template v-if="iv.cache_write_price != null || iv.cache_write_1h_price != null || iv.cache_write_12h_price != null || iv.cache_read_price != null">
-                    <span class="font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheWriteShort') }}</span>
-                    {{ paidPerMillion(iv.cache_write_price, period) }}
-                    <template v-if="iv.cache_write_1h_price != null"
-                      ><span class="font-sans font-normal text-gray-400 dark:text-dark-500"> (1h </span>{{ paidPerMillion(iv.cache_write_1h_price, period)
-                      }}<span class="font-sans font-normal text-gray-400 dark:text-dark-500">)</span></template
-                    ><template v-if="iv.cache_write_12h_price != null"
-                      ><span class="font-sans font-normal text-gray-400 dark:text-dark-500"> (12h </span>{{ paidPerMillion(iv.cache_write_12h_price, period)
-                      }}<span class="font-sans font-normal text-gray-400 dark:text-dark-500">)</span></template
-                    >
-                    <span class="ml-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheReadShort') }}</span>
-                    {{ paidPerMillion(iv.cache_read_price, period) }}
+                    <span class="pz-cache-item">
+                      <span class="pz-cache-label font-sans font-normal">{{ t('modelPlaza.table.cacheWriteShort') }}</span>
+                      <span class="pz-price-value">{{ paidPerMillion(iv.cache_write_price, period) }}</span>
+                    </span>
+                    <span v-if="iv.cache_write_1h_price != null" class="pz-cache-item pz-cache-duration">
+                      <span class="pz-cache-label font-sans font-normal">(1h</span>{{ ' ' }}<span class="pz-price-value">{{ paidPerMillion(iv.cache_write_1h_price, period) }})</span>
+                    </span>
+                    <span v-if="iv.cache_write_12h_price != null" class="pz-cache-item pz-cache-duration">
+                      <span class="pz-cache-label font-sans font-normal">(12h</span>{{ ' ' }}<span class="pz-price-value">{{ paidPerMillion(iv.cache_write_12h_price, period) }})</span>
+                    </span>
+                    <span class="pz-cache-item">
+                      <span class="pz-cache-label font-sans font-normal">{{ t('modelPlaza.table.cacheReadShort') }}</span>
+                      <span class="pz-price-value">{{ paidPerMillion(iv.cache_read_price, period) }}</span>
+                    </span>
                   </template>
                   <span v-else class="text-gray-400 dark:text-dark-500">-</span>
                 </div>
               </template>
               <div
                 v-else-if="hasCachePricing(m)"
-                class="space-y-0.5 font-mono text-xs text-gray-800 dark:text-gray-200"
+                class="pz-cache-stack font-mono text-xs text-gray-800 dark:text-gray-200"
               >
-                <div>
-                  <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheWrite') }}</span>
-                  {{ paidPerMillion(m.pricing?.cache_write_price, period)
-                  }}<template v-if="m.pricing?.cache_write_1h_price != null"
-                    ><span class="font-sans font-normal text-gray-400 dark:text-dark-500"> (1h </span>{{ paidPerMillion(m.pricing.cache_write_1h_price, period)
-                    }}<span class="font-sans font-normal text-gray-400 dark:text-dark-500">)</span></template
-                  ><template v-if="m.pricing?.cache_write_12h_price != null"
-                    ><span class="font-sans font-normal text-gray-400 dark:text-dark-500"> (12h </span>{{ paidPerMillion(m.pricing.cache_write_12h_price, period)
-                    }}<span class="font-sans font-normal text-gray-400 dark:text-dark-500">)</span></template
-                  >
+                <div class="pz-cache-item">
+                  <span class="pz-cache-label font-sans font-normal">{{ t('modelPlaza.table.cacheWrite') }}</span>
+                  <span class="pz-price-value">{{ paidPerMillion(m.pricing?.cache_write_price, period) }}</span>
                 </div>
-                <div>
-                  <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheRead') }}</span>
-                  {{ paidPerMillion(m.pricing?.cache_read_price, period) }}
+                <div v-if="m.pricing?.cache_write_1h_price != null" class="pz-cache-item pz-cache-duration">
+                  <span class="pz-cache-label font-sans font-normal">(1h</span>{{ ' ' }}<span class="pz-price-value">{{ paidPerMillion(m.pricing.cache_write_1h_price, period) }})</span>
+                </div>
+                <div v-if="m.pricing?.cache_write_12h_price != null" class="pz-cache-item pz-cache-duration">
+                  <span class="pz-cache-label font-sans font-normal">(12h</span>{{ ' ' }}<span class="pz-price-value">{{ paidPerMillion(m.pricing.cache_write_12h_price, period) }})</span>
+                </div>
+                <div class="pz-cache-item">
+                  <span class="pz-cache-label font-sans font-normal">{{ t('modelPlaza.table.cacheRead') }}</span>
+                  <span class="pz-price-value">{{ paidPerMillion(m.pricing?.cache_read_price, period) }}</span>
                 </div>
               </div>
               <span v-else class="text-gray-400 dark:text-dark-500">-</span>
@@ -216,75 +235,77 @@
 
           <!-- 官方价格(参考价,不乘倍率;官方有阶梯时每档一行) -->
           <td
-            class="border-l border-gray-100 px-3 py-2.5 align-middle font-mono text-xs text-gray-500 dark:border-dark-700/60 dark:text-dark-400"
+            class="pz-official-cell border-l border-gray-100 px-3 py-2.5 align-middle font-mono text-xs text-gray-500 dark:border-dark-700/60 dark:text-dark-400"
           >
             <template v-if="officialIntervals(m).length">
               <div
                 v-for="(iv, idx) in officialIntervals(m)"
                 :key="idx"
-                class="whitespace-nowrap leading-5"
+                class="pz-tier-row pz-tier-price leading-5"
               >
-                <span class="mr-1 font-sans text-gray-400 dark:text-dark-500" :title="t('modelPlaza.table.tierHint')">{{ tierLabel(iv) }}</span>
-                {{ official(iv.input_price) }}
+                <span class="pz-tier-label font-sans text-gray-400 dark:text-dark-500" :title="t('modelPlaza.table.tierHint')">{{ tierLabel(iv) }}</span>{{ ' ' }}
+                <span class="pz-price-value">{{ official(iv.input_price) }}</span>
               </div>
             </template>
             <template v-else>{{ official(m.official_pricing?.input_price) }}</template>
           </td>
-          <td class="px-3 py-2.5 align-middle font-mono text-xs text-gray-500 dark:text-dark-400">
+          <td class="pz-official-cell px-3 py-2.5 align-middle font-mono text-xs text-gray-500 dark:text-dark-400">
             <template v-if="officialIntervals(m).length">
               <div
                 v-for="(iv, idx) in officialIntervals(m)"
                 :key="idx"
-                class="whitespace-nowrap leading-5"
+                class="pz-tier-row pz-tier-price leading-5"
                 :title="t('modelPlaza.table.tierHint')"
               >
-                {{ official(iv.output_price) }}
+                <span class="pz-price-value">{{ official(iv.output_price) }}</span>
               </div>
             </template>
             <template v-else>{{ official(m.official_pricing?.output_price) }}</template>
           </td>
-          <td class="px-3 py-2.5 align-middle">
+          <td class="pz-official-cell pz-cache-cell px-3 py-2.5 align-middle">
             <template v-if="hasTierCachePricing(officialIntervals(m))">
               <div
                 v-for="(iv, idx) in officialIntervals(m)"
                 :key="idx"
-                class="whitespace-nowrap font-mono text-xs leading-5 text-gray-500 dark:text-dark-400"
+                class="pz-tier-row pz-cache-stack font-mono text-xs leading-5 text-gray-500 dark:text-dark-400"
                 :title="t('modelPlaza.table.tierHint')"
               >
                 <template v-if="iv.cache_write_price != null || iv.cache_write_1h_price != null || iv.cache_write_12h_price != null || iv.cache_read_price != null">
-                  <span class="font-sans text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheWriteShort') }}</span>
-                  {{ official(iv.cache_write_price) }}
-                  <template v-if="iv.cache_write_1h_price != null"
-                    ><span class="font-sans text-gray-400 dark:text-dark-500"> (1h </span>{{ official(iv.cache_write_1h_price)
-                    }}<span class="font-sans text-gray-400 dark:text-dark-500">)</span></template
-                  ><template v-if="iv.cache_write_12h_price != null"
-                    ><span class="font-sans text-gray-400 dark:text-dark-500"> (12h </span>{{ official(iv.cache_write_12h_price)
-                    }}<span class="font-sans text-gray-400 dark:text-dark-500">)</span></template
-                  >
-                  <span class="ml-1 font-sans text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheReadShort') }}</span>
-                  {{ official(iv.cache_read_price) }}
+                  <span class="pz-cache-item">
+                    <span class="pz-cache-label font-sans">{{ t('modelPlaza.table.cacheWriteShort') }}</span>
+                    <span class="pz-price-value">{{ official(iv.cache_write_price) }}</span>
+                  </span>
+                  <span v-if="iv.cache_write_1h_price != null" class="pz-cache-item pz-cache-duration">
+                    <span class="pz-cache-label font-sans">(1h</span>{{ ' ' }}<span class="pz-price-value">{{ official(iv.cache_write_1h_price) }})</span>
+                  </span>
+                  <span v-if="iv.cache_write_12h_price != null" class="pz-cache-item pz-cache-duration">
+                    <span class="pz-cache-label font-sans">(12h</span>{{ ' ' }}<span class="pz-price-value">{{ official(iv.cache_write_12h_price) }})</span>
+                  </span>
+                  <span class="pz-cache-item">
+                    <span class="pz-cache-label font-sans">{{ t('modelPlaza.table.cacheReadShort') }}</span>
+                    <span class="pz-price-value">{{ official(iv.cache_read_price) }}</span>
+                  </span>
                 </template>
                 <span v-else class="text-gray-400 dark:text-dark-500">-</span>
               </div>
             </template>
             <div
               v-else-if="m.official_pricing && hasOfficialCache(m.official_pricing)"
-              class="space-y-0.5 font-mono text-xs text-gray-500 dark:text-dark-400"
+              class="pz-cache-stack font-mono text-xs text-gray-500 dark:text-dark-400"
             >
-              <div>
-                <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheWrite') }}</span>
-                {{ official(m.official_pricing.cache_write_price)
-                }}<template v-if="m.official_pricing.cache_write_1h_price != null"
-                  ><span class="font-sans text-gray-400 dark:text-dark-500"> (1h </span>{{ official(m.official_pricing.cache_write_1h_price)
-                  }}<span class="font-sans text-gray-400 dark:text-dark-500">)</span></template
-                ><template v-if="m.official_pricing.cache_write_12h_price != null"
-                  ><span class="font-sans text-gray-400 dark:text-dark-500"> (12h </span>{{ official(m.official_pricing.cache_write_12h_price)
-                  }}<span class="font-sans text-gray-400 dark:text-dark-500">)</span></template
-                >
+              <div class="pz-cache-item">
+                <span class="pz-cache-label font-sans font-normal">{{ t('modelPlaza.table.cacheWrite') }}</span>
+                <span class="pz-price-value">{{ official(m.official_pricing.cache_write_price) }}</span>
               </div>
-              <div>
-                <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheRead') }}</span>
-                {{ official(m.official_pricing.cache_read_price) }}
+              <div v-if="m.official_pricing.cache_write_1h_price != null" class="pz-cache-item pz-cache-duration">
+                <span class="pz-cache-label font-sans font-normal">(1h</span>{{ ' ' }}<span class="pz-price-value">{{ official(m.official_pricing.cache_write_1h_price) }})</span>
+              </div>
+              <div v-if="m.official_pricing.cache_write_12h_price != null" class="pz-cache-item pz-cache-duration">
+                <span class="pz-cache-label font-sans font-normal">(12h</span>{{ ' ' }}<span class="pz-price-value">{{ official(m.official_pricing.cache_write_12h_price) }})</span>
+              </div>
+              <div class="pz-cache-item">
+                <span class="pz-cache-label font-sans font-normal">{{ t('modelPlaza.table.cacheRead') }}</span>
+                <span class="pz-price-value">{{ official(m.official_pricing.cache_read_price) }}</span>
               </div>
             </div>
             <span v-else class="text-gray-400 dark:text-dark-500">-</span>
@@ -292,7 +313,7 @@
 
           <!-- 折扣倍率(分时时段行展示 生效倍率×时段倍率;生图独立倍率行展示独立倍率;专属倍率划线展示原倍率) -->
           <td
-            class="border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle font-mono text-xs dark:border-dark-700/60"
+            class="pz-rate-cell border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle font-mono text-xs dark:border-dark-700/60"
           >
             <span
               v-if="period"
@@ -315,13 +336,16 @@
       </tbody>
     </table>
   </div>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
-import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
+import { platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
+import { getModelPlazaDiscount } from '@/utils/modelPlazaDiscount'
+import PlazaDiscountBadge from './PlazaDiscountBadge.vue'
 import {
   BILLING_MODE_TOKEN,
   BILLING_MODE_IMAGE,
@@ -344,7 +368,7 @@ function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
 
 const props = defineProps<{
   models: PlazaModel[]
-  /** 分组平台;实付分区底色随平台着色,未知平台回退品牌青。 */
+  /** 分组平台；跨平台模型额外展示平台标识。 */
   platform?: string
   /** 分组默认倍率。 */
   rateMultiplier: number
@@ -366,9 +390,6 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-
-/** 实付分区只从平台拿一个主色,浅底/标题/下划线全部由 scoped CSS 用 color-mix 派生。 */
-const accentStyle = computed(() => ({ '--plaza-accent': platformAccentColor(props.platform ?? '') }))
 
 const PER_MILLION = 1_000_000
 
@@ -415,19 +436,38 @@ interface PlazaRow {
   model: PlazaModel
   period: PlazaTimePricingPeriod | null
   key: string
+  offer: ReturnType<typeof getModelPlazaDiscount>
 }
 
 const rows = computed<PlazaRow[]>(() =>
   sortedModels.value.flatMap((m) => {
-    const base: PlazaRow = { model: m, period: null, key: `${m.platform}:${m.name}` }
+    const base: PlazaRow = {
+      model: m, period: null, key: `${m.platform}:${m.name}`,
+      offer: getModelPlazaDiscount(m, effectiveRate.value)
+    }
     const periodRows = timePeriods(m).map<PlazaRow>((p, idx) => ({
       model: m,
       period: p,
-      key: `${m.platform}:${m.name}:${idx}`
+      key: `${m.platform}:${m.name}:${idx}`,
+      offer: getModelPlazaDiscount(m, periodRate(p))
     }))
     return [base, ...periodRows]
   })
 )
+
+// Headline offers use standard rows only; time-window prices stay on their named row.
+const headlineOffer = computed(() => {
+  const standardRows = rows.value.filter(row => !row.period)
+  const offers = standardRows.flatMap(row => row.offer ? [row.offer] : [])
+  if (!offers.length) return null
+  const best = offers.reduce((a, b) => a.ratio < b.ratio ? a : b)
+  return {
+    ratio: best.ratio,
+    isStartingAt: offers.length < standardRows.length || offers.some(offer =>
+      offer.isStartingAt || Math.abs(offer.ratio - best.ratio) > 1e-9
+    )
+  }
+})
 
 /** 时段行的生效倍率 = 生效倍率 × 时段倍率(去掉浮点噪声)。 */
 function periodRate(period: PlazaTimePricingPeriod): number {
@@ -568,43 +608,384 @@ function formatTokenCount(n: number): string {
 function trimZero(n: number): string {
   return String(Math.round(n * 100) / 100)
 }
+
+// Browser minimum-font settings can enlarge rendered text without scaling em lengths.
+// Keep each model's tiers aligned using their rendered content, without changing prices.
+const pricingRegion = ref<HTMLElement | null>(null)
+let tierResizeObserver: ResizeObserver | null = null
+let tierAnimationFrame: number | null = null
+let tierAlignmentDisposed = false
+
+function alignTierRows(): void {
+  tierAnimationFrame = null
+  const region = pricingRegion.value
+  if (!region || tierAlignmentDisposed) return
+
+  const measurements: { row: HTMLElement; height: number }[] = []
+  for (const row of region.querySelectorAll<HTMLElement>('tbody tr')) {
+    const tiers = row.querySelectorAll<HTMLElement>('.pz-tier-row')
+    if (!tiers.length) continue
+
+    let height = 0
+    for (const tier of tiers) {
+      const style = getComputedStyle(tier)
+      const children = Array.from(tier.children)
+      const contentHeight = children.reduce((total, child) => total + child.getBoundingClientRect().height, 0)
+      const spacing = Math.max(0, children.length - 1) * (parseFloat(style.rowGap) || 0)
+      const edges = [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]
+        .reduce((total, value) => total + (parseFloat(value) || 0), 0)
+      height = Math.max(height, Math.ceil(contentHeight + spacing + edges))
+    }
+    measurements.push({ row, height })
+  }
+
+  // Finish all layout reads before updating the shared tier size for each model.
+  for (const { row, height } of measurements) {
+    const value = `${height}px`
+    if (row.style.getPropertyValue('--pz-tier-measured-size') !== value) {
+      row.style.setProperty('--pz-tier-measured-size', value)
+    }
+  }
+}
+
+function scheduleTierAlignment(): void {
+  if (tierAlignmentDisposed || tierAnimationFrame != null) return
+  tierAnimationFrame = window.requestAnimationFrame(alignTierRows)
+}
+
+function observeTierContent(): void {
+  tierResizeObserver?.disconnect()
+  const region = pricingRegion.value
+  if (!region || tierAlignmentDisposed) return
+
+  const content = region.querySelectorAll<HTMLElement>('.pz-tier-row > *')
+  if (!content.length) return
+  tierResizeObserver?.observe(region)
+  for (const element of content) tierResizeObserver?.observe(element)
+  scheduleTierAlignment()
+}
+
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined') tierResizeObserver = new ResizeObserver(scheduleTierAlignment)
+  observeTierContent()
+  window.addEventListener('resize', scheduleTierAlignment, { passive: true })
+  void document.fonts?.ready.then(scheduleTierAlignment)
+})
+
+onUpdated(observeTierContent)
+
+onBeforeUnmount(() => {
+  tierAlignmentDisposed = true
+  tierResizeObserver?.disconnect()
+  if (tierAnimationFrame != null) window.cancelAnimationFrame(tierAnimationFrame)
+  window.removeEventListener('resize', scheduleTierAlignment)
+})
 </script>
 
 <style scoped>
-/* 实付分区配色统一从 --plaza-accent(平台主色)派生,新增平台无需扩展样式 */
+.plaza-pricing-block {
+  min-width: 0;
+}
+
 .plaza-pricing-table {
-  --pz-title: color-mix(in srgb, var(--plaza-accent) 88%, black);
-  --pz-bg: color-mix(in srgb, var(--plaza-accent) 7%, transparent);
-  --pz-bg-hover: color-mix(in srgb, var(--plaza-accent) 13%, transparent);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-gutter: auto;
+  color: var(--color-text-primary);
+  background: var(--color-surface);
 }
 
-.dark .plaza-pricing-table {
-  --pz-title: color-mix(in srgb, var(--plaza-accent) 70%, white);
-  --pz-bg: color-mix(in srgb, var(--plaza-accent) 6%, transparent);
-  --pz-bg-hover: color-mix(in srgb, var(--plaza-accent) 10%, transparent);
+.plaza-pricing-table:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
-.pz-bg,
-.pz-cell {
-  background-color: var(--pz-bg);
+.plaza-pricing-table table {
+  min-width: 1240px;
+  line-height: 1.6;
 }
 
-.pz-cell {
-  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+.pz-col-model {
+  width: 20%;
 }
 
-tbody tr:hover .pz-cell {
-  background-color: var(--pz-bg-hover);
+.pz-col-input {
+  width: 12%;
+}
+
+.pz-col-output,
+.pz-col-rate {
+  width: 8%;
+}
+
+.pz-col-cache {
+  width: 16%;
+}
+
+.plaza-pricing-table thead {
+  background: var(--color-surface-soft);
+}
+
+.plaza-pricing-table th {
+  color: var(--color-text-secondary);
+  padding-top: 12px;
+  padding-bottom: 12px;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.plaza-pricing-table :is(th, td, tr, .border-b) {
+  border-color: var(--color-border-subtle);
+}
+
+.plaza-pricing-table td {
+  padding-top: 16px;
+  padding-bottom: 16px;
+  background: var(--color-surface);
+  font-size: 13px;
+  transition: background-color 150ms var(--ease-standard);
+}
+
+.plaza-pricing-table tbody tr {
+  --pz-tier-row-size: calc(3.5em + 20px);
+}
+
+.plaza-pricing-table .pz-extended-cache-row {
+  --pz-tier-row-size: calc(7em + 20px);
+}
+
+.plaza-pricing-table tbody tr:hover td {
+  background: var(--color-surface-soft);
+}
+
+.plaza-pricing-table :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-gray-700, .text-gray-800) {
+  color: var(--color-text-secondary);
+}
+
+.plaza-pricing-table :is(.text-gray-900, .text-gray-50, .text-white) {
+  color: var(--color-text-primary);
+}
+
+.plaza-pricing-table :is(.text-xs, .leading-5) {
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.plaza-pricing-table .pz-model-cell {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+.pz-model-cell > div {
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pz-model-name {
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.plaza-pricing-table .pz-model-cell .bg-gray-100 {
+  background: var(--color-surface-soft);
+}
+
+.plaza-pricing-table .pz-model-cell :is(span[class*='text-[10px]']) {
+  font-size: 12px;
+}
+
+.plaza-pricing-table td.pz-cell {
+  color: var(--color-text-primary);
+}
+
+.plaza-pricing-table .pz-bg,
+.plaza-pricing-table .pz-offer-row td.pz-cell {
+  background: var(--color-primary-soft);
+}
+
+.plaza-pricing-table .pz-offer-row:hover td.pz-cell {
+  background: var(--color-accent-soft);
+}
+
+.plaza-pricing-table .pz-offer-row td.pz-cell.font-semibold {
+  color: var(--color-primary-hover);
+  font-size: 14px;
+}
+
+.plaza-pricing-table .pz-offer-row td.pz-cell :is(.text-xs, .leading-5) {
+  font-size: 13px;
+}
+
+.plaza-pricing-table tbody td:last-child {
+  white-space: nowrap;
+}
+
+.plaza-pricing-table .pz-tier-row {
+  /* Share a font-relative track across price columns, including enlarged browser fonts. */
+  min-height: max(var(--pz-tier-row-size), var(--pz-tier-measured-size, 0px));
+  box-sizing: border-box;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 13px;
+}
+
+.plaza-pricing-table .pz-tier-row + .pz-tier-row {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.pz-tier-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+}
+
+.pz-tier-label {
+  max-width: 100%;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pz-price-value {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pz-cache-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pz-cache-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.pz-cache-item .pz-price-value {
+  text-align: right;
+}
+
+.pz-cache-label {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pz-cache-duration {
+  justify-content: flex-start;
+  gap: 6px;
+  font-weight: 400;
+}
+
+.plaza-pricing-table .pz-official-cell {
+  color: var(--color-text-secondary);
+}
+
+.plaza-pricing-table .pz-rate-cell {
+  padding-right: 20px;
+}
+
+.pz-rate-cell .line-through {
+  display: block;
+  margin-right: 0;
+  color: var(--color-text-muted);
 }
 
 .pz-title {
-  /* color-mix 不可用的老浏览器回退为平台原色 */
-  color: var(--plaza-accent);
-  color: var(--pz-title);
-  border-color: color-mix(in srgb, var(--pz-title) 30%, transparent);
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
+  font-size: 13px;
+}
+
+.pz-official-heading > div {
+  color: var(--color-text-secondary);
+  font-weight: 600;
 }
 
 .pz-unit {
-  color: color-mix(in srgb, var(--pz-title) 62%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+@media (max-width: 639px) {
+  .plaza-pricing-table table {
+    width: 1240px;
+  }
+
+  .plaza-pricing-table .pz-col-model {
+    width: 176px;
+  }
+
+  .plaza-pricing-table .pz-col-input {
+    width: 160px;
+  }
+
+  .plaza-pricing-table .pz-col-output {
+    width: 112px;
+  }
+
+  .plaza-pricing-table .pz-col-cache {
+    width: 208px;
+  }
+
+  .plaza-pricing-table .pz-col-rate {
+    width: 104px;
+  }
+
+  .plaza-pricing-table .pz-model-cell {
+    position: sticky;
+    z-index: 1;
+    left: 0;
+    width: 176px;
+    min-width: 176px;
+    max-width: 176px;
+    padding-left: 16px;
+    padding-right: 12px;
+    box-shadow: 1px 0 0 var(--color-border-subtle);
+  }
+
+  .plaza-pricing-table th.pz-model-cell {
+    z-index: 2;
+    background: var(--color-surface-soft);
+  }
+
+  .plaza-pricing-table td.pz-model-cell {
+    background: var(--color-surface);
+  }
+
+  .plaza-pricing-table tbody tr:hover td.pz-model-cell {
+    background: var(--color-surface-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plaza-pricing-table td { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .plaza-pricing-table { background: Canvas; color: CanvasText; }
+  .plaza-pricing-table :is(th, td, tr, .border-b) { border-color: CanvasText; }
+  .plaza-pricing-table .pz-model-cell { box-shadow: none; border-right: 1px solid CanvasText; }
 }
 </style>

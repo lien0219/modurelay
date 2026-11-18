@@ -131,6 +131,7 @@ onMounted(() => {
   display: grid;
   min-height: 100vh;
   min-height: 100dvh;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   padding: 22px clamp(20px, 3vw, 48px) 24px;
   isolation: isolate;
@@ -270,12 +271,13 @@ onMounted(() => {
 .prism-auth-card-lock { flex-shrink: 0; opacity: .7; }
 .prism-auth-form-content { position: relative; min-width: 0; }
 .prism-auth-footer { position: relative; margin-top: 25px; padding-top: 21px; border-top: 1px solid var(--prism-border); color: var(--prism-muted); font-size: 13px; line-height: 1.8; text-align: center; }
-.prism-auth-copyright { position: relative; z-index: 1; margin: 0; color: var(--prism-muted); font-size: 11px; line-height: 1.6; text-align: center; }
+.prism-auth-copyright { position: relative; z-index: 1; min-width: 0; margin: 0; color: var(--prism-muted); font-size: 11px; line-height: 1.6; text-align: center; overflow-wrap: anywhere; }
 :deep(.auth-page), :deep(.auth-form) { min-width: 0; }
 :deep(.auth-page-heading) { max-width: 100%; padding: 0; text-align: left; }
 :deep(.auth-page-heading::before) { display: none; }
 :deep(.auth-page-title) { color: var(--prism-text); font-size: clamp(26px, 2.4vw, 30px); font-weight: 600; line-height: 1.4; letter-spacing: -.035em; text-wrap: balance; }
 :deep(.auth-page-subtitle) { margin-top: 8px; color: var(--prism-body); font-size: 13px; line-height: 1.8; }
+:deep(.auth-page-title), :deep(.auth-page-subtitle) { overflow-wrap: anywhere; }
 :deep(.input-label) { display: block; margin-bottom: 8px; color: var(--prism-body); font-size: 13px; font-weight: 550; }
 :deep(.auth-input-wrap) { position: relative; }
 :deep(.auth-input-wrap .input) {

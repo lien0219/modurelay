@@ -14,6 +14,7 @@ function getTooltipElement(): HTMLDivElement {
 describe('HelpTooltip', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     document.body.innerHTML = ''
   })
 
@@ -163,8 +164,53 @@ describe('HelpTooltip', () => {
     await nextTick()
 
     const tooltip = getTooltipElement()
-    expect(tooltip.style.left).toBe('120px')
-    expect(tooltip.style.top).toBe('calc(192px)')
+    expect(tooltip.style.left).toBe('8px')
+    expect(tooltip.style.top).toBe('192px')
+    wrapper.unmount()
+  })
+
+  it('flips below a top-edge trigger and clamps the panel to the visible right edge', async () => {
+    vi.stubGlobal('visualViewport', { offsetLeft: 50, offsetTop: 100, width: 300, height: 400, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    const wrapper = mount(HelpTooltip, { attachTo: document.body, props: { content: 'edge details' } })
+    const tooltip = getTooltipElement()
+    vi.spyOn(wrapper.get('.group').element, 'getBoundingClientRect').mockReturnValue({ top: 108, bottom: 128, left: 320, right: 340, width: 20, height: 20 } as DOMRect)
+    vi.spyOn(tooltip, 'offsetWidth', 'get').mockReturnValue(256)
+    vi.spyOn(tooltip, 'offsetHeight', 'get').mockReturnValue(100)
+    await wrapper.get('.group').trigger('mouseenter')
+    await nextTick()
+    expect(tooltip.style.left).toBe('86px')
+    expect(tooltip.style.top).toBe('136px')
+    expect(tooltip.classList.contains('help-tooltip-below')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps closed instances free of global viewport listeners and cleans an open instance', async () => {
+    const add = vi.spyOn(window, 'addEventListener')
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const wrapper = mount(HelpTooltip, { attachTo: document.body, props: { content: 'lifecycle details' } })
+    expect(add.mock.calls.filter(call => call[0] === 'scroll' || call[0] === 'resize')).toHaveLength(0)
+    await wrapper.get('.group').trigger('mouseenter')
+    await nextTick()
+    expect(add.mock.calls.filter(call => call[0] === 'scroll' || call[0] === 'resize')).toHaveLength(2)
+    await wrapper.get('.group').trigger('mouseleave')
+    await nextTick()
+    expect(remove.mock.calls.filter(call => call[0] === 'scroll' || call[0] === 'resize')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('reserves padding and borders when long content must scroll inside the panel', async () => {
+    vi.stubGlobal('visualViewport', { offsetLeft: 0, offsetTop: 0, width: 390, height: 300, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    const wrapper = mount(HelpTooltip, { attachTo: document.body, props: { content: 'long details' } })
+    const tooltip = getTooltipElement()
+    tooltip.style.padding = '12px'
+    tooltip.style.border = '1px solid'
+    vi.spyOn(wrapper.get('.group').element, 'getBoundingClientRect').mockReturnValue({ top: 140, bottom: 160, left: 100, right: 120, width: 20, height: 20 } as DOMRect)
+    vi.spyOn(tooltip.querySelector('.help-tooltip-content')!, 'scrollHeight', 'get').mockReturnValue(500)
+    await wrapper.get('.group').trigger('mouseenter')
+    await nextTick()
+    expect(tooltip.style.maxHeight).toBe('124px')
+    expect(tooltip.style.getPropertyValue('--help-tooltip-content-height')).toBe('98px')
+    expect(tooltip.style.top).toBe('8px')
     wrapper.unmount()
   })
 })

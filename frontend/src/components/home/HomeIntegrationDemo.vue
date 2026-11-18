@@ -553,6 +553,7 @@ onBeforeUnmount(() => {
   display: grid;
   min-width: 0;
   min-height: var(--integration-panel-height);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   border: 1px solid var(--integration-edge);
   border-radius: 22px;
@@ -574,7 +575,9 @@ onBeforeUnmount(() => {
 }
 .integration-editor-header {
   display: flex;
+  min-width: 0;
   min-height: 64px;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -584,6 +587,7 @@ onBeforeUnmount(() => {
 .integration-tabs {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
@@ -658,7 +662,7 @@ onBeforeUnmount(() => {
   overscroll-behavior-x: contain;
   color: var(--prism-body);
   font:
-    12px/24px ui-monospace,
+    12px/2 ui-monospace,
     SFMono-Regular,
     Consolas,
     monospace;

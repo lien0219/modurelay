@@ -94,7 +94,8 @@ onUnmounted(() => {
   @apply flex-1 overflow-x-auto overflow-y-auto;
   /* 确保横向滚动条显示在最底部 */
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  /* 无纵向溢出时让表格铺满，避免预留空的滚动条轨道 */
+  scrollbar-gutter: auto;
 }
 
 .table-scroll-container :deep(table) {

@@ -20,40 +20,38 @@ describe('official console theme boundary', () => {
     expect(isConsoleThemeRoute({ path, meta: { requiresAuth: true } })).toBe(false)
   })
 
-  it('matches only the authenticated embedded model plaza layout', () => {
+  it('themes the official catalog and its body-mounted controls in both layouts', () => {
     const route = { path: '/model-plaza', meta: { requiresAuth: false }, query: { embedded: '1' } }
-    expect(isConsoleThemeRoute(route, true)).toBe(true)
-    expect(isConsoleThemeRoute(route, false)).toBe(false)
-    expect(isConsoleThemeRoute({ ...route, query: {} }, true)).toBe(false)
-    expect(isConsoleThemeRoute({ ...route, query: { embedded: ['1'] } }, true)).toBe(false)
-    expect(isConsoleThemeRoute({ ...route, path: '/home' }, true)).toBe(false)
+    expect(isConsoleThemeRoute(route)).toBe(true)
+    expect(isConsoleThemeRoute({ ...route, query: {} })).toBe(true)
+    expect(isConsoleThemeRoute({ ...route, query: { embedded: ['1'] } })).toBe(true)
+    expect(isConsoleThemeRoute({ ...route, path: '/home' })).toBe(false)
   })
 
   it.each(['/model-plaza/', '/MODEL-PLAZA', '/MODEL-PLAZA/'])('uses the resolved plaza identity for %s', (path) => {
     const route = { name: 'ModelPlaza', path, meta: { requiresAuth: false }, query: { embedded: '1' } }
-    expect(isConsoleThemeRoute(route, true)).toBe(true)
-    expect(isConsoleThemeRoute(route, false)).toBe(false)
-    expect(isConsoleThemeRoute({ ...route, query: {} }, true)).toBe(false)
+    expect(isConsoleThemeRoute(route)).toBe(true)
+    expect(isConsoleThemeRoute({ ...route, query: {} })).toBe(true)
   })
 
   it.each(['/CANVAS', '/Canvas/editor', '/CUSTOM/example', '/STATION', '/PORTAL/example'])('preserves independent %s with case-insensitive route matching', (path) => {
     expect(isConsoleThemeRoute({ path, meta: { requiresAuth: true } })).toBe(false)
   })
 
-  it('reacts synchronously to plaza presentation and authentication changes', () => {
+  it('retains the catalog theme across layout switches and relinquishes it on public navigation', () => {
     const route = reactive({ path: '/model-plaza', meta: { requiresAuth: false }, query: { embedded: '1' } })
-    const session = reactive({ authenticated: false })
     const scope = effectScope()
-    scope.run(() => useConsoleThemeScope(() => route, () => session.authenticated))
-    expect(document.documentElement.classList.contains('mr-console-theme')).toBe(false)
-
-    session.authenticated = true
+    scope.run(() => useConsoleThemeScope(() => route))
     expect(document.documentElement.classList.contains('mr-console-theme')).toBe(true)
     route.query.embedded = '0'
-    expect(document.documentElement.classList.contains('mr-console-theme')).toBe(false)
+    expect(document.documentElement.classList.contains('mr-console-theme')).toBe(true)
     route.query.embedded = '1'
     expect(document.documentElement.classList.contains('mr-console-theme')).toBe(true)
-    session.authenticated = false
+    route.path = '/home'
+    expect(document.documentElement.classList.contains('mr-console-theme')).toBe(false)
+    route.path = '/model-plaza'
+    expect(document.documentElement.classList.contains('mr-console-theme')).toBe(true)
+    route.path = '/login'
     expect(document.documentElement.classList.contains('mr-console-theme')).toBe(false)
     scope.stop()
   })

@@ -46,6 +46,9 @@
               :is-simple="authStore.isSimpleMode"
               :platform-quotas="platformQuotas"
             />
+            <div data-reveal class="dashboard-actions">
+              <UserDashboardQuickActions />
+            </div>
             <div data-reveal class="dashboard-analytics">
               <UserDashboardCharts
                 v-model:startDate="startDate"
@@ -59,13 +62,8 @@
                 @refresh="refreshAll"
               />
             </div>
-            <div class="dashboard-activity-grid">
-              <div data-reveal class="dashboard-activity">
-                <UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" />
-              </div>
-              <div data-reveal class="dashboard-actions">
-                <UserDashboardQuickActions />
-              </div>
+            <div data-reveal class="dashboard-activity">
+              <UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" />
             </div>
           </div>
         </motion.div>
@@ -199,8 +197,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 28px;
+  gap: 20px;
+  margin-bottom: 20px;
 }
 
 .dashboard-intro__copy {
@@ -209,10 +207,10 @@ onMounted(() => {
 
 .dashboard-intro h1 {
   margin: 0;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 650;
   line-height: 1.4;
-  letter-spacing: -0.035em;
+  letter-spacing: normal;
 }
 
 .dashboard-intro p {
@@ -244,27 +242,13 @@ onMounted(() => {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
 }
 
 .dashboard-analytics,
 .dashboard-activity,
 .dashboard-actions {
   min-width: 0;
-}
-
-.dashboard-activity-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr);
-  align-items: start;
-  gap: 22px;
-  min-width: 0;
-}
-
-@media (max-width: 1199px) {
-  .dashboard-activity-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 599px) {
@@ -283,9 +267,8 @@ onMounted(() => {
     border-radius: 13px;
   }
 
-  .dashboard-content,
-  .dashboard-activity-grid {
-    gap: 18px;
+  .dashboard-content {
+    gap: 16px;
   }
 }
 </style>

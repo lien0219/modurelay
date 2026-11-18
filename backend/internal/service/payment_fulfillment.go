@@ -466,11 +466,12 @@ func (s *PaymentService) markCompleted(ctx context.Context, o *dbent.PaymentOrde
 	updated := 0
 	grantedDraws := 0
 	if auditAction == "RECHARGE_SUCCESS" && s.activityService != nil {
+		// Amount is the credited USD balance, not the gateway's PayAmount/currency.
 		completion, err := s.activityService.CompleteBalancePayment(ctx, CompleteActivityPaymentInput{
 			OrderID:        o.ID,
 			UserID:         o.UserID,
 			RechargeAmount: strconv.FormatFloat(o.Amount, 'f', -1, 64),
-			Currency:       PaymentOrderCurrency(o),
+			Currency:       ActivityCurrency,
 			LeaseVersion:   lease.version,
 			CompletedAt:    now,
 		})

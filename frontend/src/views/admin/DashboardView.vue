@@ -367,7 +367,7 @@
               <div v-if="userTrendLoading" class="flex h-full items-center justify-center">
                 <LoadingSpinner size="md" />
               </div>
-              <Line v-else-if="userTrendChartData" :data="userTrendChartData" :options="lineOptions" />
+              <Line v-else-if="userTrendChartData" :data="userTrendChartData" :options="lineOptions" :plugins="glassPlugins" />
               <div
                 v-else
                 class="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400"
@@ -387,11 +387,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useGlassChart } from '@/composables/useGlassChart'
 import { useRouter } from 'vue-router'
 import { AnimatePresence, motion } from 'motion-v'
 import { useAppStore } from '@/stores/app'
 
 const { t } = useI18n()
+const { glassPlugins } = useGlassChart()
 import { adminAPI } from '@/api/admin'
 import type {
   DashboardStats,

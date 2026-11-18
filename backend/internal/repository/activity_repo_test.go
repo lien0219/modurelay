@@ -77,13 +77,14 @@ func TestFindLotteryDrawScopesRequestIDToActivity(t *testing.T) {
 	now := time.Date(2026, 9, 2, 13, 0, 0, 0, time.UTC)
 	mock.ExpectQuery("JOIN activities activity ON activity.id = d.activity_id").
 		WithArgs(int64(7), "lottery-autumn", "request-1234567890").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "prize_id", "prize_name", "reward_amount", "balance_after", "available_draws", "created_at"}).
-			AddRow(31, 41, "Balance reward", "8.88", "108.88", 2, now))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "prize_id", "prize_name", "reward_amount", "balance_after", "created_at", "activity_id", "granted_draws", "used_draws", "config_id", "per_user_draw_limit", "daily_draw_limit", "daily_limit_timezone"}).
+			AddRow(31, 41, "Balance reward", "8.88", "108.88", now, 11, 3, 1, 21, 0, 0, "UTC"))
 
-	result, err := findLotteryDraw(context.Background(), db, 7, "lottery-autumn", "request-1234567890")
+	result, err := findLotteryDraw(context.Background(), db, 7, "lottery-autumn", "request-1234567890", now)
 	require.NoError(t, err)
 	require.Equal(t, int64(31), result.DrawID)
 	require.Equal(t, "108.88", result.BalanceAfter)
+	require.Equal(t, 2, result.AvailableDraws)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -299,7 +300,7 @@ func TestCompleteBalancePaymentGrantsQualificationExactlyOnce(t *testing.T) {
 		OrderID:        101,
 		UserID:         7,
 		RechargeAmount: "250",
-		Currency:       "CNY",
+		Currency:       "USD",
 		LeaseVersion:   leaseVersion,
 		CompletedAt:    completedAt,
 	}
@@ -312,10 +313,10 @@ func TestCompleteBalancePaymentGrantsQualificationExactlyOnce(t *testing.T) {
 		WithArgs(service.SettingKeyActivityCenterEnabled).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 	mock.ExpectQuery("SELECT a.id, c.id").
-		WithArgs("CNY", completedAt).
+		WithArgs("USD", completedAt).
 		WillReturnRows(sqlmock.NewRows([]string{"activity_id", "config_id"}).AddRow(11, 12))
 	mock.ExpectExec("INSERT INTO activity_lottery_qualifications").
-		WithArgs(int64(11), int64(12), int64(101), int64(7), "250", "CNY", 0, completedAt).
+		WithArgs(int64(11), int64(12), int64(101), int64(7), "250", "USD", 0, completedAt).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectQuery("SELECT granted_draws, used_draws").
 		WithArgs(int64(7), int64(11)).
@@ -364,7 +365,7 @@ func TestGrantBalanceRedeemQualificationTxGrantsExactlyOnce(t *testing.T) {
 		RedeemCodeID:   201,
 		UserID:         7,
 		RechargeAmount: "100",
-		Currency:       "cny",
+		Currency:       "usd",
 		RedeemedAt:     redeemedAt,
 	}
 
@@ -372,10 +373,10 @@ func TestGrantBalanceRedeemQualificationTxGrantsExactlyOnce(t *testing.T) {
 		WithArgs(service.SettingKeyActivityCenterEnabled).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 	mock.ExpectQuery("SELECT a.id, c.id").
-		WithArgs("CNY", redeemedAt).
+		WithArgs("USD", redeemedAt).
 		WillReturnRows(sqlmock.NewRows([]string{"activity_id", "config_id"}).AddRow(11, 12))
 	mock.ExpectExec("INSERT INTO activity_lottery_qualifications").
-		WithArgs(int64(11), int64(12), int64(201), int64(7), "100", "CNY", 0, redeemedAt).
+		WithArgs(int64(11), int64(12), int64(201), int64(7), "100", "USD", 0, redeemedAt).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectQuery("SELECT granted_draws, used_draws").
 		WithArgs(int64(7), int64(11)).
@@ -399,10 +400,10 @@ func TestGrantBalanceRedeemQualificationTxGrantsExactlyOnce(t *testing.T) {
 		WithArgs(service.SettingKeyActivityCenterEnabled).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 	mock.ExpectQuery("SELECT a.id, c.id").
-		WithArgs("CNY", redeemedAt).
+		WithArgs("USD", redeemedAt).
 		WillReturnRows(sqlmock.NewRows([]string{"activity_id", "config_id"}).AddRow(11, 12))
 	mock.ExpectExec("INSERT INTO activity_lottery_qualifications").
-		WithArgs(int64(11), int64(12), int64(201), int64(7), "100", "CNY", 0, redeemedAt).
+		WithArgs(int64(11), int64(12), int64(201), int64(7), "100", "USD", 0, redeemedAt).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	second, err := (&activityRepository{db: db}).GrantBalanceRedeemQualificationTx(context.Background(), db, input)

@@ -17,7 +17,7 @@ export interface LotteryPrizePayload {
 }
 
 export interface LotteryConfigPayload {
-  currency: 'CNY'
+  currency: 'USD'
   recharge_threshold: string
   draws_per_threshold: number
   max_chances_per_order: number
@@ -30,7 +30,7 @@ export interface LotteryConfigPayload {
 }
 
 export interface BenefitConfigPayload {
-  currency: 'CNY'
+  currency: 'USD'
   reward_amount: string
   random_min_amount: string
   random_max_amount: string
@@ -38,6 +38,109 @@ export interface BenefitConfigPayload {
   per_user_limit: number
   starts_at: string | null
   ends_at: string | null
+}
+
+export type ActivityRecordKind = 'lottery' | 'benefit'
+export type ActivityRechargeSource = 'platform' | 'redeem'
+export type ActivityRecordSortKey = 'created_at' | 'reward_amount' | 'balance_before' | 'balance_after' | 'user_total_recharged' | 'current_balance' | 'user_id'
+
+export interface ActivityRecordQuery {
+  kind: ActivityRecordKind
+  page: number
+  page_size: number
+  search?: string
+  activity_id?: number
+  start_time?: string
+  end_time?: string
+  min_amount?: string
+  max_amount?: string
+  recharge_source?: '' | ActivityRechargeSource | 'both' | 'none'
+  user_status?: '' | 'active' | 'disabled'
+  reward_result?: '' | 'won' | 'zero'
+  min_total_recharged?: string
+  max_total_recharged?: string
+  sort_by?: ActivityRecordSortKey
+  sort_order?: 'asc' | 'desc'
+}
+
+export interface ActivityRechargeEntry {
+  id: number
+  source: ActivityRechargeSource
+  amount: string
+  credited_at: string | null
+  payment_type: string
+  /** Masked merchant order reference; never the redemption code or provider transaction ID. */
+  order_no: string
+}
+
+export interface ActivityRechargeQuery {
+  source: ActivityRechargeSource
+  page: number
+  page_size: number
+}
+
+export interface ActivityRechargesPage {
+  items: ActivityRechargeEntry[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface ActivityAdminRecord {
+  id: number
+  kind: ActivityRecordKind
+  activity_id: number
+  activity_slug: string
+  activity_title: string
+  config_version: number
+  user_id: number
+  user_email: string
+  user_name: string
+  user_status: string
+  reward_amount: string
+  balance_before: string | null
+  balance_after: string | null
+  created_at: string
+  request_id: string
+  prize_name?: string
+  claim_day?: string | null
+  current_balance: string
+  user_total_recharged: string
+  platform_recharge_count: number
+  platform_recharge_amount: string
+  redeem_recharge_count: number
+  redeem_recharge_amount: string
+  platform_recharge_preview: ActivityRechargeEntry[]
+  redeem_recharge_preview: ActivityRechargeEntry[]
+  lottery_granted_draws: number
+  lottery_used_draws: number
+  lottery_available_draws: number
+  lottery_reward_total: string
+  benefit_claim_count: number
+  benefit_reward_total: string
+  benefit_claim_days: number
+}
+
+export interface ActivityRecordsPage {
+  items: ActivityAdminRecord[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export async function listRecords(params: ActivityRecordQuery): Promise<ActivityRecordsPage> {
+  const { data } = await apiClient.get<ActivityRecordsPage>('/admin/activities/records', { params })
+  return data
+}
+
+export async function getRecord(kind: ActivityRecordKind, id: number): Promise<ActivityAdminRecord> {
+  const { data } = await apiClient.get<ActivityAdminRecord>(`/admin/activities/records/${kind}/${id}`)
+  return data
+}
+
+export async function getRecordRecharges(kind: ActivityRecordKind, id: number, params: ActivityRechargeQuery): Promise<ActivityRechargesPage> {
+  const { data } = await apiClient.get<ActivityRechargesPage>(`/admin/activities/records/${kind}/${id}/recharges`, { params })
+  return data
 }
 
 export async function getActivityCenter(): Promise<ActivityCenterAdminView> {
@@ -65,4 +168,4 @@ export async function publishBenefitConfig(slug: string, payload: BenefitConfigP
   return data
 }
 
-export default { getActivityCenter, updateCenterSettings, updateActivity, publishLotteryConfig, publishBenefitConfig }
+export default { getActivityCenter, updateCenterSettings, updateActivity, publishLotteryConfig, publishBenefitConfig, listRecords, getRecord, getRecordRecharges }

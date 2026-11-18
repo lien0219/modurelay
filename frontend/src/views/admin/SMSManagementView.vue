@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <div class="console-data-page console-admin-page console-admin-sms mx-auto w-full min-w-0 max-w-[1600px] space-y-5">
+    <div class="console-data-page console-admin-page console-admin-sms w-full min-w-0 space-y-5">
       <header class="console-data-heading console-admin-heading flex flex-wrap items-end justify-between gap-3">
         <div class="min-w-0">
           <p class="text-xs font-semibold uppercase tracking-[0.14em] text-cyan-600 dark:text-cyan-400">{{ t('sms.admin.eyebrow') }}</p>
@@ -38,27 +38,33 @@
         </label>
       </section>
 
-      <section class="card space-y-4 p-5">
+      <section class="card sms-pricing p-5">
         <div>
           <h2 class="font-semibold text-gray-900 dark:text-white">{{ t('sms.admin.pricingTitle') }}</h2>
           <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('sms.admin.pricingDescription') }}</p>
         </div>
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label class="block"><span class="input-label">{{ t('sms.admin.costMultiplier') }}</span><input v-model.number="pricing.cost_multiplier" class="input" type="number" min="0.01" step="0.01" /></label>
-          <label class="block"><span class="input-label">{{ t('sms.admin.fixedMarkup') }}</span><input v-model.number="pricing.fixed_markup" class="input" type="number" min="0" step="0.0001" /></label>
-          <label class="block"><span class="input-label">{{ t('sms.admin.unknownGradeMultiplier') }}</span><input v-model.number="pricing.unknown_grade_multiplier" class="input" type="number" min="0.01" step="0.01" /></label>
-          <label class="block"><span class="input-label">{{ t('sms.admin.unknownGradeFixedMarkup') }}</span><input v-model.number="pricing.unknown_grade_fixed_markup" class="input" type="number" min="0" step="0.0001" /></label>
-          <label class="block"><span class="input-label">{{ t('sms.admin.temporaryExpiryMinutes') }}</span><input v-model.number="pricing.temporary_expiry_minutes" class="input" type="number" min="1" max="1440" step="1" /></label>
-          <label class="block"><span class="input-label">{{ t('sms.admin.cancelAfterMinutes') }}</span><input v-model.number="pricing.self_service_cancel_after_minutes" class="input" type="number" min="0" max="1440" step="1" /></label>
-          <label class="block"><span class="input-label">{{ t('sms.admin.batchPurchaseLimit') }}</span><input v-model.number="pricing.batch_purchase_limit" class="input" :class="batchPurchaseLimitError ? 'border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500/30' : ''" type="number" min="1" max="50" step="1" :aria-invalid="batchPurchaseLimitError ? 'true' : undefined" aria-describedby="sms-admin-batch-limit-hint" /><span id="sms-admin-batch-limit-hint" class="mt-1 block text-xs text-gray-500 dark:text-gray-400">{{ batchPurchaseLimitError || t('sms.admin.batchPurchaseLimitHint') }}</span></label>
+        <div class="sms-pricing-layout">
+          <div class="sms-pricing-fields">
+            <div class="sms-pricing-field-group">
+              <label class="block"><span class="input-label">{{ t('sms.admin.costMultiplier') }}</span><input v-model.number="pricing.cost_multiplier" class="input" type="number" min="0.01" step="0.01" /></label>
+              <label class="block"><span class="input-label">{{ t('sms.admin.fixedMarkup') }}</span><input v-model.number="pricing.fixed_markup" class="input" type="number" min="0" step="0.0001" /></label>
+              <label class="block"><span class="input-label">{{ t('sms.admin.unknownGradeMultiplier') }}</span><input v-model.number="pricing.unknown_grade_multiplier" class="input" type="number" min="0.01" step="0.01" /></label>
+              <label class="block"><span class="input-label">{{ t('sms.admin.unknownGradeFixedMarkup') }}</span><input v-model.number="pricing.unknown_grade_fixed_markup" class="input" type="number" min="0" step="0.0001" /></label>
+            </div>
+            <div class="sms-pricing-field-group sms-pricing-field-group--rules">
+              <label class="block"><span class="input-label">{{ t('sms.admin.temporaryExpiryMinutes') }}</span><input v-model.number="pricing.temporary_expiry_minutes" class="input" type="number" min="1" max="1440" step="1" /></label>
+              <label class="block"><span class="input-label">{{ t('sms.admin.cancelAfterMinutes') }}</span><input v-model.number="pricing.self_service_cancel_after_minutes" class="input" type="number" min="0" max="1440" step="1" /></label>
+              <label class="sms-pricing-batch block"><span class="input-label">{{ t('sms.admin.batchPurchaseLimit') }}</span><input v-model.number="pricing.batch_purchase_limit" class="input" :class="batchPurchaseLimitError ? 'border-red-500 focus-visible:border-red-500 focus-visible:ring-red-500/30' : ''" type="number" min="1" max="50" step="1" :aria-invalid="batchPurchaseLimitError ? 'true' : undefined" aria-describedby="sms-admin-batch-limit-hint" /><span id="sms-admin-batch-limit-hint" class="mt-1 block text-xs text-gray-500 dark:text-gray-400">{{ batchPurchaseLimitError || t('sms.admin.batchPurchaseLimitHint') }}</span></label>
+            </div>
+          </div>
+          <div class="sms-pricing-grades overflow-x-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500" tabindex="0" :aria-label="t('sms.admin.successGrade')">
+            <table class="w-full min-w-[400px] text-left text-sm">
+              <thead class="text-xs text-gray-500"><tr><th class="px-3 py-3">{{ t('sms.admin.successGrade') }}</th><th class="px-3 py-3">{{ t('sms.admin.gradeMultiplier') }}</th><th class="px-3 py-3">{{ t('sms.admin.gradeFixedMarkup') }}</th></tr></thead>
+              <tbody><tr v-for="grade in successGrades" :key="grade"><td class="px-3 py-3 font-semibold"><span class="sms-pricing-grade">{{ grade }}</span></td><td class="px-3 py-3"><input v-model.number="pricing.grade_multipliers[grade]" class="input" type="number" min="0.01" step="0.01" :aria-label="`${t('sms.admin.gradeMultiplier')} - ${grade}`" /></td><td class="px-3 py-3"><input v-model.number="pricing.grade_fixed_markups[grade]" class="input" type="number" min="0" step="0.0001" :aria-label="`${t('sms.admin.gradeFixedMarkup')} - ${grade}`" /></td></tr></tbody>
+            </table>
+          </div>
         </div>
-        <div class="overflow-x-auto">
-          <table class="min-w-[560px] text-left text-sm">
-            <thead class="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-dark-800"><tr><th class="px-3 py-2">{{ t('sms.admin.successGrade') }}</th><th class="px-3 py-2">{{ t('sms.admin.gradeMultiplier') }}</th><th class="px-3 py-2">{{ t('sms.admin.gradeFixedMarkup') }}</th></tr></thead>
-            <tbody><tr v-for="grade in successGrades" :key="grade" class="border-t border-gray-100 dark:border-dark-700"><td class="px-3 py-2 font-semibold">{{ grade }}</td><td class="px-3 py-2"><input v-model.number="pricing.grade_multipliers[grade]" class="input max-w-48" type="number" min="0.01" step="0.01" /></td><td class="px-3 py-2"><input v-model.number="pricing.grade_fixed_markups[grade]" class="input max-w-48" type="number" min="0" step="0.0001" /></td></tr></tbody>
-          </table>
-        </div>
-        <div class="flex justify-end"><button type="button" class="btn btn-primary" :disabled="pricingSaving || !!batchPurchaseLimitError" @click="savePricing">{{ pricingSaving ? t('sms.admin.saving') : t('sms.admin.savePricing') }}</button></div>
+        <div class="sms-pricing-actions flex justify-end"><button type="button" class="btn btn-primary" :disabled="pricingSaving || !!batchPurchaseLimitError" @click="savePricing">{{ pricingSaving ? t('sms.admin.saving') : t('sms.admin.savePricing') }}</button></div>
       </section>
 
       <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -377,3 +383,99 @@ async function saveChannel(channel: SMSChannelAdmin) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.sms-pricing {
+  display: grid;
+  gap: 20px;
+}
+
+.sms-pricing-layout,
+.sms-pricing-fields,
+.sms-pricing-field-group {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.sms-pricing-fields {
+  align-content: start;
+  gap: 20px;
+}
+
+.sms-pricing-field-group > label {
+  min-width: 0;
+}
+
+.sms-pricing-field-group--rules {
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.sms-pricing-grades {
+  min-width: 0;
+  align-self: start;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.sms-pricing-grades table {
+  table-layout: fixed;
+}
+
+.sms-pricing-grades th {
+  background: var(--color-surface-soft);
+  color: var(--color-text-secondary);
+  font-weight: 550;
+}
+
+.sms-pricing-grades th:first-child {
+  width: 22%;
+}
+
+.sms-pricing-grades tbody tr {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.sms-pricing-grade {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 9px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.sms-pricing-actions {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+@media (min-width: 560px) {
+  .sms-pricing-field-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sms-pricing-batch {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1200px) {
+  .sms-pricing-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+}
+
+@media (max-width: 559px) {
+  .sms-pricing-actions .btn {
+    width: 100%;
+  }
+}
+</style>
