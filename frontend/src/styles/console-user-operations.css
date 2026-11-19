@@ -36,7 +36,7 @@ html.mr-console-theme .console-user-operations .console-operation-tabs {
   border: 1px solid var(--color-border);
   border-radius: 14px;
   background: transparent;
-  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+  box-shadow: var(--shadow-xs);
 }
 
 html.mr-console-theme .console-user-operations .console-operation-tabs::before {
@@ -113,30 +113,13 @@ html.mr-console-theme .console-user-operations :is(.sms-page-header p:not(.sms-e
   line-height: 1.65;
 }
 
-/* SMS keeps the purchase sequence and stable financial summary, with larger
-   readable metadata and a comfortable three-column desktop workspace. */
-html.mr-console-theme .console-sms-page .sms-workspace {
-  gap: 18px;
-  margin-top: 0;
-}
-
-html.mr-console-theme .console-sms-page :is(.sms-step, .sms-live-orders, .sms-quote-panel) {
-  padding: 18px;
-}
-
-html.mr-console-theme .console-sms-page :is(.sms-step__header h2, .sms-live-orders__header h2, .sms-quote-panel h2) {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
 html.mr-console-theme :is(.console-sms-page, .console-email-page) :is(small, dt, th) {
   font-size: 12px;
   line-height: 1.5;
 }
 
 html.mr-console-theme :is(.console-sms-page, .console-email-page) :is(p, label, dd, td) {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.65;
 }
 
@@ -184,67 +167,6 @@ html.mr-console-theme .console-email-page :is(.email-channel-card, .email-quote-
   transition: background-color var(--motion-fast) var(--ease-standard),
     border-color var(--motion-fast) var(--ease-standard),
     box-shadow var(--motion-fast) var(--ease-standard);
-}
-
-/* The email overview is a concise product briefing. Every original highlight
-   remains visible, while the illustration has a bounded secondary column. */
-html.mr-console-theme .console-email-page .email-hero {
-  grid-template-columns: minmax(0, 1fr) minmax(230px, .34fr);
-  min-height: 220px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-xs);
-}
-
-html.mr-console-theme .console-email-page .email-hero__copy {
-  padding: 22px 24px;
-}
-
-html.mr-console-theme .console-email-page .email-hero__highlights {
-  gap: 16px;
-  margin-top: 20px;
-}
-
-html.mr-console-theme .console-email-page .email-hero__highlights strong {
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-html.mr-console-theme .console-email-page .email-hero__visual {
-  min-height: 220px;
-  background: var(--color-surface-soft);
-}
-
-html.mr-console-theme .console-email-page .email-visual-bubble {
-  background: var(--color-surface-raised);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-html.mr-console-theme .console-email-page .email-hero__slogan {
-  font-size: 12px;
-}
-
-html.mr-console-theme .console-email-page .email-config {
-  padding: 20px;
-}
-
-html.mr-console-theme .console-email-page .email-config__grid {
-  gap: 20px;
-}
-
-html.mr-console-theme .console-email-page :is(.email-config__header h2, .email-live-order__header h2, .email-recent__header h2) {
-  font-size: 17px;
-  line-height: 1.4;
-}
-
-html.mr-console-theme .console-email-page .email-step__header h3 {
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-html.mr-console-theme .console-email-page .email-confirm-card {
-  border-color: var(--color-border-subtle);
-  background: var(--color-surface-soft);
 }
 
 /* Connection setup and grants share one workspace without card nesting. */
@@ -297,23 +219,6 @@ html.mr-console-theme :is(.console-channel-status-v1, .console-channel-status-v2
   display: grid;
   gap: 20px;
   padding-bottom: 24px;
-}
-
-html.mr-console-theme .console-channel-controls > section { padding: 0; }
-html.mr-console-theme .console-channel-controls > section > div { justify-content: flex-start; }
-
-html.mr-console-theme .console-channel-status-v1 button.group {
-  min-height: 260px;
-  box-shadow: var(--shadow-xs);
-  transition: border-color var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-standard);
-}
-
-html.mr-console-theme .console-channel-status-v1 button.group:hover {
-  border-color: var(--color-primary-border);
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-2px);
 }
 
 html.mr-console-theme .console-channel-header {
@@ -472,20 +377,19 @@ html.mr-console-theme .console-redeem-history > div:last-child > .space-y-3 > di
 /* Distribution preserves the complete preview and explanatory content while
    removing the marketing-scale spacing from the authenticated workspace. */
 html.mr-console-theme .console-distribution-page .distribution-preview {
-  min-height: 300px;
-  grid-template-columns: minmax(0, 1.35fr) minmax(300px, .65fr);
   background: var(--color-surface);
   box-shadow: var(--shadow-xs);
 }
 
-html.mr-console-theme .console-distribution-page .distribution-preview::after { content: none; }
 html.mr-console-theme .console-distribution-page .distribution-preview__content { padding: 24px; }
 html.mr-console-theme .console-distribution-page .distribution-preview__description { font-size: 14px; }
 
 html.mr-console-theme .console-distribution-page .distribution-preview__feature {
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 11px;
+  background: var(--color-surface);
+  background: var(--color-surface-soft);
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -513,14 +417,6 @@ html.mr-console-theme .console-distribution-page :is(.distribution-section__head
   line-height: 1.4;
 }
 
-html.mr-console-theme .console-distribution-page .distribution-step {
-  padding: 0 18px 0 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-html.mr-console-theme .console-distribution-page .distribution-step__connector { right: -7px; }
 html.mr-console-theme .console-distribution-page .distribution-callout { background: var(--color-surface-soft); }
 html.mr-console-theme .console-distribution-page .distribution-callout__glow { display: none; }
 
@@ -538,15 +434,10 @@ html.mr-console-theme .console-distribution-page .distribution-callout__glow { d
 
 @media (max-width: 1199px) {
   html.mr-console-theme .console-mcp-page { grid-template-columns: minmax(0, 1fr); }
-  html.mr-console-theme .console-email-page .email-hero { grid-template-columns: minmax(0, 1fr) 230px; }
-  html.mr-console-theme .console-email-page .email-hero__highlights { grid-template-columns: 1fr; gap: 10px; }
-  html.mr-console-theme .console-distribution-page .distribution-preview { grid-template-columns: minmax(0, 1fr) 300px; }
-  html.mr-console-theme .console-distribution-page .distribution-preview__features { grid-template-columns: 1fr; }
+  html.mr-console-theme .console-distribution-page .distribution-preview__features { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 899px) {
-  html.mr-console-theme .console-user-operations :is(.email-hero, .distribution-preview) { grid-template-columns: minmax(0, 1fr); }
-  html.mr-console-theme .console-user-operations :is(.email-hero__visual, .distribution-preview__visual) { min-height: 220px; }
   html.mr-console-theme .console-channel-header { position: static; }
   html.mr-console-theme .console-verification-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -556,10 +447,9 @@ html.mr-console-theme .console-distribution-page .distribution-callout__glow { d
   html.mr-console-theme .console-user-operations .console-operation-tabs > button { min-height: 40px; padding-inline: 10px; font-size: 13px; }
   html.mr-console-theme .console-user-operations .console-operation-tabs > .email-tabs__refresh { margin-left: auto; flex: 0 0 40px; }
   html.mr-console-theme .console-user-operations :is(.sms-shell, .email-shell, .distribution-page__shell) { width: 100%; padding-top: 0; }
-  html.mr-console-theme .console-user-operations :is(.sms-step, .email-config, .email-hero__copy, .distribution-preview__content) { padding: 16px; }
+  html.mr-console-theme .console-user-operations .distribution-preview__content { padding: 16px; }
+  html.mr-console-theme .console-distribution-page .distribution-preview__features { grid-template-columns: minmax(0, 1fr); }
   html.mr-console-theme .console-user-operations :is(.sms-page-header h1, .email-hero h1, .distribution-preview__title) { font-size: 23px; }
-  html.mr-console-theme .console-email-page .email-hero__visual { display: none; }
-  html.mr-console-theme .console-email-page .email-hero__highlights { margin-top: 16px; }
   html.mr-console-theme .console-mcp-grant { flex-wrap: wrap; }
   html.mr-console-theme .console-mcp-grant > button { margin-left: auto; }
   html.mr-console-theme .console-redeem-content { grid-template-columns: minmax(0, 1fr); gap: 18px; }

@@ -10,6 +10,7 @@ import plugins from './plugins'
 import activities from './activities'
 import distribution from './distribution'
 import detectionCenter from './detectionCenter'
+import tickets from './tickets'
 
 export default {
   ...overview,
@@ -24,4 +25,5 @@ export default {
   ...activities,
   ...distribution,
   ...detectionCenter,
+  ...tickets,
 }

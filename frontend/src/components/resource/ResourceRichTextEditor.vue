@@ -6,10 +6,11 @@
           v-for="tool in tools"
           :key="tool.command"
           type="button"
-          :title="tool.label"
-          :aria-label="tool.label"
+          :title="t(`resourceCenter.editor.${tool.label}`)"
+          :aria-label="t(`resourceCenter.editor.${tool.label}`)"
           :disabled="disabled"
-          @mousedown.prevent="applyCommand(tool.command, tool.value)"
+          @mousedown.prevent
+          @click="applyCommand(tool.command, tool.value)"
         >
           <span v-if="tool.symbol" :class="{ 'is-italic': tool.command === 'italic' }">{{ tool.symbol }}</span>
           <Icon v-else :name="tool.icon || 'link'" size="sm" />
@@ -34,6 +35,7 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import DOMPurify from 'dompurify'
 import Icon from '@/components/icons/Icon.vue'
 
@@ -53,17 +55,18 @@ const emit = defineEmits<{
   'update:textLength': [value: number]
 }>()
 
+const { t } = useI18n()
 const editor = ref<HTMLElement | null>(null)
 const textLength = ref(0)
 let lastValidHTML = ''
 
 const tools = [
-  { command: 'bold', symbol: 'B', label: 'Bold' },
-  { command: 'italic', symbol: 'I', label: 'Italic' },
-  { command: 'underline', symbol: 'U', label: 'Underline' },
-  { command: 'insertUnorderedList', symbol: '•', label: 'Bulleted list' },
-  { command: 'formatBlock', value: 'blockquote', symbol: '“', label: 'Quote' },
-  { command: 'createLink', icon: 'link' as const, label: 'Insert link' },
+  { command: 'bold', symbol: 'B', label: 'bold' },
+  { command: 'italic', symbol: 'I', label: 'italic' },
+  { command: 'underline', symbol: 'U', label: 'underline' },
+  { command: 'insertUnorderedList', symbol: '•', label: 'bulletedList' },
+  { command: 'formatBlock', value: 'blockquote', symbol: '“', label: 'quote' },
+  { command: 'createLink', icon: 'link' as const, label: 'link' },
 ]
 
 function sanitize(value: string): string {
@@ -139,6 +142,7 @@ onMounted(() => {
 
 <style scoped>
 .resource-editor {
+  min-width: 0;
   overflow: hidden;
   border: 1px solid var(--color-border-strong);
   border-radius: 12px;
@@ -162,8 +166,9 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 40px;
-  padding: 4px 6px;
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding: 5px 8px;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-surface-soft);
 }
@@ -176,8 +181,8 @@ onMounted(() => {
 
 .resource-editor__tools button {
   display: grid;
-  min-width: 30px;
-  height: 30px;
+  min-width: 32px;
+  height: 32px;
   place-items: center;
   padding: 0 7px;
   border: 0;
@@ -186,7 +191,7 @@ onMounted(() => {
   color: var(--color-text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: .76rem;
+  font-size: .875rem;
   font-weight: 650;
 }
 
@@ -205,21 +210,23 @@ onMounted(() => {
 
 .resource-editor__count {
   flex: 0 0 auto;
+  margin-inline-start: auto;
   padding: 0 5px;
-  color: var(--color-text-disabled);
+  color: var(--color-text-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .62rem;
+  font-size: .75rem;
 }
 
 .resource-editor__surface {
-  min-height: 150px;
+  min-height: 132px;
   max-height: 340px;
   overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 12px 13px;
   outline: none;
   color: var(--color-text-primary);
-  font-size: .78rem;
-  line-height: 1.65;
+  font-size: .875rem;
+  line-height: 1.75;
 }
 
 .resource-editor__surface:empty::before {
@@ -229,7 +236,32 @@ onMounted(() => {
 }
 
 .resource-editor__tools button:focus-visible {
-  outline: 2px solid var(--color-primary-ring);
+  outline: 2px solid var(--color-primary);
   outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .resource-editor__surface {
+    font-size: 1rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .resource-editor__tools button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resource-editor {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .resource-editor__tools button:focus-visible {
+    outline-color: Highlight;
+  }
 }
 </style>

@@ -186,7 +186,8 @@ const lineOptions = computed(() => ({
   scales: {
     x: {
       grid: {
-        color: chartColors.value.grid
+        color: chartColors.value.grid,
+        drawBorder: false
       },
       ticks: {
         color: chartColors.value.text,
@@ -197,7 +198,8 @@ const lineOptions = computed(() => ({
     },
     y: {
       grid: {
-        color: chartColors.value.grid
+        color: chartColors.value.grid,
+        drawBorder: false
       },
       ticks: {
         color: chartColors.value.text,

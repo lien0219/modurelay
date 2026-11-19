@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
+import { useI18n } from 'vue-i18n'
 import BulkEditAccountModal from '../BulkEditAccountModal.vue'
 import ModelWhitelistSelector from '../ModelWhitelistSelector.vue'
 import { adminAPI } from '@/api/admin'
@@ -8,7 +9,7 @@ import { adminAPI } from '@/api/admin'
 const { showError, showSuccess, translate } = vi.hoisted(() => ({
   showError: vi.fn(),
   showSuccess: vi.fn(),
-  translate: vi.fn((key: string) => key)
+  translate: vi.fn((key: string, _values?: Record<string, unknown>) => key)
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -34,10 +35,18 @@ vi.mock('@/api/admin/accounts', () => ({
 
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
+  const { ref } = await import('vue')
+  const locale = ref('zh')
   return {
     ...actual,
     useI18n: () => ({
-      t: translate
+      locale,
+      t: (key: string, values?: Record<string, unknown>) => {
+        const result = values ? translate(key, values) : translate(key)
+        return key === 'admin.accounts.modelPassthrough'
+          ? `${values?.model}${locale.value === 'en' ? ' passthrough' : ' 透传'}`
+          : result
+      },
     })
   }
 })
@@ -82,6 +91,7 @@ function mountModal(extraProps: Record<string, unknown> = {}) {
 
 describe('BulkEditAccountModal', () => {
   beforeEach(() => {
+    useI18n().locale.value = 'zh'
     vi.mocked(adminAPI.accounts.bulkUpdate).mockReset()
     vi.mocked(adminAPI.accounts.checkMixedChannelRisk).mockReset()
     showError.mockReset()
@@ -144,9 +154,32 @@ describe('BulkEditAccountModal', () => {
     expect(mappingTab).toBeTruthy()
     await mappingTab!.trigger('click')
 
-    expect(wrapper.text()).toContain('3.1-Flash-Image透传')
+    expect(wrapper.text()).toContain('3.1-Flash-Image 透传')
     expect(wrapper.text()).toContain('3-Pro-Image→3.1')
     expect(wrapper.text()).not.toContain('GPT-5.3 Codex Spark')
+  })
+
+  it('updates translated preset buttons without changing a selected model mapping', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('#bulk-edit-model-restriction-enabled').setValue(true)
+    await wrapper.findAll('button').find(button => button.text() === 'admin.accounts.modelMapping')!.trigger('click')
+    const preset = wrapper.findAll('button').find(button => button.text() === '+ 3.1-Flash-Image 透传')!
+    expect(preset).toBeTruthy()
+    await preset.trigger('click')
+
+    useI18n().locale.value = 'en'
+    await nextTick()
+    expect(wrapper.text()).toContain('3.1-Flash-Image passthrough')
+    expect(wrapper.text()).not.toContain('3.1-Flash-Image 透传')
+    expect(wrapper.findAll<HTMLInputElement>('input[placeholder="admin.accounts.requestModel"]').map(input => input.element.value)).toEqual(['gemini-3.1-flash-image'])
+    expect(wrapper.findAll<HTMLInputElement>('input[placeholder="admin.accounts.actualModel"]').map(input => input.element.value)).toEqual(['gemini-3.1-flash-image'])
+
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      credentials: { model_mapping: { 'gemini-3.1-flash-image': 'gemini-3.1-flash-image' } },
+    })
+    wrapper.unmount()
   })
 
   it('仅勾选模型限制且白名单留空时，应提交空 model_mapping 以支持所有模型', async () => {

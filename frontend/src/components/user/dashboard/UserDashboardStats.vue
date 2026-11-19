@@ -281,7 +281,7 @@ const props = defineProps<{
   isSimple: boolean
   platformQuotas?: PlatformQuotaItem[] | null
 }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const dollarPrefix = '$'
 const emDash = '—'
 
@@ -412,7 +412,7 @@ function formatResetTime(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(locale.value, {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',
@@ -466,15 +466,7 @@ const formatDurationValue = (ms: number) =>
 }
 
 .dashboard-metric--balance::before {
-  position: absolute;
-  top: 0;
-  right: 18px;
-  left: 18px;
-  height: 1px;
-  border-radius: inherit;
-  background: var(--color-primary-border);
-  content: '';
-  pointer-events: none;
+  content: none;
 }
 
 .dashboard-metric--balance:hover {

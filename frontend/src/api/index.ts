@@ -27,9 +27,11 @@ export { canvasAPI } from './canvas'
 export { smsAPI } from './sms'
 export { emailAPI } from './email'
 export { verificationRecordsAPI } from './verificationRecords'
+export { default as ticketsAPI } from './tickets'
 
 // Admin APIs
 export { adminAPI } from './admin'
+export { default as adminTicketsAPI } from './admin/tickets'
 
 // Default export
 export { default } from './client'

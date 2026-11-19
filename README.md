@@ -185,6 +185,22 @@ pnpm build
 pnpm test:run
 ```
 
+The Infinite Canvas workspace is a separate React app. For local development,
+build it once (Bun is required):
+
+```bash
+cd third_party/infinite-canvas/web
+bun install --frozen-lockfile
+VITE_MODURELAY_INTEGRATION=true bun run build
+```
+
+The main `pnpm dev` server serves that build at
+`http://localhost:3000/infinite-canvas/canvas`, alongside the existing API
+proxy. Rebuild after changing canvas code; a page refresh loads the new build.
+If the build is missing, the development server returns a specific build
+instruction instead of the main application's 404 page. Production deployment
+uses `make build` or the Docker build to package both frontends.
+
 Root helpers:
 
 ```bash

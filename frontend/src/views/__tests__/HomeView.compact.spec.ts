@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, mount, RouterLinkStub } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
 import HomeView from '../HomeView.vue'
 
@@ -10,6 +10,7 @@ const { appStore, authStore, localeState } = vi.hoisted(() => ({
     siteLogo: '',
     docUrl: '',
     publicSettingsLoaded: true,
+    backendModeEnabled: false,
     fetchPublicSettings: vi.fn()
   },
   authStore: {
@@ -65,6 +66,9 @@ function mountHome(settings: Record<string, unknown> = {}, attachTo?: Element) {
     global: {
       stubs: {
         HomeAmbientField: true,
+        HomeModelSpectrum: { props: ['locale'], template: '<div data-testid="home-model-spectrum" />' },
+        HomeUsagePlans: { props: ['locale'], template: '<div data-testid="home-usage-plans" />' },
+        HomeProcurement: { props: ['locale'], template: '<div data-testid="home-procurement" />' },
         RouterLink: RouterLinkStub,
         LocaleSwitcher: {
           props: ['placement'],
@@ -95,6 +99,7 @@ describe('HomeView compact mode', () => {
     authStore.user = null
     authStore.checkAuth.mockClear()
     appStore.fetchPublicSettings.mockClear()
+    appStore.backendModeEnabled = false
     localStorage.clear()
     window.history.replaceState({}, '', '/home')
     mockMatchMedia()
@@ -151,6 +156,9 @@ describe('HomeView compact mode', () => {
     expect(wrapper.find('home-ambient-field-stub').exists()).toBe(false)
     expect(wrapper.find('.prism-canvas-preview').exists()).toBe(false)
     expect(wrapper.find('.home-integration-demo').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="home-model-spectrum"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="home-usage-plans"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="home-procurement"]').exists()).toBe(false)
   })
 
   it('links unauthenticated visitors to login', () => {
@@ -205,13 +213,13 @@ describe('HomeView compact mode', () => {
     expect(modelPlazaDestination(wrapper)).toBe('/model-plaza')
   })
 
-  it('shows the model plaza link in the default home header', () => {
+  it('keeps model plaza shortcuts out of the official homepage', () => {
     const wrapper = mountHome({
       model_plaza_enabled: true,
       model_plaza_require_auth: false
     })
 
-    expect(modelPlazaDestination(wrapper)).toBe('/model-plaza')
+    expect(modelPlazaDestination(wrapper)).toBeUndefined()
   })
 
   it('hides the model plaza link when the feature is disabled', () => {
@@ -229,7 +237,7 @@ describe('HomeView compact mode', () => {
     expect(wrapper.get('.home-page.prism-home').exists()).toBe(true)
     expect(
       wrapper.findAll('[data-home-section]').map((section) => section.attributes('id'))
-    ).toEqual(['home', 'about', 'canvas', 'relay', 'contact'])
+    ).toEqual(['home', 'models', 'about', 'canvas', 'relay', 'plans', 'enterprise', 'contact'])
     for (const section of wrapper.findAll('[data-home-section]')) {
       expect(section.attributes('inert')).toBeUndefined()
       expect(section.attributes('aria-hidden')).not.toBe('true')
@@ -237,6 +245,9 @@ describe('HomeView compact mode', () => {
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.find('[data-testid="home-hero-scene"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="home-ambient-effects"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="home-model-spectrum"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="home-usage-plans"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="home-procurement"]').exists()).toBe(true)
     for (const text of [
       'From AI capability to digital products',
       'AI knowledge organization',
@@ -316,7 +327,8 @@ describe('HomeView compact mode', () => {
     authStore.isAuthenticated = true
     const wrapper = mountHome({
       api_base_url: 'https://relay.example.com/',
-      model_plaza_enabled: true
+      model_plaza_enabled: true,
+      canvas_enabled: true
     })
     expect(wrapper.get('.prism-hero-copy h1').text()).toBe(
       'Source, connect and govern enterprise AI on one platform'
@@ -329,7 +341,8 @@ describe('HomeView compact mode', () => {
     expect(wrapper.get('.prism-endpoint').text()).toContain('https://relay.example.com/v1')
     expect(wrapper.findComponent('.prism-login-link').props('to')).toBe('/dashboard')
     expect(wrapper.findComponent('.prism-hero-primary').props('to')).toBe('/dashboard')
-    expect(wrapper.findComponent('.prism-hero-secondary').props('to')).toBe('/model-plaza')
+    expect(wrapper.get('.prism-hero-secondary').attributes('href')).toBe('#canvas')
+    expect(modelPlazaDestination(wrapper)).toBeUndefined()
   })
 
   it('prioritizes product navigation and keeps quick start available without a configured docs URL', () => {
@@ -340,14 +353,15 @@ describe('HomeView compact mode', () => {
     })
     const navigation = wrapper.get('.prism-nav')
     expect(navigation.findAll('a').map((link) => link.text())).toEqual([
-      'AI Gateway',
-      'nav.modelPlaza',
-      'Infinite canvas',
+      'Models',
       'Services',
+      'Infinite canvas',
+      'AI Gateway',
+      'Usage plans',
+      'Procurement',
       'View quick start'
     ])
     expect(navigation.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
-      '/model-plaza',
       '/quick-start'
     ])
   })
@@ -370,6 +384,29 @@ describe('HomeView compact mode', () => {
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(navigation.classes()).not.toContain('is-open')
     expect(header.classes()).not.toContain('is-menu-open')
+  })
+
+  it.each([false, true])('keeps the model showcase focused and usage plans in place: %s', (enabled) => {
+    const wrapper = mountHome({ model_plaza_enabled: enabled, plan_catalog_enabled: enabled })
+    expect(wrapper.findAllComponents(RouterLinkStub).some(link => link.props('to') === '/model-plaza')).toBe(false)
+    expect(wrapper.getComponent('[data-testid="home-model-spectrum"]').props()).toEqual({ locale: 'en' })
+    expect(wrapper.getComponent('[data-testid="home-usage-plans"]').props()).toEqual({ locale: 'en' })
+  })
+
+  it('keeps restricted model catalog access hidden and business demos local', () => {
+    const wrapper = mountHome({
+      model_plaza_enabled: true, model_plaza_require_auth: true,
+      telegram_support_username: 'business_team', payment_enabled: true, purchase_subscription_enabled: false
+    })
+    expect(wrapper.findAllComponents(RouterLinkStub).some(link => link.props('to') === '/model-plaza')).toBe(false)
+    expect(wrapper.getComponent('[data-testid="home-model-spectrum"]').props()).toEqual({ locale: 'en' })
+    expect(wrapper.getComponent('[data-testid="home-usage-plans"]').props()).toEqual({ locale: 'en' })
+    expect(wrapper.getComponent('[data-testid="home-procurement"]').props()).toEqual({ locale: 'en' })
+  })
+
+  it('does not wire payment shortcuts into the procurement demo', () => {
+    const wrapper = mountHome({ payment_enabled: true, purchase_subscription_enabled: true })
+    expect(wrapper.getComponent('[data-testid="home-procurement"]').props()).toEqual({ locale: 'en' })
   })
 
   it('returns keyboard focus to the menu control when Escape closes navigation', async () => {
@@ -459,7 +496,7 @@ describe('HomeView compact mode', () => {
       await flushFrame(280)
       expect(header.element.style.getPropertyValue('--nav-collapse')).toBe('0.5')
 
-      await scrollTo(600)
+      await scrollTo(1500)
       expect(header.classes()).toContain('is-compact')
       expect(header.classes()).not.toContain('is-hidden')
       expect(header.element.style.getPropertyValue('--nav-collapse')).toBe('0.5')
@@ -471,19 +508,19 @@ describe('HomeView compact mode', () => {
       expect(header.element.style.getPropertyValue('--nav-collapse')).toBe('1')
       expect(about.attributes('aria-current')).toBe('location')
       expect(canvas.attributes('aria-current')).toBeUndefined()
-      expect(progress.element.style.transform).toBe('scaleX(' + 1 / 6 + ')')
+      expect(progress.element.style.transform).toBe('scaleX(' + 1500 / 3600 + ')')
 
       await header.trigger('focusin')
       expect(header.classes()).not.toContain('is-hidden')
-      expect(window.scrollY).toBe(600)
+      expect(window.scrollY).toBe(1500)
 
-      await scrollTo(1800)
+      await scrollTo(2700)
       expect(header.classes()).not.toContain('is-hidden')
       expect(about.attributes('aria-current')).toBeUndefined()
       expect(canvas.attributes('aria-current')).toBe('location')
-      expect(progress.element.style.transform).toBe('scaleX(0.5)')
+      expect(progress.element.style.transform).toBe('scaleX(0.75)')
 
-      await scrollTo(1780)
+      await scrollTo(2680)
       expect(header.classes()).not.toContain('is-hidden')
 
       const toggle = wrapper.get('[data-testid="home-menu-toggle"]')
@@ -517,8 +554,31 @@ describe('HomeView compact mode', () => {
     }
   })
 
-  it('positions a direct section URL after the homepage mounts', async () => {
-    window.history.replaceState({}, '', '/home#canvas')
+  it('waits for the asynchronous sections before restoring a cold-start fragment', async () => {
+    // Settle prior anchor clicks before establishing the direct-entry URL.
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    window.history.replaceState({}, '', '/home#plans')
+    const frames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback)
+      return frames.length
+    })
+    const wrapper = mountHome()
+    const scroll = vi.fn()
+    Object.defineProperty(wrapper.get('#plans').element, 'scrollIntoView', { value: scroll })
+
+    frames.splice(0).forEach((callback) => callback(0))
+    expect(scroll).not.toHaveBeenCalled()
+
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    frames.splice(0).forEach((callback) => callback(0))
+    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' })
+  })
+
+  it.each(['canvas', 'models', 'plans', 'enterprise'])('positions the direct %s section URL after the homepage mounts', async (id) => {
+    window.history.replaceState({}, '', '/home#' + id)
     const frames: FrameRequestCallback[] = []
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
       frames.push(callback)
@@ -526,10 +586,60 @@ describe('HomeView compact mode', () => {
     })
     const wrapper = mountHome({ canvas_enabled: true })
     const scroll = vi.fn()
-    Object.defineProperty(wrapper.get('#canvas').element, 'scrollIntoView', { value: scroll })
-    await wrapper.vm.$nextTick()
+    Object.defineProperty(wrapper.get('#' + id).element, 'scrollIntoView', { value: scroll })
+    await vi.dynamicImportSettled()
+    await flushPromises()
     frames.splice(0).forEach((callback) => callback(0))
     expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' })
+  })
+
+  it('restores only the latest fragment when hashes change while sections load', async () => {
+    window.history.replaceState({}, '', '/home#plans')
+    const frames = new Map<number, FrameRequestCallback>()
+    let frameId = 0
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.set(++frameId, callback)
+      return frameId
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { frames.delete(id) })
+    const wrapper = mountHome()
+    const plansScroll = vi.fn()
+    const enterpriseScroll = vi.fn()
+    const modelsScroll = vi.fn()
+    Object.defineProperty(wrapper.get('#plans').element, 'scrollIntoView', { value: plansScroll })
+    Object.defineProperty(wrapper.get('#enterprise').element, 'scrollIntoView', { value: enterpriseScroll })
+    Object.defineProperty(wrapper.get('#models').element, 'scrollIntoView', { value: modelsScroll })
+
+    for (const id of ['enterprise', 'models']) {
+      window.history.replaceState({}, '', '/home#' + id)
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    }
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    const callbacks = [...frames.values()]
+    frames.clear()
+    callbacks.forEach((callback) => callback(0))
+
+    expect(plansScroll).not.toHaveBeenCalled()
+    expect(enterpriseScroll).not.toHaveBeenCalled()
+    expect(modelsScroll).toHaveBeenCalledOnce()
+    expect(modelsScroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' })
+  })
+
+  it('does not schedule a late fragment restore after the homepage unmounts', async () => {
+    window.history.replaceState({}, '', '/home#plans')
+    const requestFrame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+    const wrapper = mountHome()
+    const scroll = vi.fn()
+    Object.defineProperty(wrapper.get('#plans').element, 'scrollIntoView', { value: scroll })
+    wrapper.unmount()
+    const requestedBeforeResolution = requestFrame.mock.calls.length
+
+    await vi.dynamicImportSettled()
+    await flushPromises()
+
+    expect(requestFrame).toHaveBeenCalledTimes(requestedBeforeResolution)
+    expect(scroll).not.toHaveBeenCalled()
   })
 
   it('keeps fragment navigation usable with reduced motion and removes its listener on unmount', async () => {
@@ -545,7 +655,8 @@ describe('HomeView compact mode', () => {
     frames.splice(0).forEach((callback) => callback(0))
     window.history.replaceState({}, '', '/home#about')
     window.dispatchEvent(new HashChangeEvent('hashchange'))
-    await wrapper.vm.$nextTick()
+    await vi.dynamicImportSettled()
+    await flushPromises()
     frames.splice(0).forEach((callback) => callback(0))
     expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' })
     wrapper.unmount()

@@ -113,6 +113,13 @@ func RegisterAdminRoutes(
 
 		// 使用记录管理
 		registerUsageRoutes(admin, h)
+		if h.SupportTickets != nil {
+			admin.GET("/tickets", h.SupportTickets.ListAdmin)
+			admin.GET("/tickets/:id", h.SupportTickets.GetAdmin)
+			admin.GET("/tickets/:id/attachments/:attachmentId", h.SupportTickets.GetAdminAttachment)
+			admin.POST("/tickets/:id/messages", h.SupportTickets.ReplyAdmin)
+			admin.PATCH("/tickets/:id/status", h.SupportTickets.UpdateAdmin)
+		}
 
 		// 用户属性管理
 		registerUserAttributeRoutes(admin, h)

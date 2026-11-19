@@ -17,3 +17,21 @@ is documented in `/threeui/sylva/licenses/ASSET-LICENSES.md`.
 The application and its bundled dependency notices remain in the existing
 Infinite Canvas vendor directory. These raster captures introduce no runtime
 dependency or external image requests.
+
+## Homepage provider marks
+
+`providers/openai.svg`, `providers/anthropic.svg`, `providers/gemini.svg`, and
+`providers/deepseek.svg` are homepage-local copies of the provider mark paths
+already sourced from `@lobehub/icons` Mono.js in
+`frontend/src/components/common/ModelIcon.vue`. The package is MIT-licensed;
+the resolved version is `@lobehub/icons@4.0.2` from
+`https://github.com/lobehub/lobe-icons`, and its notice remains with the
+frontend dependency. The package license covers its code; brand display
+permission was separately confirmed by the project owner on 2026-11-19. The
+files are served from the local frontend bundle and do not load images from
+provider domains.
+
+The mapping in `frontend/src/components/home/homeProviderLogos.ts` associates
+Claude with Anthropic, Sora with OpenAI, and Veo with Gemini. Other model names
+remain text-first until an approved local mark is added. Provider marks are
+identifiers only and do not imply endorsement or partnership.

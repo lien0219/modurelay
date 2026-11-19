@@ -176,9 +176,10 @@ func TestActivityBenefitConfigurationRejectsBeforeRewardWrites(t *testing.T) {
 					mock.ExpectQuery("FROM activity_benefit_configs").WithArgs(int64(11), 3).WillReturnError(sql.ErrNoRows)
 				} else {
 					expectActivityBenefitConfig(mock, test.startsAt, test.endsAt, "5", "0", "0")
-					if test.stage == "stock" {
+					switch test.stage {
+					case "stock":
 						expectActivityBenefitCounts(mock, 10, nil)
-					} else if test.stage == "daily" {
+					case "daily":
 						count := 1
 						expectActivityBenefitCounts(mock, 9, &count)
 					}

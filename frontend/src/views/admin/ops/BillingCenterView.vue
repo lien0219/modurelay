@@ -314,7 +314,7 @@ let detailPreviouslyFocused: HTMLElement | null = null
 function safeAmount(value: string | number | null | undefined) {
   return value == null ? '—' : String(value)
 }
-function formatTime(value?: string | null) { return value ? new Date(value).toLocaleString() : '—' }
+function formatTime(value?: string | null) { return value ? new Date(value).toLocaleString(locale.value) : '—' }
 const stats = computed(() => [
   { label: t('billingCenter.titleIssues'), value: safeAmount(summary.value?.amount_mismatches) },
   { label: t('billingCenter.titleMicro'), value: safeAmount(summary.value?.micro_variances) },

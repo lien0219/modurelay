@@ -143,7 +143,14 @@ html.mr-console-theme .console-data-column-option:hover {
 
 html.mr-console-theme .console-data-column-option[aria-pressed='true'] {
   color: var(--color-primary-hover);
-  background: var(--color-primary-soft);
+  background: transparent;
+  box-shadow: inset 3px 0 0 var(--color-primary);
+  font-weight: 600;
+}
+
+html.mr-console-theme .console-data-column-option:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 html.mr-console-theme .console-data-page .table-scroll-container,
@@ -229,13 +236,21 @@ html.mr-console-theme .console-data-page :is(button, a, input):focus-visible {
   }
 }
 
+@media (max-width: 767px) {
+  /* Match DataTable's card breakpoint; native channel tables keep their shell. */
+  html.mr-console-theme .console-data-page .table-scroll-container:has(.data-table-cards) {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
 @media (max-width: 639px) {
   html.mr-console-theme .console-data-heading { align-items: flex-start; gap: 14px; }
   html.mr-console-theme .console-data-title { font-size: 23px; }
   html.mr-console-theme .console-data-toolbar,
   html.mr-console-theme .console-data-page .layout-section-filters { padding: 14px; border-radius: 16px; }
   html.mr-console-theme .console-data-pagination { padding: 12px; }
-  html.mr-console-theme .console-data-page .table-scroll-container { border: 0; background: transparent; box-shadow: none; }
 }
 
 @media (pointer: coarse) {

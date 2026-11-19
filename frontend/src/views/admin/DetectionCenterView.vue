@@ -577,7 +577,7 @@ type CapabilityRow = {
   status: DetectionProbeResult['status'] | 'pending'
 }
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const form = reactive<{
   base_url: string
@@ -715,7 +715,7 @@ function clearDiscovery() {
 }
 
 function formatDate(value: string) {
-  try { return new Date(value).toLocaleString() } catch { return value }
+  try { return new Date(value).toLocaleString(locale.value) } catch { return value }
 }
 
 function sourceText(level?: string) {

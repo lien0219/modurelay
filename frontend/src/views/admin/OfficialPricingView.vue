@@ -24,7 +24,7 @@
           <input v-model="search" class="input min-w-0 flex-1" :placeholder="english?'Search provider':'搜索供应商'"/>
           <Select
             v-model="provider"
-            aria-label="Provider"
+            :aria-label="english ? 'Provider' : '供应商'"
             :options="[
               { value: 'all', label: (english?'All providers':'全部厂商') },
               ...sources.map((s) => ({ value: s.provider, label: (s.provider) }))
@@ -38,7 +38,7 @@
             <tbody><tr v-for="s in filteredSources" :key="s.provider" class="border-b dark:border-dark-700">
               <td class="p-2">{{ s.provider }}</td>
               <td class="p-2"><a :href="s.url" target="_blank" rel="noopener noreferrer" class="underline text-primary-600">{{ english?'Official page':'官方页面' }}</a></td>
-              <td class="p-2">{{ last(s.provider)?.checked_at ? new Date(last(s.provider)!.checked_at).toLocaleString() : '—' }}</td>
+              <td class="p-2">{{ last(s.provider)?.checked_at ? new Date(last(s.provider)!.checked_at).toLocaleString(locale) : '—' }}</td>
               <td class="p-2">{{ last(s.provider)?.status==='structured' ? (english?'Structured source':'结构化来源') : (english?'Pending price review':'价格待核验') }}</td>
               <td class="p-2"><button class="btn btn-secondary btn-sm" :disabled="loading" @click="refresh(s.provider)">{{ english?'Check':'检查' }}</button></td>
             </tr></tbody>
@@ -48,7 +48,7 @@
           <p class="mb-3 text-xs text-gray-500">{{ english?'Source SHA-256 changes do not necessarily mean pricing changes.':'来源哈希变化不等于官方价格变化。' }}</p>
           <div class="overflow-x-auto"><table class="w-full text-left text-sm">
             <thead><tr><th class="p-2">ID</th><th class="p-2">{{ english?'Provider':'供应商' }}</th><th class="p-2">{{ english?'Time':'时间' }}</th><th class="p-2">SHA-256</th><th class="p-2">{{ english?'Status':'状态' }}</th></tr></thead>
-            <tbody><tr v-for="r in filteredHistory" :key="r.id" class="border-b dark:border-dark-700"><td class="p-2">{{ r.id }}</td><td class="p-2">{{ r.provider }}</td><td class="p-2">{{ new Date(r.checked_at).toLocaleString() }}</td><td class="p-2"><button class="underline font-mono" @click="copy(r.source_sha256)">{{ r.source_sha256.slice(0,12) }}… ⧉</button></td><td class="p-2">{{ r.status }}</td></tr></tbody>
+            <tbody><tr v-for="r in filteredHistory" :key="r.id" class="border-b dark:border-dark-700"><td class="p-2">{{ r.id }}</td><td class="p-2">{{ r.provider }}</td><td class="p-2">{{ new Date(r.checked_at).toLocaleString(locale) }}</td><td class="p-2"><button class="underline font-mono" @click="copy(r.source_sha256)">{{ r.source_sha256.slice(0,12) }}… ⧉</button></td><td class="p-2">{{ r.status }}</td></tr></tbody>
           </table></div>
         </template>
         <template v-else>

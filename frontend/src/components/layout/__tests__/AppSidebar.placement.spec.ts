@@ -85,6 +85,58 @@ afterEach(() => {
 })
 
 describe('official console navigation placement', () => {
+  it.each(['user', 'admin'] as const)('keeps the configured Telegram contact reactive in %s navigation across placements and themes', async role => {
+    const { wrapper, app, router } = await mountSidebar('left', role)
+    app.cachedPublicSettings = { telegram_support_username: '  @King_kkmomo  ' } as NonNullable<typeof app.cachedPublicSettings>
+    await nextTick()
+
+    for (const placement of ['left', 'right', 'bottom'] as const) {
+      app.navigationPlacement = placement
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle('dark', dark)
+        await nextTick()
+        const link = wrapper.get('a[href="https://t.me/King_kkmomo"]')
+        expect(link.text()).toBe('Telegram')
+        expect(link.attributes('target')).toBe('_blank')
+        expect(link.attributes('rel')).toBe('noopener noreferrer')
+        expect(link.classes()).toContain('sidebar-link')
+        expect(link.attributes('aria-current')).toBeUndefined()
+      }
+    }
+
+    app.cachedPublicSettings.telegram_support_username = 'new_support'
+    await nextTick()
+    expect(wrapper.find('a[href="https://t.me/King_kkmomo"]').exists()).toBe(false)
+    expect(wrapper.get('a[href="https://t.me/new_support"]').attributes('target')).toBe('_blank')
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
+
+  it('hides Telegram navigation when public settings are absent or the handle is unsafe', async () => {
+    const { wrapper, app } = await mountSidebar()
+    expect(wrapper.find('a[href^="https://t.me/"]').exists()).toBe(false)
+    app.cachedPublicSettings = { telegram_support_username: 'https://example.test' } as NonNullable<typeof app.cachedPublicSettings>
+    await nextTick()
+    expect(wrapper.find('a[href^="https://t.me/"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="/telegram-support"]').exists()).toBe(false)
+  })
+
+  it.each(['user', 'admin'] as const)('opens the arcade safely in a new tab for %s across navigation placements', async role => {
+    const { wrapper, app, router } = await mountSidebar('left', role)
+
+    for (const placement of ['left', 'right', 'bottom'] as const) {
+      app.navigationPlacement = placement
+      await flushPromises()
+      const link = wrapper.get<HTMLAnchorElement>('.sidebar-nav a[href="/arcade"]')
+      expect(link.attributes('target')).toBe('_blank')
+      expect(link.attributes('rel')).toBe('noopener noreferrer')
+      expect(link.attributes('aria-label')).toBe('Arcade')
+
+      link.element.click()
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/dashboard')
+    }
+  })
+
   it('retains every user route and label when switching to a bottom dock', async () => {
     const { wrapper, app } = await mountSidebar()
     const previous = wrapper.findAll('.sidebar-nav a').map(link => [link.attributes('href'), link.text()])

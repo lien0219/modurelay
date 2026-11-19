@@ -39,11 +39,8 @@
               class="home-provider-card"
               :class="{ 'is-repeat': providerIndex >= providers.length }"
             >
-              <span
-                class="home-provider-symbol"
-                :class="{ 'is-openai': provider.model === 'gpt-4' }"
-              >
-                <ModelIcon :model="provider.model" size="27px" />
+              <span class="home-provider-symbol">
+                <HomeProviderLogo :provider-id="provider.id" :name="provider.name" :size="30" />
               </span>
               <span>{{ provider.name }}</span>
             </div>
@@ -57,17 +54,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { getReducedMotionQuery, listenToMediaQuery } from '@/utils/mediaQuery'
-import ModelIcon from '@/components/common/ModelIcon.vue'
+import HomeProviderLogo from './HomeProviderLogo.vue'
 
 const props = withDefaults(defineProps<{ locale?: string; label?: string }>(), {
   locale: 'zh',
   label: ''
 })
 const providers = [
-  { name: 'OpenAI', model: 'gpt-4' },
-  { name: 'Anthropic', model: 'claude' },
-  { name: 'Gemini', model: 'gemini' },
-  { name: 'DeepSeek', model: 'deepseek' }
+  { id: 'openai', name: 'OpenAI' },
+  { id: 'anthropic', name: 'Anthropic' },
+  { id: 'gemini', name: 'Gemini' },
+  { id: 'deepseek', name: 'DeepSeek' }
 ]
 const rows = [
   [...providers, ...providers],
@@ -238,9 +235,6 @@ onBeforeUnmount(() => {
   justify-content: center;
   inline-size: 30px;
   block-size: 30px;
-}
-.home-provider-symbol.is-openai :deep(path) {
-  fill: currentColor;
 }
 .home-provider-names {
   position: absolute;

@@ -9,10 +9,62 @@ export default {
     description: 'Create an API key, save this instance URL, then follow the guides below to configure your client and start using the service.',
     openKeys: 'Create API key',
     noticeTitle: 'Your API key is shown only once',
-    noticeDescription: 'After creating a key, keep the key and the API URL together. The client examples below use the same OpenAI-compatible /v1 endpoint.',
+    noticeDescription: 'Keep your key and API URL together. Codex and the request examples use /v1; CC Switch uses client-specific addresses, preferably filled by one-click import.',
     stepsTitle: 'Connect in four steps',
-    stepsDescription: 'The model list is checked with your own URL and key at the end of this page.',
-    timeEstimate: 'About 3 minutes',
+    stepsDescription: 'Prepare a key and check the connection, then finish setup with Codex or CC Switch.',
+    timeEstimate: 'Choose the client you need',
+    ui: {
+      connectionTitle: 'Connection details',
+      connectionDescription: 'Copy this instance address and use it with your API key',
+      copyAddress: 'Copy URL',
+      addressCopied: 'API URL copied',
+      apiProtocol: 'OpenAI compatible · Responses',
+      modelEmptyTitle: 'Check which models you can use',
+      modelEmptyDescription: 'Query with your URL and key, then click a result to copy its model ID',
+      snippetHints: {
+        curl: 'Bash / zsh: export MODURELAY_API_KEY, then run bash request.sh. On Windows, use Git Bash or WSL.',
+        javascript: 'Node.js 18+: set MODURELAY_API_KEY in your terminal, then run node request.mjs locally or on a server.',
+        python: 'Run python -m pip install openai, set MODURELAY_API_KEY in your terminal, then run python request.py.'
+      }
+    },
+    tutorial: {
+      chooseClient: 'Choose a client',
+      codexTabDescription: 'Config file · CLI / Desktop',
+      ccSwitchTabDescription: 'Visual management · One-click import',
+      stepsTitle: 'Setup steps',
+      configTitle: 'Provider configuration',
+      environmentTitle: 'Set your key and launch',
+      environmentHint: 'These commands affect only the current terminal session. Replace the placeholder key, then launch Codex in the same terminal.',
+      installTitle: 'Install Codex CLI first',
+      installDescription: 'With Node.js / npm installed, run the command below. Skip this if Codex is already installed. Install Desktop from the official page.',
+      windows: 'Windows PowerShell',
+      unix: 'macOS / Linux',
+      desktopTitle: 'Environment variables for Desktop',
+      desktopDescription: 'Desktop must also be able to read MODURELAY_API_KEY. On Windows, set the user environment variable below, fully quit the app and relaunch it. On macOS, apps opened from the Dock may not inherit terminal variables; verify the launch environment or manage configuration with CC Switch.',
+      configHomeHint: 'Put providers in user-level config.toml, or in CODEX_HOME if set. Keep top-level model and model_provider before any [table]; merge existing settings and avoid defining the same table twice.',
+      installDocs: 'Official installation guide',
+      configDocs: 'Official configuration reference',
+      ccSwitchDownload: 'Download CC Switch',
+      ccSwitchDocs: 'CC Switch user guide',
+      validateTitle: 'Verify the setup',
+      validateDescription: 'Launch Codex, check the provider and model, send a simple message, then check Usage records. A successful model query confirms access to the model list; it does not verify a model request.',
+      rootAddressHint: 'CC Switch uses the instance root for Codex, Claude and Gemini, /v1 for Grok Build, and /antigravity for Antigravity. Keep the complete imported configuration instead of appending /v1 everywhere.',
+      importTitle: 'Recommended: import from API Keys',
+      importFlowKey: 'API Keys',
+      importFlowAction: 'Import to CC Switch',
+      importFlowConfirm: 'Review and save provider',
+      screenshotTitle: 'CC Switch interface reference',
+      screenshotAlt: 'Official CC Switch screenshot showing client switching, the provider list and the add button',
+      screenshotCaption: 'Official project example; labels and locations may differ in your installed version',
+      screenshotSource: 'Image source',
+      screenshotExpand: 'Open full image',
+      screenshotUnavailable: 'The image is unavailable. You can still follow the setup steps.',
+      manualHint: 'Choose the client matching your key group. These address rules apply to CC Switch, separately from the /v1 URL used by Codex config.toml.',
+      manualCodex: 'Codex / Claude / Gemini',
+      manualGrok: 'Grok Build',
+      manualAntigravity: 'Antigravity',
+      transportHint: 'Codex uses Responses. WebSockets are disabled for HTTP access. Model capabilities depend on your group configuration.'
+    },
     steps: {
       apiKey: {
         title: 'Create an API key',
@@ -31,7 +83,7 @@ export default {
       },
       ccswitch: {
         title: 'Import into CC Switch',
-        description: 'Use the Import to CC Switch action beside your key, or create an OpenAI-compatible provider manually.',
+        description: 'Use Import to CC Switch beside your key, or add a provider manually for the matching client.',
         action: 'Read CC Switch guide'
       }
     },
@@ -42,7 +94,7 @@ export default {
       openCcSwitchImport: 'Open API Keys and import to CC Switch',
       codex: {
         title: 'Codex CLI / Desktop',
-        description: 'Add a Responses provider to the Codex configuration file and supply the API key through an environment variable so it is not written to disk.',
+        description: 'Add a Responses provider to the Codex configuration file and supply the API key through an environment variable to keep it out of config.toml.',
         configFile: 'Configuration file',
         configPathUnix: 'macOS / Linux: ~/.codex/config.toml',
         configPathWindows: 'Windows: %USERPROFILE%\\.codex\\config.toml',
@@ -51,10 +103,10 @@ export default {
         configExample: 'config.toml example (replace your-model-id with a model returned by the query)',
         envExample: 'Set the API key environment variable for the current terminal session',
         steps: {
-          1: 'Create a key in API Keys, then use the model query at the bottom of this page to verify the URL, key, and an available model ID.',
+          1: 'Create a key in API Keys, then use the model query on this page to check the URL, key and model ID. For Codex, use an OpenAI group key and a model that support Responses.',
           2: 'Open the config.toml path for your system. If it does not exist, create the .codex directory and config.toml; if it exists, merge the block below without replacing unrelated settings.',
           3: 'Paste the provider configuration and replace your-model-id with a query result. The base_url already uses this instance, and wire_api must remain "responses".',
-          4: 'Set MODURELAY_API_KEY in the terminal that launches Codex. For Codex Desktop, set a user environment variable, fully quit the app, and reopen it. Never commit the real key.'
+          4: 'Set MODURELAY_API_KEY and run codex in the same terminal. For Desktop, ensure the app process can read the variable, fully quit it and relaunch. Never commit the real key.'
         }
       },
       ccswitch: {
@@ -81,14 +133,14 @@ export default {
           1: 'Install and open CC Switch, then create a key on the ModuRelay API Keys page.',
           2: 'Click Import to CC Switch beside that key. Confirm the browser prompt to open the ccswitch:// protocol link.',
           3: 'The import selects a client type for the key group and fills the provider name, endpoint, key, and usage query. Review the values and save.',
-          4: 'If CC Switch does not open, add the provider with the fields below, then use the model query result from this page and test the connection.'
+          4: 'If CC Switch does not open, add the provider with the fields below and use a model ID returned by this page. Save and enable the provider, restart the matching client and test the connection.'
         }
       }
     },
     code: {
       eyebrow: 'FIRST REQUEST',
       title: 'Send your first request',
-      description: 'Use the model ID returned by the query tool. The request goes directly from your client to this API URL.',
+      description: 'These Responses examples need a group key supporting this protocol and a returned model ID. cURL uses Bash / zsh, JavaScript uses Node.js, and Python requires the openai package.',
       endpoint: 'API endpoint for this instance',
       copy: 'Copy code',
       copied: 'Code copied',
@@ -97,7 +149,7 @@ export default {
     lookup: {
       eyebrow: 'CONNECTION CHECK',
       title: 'Query available models with your URL and key',
-      description: 'Enter the same API URL and key you will put into Codex or CC Switch. The browser calls /models directly and never stores the key.',
+      description: 'Enter the instance API URL and its key. The query adds /v1 and calls /models directly without saving the key. See the CC Switch guide for its client-specific address.',
       urlLabel: 'API URL',
       urlHint: 'The /v1 suffix is added when it is missing.',
       keyLabel: 'API key',
@@ -129,7 +181,7 @@ export default {
       title: 'Common questions',
       items: {
         key: { question: 'Where should I store an API key?', answer: 'Inject it through a local environment variable or a client secret store. Do not put it in frontend code, logs, screenshots, or public repositories.' },
-        endpoint: { question: 'Which API endpoint should I use?', answer: 'Use the instance address shown on this page and keep the /v1 path.' },
+        endpoint: { question: 'Which API endpoint should I use?', answer: 'Codex config.toml and the request examples use /v1. Configure CC Switch for the matching client and keep the imported settings when possible to avoid duplicate /v1 paths.' },
         lookup: { question: 'Why did the model query fail in the browser?', answer: 'The gateway must allow browser CORS requests from the current site. A command-line client can still work when the endpoint blocks browser origins; the API key is never sent to ModuRelay frontend storage.' }
       }
     }

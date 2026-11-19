@@ -117,7 +117,7 @@ import adminResourceAPI from '@/api/admin/resourceCenter'
 import { useAppStore } from '@/stores/app'
 import type { ResourceCenterConfig, ResourceComment, ResourcePageInfo, ResourcePost } from '@/types'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 const emptyPage = (): ResourcePageInfo => ({ page: 1, page_size: 10, total: 0, has_more: false })
 
@@ -157,7 +157,7 @@ const selectedComments = reactive(new Set<number>())
 const allPostsSelected = computed(() => posts.value.some(item => item.status !== 'deleted') && posts.value.filter(item => item.status !== 'deleted').every(item => selectedPosts.has(item.id)))
 const allCommentsSelected = computed(() => comments.value.some(item => item.status !== 'deleted') && comments.value.filter(item => item.status !== 'deleted').every(item => selectedComments.has(item.id)))
 
-function formatDate(value: string): string { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
+function formatDate(value: string): string { return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
 function apiError(error: unknown): string { return String((error as { message?: string })?.message || t('common.unknownError')) }
 function dateParams(start: string, end: string): { start_at?: string; end_at?: string } {
   const params: { start_at?: string; end_at?: string } = {}

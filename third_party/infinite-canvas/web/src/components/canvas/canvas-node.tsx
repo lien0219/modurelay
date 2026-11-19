@@ -795,6 +795,7 @@ function ImageContent({
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const { t } = useTranslation();
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
+    const [primaryLoadFailed, setPrimaryLoadFailed] = useState(false);
     const images = node.metadata?.images || [];
     const batchCount = images.length;
     const isBatchRoot = batchCount > 1;
@@ -813,6 +814,23 @@ function ImageContent({
               scale,
           })
         : undefined;
+    useEffect(() => {
+        setPrimaryLoadFailed(false);
+    }, [primarySource]);
+    const failedImage = primaryLoadFailed
+        ? primaryImage
+            ? { ...primaryImage, status: "error" as const, errorDetails: t("canvas.projectPage.referenceMissing") }
+            : {
+                  id: "unavailable-image",
+                  status: "error" as const,
+                  errorDetails: t("canvas.projectPage.referenceMissing"),
+                  content: primaryContent || "",
+                  naturalWidth: node.metadata?.naturalWidth || node.width,
+                  naturalHeight: node.metadata?.naturalHeight || node.height,
+                  bytes: 0,
+                  mimeType: "",
+              }
+        : primaryImage;
 
     return (
         <BatchFrame batchCount={batchCount} batchExpanded={batchExpanded}>
@@ -836,16 +854,17 @@ function ImageContent({
                       ))
                 : null}
             <div className="h-full w-full overflow-hidden rounded-3xl">
-                {primaryContent ? (
+                {primaryContent && !primaryLoadFailed ? (
                     <img
                         src={primarySource}
                         alt={node.title}
                         draggable={false}
                         onDragStart={(event) => event.preventDefault()}
+                        onError={() => setPrimaryLoadFailed(true)}
                         className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`}
                     />
                 ) : (
-                    <ImageSlotStatus image={primaryImage} />
+                    <ImageSlotStatus image={failedImage || primaryImage} />
                 )}
             </div>
             {primaryImage?.status === "error" ? <BatchImageFailureActions placement="left" onRetry={() => onRetryBatchImage?.(primaryImage.id)} onDelete={() => onDeleteBatchImage?.(primaryImage.id)} /> : null}

@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { getReducedMotionQuery, listenToMediaQuery } from '@/utils/mediaQuery'
 
-const SECTION_IDS = new Set(['home', 'about', 'canvas', 'relay', 'contact'])
+const SECTION_IDS = new Set(['home', 'models', 'about', 'canvas', 'relay', 'plans', 'enterprise', 'contact'])
 const COLLAPSE_DURATION = 560
 
 /** Scroll feedback for the official homepage; custom homepage modes opt out. */

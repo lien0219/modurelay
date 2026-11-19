@@ -116,6 +116,7 @@ var ProviderSet = wire.NewSet(
 	NewUserPlatformQuotaServiceAdapter, // T14: adapter → service.UserPlatformQuotaRepository
 	NewCanvasRepository,
 	NewPlanCatalogRepository,
+	NewSupportTicketRepository,
 	NewDetectionReportRepository,
 	wire.Bind(new(detection.DetectionReportStore), new(*DetectionReportRepository)),
 

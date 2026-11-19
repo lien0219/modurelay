@@ -15,7 +15,7 @@ import { httpDimensionKeys, httpDimensionsFor, monitoringProtocols, monitoringRo
 
 ChartJS.register(CategoryScale, Legend, LineElement, LinearScale, PointElement, Tooltip)
 const props = defineProps<{ refreshToken?: number }>()
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const colors = useChartThemeColors()
@@ -104,7 +104,7 @@ const state = computed(() => error.value ? 'Unknown' : result.value?.state ?? 'U
 const seriesName = (labels: Record<string, string>) => Object.entries(labels).map(([key, value]) => `${key}=${value}`).join(' · ') || t('admin.ops.monitoring.aggregate')
 const rangeSeconds: Record<Exclude<Range, 'custom'>, number> = { '15m': 900, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800, '30d': 2592000 }
 const shortSeriesName = (labels: Record<string, string>, index: number) => `${index + 1}. ${labels.pod ?? labels.service ?? labels.namespace ?? t('admin.ops.monitoring.aggregate')}`
-const dateText = (timestamp: string) => new Date(timestamp).toLocaleString()
+const dateText = (timestamp: string) => new Date(timestamp).toLocaleString(locale.value)
 function formatValue(value: number | null | undefined) {
   if (value == null || !Number.isFinite(value)) return t('admin.ops.monitoring.states.Unknown')
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(plotValue(value)!)
@@ -335,12 +335,15 @@ watch(cursorIndex, index => {
     chart.update('none')
   }
 }, { flush: 'post' })
-const chartOptions = computed(() => ({
+const chartOptions = computed(() => {
+  const chartLocale = locale.value
+  return {
   responsive: true, maintainAspectRatio: false, animation: false as const,
   interaction: { intersect: false, mode: 'index' as const },
   plugins: { legend: { labels: { color: colors.value.text, boxWidth: 18 } }, tooltip: { backgroundColor: colors.value.surface, titleColor: colors.value.text, bodyColor: colors.value.text } },
-  scales: { x: { ticks: { color: colors.value.text, maxTicksLimit: 4, maxRotation: 0, callback: (_value: unknown, index: number) => timestamps.value[index] ? new Date(timestamps.value[index]).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' }, grid: { display: false } }, y: { title: { display: true, text: displayUnit.value }, ticks: { color: colors.value.text }, grid: { color: colors.value.grid } } }
-}))
+  scales: { x: { ticks: { color: colors.value.text, maxTicksLimit: 4, maxRotation: 0, callback: (_value: unknown, index: number) => timestamps.value[index] ? new Date(timestamps.value[index]).toLocaleString(chartLocale, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' }, grid: { display: false } }, y: { title: { display: true, text: displayUnit.value }, ticks: { color: colors.value.text }, grid: { color: colors.value.grid } } }
+  }
+})
 const secondaryChartOptions = computed(() => ({ ...chartOptions.value, scales: { ...chartOptions.value.scales, y: { ...chartOptions.value.scales.y, title: { display: true, text: secondaryUnit.value } } } }))
 const hasValues = computed(() => displayedSeries.value.some(series => series.points.some(point => point.value != null)))
 const latestPoint = computed(() => result.value?.series.length === 1 ? result.value.series[0].points.at(-1) : null)

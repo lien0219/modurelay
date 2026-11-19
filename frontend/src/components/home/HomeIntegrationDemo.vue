@@ -563,16 +563,6 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: blur(var(--home-glass-blur, 16px));
   backdrop-filter: blur(var(--home-glass-blur, 16px));
 }
-.integration-editor::after {
-  position: absolute;
-  z-index: -1;
-  inset: 1px;
-  border: 1px solid var(--home-glass-edge, var(--prism-highlight));
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0.55;
-  content: '';
-}
 .integration-editor-header {
   display: flex;
   min-width: 0;

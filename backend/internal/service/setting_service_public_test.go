@@ -103,6 +103,47 @@ func TestSettingService_GetPublicSettings_ExposesCompactHomeEnabled(t *testing.T
 	require.False(t, missingSettings.CompactHomeEnabled)
 }
 
+func TestSettingService_GetPublicSettings_UsesConfiguredTelegramSupportUsername(t *testing.T) {
+	repo := &settingPublicRepoStub{values: map[string]string{
+		SettingKeyTelegramSupportUsername: "  @support_team7  ",
+	}}
+
+	settings, err := NewSettingService(repo, &config.Config{}).GetPublicSettings(context.Background())
+
+	require.NoError(t, err)
+	require.Equal(t, "support_team7", settings.TelegramSupportUsername)
+}
+
+func TestSettingService_GetPublicSettings_DefaultsTelegramSupportUsernameForExistingInstallations(t *testing.T) {
+	settings, err := NewSettingService(&settingPublicRepoStub{values: map[string]string{}}, &config.Config{}).
+		GetPublicSettings(context.Background())
+
+	require.NoError(t, err)
+	require.Equal(t, "King_kkmomo", settings.TelegramSupportUsername)
+}
+
+func TestSettingService_GetPublicSettings_DefaultsInvalidTelegramSupportUsername(t *testing.T) {
+	settings, err := NewSettingService(&settingPublicRepoStub{values: map[string]string{
+		SettingKeyTelegramSupportUsername: "https://example.com/unsafe",
+	}}, &config.Config{}).GetPublicSettings(context.Background())
+
+	require.NoError(t, err)
+	require.Equal(t, "King_kkmomo", settings.TelegramSupportUsername)
+}
+
+func TestSettingService_GetPublicSettingsForInjection_ExposesTelegramSupportUsername(t *testing.T) {
+	svc := NewSettingService(&settingPublicRepoStub{values: map[string]string{
+		SettingKeyTelegramSupportUsername: "support_team7",
+	}}, &config.Config{})
+
+	got, err := svc.GetPublicSettingsForInjection(context.Background())
+
+	require.NoError(t, err)
+	payload, ok := got.(*PublicSettingsInjectionPayload)
+	require.True(t, ok)
+	require.Equal(t, "support_team7", payload.TelegramSupportUsername)
+}
+
 func TestSettingService_ChannelMonitorHideThroughputDefaultsToPrivate(t *testing.T) {
 	missing := NewSettingService(&settingPublicRepoStub{values: map[string]string{}}, &config.Config{}).GetChannelMonitorRuntime(context.Background())
 	require.True(t, missing.HideThroughput)

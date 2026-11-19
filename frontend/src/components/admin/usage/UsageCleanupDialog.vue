@@ -137,7 +137,7 @@ interface Props {
 const props = defineProps<Props>()
 const emit = defineEmits(['close'])
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 
 const localFilters = ref<AdminUsageQueryParams>({})
@@ -220,7 +220,7 @@ const formatDateTime = (value?: string | null) => {
   if (!value) return '--'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString()
+  return date.toLocaleString(locale.value)
 }
 
 const formatRange = (task: UsageCleanupTask) => {

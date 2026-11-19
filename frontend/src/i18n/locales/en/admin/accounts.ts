@@ -949,6 +949,7 @@ export default {
       modelRestriction: 'Model Restriction (Optional)',
       modelWhitelist: 'Model Whitelist',
       modelMapping: 'Model Mapping',
+      modelPassthrough: '{model} passthrough',
       fromModel: 'Request model',
       toModel: 'Target model',
       selectAllowedModels: 'Select allowed models. Leave empty to support all models.',

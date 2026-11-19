@@ -120,7 +120,7 @@ const props = withDefaults(defineProps<{
   wechatMpEnabled: undefined,
 })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 function normalizeBindingStatus(binding: boolean | UserAuthBindingStatus | undefined): boolean | null {
   if (typeof binding === 'boolean') {
@@ -169,7 +169,7 @@ const memberSinceLabel = computed(() => {
     return '-'
   }
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale.value, {
     year: 'numeric',
     month: 'short',
   }).format(date)
@@ -333,9 +333,13 @@ const sourceHints = computed(() => {
 .profile-overview-metric p { margin-bottom: 8px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.6; }
 .profile-overview-metric strong { display: block; color: var(--color-text-primary); font-size: 20px; font-weight: 650; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .profile-overview-metric:last-child strong { font-size: 16px; }
-.profile-basics-content { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.profile-basics-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
 .profile-avatar-column, .profile-edit-column { min-width: 0; }
-.profile-edit-column { padding-left: 28px; border-left: 1px solid var(--color-border); }
+.profile-avatar-column { display: flex; align-items: center; }
+.profile-avatar-column :deep(.profile-avatar-body) { align-items: center; }
+.profile-edit-column { display: flex; align-items: center; padding-left: 24px; border-left: 1px solid var(--color-border); }
+.profile-edit-column :deep(.profile-embedded) { width: 100%; }
+.profile-edit-column :deep(form) { width: 100%; }
 .profile-bindings-panel { padding: 0; }
 .profile-sources-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding: 18px 22px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface-soft); }
 .profile-sources-heading { min-width: 0; }
@@ -347,13 +351,15 @@ const sourceHints = computed(() => {
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .profile-overview::before { background: var(--glass-bg); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .profile-overview { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .profile-overview-metrics { min-width: 0; padding-top: 20px; border-top: 1px solid var(--color-border); }
   .profile-overview-metric:first-child { padding-left: 0; border-left: 0; }
 }
 @media (max-width: 767px) {
   .profile-basics-content { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .profile-avatar-column, .profile-edit-column { display: block; }
+  .profile-avatar-column :deep(.profile-avatar-body) { align-items: flex-start; }
   .profile-edit-column { padding-top: 22px; padding-left: 0; border-top: 1px solid var(--color-border); border-left: 0; }
 }
 @media (max-width: 639px) {

@@ -5,7 +5,11 @@ import BillingMonitoringHealth from '../BillingMonitoringHealth.vue'
 const { summary, ledger, gaps, acknowledgeBillingRecordingGap } = vi.hoisted(() => ({
   summary: vi.fn(), ledger: vi.fn(), gaps: vi.fn(), acknowledgeBillingRecordingGap: vi.fn(),
 }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', async () => {
+  const { ref } = await import('vue')
+  const locale = ref('en')
+  return { useI18n: () => ({ t: (key: string) => key, locale }) }
+})
 vi.mock('@/api/admin/ops', () => ({
   billingHealthAPI: { summary, ledger, gaps },
   opsAPI: { acknowledgeBillingRecordingGap },

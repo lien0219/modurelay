@@ -233,6 +233,38 @@ describe('Select dropdown viewport constraints', () => {
 })
 
 describe('Select opening and keyboard continuation', () => {
+  it('notifies consumers when the portal opens and closes after a selection', async () => {
+    const wrapper = mount(Select, {
+      props: { modelValue: null, options: [{ value: 'alpha', label: 'Alpha' }] },
+      attachTo: document.body,
+    })
+    unmountWrapper = () => wrapper.unmount()
+    expect(wrapper.emitted('openChange')).toBeUndefined()
+
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('openChange')).toEqual([[true]])
+
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click()
+    await flushPromises()
+    expect(wrapper.emitted('openChange')).toEqual([[true], [false]])
+    expect(wrapper.emitted('update:modelValue')).toEqual([['alpha']])
+  })
+
+  it('notifies consumers when a disabled field closes its open portal', async () => {
+    const wrapper = mount(Select, {
+      props: { modelValue: null, options: [] },
+    })
+    unmountWrapper = () => wrapper.unmount()
+
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('openChange')).toEqual([[true]])
+
+    await wrapper.setProps({ disabled: true })
+    expect(wrapper.emitted('openChange')).toEqual([[true], [false]])
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
   it.each([false, true])('shows the current selection when a long list opens (searchable=%s)', async searchable => {
     let listHeight = 120
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {

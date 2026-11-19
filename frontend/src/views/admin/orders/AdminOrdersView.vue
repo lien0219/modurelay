@@ -144,7 +144,7 @@ interface AuditLog {
   created_at: string
 }
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 
 const ordersLoading = ref(false)
@@ -308,7 +308,7 @@ async function handleQueryRefund(order: PaymentOrder) {
   }
 }
 
-function formatDateTime(dateStr: string): string { return formatOrderDateTime(dateStr) }
+function formatDateTime(dateStr: string): string { return formatOrderDateTime(dateStr, locale.value) }
 
 onMounted(() => loadOrders())
 </script>

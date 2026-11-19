@@ -1,292 +1,105 @@
 <template>
   <AppLayout :enable-onboarding="false">
-    <main class="quick-start-page console-data-page console-user-operations console-quick-start w-full min-w-0 space-y-6">
-      <header class="console-data-heading">
-        <div class="min-w-0">
-          <p class="text-sm font-medium text-primary-600 dark:text-primary-300">{{ t('quickStart.eyebrow') }}</p>
-          <h1 class="console-data-title">{{ t('quickStart.title') }}</h1>
+    <main class="quick-start-page console-data-page console-user-operations console-quick-start" aria-labelledby="quick-start-title">
+      <header class="console-data-heading quick-start-heading">
+        <div class="quick-start-heading-copy">
+          <p class="quick-start-eyebrow">{{ t('quickStart.eyebrow') }}</p>
+          <h1 id="quick-start-title" class="console-data-title">{{ t('quickStart.title') }}</h1>
           <p class="console-data-description">{{ t('quickStart.description') }}</p>
         </div>
-        <RouterLink to="/keys" class="btn btn-primary inline-flex h-11 shrink-0 items-center justify-center gap-2 self-start">
-          <Icon name="key" size="sm" />
-          {{ t('quickStart.openKeys') }}
-        </RouterLink>
+        <RouterLink to="/keys" class="btn btn-primary quick-start-create-key"><Icon name="key" size="sm" aria-hidden="true" />{{ t('quickStart.openKeys') }}</RouterLink>
       </header>
 
-      <section class="rounded-xl border border-primary-200 bg-primary-50/70 p-4 dark:border-primary-900/60 dark:bg-primary-950/20" aria-labelledby="quick-start-notice-title">
-        <div class="flex items-start gap-3">
-          <Icon name="infoCircle" size="md" class="mt-0.5 shrink-0 text-primary-600 dark:text-primary-300" />
-          <div class="min-w-0 text-sm leading-6 text-primary-900 dark:text-primary-100">
-            <h2 id="quick-start-notice-title" class="font-semibold">{{ t('quickStart.noticeTitle') }}</h2>
-            <p class="mt-0.5 text-primary-800/80 dark:text-primary-200/80">{{ t('quickStart.noticeDescription') }}</p>
-          </div>
+      <section class="quick-start-connection" aria-labelledby="quick-start-connection-title">
+        <div class="quick-start-connection-main">
+          <span class="quick-start-section-icon" aria-hidden="true"><Icon name="link" size="md" /></span>
+          <div class="quick-start-connection-copy"><h2 id="quick-start-connection-title">{{ t('quickStart.ui.connectionTitle') }}</h2><p>{{ t('quickStart.ui.connectionDescription') }}</p></div>
+          <span class="quick-start-protocol">{{ t('quickStart.ui.apiProtocol') }}</span>
+        </div>
+        <div class="quick-start-address">
+          <span>{{ t('quickStart.code.endpoint') }}</span><code>{{ apiBase }}</code>
+          <button type="button" class="btn btn-secondary" @click="copyAddress"><Icon :name="addressCopied ? 'check' : 'copy'" size="sm" aria-hidden="true" />{{ addressCopied ? t('quickStart.ui.addressCopied') : t('quickStart.ui.copyAddress') }}</button>
+        </div>
+        <div class="quick-start-notice" role="note" aria-labelledby="quick-start-notice-title">
+          <Icon name="infoCircle" size="sm" aria-hidden="true" />
+          <div><h3 id="quick-start-notice-title">{{ t('quickStart.noticeTitle') }}</h3><p>{{ t('quickStart.noticeDescription') }}</p></div>
         </div>
       </section>
 
-      <section aria-labelledby="quick-start-steps-title">
-        <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 id="quick-start-steps-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('quickStart.stepsTitle') }}</h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('quickStart.stepsDescription') }}</p>
-          </div>
-          <span class="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-            <Icon name="clock" size="sm" />
-            {{ t('quickStart.timeEstimate') }}
-          </span>
-        </div>
-        <div class="console-quick-start-steps grid gap-4 lg:grid-cols-4">
-          <article
-            v-for="(step, index) in steps"
-            :key="step.id"
-            class="console-quick-start-step flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-dark-700 dark:bg-dark-800"
-          >
-            <div class="flex items-start gap-3">
-              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-sm font-semibold text-primary-700 dark:bg-primary-900/30 dark:text-primary-200">{{ String(index + 1).padStart(2, '0') }}</span>
-              <div class="min-w-0">
-                <Icon :name="step.icon" size="sm" class="text-primary-600 dark:text-primary-300" />
-                <h3 class="mt-2 text-base font-semibold text-gray-900 dark:text-white">{{ t(`quickStart.steps.${step.id}.title`) }}</h3>
-              </div>
+      <section class="quick-start-flow" aria-labelledby="quick-start-steps-title">
+        <div class="quick-start-section-heading"><div><h2 id="quick-start-steps-title">{{ t('quickStart.stepsTitle') }}</h2><p>{{ t('quickStart.stepsDescription') }}</p></div><span class="quick-start-time"><Icon name="clock" size="sm" aria-hidden="true" />{{ t('quickStart.timeEstimate') }}</span></div>
+        <ol class="quick-start-steps">
+          <li v-for="(step, index) in steps" :key="step.id" class="quick-start-step">
+            <span class="quick-start-step-number" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
+            <div class="quick-start-step-copy">
+              <h3>{{ t(`quickStart.steps.${step.id}.title`) }}</h3><p>{{ t(`quickStart.steps.${step.id}.description`) }}</p>
+              <RouterLink v-if="step.route" :to="step.route" class="quick-start-text-link">{{ t(`quickStart.steps.${step.id}.action`) }}<Icon name="arrowRight" size="sm" aria-hidden="true" /></RouterLink>
+              <a v-else :href="step.anchor" class="quick-start-text-link" @click.prevent="openStep(step.id, step.anchor)">{{ t(`quickStart.steps.${step.id}.action`) }}<Icon name="arrowRight" size="sm" aria-hidden="true" /></a>
             </div>
-            <p class="mt-3 flex-1 text-sm leading-6 text-gray-600 dark:text-gray-300">{{ t(`quickStart.steps.${step.id}.description`) }}</p>
-            <RouterLink
-              v-if="step.route"
-              :to="step.route"
-              class="mt-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 dark:text-primary-300 dark:hover:text-primary-200"
-            >
-              {{ t(`quickStart.steps.${step.id}.action`) }}
-              <Icon name="arrowRight" size="sm" />
-            </RouterLink>
-            <a
-              v-else
-              :href="step.anchor"
-              class="mt-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 dark:text-primary-300 dark:hover:text-primary-200"
-            >
-              {{ t(`quickStart.steps.${step.id}.action`) }}
-              <Icon name="arrowRight" size="sm" />
-            </a>
-          </article>
-        </div>
+          </li>
+        </ol>
       </section>
 
       <section id="client-guides" aria-labelledby="quick-start-guides-title">
-        <div class="mb-3">
-          <h2 id="quick-start-guides-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('quickStart.guides.title') }}</h2>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('quickStart.guides.description') }}</p>
-        </div>
-        <div class="grid gap-4 lg:grid-cols-2">
-          <article id="codex-guide" class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-dark-700 dark:bg-dark-800">
-            <div class="p-5 sm:p-6">
-              <div class="flex items-start gap-3">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900"><Icon name="terminal" size="sm" /></span>
-                <div class="min-w-0">
-                  <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('quickStart.guides.codex.title') }}</h3>
-                  <p class="mt-1 text-sm leading-6 text-gray-600 dark:text-gray-300">{{ t('quickStart.guides.codex.description') }}</p>
-                </div>
-              </div>
-              <dl class="mt-5 divide-y divide-gray-100 border-y border-gray-100 text-sm dark:divide-dark-700 dark:border-dark-700">
-                <div class="grid gap-1 py-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
-                  <dt class="font-medium text-gray-700 dark:text-gray-200">{{ t('quickStart.guides.codex.configFile') }}</dt>
-                  <dd class="min-w-0 space-y-1 text-gray-600 dark:text-gray-300">
-                    <code class="block break-all font-mono text-xs">{{ t('quickStart.guides.codex.configPathUnix') }}</code>
-                    <code class="block break-all font-mono text-xs">{{ t('quickStart.guides.codex.configPathWindows') }}</code>
-                  </dd>
-                </div>
-                <div class="grid gap-1 py-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
-                  <dt class="font-medium text-gray-700 dark:text-gray-200">{{ t('quickStart.guides.codex.secretSource') }}</dt>
-                  <dd class="break-words text-gray-600 dark:text-gray-300">{{ t('quickStart.guides.codex.secretSourceValue') }}</dd>
-                </div>
-              </dl>
-              <ol class="mt-4 space-y-3 text-sm leading-6 text-gray-600 dark:text-gray-300">
-                <li v-for="index in 4" :key="index" class="flex gap-2.5">
-                  <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-50 text-xs font-semibold text-primary-700 dark:bg-primary-900/30 dark:text-primary-200">{{ index }}</span>
-                  <span>{{ t(`quickStart.guides.codex.steps.${index}`) }}</span>
-                </li>
-              </ol>
-              <div class="mt-5">
-                <p class="text-sm font-medium text-gray-800 dark:text-gray-100">{{ t('quickStart.guides.codex.configExample') }}</p>
-                <pre class="mt-2 overflow-x-auto rounded-lg bg-gray-950 p-4 text-xs leading-6 text-gray-100"><code>{{ codexConfigSnippet }}</code></pre>
-              </div>
-              <div class="mt-4">
-                <p class="text-sm font-medium text-gray-800 dark:text-gray-100">{{ t('quickStart.guides.codex.envExample') }}</p>
-                <pre class="mt-2 overflow-x-auto rounded-lg bg-gray-950 p-4 text-xs leading-6 text-gray-100"><code>{{ codexEnvironmentSnippet }}</code></pre>
-              </div>
-              <RouterLink to="/keys" class="mt-5 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 dark:text-primary-300 dark:hover:text-primary-200">
-                {{ t('quickStart.guides.openKeyConfig') }}
-                <Icon name="arrowRight" size="sm" />
-              </RouterLink>
-            </div>
-          </article>
-
-          <article id="ccswitch-guide" class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-dark-700 dark:bg-dark-800">
-            <div class="p-5 sm:p-6">
-              <div class="flex items-start gap-3">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-200"><Icon name="grid" size="sm" /></span>
-                <div class="min-w-0">
-                  <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('quickStart.guides.ccswitch.title') }}</h3>
-                  <p class="mt-1 text-sm leading-6 text-gray-600 dark:text-gray-300">{{ t('quickStart.guides.ccswitch.description') }}</p>
-                </div>
-              </div>
-              <dl class="mt-5 divide-y divide-gray-100 border-y border-gray-100 text-sm dark:divide-dark-700 dark:border-dark-700">
-                <div class="grid gap-1 py-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
-                  <dt class="font-medium text-gray-700 dark:text-gray-200">{{ t('quickStart.guides.ccswitch.configLocation') }}</dt>
-                  <dd class="break-words text-gray-600 dark:text-gray-300">{{ t('quickStart.guides.ccswitch.configLocationValue') }}</dd>
-                </div>
-                <div class="grid gap-1 py-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
-                  <dt class="font-medium text-gray-700 dark:text-gray-200">{{ t('quickStart.guides.ccswitch.configFile') }}</dt>
-                  <dd class="break-words text-gray-600 dark:text-gray-300">{{ t('quickStart.guides.ccswitch.configFileValue') }}</dd>
-                </div>
-              </dl>
-              <ol class="mt-4 space-y-3 text-sm leading-6 text-gray-600 dark:text-gray-300">
-                <li v-for="index in 4" :key="index" class="flex gap-2.5">
-                  <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-50 text-xs font-semibold text-primary-700 dark:bg-primary-900/30 dark:text-primary-200">{{ index }}</span>
-                  <span>{{ t(`quickStart.guides.ccswitch.steps.${index}`) }}</span>
-                </li>
-              </ol>
-              <div class="mt-5">
-                <p class="text-sm font-medium text-gray-800 dark:text-gray-100">{{ t('quickStart.guides.ccswitch.manualFields') }}</p>
-                <dl class="mt-2 divide-y divide-gray-100 border-y border-gray-100 text-sm dark:divide-dark-700 dark:border-dark-700">
-                  <div v-for="field in ccSwitchFields" :key="field.id" class="grid gap-1 py-2.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-3">
-                    <dt class="font-medium text-gray-700 dark:text-gray-200">{{ t(`quickStart.guides.ccswitch.fields.${field.id}`) }}</dt>
-                    <dd class="min-w-0 break-all font-mono text-xs leading-5 text-gray-600 dark:text-gray-300">{{ field.value }}</dd>
-                  </div>
-                </dl>
-              </div>
-              <RouterLink to="/keys" class="mt-5 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 dark:text-primary-300 dark:hover:text-primary-200">
-                {{ t('quickStart.guides.openCcSwitchImport') }}
-                <Icon name="arrowRight" size="sm" />
-              </RouterLink>
-            </div>
-          </article>
-        </div>
+        <div class="quick-start-section-heading quick-start-guides-heading"><div><h2 id="quick-start-guides-title">{{ t('quickStart.guides.title') }}</h2><p>{{ t('quickStart.guides.description') }}</p></div></div>
+        <QuickStartClientGuides v-model:active-guide="activeGuide" :api-base="apiBase" />
       </section>
 
-      <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-dark-700 dark:bg-dark-800 sm:p-6" aria-labelledby="quick-start-code-title">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div class="min-w-0">
-            <p class="text-xs font-semibold uppercase tracking-wide text-primary-600 dark:text-primary-300">{{ t('quickStart.code.eyebrow') }}</p>
-            <h2 id="quick-start-code-title" class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{{ t('quickStart.code.title') }}</h2>
-            <p class="mt-1 text-sm leading-6 text-gray-500 dark:text-gray-400">{{ t('quickStart.code.description') }}</p>
-          </div>
-          <div class="min-w-0 text-left sm:text-right">
-            <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('quickStart.code.endpoint') }}</span>
-            <code class="mt-1 block break-all font-mono text-sm text-gray-800 dark:text-gray-200">{{ apiBase }}</code>
-          </div>
-        </div>
-
-        <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <div class="console-snippet-tabs flex flex-wrap gap-1 rounded-lg bg-gray-100 p-1 dark:bg-dark-900" role="tablist" :aria-label="t('quickStart.code.title')">
-            <button
-              v-for="snippet in snippets"
-              :key="snippet.id"
-              type="button"
-              class="min-h-9 rounded-md px-3 text-sm font-medium"
-              :class="activeSnippetId === snippet.id ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'"
-              role="tab"
-              :aria-selected="activeSnippetId === snippet.id"
-              @click="activeSnippetId = snippet.id"
-            >
-              {{ t(`quickStart.code.tabs.${snippet.id}`) }}
-            </button>
-          </div>
-          <button type="button" class="btn btn-secondary inline-flex min-h-10 items-center gap-2" @click="copyActiveSnippet">
-            <Icon :name="copied ? 'check' : 'copy'" size="sm" />
-            {{ copied ? t('quickStart.code.copied') : t('quickStart.code.copy') }}
-          </button>
-        </div>
-        <pre class="mt-4 overflow-x-auto rounded-lg bg-gray-950 p-4 text-sm leading-6 text-gray-100 shadow-inner"><code>{{ activeSnippet.code }}</code></pre>
-      </section>
-
-      <section id="model-lookup" class="rounded-xl border border-primary-200 bg-primary-50/40 p-5 shadow-sm dark:border-primary-900/60 dark:bg-primary-950/10 sm:p-6" aria-labelledby="quick-start-lookup-title">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div class="min-w-0">
-            <p class="text-xs font-semibold uppercase tracking-wide text-primary-600 dark:text-primary-300">{{ t('quickStart.lookup.eyebrow') }}</p>
-            <h2 id="quick-start-lookup-title" class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{{ t('quickStart.lookup.title') }}</h2>
-            <p class="mt-1 max-w-3xl text-sm leading-6 text-gray-600 dark:text-gray-300">{{ t('quickStart.lookup.description') }}</p>
-          </div>
-          <Icon name="search" size="lg" class="shrink-0 text-primary-500 dark:text-primary-300" />
-        </div>
-
-        <form class="mt-5" @submit.prevent="queryModels">
-          <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
-            <div class="min-w-0">
-              <label for="quick-start-api-url" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-200">{{ t('quickStart.lookup.urlLabel') }}</label>
-              <input id="quick-start-api-url" v-model="lookupBaseUrl" type="url" inputmode="url" autocomplete="url" class="input h-10 w-full font-mono" :placeholder="apiBase" aria-describedby="quick-start-api-url-hint" @input="lookupUrlTouched = true" />
+      <div class="quick-start-tools">
+        <section class="quick-start-panel quick-start-code" aria-labelledby="quick-start-code-title">
+          <div class="quick-start-section-heading"><div><p class="quick-start-eyebrow">{{ t('quickStart.code.eyebrow') }}</p><h2 id="quick-start-code-title">{{ t('quickStart.code.title') }}</h2><p>{{ t('quickStart.code.description') }}</p></div><Icon name="terminal" size="lg" class="quick-start-heading-icon" aria-hidden="true" /></div>
+          <div class="quick-start-code-toolbar">
+            <div class="quick-start-snippet-tabs" role="tablist" :aria-label="t('quickStart.code.title')" @keydown="onSnippetKeydown">
+              <button v-for="snippet in snippets" :id="`quick-start-tab-${snippet.id}`" :key="snippet.id" type="button" role="tab" :aria-selected="activeSnippetId === snippet.id" :aria-controls="`quick-start-code-${snippet.id}`" :tabindex="activeSnippetId === snippet.id ? 0 : -1" @click="activeSnippetId = snippet.id">{{ t(`quickStart.code.tabs.${snippet.id}`) }}</button>
             </div>
-            <div class="min-w-0">
-              <label for="quick-start-api-key" class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-200">{{ t('quickStart.lookup.keyLabel') }}</label>
-              <input id="quick-start-api-key" v-model="lookupApiKey" type="password" autocomplete="off" class="input h-10 w-full font-mono" :placeholder="t('quickStart.lookup.keyPlaceholder')" aria-describedby="quick-start-api-key-hint" />
-            </div>
-            <button type="submit" class="btn btn-primary inline-flex h-10 items-center justify-center gap-2 lg:self-end" :disabled="modelLookupState === 'loading'">
-              <Icon :name="modelLookupState === 'loading' ? 'refresh' : 'search'" size="sm" :class="modelLookupState === 'loading' ? 'animate-spin' : ''" />
-              {{ modelLookupState === 'loading' ? t('quickStart.lookup.loading') : t('quickStart.lookup.submit') }}
-            </button>
+            <button type="button" class="btn btn-secondary quick-start-copy-code" @click="copyActiveSnippet"><Icon :name="copied ? 'check' : 'copy'" size="sm" aria-hidden="true" />{{ copied ? t('quickStart.code.copied') : t('quickStart.code.copy') }}</button>
           </div>
-          <div class="mt-2 grid gap-1.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:gap-4">
-            <p id="quick-start-api-url-hint" class="text-xs text-gray-500 dark:text-gray-400">{{ t('quickStart.lookup.urlHint') }}</p>
-            <p id="quick-start-api-key-hint" class="text-xs text-gray-500 dark:text-gray-400">{{ t('quickStart.lookup.keyHint') }}</p>
-            <span class="hidden lg:block" aria-hidden="true" />
+          <div v-for="snippet in snippets" v-show="activeSnippetId === snippet.id" :id="`quick-start-code-${snippet.id}`" :key="snippet.id" role="tabpanel" :aria-labelledby="`quick-start-tab-${snippet.id}`" class="quick-start-code-content">
+            <div class="quick-start-code-caption"><span>{{ snippet.filename }}</span><span>POST /responses</span></div>
+            <pre class="quick-start-code-pre" tabindex="0" :aria-labelledby="`quick-start-tab-${snippet.id}`"><code>{{ snippet.code }}</code></pre>
           </div>
-        </form>
+          <p class="quick-start-snippet-hint">{{ t(`quickStart.ui.snippetHints.${activeSnippetId}`) }}</p>
+        </section>
 
-        <p class="mt-4 break-all font-mono text-xs text-gray-500 dark:text-gray-400">{{ t('quickStart.lookup.endpointLabel') }}: {{ modelsEndpoint }}</p>
-        <div v-if="modelLookupState === 'ready'" class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/20" role="status" aria-live="polite">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-sm font-semibold text-emerald-800 dark:text-emerald-200">{{ t('quickStart.lookup.success', { count: modelIds.length }) }}</p>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300">{{ t('quickStart.lookup.keyNotStored') }}</span>
+        <section id="model-lookup" class="quick-start-panel quick-start-lookup" tabindex="-1" aria-labelledby="quick-start-lookup-title">
+          <div class="quick-start-section-heading"><div><p class="quick-start-eyebrow">{{ t('quickStart.lookup.eyebrow') }}</p><h2 id="quick-start-lookup-title">{{ t('quickStart.lookup.title') }}</h2><p>{{ t('quickStart.lookup.description') }}</p></div><Icon name="search" size="lg" class="quick-start-heading-icon" aria-hidden="true" /></div>
+          <form class="quick-start-lookup-form" @submit.prevent="queryModels">
+            <div class="quick-start-field"><label for="quick-start-api-url">{{ t('quickStart.lookup.urlLabel') }}</label><input id="quick-start-api-url" v-model="lookupBaseUrl" type="url" inputmode="url" autocomplete="url" class="input" :placeholder="apiBase" aria-describedby="quick-start-api-url-hint" @input="lookupUrlTouched = true" /><p id="quick-start-api-url-hint">{{ t('quickStart.lookup.urlHint') }}</p></div>
+            <div class="quick-start-field"><label for="quick-start-api-key">{{ t('quickStart.lookup.keyLabel') }}</label><input id="quick-start-api-key" v-model="lookupApiKey" type="password" autocomplete="off" class="input" :placeholder="t('quickStart.lookup.keyPlaceholder')" aria-describedby="quick-start-api-key-hint" /><p id="quick-start-api-key-hint">{{ t('quickStart.lookup.keyHint') }}</p></div>
+            <button type="submit" class="btn btn-primary quick-start-query" :disabled="modelLookupState === 'loading'" :aria-busy="modelLookupState === 'loading'"><Icon :name="modelLookupState === 'loading' ? 'refresh' : 'search'" size="sm" :class="{ 'animate-spin': modelLookupState === 'loading' }" aria-hidden="true" />{{ modelLookupState === 'loading' ? t('quickStart.lookup.loading') : t('quickStart.lookup.submit') }}</button>
+          </form>
+          <p class="quick-start-lookup-endpoint"><span>{{ t('quickStart.lookup.endpointLabel') }}</span><code>{{ modelsEndpoint }}</code></p>
+          <div v-if="modelLookupState === 'ready'" class="quick-start-lookup-result" role="status" aria-live="polite">
+            <div class="quick-start-result-heading"><strong><Icon name="check" size="sm" aria-hidden="true" />{{ t('quickStart.lookup.success', { count: modelIds.length }) }}</strong><span>{{ t('quickStart.lookup.keyNotStored') }}</span></div>
+            <div class="quick-start-models"><button v-for="model in modelIds" :key="model" type="button" :title="t('quickStart.lookup.copyModel')" @click="copyModel(model)"><span>{{ model }}</span><Icon name="copy" size="xs" aria-hidden="true" /></button></div>
           </div>
-          <div class="mt-3 flex flex-wrap gap-2">
-            <button
-              v-for="model in modelIds"
-              :key="model"
-              type="button"
-              class="group inline-flex max-w-full items-center gap-1.5 rounded-md border border-emerald-200 bg-white px-2.5 py-1.5 text-left font-mono text-xs text-emerald-800 transition-[border-color,background-color] duration-150 hover:border-emerald-400 hover:bg-emerald-50 dark:border-emerald-900/70 dark:bg-dark-800 dark:text-emerald-200 dark:hover:bg-emerald-950/30"
-              :title="t('quickStart.lookup.copyModel')"
-              @click="copyModel(model)"
-            >
-              <span class="break-all">{{ model }}</span>
-              <Icon name="copy" size="xs" class="shrink-0 opacity-60 group-hover:opacity-100" />
-            </button>
-          </div>
-        </div>
-        <p v-else-if="modelLookupState === 'error'" class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-700 dark:border-red-900/60 dark:bg-red-950/20 dark:text-red-200" role="alert">{{ modelLookupError }}</p>
-      </section>
+          <p v-else-if="modelLookupState === 'error'" class="quick-start-lookup-error" role="alert"><Icon name="infoCircle" size="sm" aria-hidden="true" />{{ modelLookupError }}</p>
+          <div v-else class="quick-start-lookup-idle" :aria-busy="modelLookupState === 'loading'"><Icon name="grid" size="md" aria-hidden="true" /><div><strong>{{ t('quickStart.ui.modelEmptyTitle') }}</strong><p>{{ t('quickStart.ui.modelEmptyDescription') }}</p></div></div>
+        </section>
+      </div>
 
-      <section class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" aria-labelledby="quick-start-links-title">
-        <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-dark-700 dark:bg-dark-800 sm:p-6">
-          <h2 id="quick-start-links-title" class="text-base font-semibold text-gray-900 dark:text-white">{{ t('quickStart.links.title') }}</h2>
-          <div class="mt-4 grid gap-2 sm:grid-cols-2">
-            <RouterLink v-for="link in quickLinks" :key="link.id" :to="link.route" class="group flex min-h-12 items-center gap-3 rounded-lg border border-gray-200 px-3 py-2.5 transition-[border-color,background-color] duration-200 hover:border-primary-300 hover:bg-primary-50/60 dark:border-dark-700 dark:hover:border-primary-700 dark:hover:bg-primary-900/20">
-              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300"><Icon :name="link.icon" size="sm" /></span>
-              <span class="min-w-0"><strong class="block truncate text-sm font-medium text-gray-800 group-hover:text-primary-700 dark:text-gray-100 dark:group-hover:text-primary-200">{{ t(`quickStart.links.${link.id}.title`) }}</strong><small class="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">{{ t(`quickStart.links.${link.id}.description`) }}</small></span>
-              <Icon name="arrowRight" size="sm" class="ml-auto shrink-0 text-gray-400 group-hover:text-primary-600" />
-            </RouterLink>
-          </div>
-        </div>
-
-        <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-dark-700 dark:bg-dark-800 sm:p-6">
-          <h2 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('quickStart.faq.title') }}</h2>
-          <div class="mt-2 divide-y divide-gray-100 dark:divide-dark-700">
-            <details v-for="item in faqItems" :key="item" class="group py-3 first:pt-1 last:pb-1">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-gray-800 marker:hidden dark:text-gray-100">
-                <span>{{ t(`quickStart.faq.items.${item}.question`) }}</span>
-                <Icon name="chevronDown" size="sm" class="shrink-0 text-gray-400 transition-transform duration-200 group-open:rotate-180" />
-              </summary>
-              <p class="mt-2 pr-6 text-sm leading-6 text-gray-600 dark:text-gray-300">{{ t(`quickStart.faq.items.${item}.answer`) }}</p>
-            </details>
-          </div>
-        </div>
-      </section>
+      <div class="quick-start-support">
+        <section class="quick-start-panel" aria-labelledby="quick-start-links-title">
+          <div class="quick-start-section-heading"><h2 id="quick-start-links-title">{{ t('quickStart.links.title') }}</h2></div>
+          <div class="quick-start-links"><RouterLink v-for="link in quickLinks" :key="link.id" :to="link.route"><span class="quick-start-link-icon"><Icon :name="link.icon" size="sm" aria-hidden="true" /></span><span class="quick-start-link-copy"><strong>{{ t(`quickStart.links.${link.id}.title`) }}</strong><small>{{ t(`quickStart.links.${link.id}.description`) }}</small></span><Icon name="arrowRight" size="sm" class="quick-start-link-arrow" aria-hidden="true" /></RouterLink></div>
+        </section>
+        <section class="quick-start-panel quick-start-faq" aria-labelledby="quick-start-faq-title">
+          <div class="quick-start-section-heading"><h2 id="quick-start-faq-title">{{ t('quickStart.faq.title') }}</h2></div>
+          <details v-for="item in faqItems" :key="item"><summary><span>{{ t(`quickStart.faq.items.${item}.question`) }}</span><Icon name="chevronDown" size="sm" aria-hidden="true" /></summary><p>{{ t(`quickStart.faq.items.${item}.answer`) }}</p></details>
+        </section>
+      </div>
     </main>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
 import '@/styles/console-user-operations.css'
-import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
+import { RouterLink, routeLocationKey } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
+import QuickStartClientGuides from '@/components/quickStart/QuickStartClientGuides.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores/app'
 
@@ -295,7 +108,10 @@ type ModelLookupState = 'idle' | 'loading' | 'ready' | 'error'
 
 const { t } = useI18n()
 const { copied, copyToClipboard } = useClipboard()
+const { copied: addressCopied, copyToClipboard: copyAddressToClipboard } = useClipboard()
 const appStore = useAppStore()
+const route = inject(routeLocationKey, null)
+const activeGuide = ref<'codex' | 'ccswitch'>('codex')
 const activeSnippetId = ref<SnippetId>('curl')
 const apiBase = ref(resolveApiBaseUrl())
 const lookupBaseUrl = ref(apiBase.value)
@@ -319,50 +135,28 @@ const quickLinks = [
   { id: 'lookup', route: '/quick-start#model-lookup', icon: 'search' as const },
 ]
 
-const codexConfigSnippet = computed(() => `model = "your-model-id"
-model_provider = "modurelay"
-
-[model_providers.modurelay]
-name = "ModuRelay"
-base_url = "${apiBase.value}"
-env_key = "MODURELAY_API_KEY"
-wire_api = "responses"
-requires_openai_auth = false
-supports_websockets = false`)
-
-const codexEnvironmentSnippet = `# macOS / Linux
-export MODURELAY_API_KEY="<your-api-key>"
-
-# Windows PowerShell
-$env:MODURELAY_API_KEY="<your-api-key>"`
-
-const ccSwitchFields = computed(() => [
-  { id: 'name', value: 'ModuRelay' },
-  { id: 'client', value: t('quickStart.guides.ccswitch.fieldValues.client') },
-  { id: 'endpoint', value: apiBase.value },
-  { id: 'key', value: t('quickStart.guides.ccswitch.fieldValues.key') },
-  { id: 'model', value: t('quickStart.guides.ccswitch.fieldValues.model') },
-])
-
 const faqItems = ['key', 'endpoint', 'lookup'] as const
 
 const snippets = computed(() => [
   {
     id: 'curl' as const,
+    filename: 'request.sh',
     code: [
-      `curl ${apiBase.value}/chat/completions`,
-      '  -H "Authorization: Bearer $MODURELAY_API_KEY"',
-      '  -H "Content-Type: application/json"',
-      `  -d '{"model":"your-model-id","messages":[{"role":"user","content":"Hello"}]}'`,
+      `curl "${apiBase.value}/responses" \\`,
+      '  -H "Authorization: Bearer $MODURELAY_API_KEY" \\',
+      '  -H "Content-Type: application/json" \\',
+      `  -d '{"model":"your-model-id","input":"Hello"}'`,
     ].join('\n'),
   },
   {
     id: 'javascript' as const,
-    code: `const response = await fetch('${apiBase.value}/chat/completions', {\n  method: 'POST',\n  headers: {\n    Authorization: \`Bearer \${process.env.MODURELAY_API_KEY}\`,\n    'Content-Type': 'application/json',\n  },\n  body: JSON.stringify({\n    model: 'your-model-id',\n    messages: [{ role: 'user', content: 'Hello' }],\n  }),\n})`,
+    filename: 'request.mjs',
+    code: `const response = await fetch('${apiBase.value}/responses', {\n  method: 'POST',\n  headers: {\n    Authorization: \`Bearer \${process.env.MODURELAY_API_KEY}\`,\n    'Content-Type': 'application/json',\n  },\n  body: JSON.stringify({\n    model: 'your-model-id',\n    input: 'Hello',\n  }),\n})\nif (!response.ok) throw new Error(\`HTTP \${response.status}\`)\nconsole.log(await response.json())`,
   },
   {
     id: 'python' as const,
-    code: `from openai import OpenAI\n\nclient = OpenAI(\n    api_key="$MODURELAY_API_KEY",\n    base_url="${apiBase.value}",\n)\nresponse = client.chat.completions.create(\n    model="your-model-id",\n    messages=[{"role": "user", "content": "Hello"}],\n)`,
+    filename: 'request.py',
+    code: `import os\nfrom openai import OpenAI\n\nclient = OpenAI(\n    api_key=os.environ["MODURELAY_API_KEY"],\n    base_url="${apiBase.value}",\n)\nresponse = client.responses.create(\n    model="your-model-id",\n    input="Hello",\n)\nprint(response.output_text)`,
   },
 ])
 
@@ -452,6 +246,39 @@ async function copyModel(model: string): Promise<void> {
   await copyToClipboard(model, t('quickStart.lookup.modelCopied'))
 }
 
+async function copyAddress(): Promise<void> {
+  await copyAddressToClipboard(apiBase.value, t('quickStart.ui.addressCopied'))
+}
+
+function onSnippetKeydown(event: KeyboardEvent): void {
+  const ids = snippets.value.map(snippet => snippet.id)
+  const current = ids.indexOf(activeSnippetId.value)
+  const index = event.key === 'Home' ? 0
+    : event.key === 'End' ? ids.length - 1
+      : event.key === 'ArrowRight' ? (current + 1) % ids.length
+        : event.key === 'ArrowLeft' ? (current + ids.length - 1) % ids.length : -1
+  if (index < 0) return
+  event.preventDefault()
+  activeSnippetId.value = ids[index]
+  void nextTick(() => document.getElementById(`quick-start-tab-${ids[index]}`)?.focus())
+}
+
+async function openStep(id: string, anchor?: string): Promise<void> {
+  if (id === 'codex' || id === 'ccswitch') activeGuide.value = id
+  await nextTick()
+  if (!anchor || typeof document === 'undefined') return
+  const target = document.getElementById(anchor.slice(1))
+  const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' })
+}
+
+watch(() => route?.hash, (hash) => {
+  if (hash === '#codex-guide' || hash === '#ccswitch-guide') {
+    void openStep(hash === '#codex-guide' ? 'codex' : 'ccswitch', hash)
+  }
+}, { immediate: true })
+
 onMounted(async () => {
   const previousDefault = apiBase.value
   const settings = await appStore.fetchPublicSettings()
@@ -462,3 +289,152 @@ onMounted(async () => {
   }
 })
 </script>
+
+<style scoped>
+.quick-start-page { display: grid; width: 100%; min-width: 0; gap: 24px; padding-bottom: 24px; color: var(--color-text-primary); }
+.quick-start-heading { align-items: flex-start; gap: 20px; }
+.quick-start-heading-copy { min-width: 0; }
+.quick-start-eyebrow { color: var(--color-primary); font-size: 12px; font-weight: 600; line-height: 20px; }
+.quick-start-heading .console-data-description { max-width: 760px; }
+.quick-start-create-key { display: inline-flex; min-height: 36px; flex: none; align-items: center; justify-content: center; gap: 8px; }
+.quick-start-connection { position: relative; isolation: isolate; min-width: 0; padding: 20px; border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-xs); }
+.quick-start-connection::before { position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--glass-fallback-strong); content: ''; pointer-events: none; }
+.quick-start-connection-main { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.quick-start-section-icon { display: inline-flex; width: 36px; height: 36px; flex: none; align-items: center; justify-content: center; border-radius: 10px; background: var(--color-primary-soft); color: var(--color-primary); }
+.quick-start-connection-copy { min-width: 0; }
+.quick-start-connection h2 { font-size: 15px; font-weight: 600; line-height: 22px; }
+.quick-start-connection-copy p { margin-top: 2px; color: var(--color-text-secondary); font-size: 13px; line-height: 20px; }
+.quick-start-protocol { margin-left: auto; padding: 4px 8px; border-radius: 6px; background: var(--color-surface-soft); color: var(--color-text-secondary); font-size: 12px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+.quick-start-address { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; min-width: 0; align-items: center; gap: 12px; margin-top: 16px; padding: 12px; border-radius: 10px; background: var(--color-surface); }
+.quick-start-address > span { color: var(--color-text-secondary); font-size: 12px; line-height: 20px; }
+.quick-start-address code { min-width: 0; color: var(--color-text-primary); font-size: 13px; line-height: 22px; overflow-wrap: anywhere; }
+.quick-start-address button { display: inline-flex; min-height: 36px; flex: none; align-items: center; justify-content: center; gap: 7px; }
+.quick-start-notice { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; color: var(--color-text-secondary); font-size: 12px; line-height: 20px; }
+.quick-start-notice > svg { flex: none; margin-top: 3px; color: var(--color-primary); }
+.quick-start-notice h3 { display: inline; color: var(--color-text-primary); font-weight: 600; }
+.quick-start-notice p { display: inline; margin-left: 8px; }
+.quick-start-section-heading { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.quick-start-section-heading > div { min-width: 0; }
+.quick-start-section-heading h2 { font-size: 17px; font-weight: 650; line-height: 26px; }
+.quick-start-section-heading p:not(.quick-start-eyebrow) { margin-top: 4px; color: var(--color-text-secondary); font-size: 13px; line-height: 22px; }
+.quick-start-time { display: inline-flex; flex: none; align-items: center; gap: 6px; padding-top: 4px; color: var(--color-text-muted); font-size: 12px; line-height: 20px; }
+.quick-start-guides-heading { margin-bottom: 14px; }
+.quick-start-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: 14px; padding: 18px 0; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-xs); list-style: none; }
+.quick-start-step { display: flex; min-width: 0; align-items: flex-start; gap: 12px; padding: 0 20px; }
+.quick-start-step + .quick-start-step { border-left: 1px solid var(--color-border-subtle); }
+.quick-start-step-number { display: flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: 8px; background: var(--color-primary-soft); color: var(--color-primary); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.quick-start-step-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; align-self: stretch; }
+.quick-start-step h3 { font-size: 14px; font-weight: 600; line-height: 26px; }
+.quick-start-step p { flex: 1; margin-top: 6px; color: var(--color-text-secondary); font-size: 13px; line-height: 22px; }
+.quick-start-text-link { display: inline-flex; min-height: 36px; align-items: center; gap: 6px; margin-top: 8px; color: var(--color-primary); font-size: 13px; font-weight: 500; line-height: 22px; }
+.quick-start-text-link > svg { flex: none; }
+.quick-start-text-link:hover { color: var(--color-primary-hover); }
+.quick-start-panel { min-width: 0; padding: 20px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-xs); }
+.quick-start-tools, .quick-start-support { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; min-width: 0; }
+.quick-start-heading-icon { flex: none; margin-top: 3px; color: var(--color-text-muted); }
+.quick-start-code-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+.quick-start-snippet-tabs { display: inline-flex; max-width: 100%; gap: 3px; padding: 3px; border-radius: 9px; background: var(--color-surface-soft); }
+.quick-start-snippet-tabs button { min-height: 32px; padding: 4px 10px; border-radius: 6px; color: var(--color-text-secondary); font-size: 12px; font-weight: 500; line-height: 22px; transition: background-color 160ms ease, color 160ms ease; }
+.quick-start-snippet-tabs button[aria-selected='true'] { background: var(--color-primary-soft); color: var(--color-primary); }
+.quick-start-copy-code { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
+.quick-start-code-content { min-width: 0; margin-top: 14px; overflow: hidden; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg-deep); }
+.quick-start-code-caption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--color-border-subtle); color: var(--color-text-muted); font-size: 12px; line-height: 20px; }
+.quick-start-page .quick-start-code-pre { max-width: 100%; margin: 0; overflow-x: auto; padding: 14px; border: 0; border-radius: 0; background: transparent; color: var(--color-text-primary); font-size: 12px; line-height: 23px; box-shadow: none; scrollbar-color: var(--color-border-strong) var(--color-bg-deep); }
+.quick-start-snippet-hint { margin-top: 10px; color: var(--color-text-muted); font-size: 12px; line-height: 21px; overflow-wrap: anywhere; }
+.quick-start-lookup, .quick-start-page :deep(#client-guides), .quick-start-page :deep(#codex-guide), .quick-start-page :deep(#ccswitch-guide) { scroll-margin-top: 110px; }
+.quick-start-lookup-form { display: grid; gap: 14px; margin-top: 18px; }
+.quick-start-field { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
+.quick-start-field label { color: var(--color-text-primary); font-size: 13px; font-weight: 500; line-height: 20px; }
+.quick-start-field .input { width: 100%; min-width: 0; min-height: 36px; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace); font-size: 13px; }
+.quick-start-field p { color: var(--color-text-muted); font-size: 12px; line-height: 20px; }
+.quick-start-query { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; justify-self: start; }
+.quick-start-lookup-endpoint { display: flex; min-width: 0; flex-direction: column; gap: 3px; margin-top: 18px; color: var(--color-text-muted); font-size: 12px; line-height: 20px; }
+.quick-start-lookup-endpoint code { overflow-wrap: anywhere; }
+.quick-start-lookup-result { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-border-subtle); }
+.quick-start-result-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 20px; }
+.quick-start-result-heading strong { display: inline-flex; align-items: center; gap: 6px; color: var(--color-success); font-weight: 600; }
+.quick-start-result-heading > span { color: var(--color-text-muted); }
+.quick-start-models { display: flex; min-width: 0; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quick-start-models button { display: inline-flex; max-width: 100%; min-height: 36px; align-items: center; gap: 8px; padding: 6px 9px; border: 1px solid var(--color-primary-border); border-radius: 8px; background: var(--color-primary-soft); color: var(--color-primary); font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace); font-size: 12px; line-height: 20px; text-align: left; transition: border-color 160ms ease, background-color 160ms ease; }
+.quick-start-models button span { min-width: 0; overflow-wrap: anywhere; }
+.quick-start-models button svg { flex: none; }
+.quick-start-models button:hover { border-color: var(--color-primary); }
+.quick-start-lookup-error { display: flex; align-items: flex-start; gap: 8px; margin-top: 16px; padding: 12px; border-radius: 8px; background: var(--color-danger-soft); color: var(--color-danger); font-size: 13px; line-height: 22px; }
+.quick-start-lookup-error svg { flex: none; margin-top: 3px; }
+.quick-start-lookup-idle { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; padding: 14px; border-radius: 8px; background: var(--color-surface-soft); color: var(--color-text-muted); }
+.quick-start-lookup-idle > svg { flex: none; margin-top: 2px; }
+.quick-start-lookup-idle strong { color: var(--color-text-secondary); font-size: 13px; font-weight: 500; line-height: 22px; }
+.quick-start-lookup-idle p { margin-top: 2px; font-size: 12px; line-height: 20px; }
+.quick-start-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 10px; }
+.quick-start-links > a { display: flex; min-width: 0; min-height: 72px; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--color-border-subtle); }
+.quick-start-links > a:nth-child(-n+2) { border-top: 0; }
+.quick-start-link-icon { display: inline-flex; width: 34px; height: 34px; flex: none; align-items: center; justify-content: center; border-radius: 9px; background: var(--color-surface-soft); color: var(--color-text-secondary); }
+.quick-start-link-copy { min-width: 0; }
+.quick-start-link-copy strong { display: block; color: var(--color-text-primary); font-size: 13px; font-weight: 500; line-height: 22px; }
+.quick-start-link-copy small { display: block; margin-top: 2px; color: var(--color-text-muted); font-size: 12px; line-height: 20px; }
+.quick-start-link-arrow { flex: none; margin-left: auto; color: var(--color-text-muted); transition: color 160ms ease, transform 160ms ease; }
+.quick-start-links > a:hover .quick-start-link-arrow { color: var(--color-primary); transform: translateX(2px); }
+.quick-start-faq details { border-top: 1px solid var(--color-border-subtle); }
+.quick-start-faq details:first-of-type { margin-top: 12px; border-top: 0; }
+.quick-start-faq summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 12px; color: var(--color-text-primary); font-size: 13px; font-weight: 500; line-height: 22px; list-style: none; cursor: pointer; }
+.quick-start-faq summary::-webkit-details-marker { display: none; }
+.quick-start-faq summary svg { flex: none; color: var(--color-text-muted); transition: transform 160ms ease; }
+.quick-start-faq details[open] summary svg { transform: rotate(180deg); }
+.quick-start-faq details > p { padding: 0 24px 12px 0; color: var(--color-text-secondary); font-size: 13px; line-height: 22px; }
+.quick-start-page :is(a, button, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.quick-start-code-pre:focus-visible { outline-offset: -3px; }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .quick-start-connection::before { background: var(--glass-bg-strong); -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); }
+}
+@media (max-width: 1279px) {
+  .quick-start-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+  .quick-start-step { padding: 18px 20px; }
+  .quick-start-step:nth-child(3) { border-left: 0; }
+  .quick-start-step:nth-child(n+3) { border-top: 1px solid var(--color-border-subtle); }
+  .quick-start-tools { grid-template-columns: minmax(0, 1fr); }
+  .quick-start-lookup-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quick-start-query { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+  .quick-start-page { gap: 20px; }
+  .quick-start-heading { flex-wrap: wrap; gap: 14px; }
+  .quick-start-support { grid-template-columns: minmax(0, 1fr); }
+  .quick-start-address { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .quick-start-address > span { grid-column: 1 / -1; }
+  .quick-start-protocol { display: none; }
+}
+@media (max-width: 639px) {
+  .quick-start-panel, .quick-start-connection { padding: 16px; }
+  .quick-start-steps { grid-template-columns: minmax(0, 1fr); }
+  .quick-start-step { padding: 16px; }
+  .quick-start-step + .quick-start-step { border-top: 1px solid var(--color-border-subtle); border-left: 0; }
+  .quick-start-time { padding-top: 0; }
+  .quick-start-flow > .quick-start-section-heading { flex-wrap: wrap; gap: 6px; }
+  .quick-start-address { padding: 10px; gap: 8px; }
+  .quick-start-address button { grid-column: 1 / -1; justify-self: start; }
+  .quick-start-address code { grid-column: 1 / -1; }
+  .quick-start-notice h3, .quick-start-notice p { display: block; }
+  .quick-start-notice p { margin-left: 0; }
+  .quick-start-lookup-form { grid-template-columns: minmax(0, 1fr); }
+  .quick-start-query { width: 100%; }
+  .quick-start-links { grid-template-columns: minmax(0, 1fr); }
+  .quick-start-links > a:nth-child(2) { border-top: 1px solid var(--color-border-subtle); }
+  .quick-start-copy-code { padding-inline: 10px; }
+}
+@media (max-width: 639px), (pointer: coarse) {
+  .quick-start-page .btn, .quick-start-field .input, .quick-start-snippet-tabs button, .quick-start-models button { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-start-page :is(button, a, summary, svg) { transition: none; }
+  .quick-start-page .animate-spin { animation: none; }
+  .quick-start-links > a:hover .quick-start-link-arrow { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .quick-start-connection::before { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+  .quick-start-panel, .quick-start-connection, .quick-start-steps, .quick-start-code-content { border-color: CanvasText; box-shadow: none; }
+  .quick-start-connection::before { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .quick-start-models button, .quick-start-snippet-tabs button[aria-selected='true'] { border: 1px solid ButtonText; }
+}
+</style>

@@ -72,7 +72,7 @@
       <!-- Desktop pagination buttons -->
       <nav
         class="pagination-pages relative z-0 inline-flex -space-x-px rounded-md shadow-sm"
-        aria-label="Pagination"
+        :aria-label="t('pagination.pageOf', { page, total: totalPages })"
       >
         <!-- Previous button -->
         <button
@@ -363,7 +363,23 @@ html.mr-console-theme .pagination-mobile {
 }
 
 html.mr-console-theme .pagination-mobile > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: center;
+}
+
+@media (max-width: 639px) {
+  html.mr-console-theme .pagination-mobile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr);
+    width: 100%;
+  }
+
+  html.mr-console-theme .pagination-mobile > button {
+    min-width: 0;
+    padding-inline: 6px;
+    overflow-wrap: anywhere;
+  }
 }
 
 @media (max-width: 639px), (pointer: coarse) {

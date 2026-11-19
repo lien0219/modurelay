@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import OpsKubernetesEvents from '../OpsKubernetesEvents.vue'
 const { getEvents } = vi.hoisted(() => ({ getEvents: vi.fn() }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', async () => {
+  const { ref } = await import('vue')
+  const locale = ref('en')
+  return { useI18n: () => ({ t: (key: string) => key, locale }) }
+})
 vi.mock('@/api/admin/ops', () => ({ opsAPI: { getKubernetesEvents: getEvents } }))
 enableAutoUnmount(afterEach)
 beforeEach(() => { vi.resetAllMocks() })

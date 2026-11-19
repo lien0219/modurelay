@@ -71,7 +71,7 @@ html.mr-console-theme .console-sidebar {
   border: 1px solid transparent;
   border-radius: 22px;
   background: transparent;
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   transition: width 220ms var(--ease-standard), transform 220ms var(--ease-standard);
@@ -87,17 +87,17 @@ html.mr-console-theme .console-toolbar::before {
   border: 1px solid var(--glass-border);
   border-radius: inherit;
   background: var(--glass-fallback-strong);
-  box-shadow: inset 0 1px 0 var(--prism-glass-edge), inset 0 -1px 0 var(--color-border-subtle), var(--shadow-sm);
+  box-shadow: inset 0 1px 0 var(--prism-glass-edge), var(--shadow-sm);
 }
 
-/* Static reflections sit on the painting layer; menu ancestors stay unfiltered. */
+/* The material above owns the perimeter and contact shadow. Reflections only
+   paint a soft fill, without tracing a second edge inside the navigation. */
 html.mr-console-theme .console-sidebar::after,
 html.mr-console-theme .console-toolbar::after {
   content: '';
   position: absolute;
   z-index: -1;
   inset: 1px;
-  border: 1px solid var(--prism-glass-edge);
   border-radius: inherit;
   pointer-events: none;
   background: linear-gradient(125deg, var(--glass-highlight), transparent 28%, transparent 76%, var(--color-primary-ring));
@@ -194,7 +194,26 @@ html.mr-console-theme .console-sidebar .sidebar-link > svg,
 html.mr-console-theme .console-sidebar .sidebar-svg-icon {
   width: 19px;
   height: 19px;
+  flex-shrink: 0;
   opacity: 0.8;
+}
+
+/* Expanded rails have room for translated labels to wrap; the compact dock
+   retains its bounded, titled labels. Keep the icon column stable in both. */
+html.mr-console-theme .console-sidebar:not(.console-sidebar--compact):not(.console-sidebar--bottom) .sidebar-label,
+html.mr-console-theme .console-sidebar:not(.console-sidebar--compact):not(.console-sidebar--bottom) .sidebar-label-flex > span,
+html.mr-console-theme .console-sidebar .console-sidebar-children .sidebar-link > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 20px;
+}
+
+html.mr-console-theme .console-sidebar:not(.console-sidebar--compact):not(.console-sidebar--bottom) .sidebar-label-flex {
+  flex: 1 1 auto;
 }
 
 html.mr-console-theme .console-sidebar .sidebar-link:hover {
@@ -310,6 +329,10 @@ html.mr-console-theme .console-toolbar .app-page-heading {
 }
 
 html.mr-console-theme .console-toolbar .app-page-heading h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 15px;
   font-weight: 650;
   line-height: 1.4;

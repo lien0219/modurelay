@@ -29,7 +29,7 @@ export function canRefund(status: string): boolean {
   return REFUNDABLE_STATUSES.includes(status)
 }
 
-export function formatOrderDateTime(dateStr: string): string {
+export function formatOrderDateTime(dateStr: string, locale?: string): string {
   if (!dateStr) return '-'
-  return new Date(dateStr).toLocaleString()
+  return new Date(dateStr).toLocaleString(locale)
 }

@@ -171,7 +171,7 @@ import type { PaymentOrder } from '@/types/payment'
 import { formatOrderDateTime } from '@/components/payment/orderUtils'
 import { currencySymbol } from '@/components/payment/currency'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps<{
   show: boolean
@@ -232,7 +232,7 @@ watch(() => props.show, (val) => {
 })
 
 function formatDateTime(dateStr: string): string {
-  return formatOrderDateTime(dateStr)
+  return formatOrderDateTime(dateStr, locale.value)
 }
 
 function handleSubmit() {

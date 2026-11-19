@@ -409,6 +409,7 @@ const baseSettingsResponse = {
   site_subtitle: "",
   api_base_url: "",
   contact_info: "",
+  telegram_support_username: "King_kkmomo",
   doc_url: "",
   home_content: "",
   compact_home_enabled: false,
@@ -788,6 +789,28 @@ describe("admin SettingsView payment visible method controls", () => {
         { ...menuItems[1], hide_open_button: false },
       ],
     }));
+    wrapper.unmount();
+  });
+
+  it("loads and submits the dedicated Telegram support username", async () => {
+    getSettings.mockResolvedValue({
+      ...baseSettingsResponse,
+      telegram_support_username: "King_kkmomo",
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const telegramInput = wrapper.get<HTMLInputElement>(
+      '[data-testid="telegram-support-username"]',
+    );
+    expect(telegramInput.element.value).toBe("King_kkmomo");
+    await telegramInput.setValue("@support_team");
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ telegram_support_username: "@support_team" }),
+    );
     wrapper.unmount();
   });
 

@@ -4,7 +4,11 @@ import type { OpsBillingHealth as BillingHealth } from '@/api/admin/ops'
 import OpsBillingHealth from '../OpsBillingHealth.vue'
 
 const { getBillingHealth, recheckBillingOperation, acknowledgeBillingRecordingGap } = vi.hoisted(() => ({ getBillingHealth: vi.fn(), recheckBillingOperation: vi.fn(), acknowledgeBillingRecordingGap: vi.fn() }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', async () => {
+  const { ref } = await import('vue')
+  const locale = ref('en')
+  return { useI18n: () => ({ t: (key: string) => key, locale }) }
+})
 vi.mock('@/api/admin/ops', () => ({ opsAPI: { getBillingHealth, recheckBillingOperation, acknowledgeBillingRecordingGap } }))
 enableAutoUnmount(afterEach)
 beforeEach(() => {
@@ -121,7 +125,7 @@ describe('billing reconciliation history', () => {
     expect(row.text()).toContain('admin.ops.monitoring.billing.resolved')
     expect(row.text()).not.toContain('admin.ops.monitoring.billing.active')
     expect(row.findAll('td')[7].find('time').attributes('datetime')).toBe(resolvedAt)
-    expect(row.findAll('td')[7].text()).toBe(new Date(resolvedAt).toLocaleString())
+    expect(row.findAll('td')[7].text()).toBe(new Date(resolvedAt).toLocaleString('en'))
     expect(row.text()).toContain('1.12345678')
   })
 

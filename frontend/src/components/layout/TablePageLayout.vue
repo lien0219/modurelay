@@ -116,8 +116,17 @@ onUnmounted(() => {
   @apply border-b border-gray-200 px-5 py-3 text-left text-sm font-medium text-gray-600 dark:border-dark-700 dark:text-dark-300;
 }
 
+/* DataTable owns its sticky header separator; do not add another cell border. */
+.table-scroll-container :deep(.table-header th) {
+  border-bottom-width: 0;
+}
+
 .table-scroll-container :deep(td) {
   @apply border-b border-gray-100 px-5 py-3 text-sm text-gray-700 dark:border-dark-800 dark:text-gray-300;
+}
+
+.table-scroll-container :deep(tbody tr:last-child td) {
+  border-bottom-width: 0;
 }
 
 /* 移动端：恢复正常滚动 */

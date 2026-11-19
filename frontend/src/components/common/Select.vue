@@ -17,7 +17,7 @@
       :aria-required="required || undefined"
       :aria-describedby="ariaDescriptionId"
       :aria-label="ariaLabelText"
-      :title="selectedOption ? getDisabledReason(selectedOption) : undefined"
+      :title="selectedOption ? getDisabledReason(selectedOption) || selectedLabel : undefined"
       :aria-description="selectedOption ? getDisabledReason(selectedOption) : undefined"
       :class="[
         'select-trigger',
@@ -42,7 +42,7 @@
         class="select-clear"
         role="button"
         tabindex="-1"
-        aria-label="Clear selection"
+        :aria-label="t('common.clear')"
         @click.stop="clearSelection"
         @mousedown.stop
         @keydown.enter.stop.prevent="clearSelection"
@@ -96,7 +96,7 @@
               role="option"
               :aria-selected="isSelected(option)"
               :aria-disabled="isOptionDisabled(option)"
-              :title="getDisabledReason(option)"
+              :title="getDisabledReason(option) || getOptionLabel(option)"
               :aria-description="getDisabledReason(option)"
               @click.stop="handleOptionClick(option)"
               @mouseenter="handleOptionMouseEnter(option, index)"
@@ -210,6 +210,7 @@ interface Props {
 interface Emits {
   (e: 'update:modelValue', value: string | number | boolean | null): void
   (e: 'change', value: string | number | boolean | null, option: SelectOption | null): void
+  (e: 'openChange', open: boolean): void
   (e: 'search', query: string): void
   (e: 'loadMore'): void
 }
@@ -490,6 +491,7 @@ watch(() => props.disabled, (disabled) => {
 })
 
 watch(isOpen, (open) => {
+  emit('openChange', open)
   disabledOptionReason.value = ''
   if (open) {
     calculateDropdownPosition()
@@ -758,7 +760,9 @@ onUnmounted(() => {
 }
 
 .select-dropdown-portal .select-option-label {
-  @apply flex-1 min-w-0 truncate text-left;
+  @apply flex-1 min-w-0 text-left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .select-dropdown-portal .select-empty {

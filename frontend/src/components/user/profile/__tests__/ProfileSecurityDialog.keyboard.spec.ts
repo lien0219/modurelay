@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@/api', () => ({ totpAPI: mocks.totpAPI, passkeyAPI: mocks.passkeyAPI }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => mocks }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }) }))
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,qr') } }))
 
 const mounted: VueWrapper[] = []

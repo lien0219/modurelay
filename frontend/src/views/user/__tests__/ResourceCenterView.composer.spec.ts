@@ -17,7 +17,7 @@ vi.mock('vue-router', async () => ({
   ...await vi.importActual<typeof import('vue-router')>('vue-router'),
   useRouter: () => ({ push: mocks.push })
 }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }) }))
 
 const mounted: VueWrapper[] = []
 const otherLock = Symbol('another dialog')

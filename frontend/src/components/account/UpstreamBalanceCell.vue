@@ -104,7 +104,7 @@ defineEmits<{
   (event: 'probe'): void
 }>()
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000
 
 const eligible = computed(() => isUpstreamBillingProbeAccount(props.account))
@@ -269,7 +269,7 @@ const walletProbeDetail = computed(() => {
 })
 const formatDate = (value?: string) => {
   if (!value || !Number.isFinite(Date.parse(value))) return '-'
-  return new Date(value).toLocaleString(undefined, {
+  return new Date(value).toLocaleString(locale.value, {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',

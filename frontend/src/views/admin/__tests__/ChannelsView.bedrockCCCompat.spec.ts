@@ -21,7 +21,7 @@ vi.mock('@/api/admin', async () => ({
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess: vi.fn(), showError }) }))
 vi.mock('vue-i18n', async () => ({
   ...await vi.importActual<typeof import('vue-i18n')>('vue-i18n'),
-  useI18n: () => ({ t: (key: string) => key })
+  useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key })
 }))
 
 function channelFixture(value: unknown): Channel {

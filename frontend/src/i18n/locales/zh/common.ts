@@ -1,5 +1,14 @@
 export default {
-  planCatalog: { eyebrow: '企业级套餐', title: '为团队打造的服务套餐', description: '选择适合你的服务套餐，清晰查看价格、资源与配额后即可完成开通。', storeHeroTitleLead: '更灵活的套餐，', storeHeroTitleAccent: '更清晰的 AI 资源配置', storeHeroDescription: '按周期、资源分组、倍率与配额选择适合当前需求的套餐，查看完整权益后即可前往支付并完成开通。', highlightPlans: '配置透明', highlightPlansDesc: '价格与资源一目了然', highlightPeriods: '周期可选', highlightPeriodsDesc: '按实际套餐周期筛选', highlightQuota: '配额清晰', highlightQuotaDesc: '查看日周月限额', highlightPayment: '便捷开通', highlightPaymentDesc: '确认套餐后快速完成开通', heroVisualTitle: 'Plan Catalog', heroVisualSubtitle: 'FLEXIBLE AI PLANS', genericProvider: 'AI API', multiCurrency: '多币种', visiblePlans: '当前显示 {count} 个套餐', filterLabel: '套餐筛选', filters: { all: '全部套餐', featured: '推荐套餐', monthly: '月度套餐', quarterly: '季度套餐', yearly: '年度套餐', one_time: '一次性', custom: '自定义周期' }, defaultBenefit: '套餐配置以当前页面展示为准', storeBenefitsTitle: '套餐商店说明', storeBenefitTransparent: '简单透明', storeBenefitTransparentDesc: '直接查看价格、周期与资源配置', storeBenefitFlexible: '按需选择', storeBenefitFlexibleDesc: '通过周期与推荐状态快速筛选', storeBenefitQuota: '配额明确', storeBenefitQuotaDesc: '日、周、月限额集中展示', storeBenefitPayment: '快速开通', storeBenefitPaymentDesc: '确认套餐后前往支付页面完成开通', storeFooterTitle: '没有找到完全匹配的套餐？', storeFooterDescription: '如果当前套餐暂不符合需求，可以关注后续上架方案或联系平台了解更多选择。', emptyTitle: '暂时没有可购买套餐', loadErrorTitle: '套餐加载失败', cta: '立即开通', empty: '暂无套餐计划', loadError: '套餐加载失败。', adminTitle: '套餐管理', adminDescription: '配置套餐卡片、模型资源与外部支付地址。', newPlan: '新建套餐', duplicate: '复制套餐', duplicatePlan: '复制套餐', copySuffix: '副本', published: '已上架', draft: '已下架', featured: '推荐', deleteConfirm: '确定删除该套餐？', selectedCount: '已选择 {count} 项', batchPublish: '批量上架', batchUnpublish: '批量下架', batchDelete: '批量删除', search: '搜索套餐、分组或厂商', columns: '列显示', allStatus: '全部状态', noResults: '没有匹配的套餐', group: '分组', provider: '模型厂商', rate: '倍率', quota: '限额', daily: '日限额', weekly: '周限额', monthly: '月限额', unlimited: '不限', accentColors: { indigo: '靛蓝色', emerald: '翠绿色', amber: '琥珀色', rose: '玫瑰色', slate: '石板灰' }, fields: { name: '名称', subtitle: '副标题', description: '描述', price: '价格', originalPrice: '原价', currency: '币种', period: '周期', badge: '标签', accent: '强调色', sortOrder: '排序', paymentUrl: '支付链接', benefits: '权益', benefitsHint: '每行填写一项权益', status: '状态', group: '可用分组', provider: '模型厂商', rate: '倍率', daily: '日限额（USD）', weekly: '周限额（USD）', monthly: '月限额（USD）' }, period: { monthly: '/ 月', quarterly: '/ 季度', yearly: '/ 年', one_time: '一次性', custom: '自定义' } },
+  planCatalog: {
+    storeOverview: "选择适合你的 AI 套餐",
+    availablePlans: "可选套餐",
+    availableProviders: "模型厂商",
+    availablePeriods: "计费周期",
+    planPrice: "套餐价格",
+    includedBenefits: "套餐权益",
+    savePercent: "省 {percent}%",
+    editor: {"providerPlaceholder":"选择模型厂商","groupPlaceholder":"选择可用分组","selectProviderFirst":"先选择模型厂商，再选择可用分组","noAvailableGroups":"该厂商暂无可用分组","groupsLoadError":"分组加载失败，原配置已保留","savedValue":"{value}（原配置）"},
+    eyebrow: '企业级套餐', title: '为团队打造的服务套餐', description: '选择适合你的服务套餐，清晰查看价格、资源与配额后即可完成开通。', storeHeroTitleLead: '更灵活的套餐，', storeHeroTitleAccent: '更清晰的 AI 资源配置', storeHeroDescription: '按周期、资源分组、倍率与配额选择适合当前需求的套餐，查看完整权益后即可前往支付并完成开通。', highlightPlans: '配置透明', highlightPlansDesc: '价格与资源一目了然', highlightPeriods: '周期可选', highlightPeriodsDesc: '按实际套餐周期筛选', highlightQuota: '配额清晰', highlightQuotaDesc: '查看日周月限额', highlightPayment: '便捷开通', highlightPaymentDesc: '确认套餐后快速完成开通', heroVisualTitle: 'Plan Catalog', heroVisualSubtitle: 'FLEXIBLE AI PLANS', genericProvider: 'AI API', multiCurrency: '多币种', visiblePlans: '当前显示 {count} 个套餐', filterLabel: '套餐筛选', filters: { all: '全部套餐', featured: '推荐套餐', monthly: '月度套餐', quarterly: '季度套餐', yearly: '年度套餐', one_time: '一次性', custom: '自定义周期' }, defaultBenefit: '套餐配置以当前页面展示为准', storeBenefitsTitle: '套餐商店说明', storeBenefitTransparent: '简单透明', storeBenefitTransparentDesc: '直接查看价格、周期与资源配置', storeBenefitFlexible: '按需选择', storeBenefitFlexibleDesc: '通过周期与推荐状态快速筛选', storeBenefitQuota: '配额明确', storeBenefitQuotaDesc: '日、周、月限额集中展示', storeBenefitPayment: '快速开通', storeBenefitPaymentDesc: '确认套餐后前往支付页面完成开通', storeFooterTitle: '没有找到完全匹配的套餐？', storeFooterDescription: '如果当前套餐暂不符合需求，可以关注后续上架方案或联系平台了解更多选择。', emptyTitle: '暂时没有可购买套餐', loadErrorTitle: '套餐加载失败', cta: '立即开通', empty: '暂无套餐计划', loadError: '套餐加载失败。', adminTitle: '套餐管理', adminDescription: '配置套餐卡片、模型资源与外部支付地址。', newPlan: '新建套餐', duplicate: '复制套餐', duplicatePlan: '复制套餐', copySuffix: '副本', published: '已上架', draft: '已下架', featured: '推荐', deleteConfirm: '确定删除该套餐？', selectedCount: '已选择 {count} 项', batchPublish: '批量上架', batchUnpublish: '批量下架', batchDelete: '批量删除', search: '搜索套餐、分组或厂商', columns: '列显示', allStatus: '全部状态', noResults: '没有匹配的套餐', group: '分组', provider: '模型厂商', rate: '倍率', quota: '限额', daily: '日限额', weekly: '周限额', monthly: '月限额', unlimited: '不限', accentColors: { indigo: '靛蓝色', emerald: '翠绿色', amber: '琥珀色', rose: '玫瑰色', slate: '石板灰' }, fields: { name: '名称', subtitle: '副标题', description: '描述', price: '价格', originalPrice: '原价', currency: '币种', period: '周期', badge: '标签', accent: '强调色', sortOrder: '排序', paymentUrl: '支付链接', benefits: '权益', benefitsHint: '每行填写一项权益', status: '状态', group: '可用分组', provider: '模型厂商', rate: '倍率', daily: '日限额（USD）', weekly: '周限额（USD）', monthly: '月限额（USD）' }, period: { monthly: '/ 月', quarterly: '/ 季度', yearly: '/ 年', one_time: '一次性', custom: '自定义' } },
   common: {
     loading: '加载中...',
     submitting: '提交中...',
@@ -17,6 +26,9 @@ export default {
     create: '创建',
     apply: '应用',
     clear: '清除',
+    clearUserFilter: '清除用户筛选',
+    clearApiKeyFilter: '清除 API Key 筛选',
+    clearAccountFilter: '清除账号筛选',
     creating: '创建中...',
     required: '必填',
     sending: '发送中...',
@@ -179,6 +191,7 @@ export default {
     website: '官网',
     home: '官网首页',
     aboutUs: '关于我们',
+    arcade: '游戏中心',
     dashboard: '仪表盘',
     announcements: '公告',
     apiKeys: 'API 密钥',
@@ -253,6 +266,67 @@ export default {
     auditLogs: '操作日志',
     smsService: '手机接码',
     smsManagement: '手机接码管理',
+  },
+
+  arcade: {
+    eyebrow: 'MODURELAY / 游戏',
+    title: '游戏中心',
+    subtitle: '四款经典小游戏，成绩保存在当前设备。',
+    catalogEyebrow: '选择一款游戏',
+    catalogTitle: '游戏合集',
+    gameCount: '{count} 款游戏',
+    play: '开始',
+    backToGames: '全部游戏',
+    themeDark: '深色',
+    themeLight: '浅色',
+    switchToLight: '切换浅色主题',
+    switchToDark: '切换深色主题',
+    bestScore: '最高分',
+    bestTime: '最佳用时',
+    bestMoves: '最少步数',
+    noRecord: '暂无记录',
+    recordScore: '最高 {score}',
+    recordTime: '最快 {time}',
+    openSourceNotices: '开源许可说明',
+    noticeAttribution: '游戏逻辑参考以下 MIT 项目，本版本未包含第三方游戏图片或音频。',
+    fullLicenseNotices: '查看完整许可文本',
+    cards: {
+      tile: { title: '2048', description: '合并相同数字方块，挑战 2048。' },
+      snake: { title: '贪吃蛇', description: '控制方向收集食物，避开边界和自身。' },
+      minesweeper: { title: '扫雷', description: '根据数字线索，找出安全格并完成棋盘。' },
+      memory: { title: '记忆翻牌', description: '翻开卡片配对，用更少步数完成挑战。' }
+    },
+    score: '得分',
+    bestScoreLabel: '最高分',
+    bestTimeLabel: '最佳用时',
+    bestMovesLabel: '最少步数',
+    newGame: '新游戏',
+    youWin: '挑战成功',
+    gameOver: '游戏结束',
+    difficulty: { label: '难度', easy: '简单', medium: '普通', hard: '困难' },
+    game2048: {
+      score: '得分', bestScore: '最高分', newGame: '重新开始', gameOver: '没有可移动的方块',
+      youWin: '已合成 2048！', board: '2048 游戏棋盘', tileLabel: '{value} 方块', touchInstructions: '滑动即可移动方块。'
+    },
+    snake: {
+      score: '得分', bestScore: '最高分', bestTime: '最佳用时', newGame: '重新开始', start: '开始', ready: '选择方向开始',
+      pause: '暂停', resume: '继续', gameOver: '游戏结束', youWin: '棋盘已清空！', board: '贪吃蛇游戏棋盘',
+      boardSummary: '贪吃蛇棋盘。得分 {score}，蛇长 {length}。可使用方向键或方向控制按钮操作。',
+      controls: { label: '贪吃蛇方向控制', up: '向上移动', down: '向下移动', left: '向左移动', right: '向右移动' },
+      head: '蛇头', body: '蛇身', food: '食物', emptyCell: '空白格'
+    },
+    minesweeper: {
+      minesRemaining: '剩余 {count} 个地雷', elapsed: '用时', mode: '操作模式', reveal: '翻开', flag: '标记',
+      boardLabel: '扫雷棋盘',
+      cellHidden: '第 {row} 行，第 {column} 列，未翻开',
+      cellFlagged: '第 {row} 行，第 {column} 列，已标记',
+      cellRevealed: '第 {row} 行，第 {column} 列，已翻开，周围有 {adjacent} 个地雷',
+      cellMine: '第 {row} 行，第 {column} 列，已翻开，地雷'
+    },
+    memory: {
+      moves: '步数', matched: '已配对', elapsed: '用时', boardLabel: '记忆卡片', hidden: '未翻开',
+      cardLabel: '第 {number} 张卡片，{state}，配对 {pair}'
+    }
   },
 
   sms: {
@@ -796,9 +870,8 @@ export default {
     contactEyebrow: 'Let’s build',
     contactTitle: '聊聊你的下一项企业级 AI 计划',
     contactDescription: '无论是 AI 产品、企业软件，还是跨系统自动化，我们都可以从一个清晰的业务目标开始。',
-    phoneLabel: '电话',
-    wechatLabel: '微信（同号）',
-    phoneAria: '拨打联系电话 13017739011',
+    ticketAction: '提交工单',
+    ticketHint: '需要咨询、反馈或跟进事项？提交工单后可在平台内持续查看处理进度。',
   },
 
   // Dashboard

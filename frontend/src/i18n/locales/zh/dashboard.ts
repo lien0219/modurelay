@@ -590,15 +590,27 @@ export default {
     detailLoadError: '加载渠道详情失败',
     detailTitle: '渠道详情',
     closeDetail: '关闭',
+    overview: '运行概览',
+    timeRange: '可用率周期',
+    monitoredChannels: '监控渠道',
+    viewDetails: '查看详情',
+    openDetail: '查看 {name} 的监控详情',
+    summary: {
+      total: '监控总数',
+      operational: '正常',
+      attention: '需关注',
+      pending: '待检测'
+    },
     windowTab: {
       '7d': '7 天',
       '15d': '15 天',
       '30d': '30 天'
     },
     overall: {
-      operational: 'OPERATIONAL',
-      degraded: 'DEGRADED',
-      unavailable: 'UNAVAILABLE'
+      operational: '全部渠道运行正常',
+      degraded: '部分渠道需关注',
+      unavailable: '暂无运行状态',
+      pending: '等待渠道检测结果'
     },
     columns: {
       name: '名称',

@@ -62,6 +62,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/tickets',
+    name: 'Tickets',
+    component: () => import('@/views/user/TicketsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Tickets & partnerships',
+      titleKey: 'nav.supportTickets'
+    }
+  },
+  {
     path: '/login',
     name: 'Login',
     component: publicRouteComponents['/login'],
@@ -297,6 +308,17 @@ const routes: RouteRecordRaw[] = [
       title: 'Toolbox',
       titleKey: 'nav.tools',
       descriptionKey: 'tools.description'
+    }
+  },
+  {
+    path: '/arcade',
+    name: 'Arcade',
+    component: () => import('@/views/user/ArcadeView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Arcade',
+      titleKey: 'nav.arcade'
     }
   },
   {
@@ -686,6 +708,18 @@ const routes: RouteRecordRaw[] = [
       title: 'User Management',
       titleKey: 'admin.users.title',
       descriptionKey: 'admin.users.description'
+    }
+  },
+  {
+    path: '/admin/tickets',
+    name: 'AdminTickets',
+    component: () => import('@/views/admin/TicketsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Support tickets',
+      titleKey: 'admin.tickets.title',
+      descriptionKey: 'admin.tickets.description'
     }
   },
   {

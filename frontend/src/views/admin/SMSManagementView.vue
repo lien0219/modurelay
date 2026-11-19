@@ -87,7 +87,7 @@
                 <th class="px-5 py-3">{{ t('sms.admin.baseUrl') }}</th>
                 <th class="px-5 py-3">{{ t('sms.admin.credential') }}</th>
                 <th class="px-5 py-3">{{ t('sms.admin.health') }}</th>
-                <th class="px-5 py-3">目录同步</th>
+                <th class="px-5 py-3">{{ t('sms.admin.syncCatalog') }}</th>
                 <th class="px-5 py-3">{{ t('sms.admin.enabled') }}</th>
                 <th class="px-5 py-3">{{ t('sms.admin.action') }}</th>
               </tr>
@@ -178,7 +178,7 @@ import adminSMS from '@/api/admin/sms'
 import type { SMSCatalogSyncStatus, SMSChannelAdmin, SMSPricingSettings, SMSProviderAdmin } from '@/api/admin/sms'
 import { useAppStore } from '@/stores'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 const providers = ref<SMSProviderAdmin[]>([])
 const channels = ref<SMSChannelAdmin[]>([])
@@ -353,7 +353,7 @@ async function testProvider(provider: SMSProviderAdmin) {
 function formatDate(value?: string) {
   if (!value) return '-'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(locale.value)
 }
 
 async function syncCatalog(provider: SMSProviderAdmin) {
@@ -404,7 +404,13 @@ onMounted(load)
 }
 
 .sms-pricing-field-group > label {
+  display: flex;
   min-width: 0;
+  flex-direction: column;
+}
+
+.sms-pricing-field-group > label > .input {
+  margin-top: auto;
 }
 
 .sms-pricing-field-group--rules {

@@ -673,26 +673,29 @@ async function bindEmail(): Promise<void> {
 
 <style scoped>
 .profile-bindings, .profile-binding-list { min-width: 0; }
-.profile-binding-row { border: 0; border-top: 1px solid var(--color-border); border-radius: 0; padding: 19px 22px; background: transparent; box-shadow: none; }
+.profile-binding-row { border: 0; border-top: 1px solid var(--color-border); border-radius: 0; padding: 15px 20px; background: transparent; box-shadow: none; }
 .profile-binding-list > .profile-binding-row:first-child { border-top: 0; }
 .profile-bindings-embedded .profile-card-header { margin: 0; }
-.profile-binding-content { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.profile-binding-content { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.profile-binding-content > div:first-child { min-width: 0; }
 .profile-binding-row :is(p, h3, span) { overflow-wrap: anywhere; }
 .profile-binding-row h3 { font-size: 14px; font-weight: 600; }
 .profile-binding-row :deep(.badge) { line-height: 1.5; }
-.profile-binding-actions { max-width: 45%; justify-content: flex-end; }
+.profile-binding-actions { max-width: none; flex: 0 0 auto; justify-content: flex-end; }
 .profile-binding-email-form { margin-top: 12px; max-width: 560px; }
 .profile-binding-email-form .input { min-width: 0; }
 .profile-binding-email-form > :last-child { justify-self: start; }
 @media (max-width: 767px) {
   .profile-binding-content { flex-direction: column; gap: 14px; }
-  .profile-binding-actions { max-width: 100%; padding-left: 60px; justify-content: flex-start; }
+  .profile-binding-actions { max-width: 100%; align-self: stretch; padding-left: 60px; justify-content: flex-start; }
 }
 @media (max-width: 639px) {
-  .profile-binding-row { padding: 18px; }
+  .profile-binding-row { padding: 14px 16px; }
   .profile-binding-actions { padding-left: 0; }
+  .profile-binding-actions .btn-sm { min-height: 40px; }
   .profile-binding-email-form { grid-template-columns: minmax(0, 1fr); }
   .profile-binding-email-form > :last-child { grid-column: 1; }
 }
+@media (pointer: coarse) { .profile-binding-actions .btn-sm { min-height: 44px; } }
 @media (forced-colors: active) { .profile-binding-row { border-color: CanvasText; } }
 </style>

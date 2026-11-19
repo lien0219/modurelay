@@ -14,7 +14,7 @@ vi.mock('@/api/admin/resourceCenter', () => ({ default: api }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError, showSuccess }) }))
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
-  return { ...actual, useI18n: () => ({ t: (key: string) => key }) }
+  return { ...actual, useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }) }
 })
 
 const config = { enabled: true, forbid_urls: false, banned_words: ['existing'] }

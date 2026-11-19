@@ -42,6 +42,14 @@ func RegisterUserRoutes(
 		// 用户接口
 		user := authenticated.Group("/user")
 		{
+			if h.SupportTickets != nil {
+				user.GET("/tickets", h.SupportTickets.ListUser)
+				user.POST("/tickets", h.SupportTickets.CreateUser)
+				user.GET("/tickets/:id", h.SupportTickets.GetUser)
+				user.GET("/tickets/:id/attachments/:attachmentId", h.SupportTickets.GetUserAttachment)
+				user.POST("/tickets/:id/messages", h.SupportTickets.ReplyUser)
+				user.POST("/tickets/:id/close", h.SupportTickets.CloseUser)
+			}
 			user.GET("/profile", h.User.GetProfile)
 			if h.MCPOAuth != nil {
 				user.GET("/mcp/config", h.MCPOAuth.ConnectionConfig)

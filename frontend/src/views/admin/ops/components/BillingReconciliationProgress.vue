@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { OpsBillingReconciliationProgress } from '@/api/admin/ops'
 
 const props = defineProps<{ progress?: OpsBillingReconciliationProgress | null }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const validCount = (value: number | undefined) => typeof value === 'number' && Number.isFinite(value) && value >= 0
 const counters = computed(() => (['lag_seconds', 'scanned_total', 'recovered_total'] as const)
   .filter(key => validCount(props.progress?.[key]))
@@ -32,7 +32,7 @@ const hasProgress = computed(() => typeof props.progress?.backlog === 'boolean' 
     <details v-if="hasCursor">
       <summary class="w-fit cursor-pointer rounded py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]">{{ t('admin.ops.monitoring.billing.progress.cursor') }}</summary>
       <div class="mt-1 flex min-w-0 flex-wrap gap-x-4 gap-y-2">
-        <time v-if="cursorTime" :datetime="cursorTime">{{ new Date(cursorTime).toLocaleString() }}</time>
+        <time v-if="cursorTime" :datetime="cursorTime">{{ new Date(cursorTime).toLocaleString(locale) }}</time>
         <span v-if="validCount(progress?.cursor_id)">ID: <span class="font-mono tabular-nums">{{ progress?.cursor_id }}</span></span>
         <span v-if="validCount(progress?.batch_size)">{{ t('admin.ops.monitoring.billing.progress.batchSize') }}: <span class="font-mono tabular-nums">{{ progress?.batch_size }}</span></span>
       </div>

@@ -21,12 +21,12 @@ const reportRecipientInput = ref('')
 const alertRecipientError = ref('')
 const reportRecipientError = ref('')
 
-const severityOptions: Array<{ value: AlertSeverity | ''; label: string }> = [
+const severityOptions = computed<Array<{ value: AlertSeverity | ''; label: string }>>(() => [
   { value: '', label: t('admin.ops.email.minSeverityAll') },
   { value: 'critical', label: t('common.critical') },
   { value: 'warning', label: t('common.warning') },
   { value: 'info', label: t('common.info') }
-]
+])
 
 async function loadConfig() {
   loading.value = true

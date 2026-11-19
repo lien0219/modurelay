@@ -558,11 +558,28 @@ export function getModelsByPlatform(platform: string): string[] {
 }
 
 // 按平台获取预设映射
-export function getPresetMappingsByPlatform(platform: string) {
+type PresetLabelTranslator = (key: string, values: { model: string }) => string
+
+const antigravityPassthroughModelLabels: Record<string, string> = {
+  'gemini-3.1-pro-high': '3.1-Pro-High',
+  'gemini-3.1-pro-low': '3.1-Pro-Low',
+  'gemini-2.5-flash-image': '2.5-Flash-Image',
+  'gemini-3.1-flash-image': '3.1-Flash-Image',
+  'gemini-3-flash': '3-Flash',
+  'gemini-2.5-flash-lite': '2.5-Flash-Lite',
+}
+
+export function getPresetMappingsByPlatform(platform: string, translate?: PresetLabelTranslator) {
   if (platform === 'openai') return openaiPresetMappings
   if (platform === 'gemini') return geminiPresetMappings
   if (platform === 'grok' || platform === 'xai') return grokPresetMappings
-  if (platform === 'antigravity') return antigravityPresetMappings
+  if (platform === 'antigravity') {
+    if (!translate) return antigravityPresetMappings
+    return antigravityPresetMappings.map(preset => {
+      const model = preset.from === preset.to ? antigravityPassthroughModelLabels[preset.from] : undefined
+      return model ? { ...preset, label: translate('admin.accounts.modelPassthrough', { model }) } : preset
+    })
+  }
   if (platform === 'bedrock') return bedrockPresetMappings
   return anthropicPresetMappings
 }

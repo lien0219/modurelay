@@ -21,23 +21,6 @@
         :wechat-mp-enabled="wechatOAuthMPEnabled"
       />
 
-      <div
-        v-if="contactInfo"
-        class="profile-support"
-      >
-        <div class="profile-support-content">
-          <div class="profile-support-icon">
-            <Icon name="chat" size="lg" />
-          </div>
-          <div class="min-w-0">
-            <h3 class="font-semibold">
-              {{ t('common.contactSupport') }}
-            </h3>
-            <p class="mt-1 text-sm">{{ contactInfo }}</p>
-          </div>
-        </div>
-      </div>
-
       <div class="profile-security-grid">
         <ProfilePasswordForm />
         <div class="profile-security-stack">
@@ -55,6 +38,22 @@
         :user-email="user.email"
       />
 
+      <div
+        v-if="contactInfo"
+        class="profile-support"
+      >
+        <div class="profile-support-content">
+          <div class="profile-support-icon">
+            <Icon name="chat" size="lg" />
+          </div>
+          <div class="min-w-0">
+            <h3 class="font-semibold">
+              {{ t('common.contactSupport') }}
+            </h3>
+            <p class="mt-1 text-sm">{{ contactInfo }}</p>
+          </div>
+        </div>
+      </div>
     </div>
   </AppLayout>
 </template>
@@ -131,12 +130,12 @@ onMounted(async () => {
   max-width: none;
   margin-inline: auto;
   display: grid;
-  gap: 22px;
+  gap: 20px;
 }
 
 .profile-security-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
   align-items: start;
 }
@@ -197,8 +196,8 @@ onMounted(async () => {
 }
 
 @media (max-width: 639px) {
-  .profile-page { gap: 18px; }
-  .profile-security-grid, .profile-security-stack { gap: 18px; }
+  .profile-page { gap: 16px; }
+  .profile-security-grid, .profile-security-stack { gap: 16px; }
   .profile-page :deep(.profile-card-header) { padding: 18px 18px 15px; }
   .profile-page :deep(.profile-card-body) { padding: 18px; }
   .profile-support { padding: 16px; }

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Activity } from '@/types'
@@ -12,7 +12,8 @@ const testDirectory = dirname(fileURLToPath(import.meta.url))
 const viewSource = readFileSync(resolve(testDirectory, '../ActivityCenterView.vue'), 'utf8')
 const appSource = readFileSync(resolve(testDirectory, '../../../App.vue'), 'utf8')
 
-const { gsapTimeline, gsapSet, gsapMatchMedia, gsapPhases } = vi.hoisted(() => {
+const { gsapTimeline, gsapSet, gsapMatchMedia, gsapPhases, gsapControls } = vi.hoisted(() => {
+  const controls = { autoComplete: true }
   const phases: Array<{
     target: unknown
     vars: Record<string, unknown>
@@ -27,7 +28,7 @@ const { gsapTimeline, gsapSet, gsapMatchMedia, gsapPhases } = vi.hoisted(() => {
       phases.push({ target, vars, position })
       return instance
     })
-    queueMicrotask(() => options?.onComplete?.())
+    if (controls.autoComplete) queueMicrotask(() => options?.onComplete?.())
     return instance
   })
   const set = vi.fn()
@@ -42,7 +43,7 @@ const { gsapTimeline, gsapSet, gsapMatchMedia, gsapPhases } = vi.hoisted(() => {
       revert: vi.fn(() => cleanup?.()),
     }
   })
-  return { gsapTimeline: timeline, gsapSet: set, gsapMatchMedia: matchMedia, gsapPhases: phases }
+  return { gsapTimeline: timeline, gsapSet: set, gsapMatchMedia: matchMedia, gsapPhases: phases, gsapControls: controls }
 })
 
 vi.mock('gsap', () => ({
@@ -82,11 +83,16 @@ vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({ refreshUser }),
 }))
 
+const { localeState } = vi.hoisted(() => ({ localeState: { locale: null as import('vue').Ref<string> | null } }))
+
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
+  const { ref } = await import('vue')
+  localeState.locale = ref('en')
   return {
     ...actual,
     useI18n: () => ({
+      locale: localeState.locale!,
       t: (key: string, params?: Record<string, string | number>) => params
         ? `${key} ${Object.values(params).join(' ')}`
         : key,
@@ -196,11 +202,15 @@ function availableDraws(wrapper: ReturnType<typeof mountView>): string {
   return wrapper.findAll('.summary-row').find(row => row.text().includes('activityCenter.lottery.available'))!.get('dd').text()
 }
 
+enableAutoUnmount(afterEach)
+
 describe('ActivityCenterView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localeState.locale!.value = 'en'
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-09-02T00:00:00Z'))
+    gsapControls.autoComplete = true
     gsapPhases.length = 0
     sessionStorage.clear()
     listActivities.mockResolvedValue([activeLottery, closedBenefit])
@@ -228,6 +238,55 @@ describe('ActivityCenterView', () => {
   it('limits the dark marketing-image filter to the activity image', () => {
     expect(viewSource).toContain(':global(html.dark .activity-page .benefit-image)')
     expect(viewSource).not.toContain(':global(.dark) .benefit-image')
+  })
+
+  it.each(['充值转盘抽奖', '累充转盘抽奖'])('localizes the built-in %s title without changing configured prizes', async title => {
+    listActivities.mockResolvedValue([
+      { ...activeLottery, title },
+      { ...closedBenefit, title: '限时福利', enabled: true, availability: 'active', closed_reason: undefined, description: '在活动时间内领取限量余额福利' },
+    ])
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('#lottery-title').text()).toBe('activityCenter.lottery.title')
+    expect(wrapper.findAll('.activity-switch__copy strong').map(item => item.text())).toEqual([
+      'activityCenter.lottery.title', 'activityCenter.benefit.title',
+    ])
+    expect(wrapper.findAll('.wheel-prize-text').map(item => item.text())).toEqual(['Reward', 'Try again'])
+
+    await wrapper.findAll('.activity-switch')[1].trigger('click')
+    expect(wrapper.get('#benefit-title').text()).toBe('activityCenter.benefit.title')
+    expect(wrapper.get('.benefit-content').text()).toContain('activityCenter.benefit.defaultDescription')
+  })
+
+  it('preserves administrator-authored campaign titles and descriptions', async () => {
+    const title = '品牌专属奖励 / Member rewards'
+    const description = '管理员自定义说明'
+    listActivities.mockResolvedValue([{ ...closedBenefit, title, description, enabled: true, availability: 'active', closed_reason: undefined }])
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('.activity-switch__copy strong').text()).toBe(title)
+    expect(wrapper.get('#benefit-title').text()).toBe(title)
+    expect(wrapper.get('.benefit-content').text()).toContain(description)
+  })
+
+  it('updates reward dates when the page language changes without reloading rewards', async () => {
+    const createdAt = '2026-09-02T00:00:00Z'
+    listRewards.mockResolvedValue([{
+      id: 9, activity_id: activeLottery.id, activity_title: activeLottery.title,
+      source_type: 'lottery', amount: '10', created_at: createdAt,
+    }])
+    const wrapper = mountView()
+    await flushPromises()
+    const dateOptions: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
+    expect(wrapper.get('.reward-row time').text()).toBe(new Intl.DateTimeFormat('en', dateOptions).format(new Date(createdAt)))
+
+    localeState.locale!.value = 'zh'
+    await flushPromises()
+
+    expect(wrapper.get('.reward-row time').text()).toBe(new Intl.DateTimeFormat('zh', dateOptions).format(new Date(createdAt)))
+    expect(listRewards).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a closed activity focusable and explains why it cannot be opened', async () => {
@@ -351,7 +410,7 @@ describe('ActivityCenterView', () => {
     if (dailyLimitRow) expect(dailyLimitRow.text()).toContain(String(dailyLimit))
   })
 
-  it.each([7, 12])('assigns %i wheel segments unique stable tones', async (prizeCount) => {
+  it.each(Array.from({ length: 11 }, (_, index) => index + 2))('assigns %i wheel segments unique stable tones', async (prizeCount) => {
     const configuredLottery: Activity = {
       ...activeLottery,
       lottery: {
@@ -383,6 +442,187 @@ describe('ActivityCenterView', () => {
     const secondTones = [...secondBackground.matchAll(/--wheel-tone-(\d+)/g)].map(match => match[1])
 
     expect(secondTones).toEqual(firstTones)
+  })
+
+  it('does not send a draw request when no chances remain', async () => {
+    const exhaustedLottery: Activity = {
+      ...activeLottery,
+      participation: { ...activeLottery.participation, available_draws: 0 },
+    }
+    listActivities.mockResolvedValue([exhaustedLottery])
+    const wrapper = mountView()
+    await flushPromises()
+
+    const spin = wrapper.get('.wheel-action')
+    expect(spin.attributes('disabled')).toBeDefined()
+    expect(spin.attributes('aria-busy')).toBe('false')
+    expect(spin.text()).toContain('activityCenter.lottery.noChanceShort')
+    await spin.trigger('click')
+    await flushPromises()
+
+    expect(drawLottery).not.toHaveBeenCalled()
+    expect(gsapTimeline).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('modurelay:activity:draw:recharge-lottery:request-id')).toBeNull()
+  })
+
+  it('keeps the draw action busy and prevents duplicate requests while a draw is pending', async () => {
+    const draw = deferred<typeof successfulDraw>()
+    drawLottery.mockReturnValue(draw.promise)
+    getActivity.mockResolvedValue({ ...activeLottery, participation: { ...activeLottery.participation, available_draws: 0 } })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const spin = wrapper.get('.wheel-action')
+    await spin.trigger('click')
+    expect(spin.attributes('disabled')).toBeDefined()
+    expect(spin.attributes('aria-busy')).toBe('true')
+    expect(availableDraws(wrapper)).toBe('1')
+    spin.element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+
+    expect(drawLottery).toHaveBeenCalledOnce()
+    expect(drawLottery).toHaveBeenCalledWith('recharge-lottery', expect.any(String))
+    expect(getActivity).not.toHaveBeenCalled()
+    expect(refreshUser).not.toHaveBeenCalled()
+
+    draw.resolve(successfulDraw)
+    await flushPromises()
+
+    expect(drawLottery).toHaveBeenCalledOnce()
+    expect(spin.attributes('aria-busy')).toBe('false')
+    expect(spin.attributes('disabled')).toBeDefined()
+    expect(availableDraws(wrapper)).toBe('0')
+    expect(sessionStorage.getItem('modurelay:activity:draw:recharge-lottery:request-id')).toBeNull()
+  })
+
+  it('stops the lottery lights at the wheel landing while the post-draw refresh is still pending', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })))
+    gsapControls.autoComplete = false
+    const draw = deferred<typeof successfulDraw>()
+    const detail = deferred<Activity>()
+    drawLottery.mockReturnValue(draw.promise)
+    getActivity.mockReturnValue(detail.promise)
+    const wrapper = mountView()
+    await flushPromises()
+
+    const frame = wrapper.get('.wheel-frame')
+    const spin = wrapper.get('.wheel-action')
+    expect(frame.classes()).not.toContain('wheel-frame--spinning')
+    await spin.trigger('click')
+    expect(frame.classes()).toContain('wheel-frame--spinning')
+
+    draw.resolve(successfulDraw)
+    await flushPromises()
+    expect(frame.classes()).toContain('wheel-frame--spinning')
+    expect(getActivity).not.toHaveBeenCalled()
+
+    gsapTimeline.mock.calls[0][0]?.onComplete?.()
+    await flushPromises()
+    expect(frame.classes()).not.toContain('wheel-frame--spinning')
+    expect(spin.attributes('aria-busy')).toBe('true')
+    expect(spin.attributes('disabled')).toBeDefined()
+
+    detail.resolve({ ...activeLottery, participation: { ...activeLottery.participation, available_draws: 0 } })
+    await flushPromises()
+    expect(spin.attributes('aria-busy')).toBe('false')
+    expect(frame.classes()).not.toContain('wheel-frame--spinning')
+  })
+
+  it('keeps the claim action busy and prevents duplicate requests while a claim is pending', async () => {
+    const benefit: Activity = { ...closedBenefit, enabled: true, availability: 'active', closed_reason: undefined }
+    const result = { claim_id: 5, reward_amount: '3.27', balance_after: '103.27', remaining_stock: 9, created_at: '2026-09-02T00:00:00Z' }
+    const claim = deferred<typeof result>()
+    listActivities.mockResolvedValue([benefit])
+    claimBenefit.mockReturnValue(claim.promise)
+    getActivity.mockResolvedValue({ ...benefit, participation: { ...benefit.participation, benefit_claims_today: 1, remaining_stock: 9 } })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const claimButton = wrapper.get('.benefit-action')
+    await claimButton.trigger('click')
+    expect(claimButton.attributes('disabled')).toBeDefined()
+    expect(claimButton.attributes('aria-busy')).toBe('true')
+    expect(wrapper.find('[data-testid="benefit-claim-result"]').exists()).toBe(false)
+    claimButton.element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+
+    expect(claimBenefit).toHaveBeenCalledOnce()
+    expect(claimBenefit).toHaveBeenCalledWith('limited-time-benefit', expect.any(String))
+    expect(getActivity).not.toHaveBeenCalled()
+    expect(refreshUser).not.toHaveBeenCalled()
+
+    claim.resolve(result)
+    await flushPromises()
+
+    expect(claimBenefit).toHaveBeenCalledOnce()
+    expect(claimButton.attributes('aria-busy')).toBe('false')
+    expect(claimButton.attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="benefit-claim-result"]').text()).toContain('+$3.27')
+    expect(sessionStorage.getItem('modurelay:activity:claim:limited-time-benefit:request-id')).toBeNull()
+  })
+
+  it.each([
+    { prizeId: 1, landing: 270 },
+    { prizeId: 2, landing: 90 },
+  ])('lands immediately on prize $prizeId when reduced motion is enabled', async ({ prizeId, landing }) => {
+    drawLottery.mockResolvedValue({ ...successfulDraw, prize_id: prizeId })
+    getActivity.mockResolvedValue({ ...activeLottery, participation: { ...activeLottery.participation, available_draws: 0 } })
+    const wrapper = mountView()
+    await flushPromises()
+    const wheel = wrapper.get('.wheel-disc').element
+    gsapSet.mockClear()
+
+    await wrapper.get('.wheel-action').trigger('click')
+    await flushPromises()
+
+    expect(gsapTimeline).not.toHaveBeenCalled()
+    const wheelSet = gsapSet.mock.calls.find(([target]) => target === wheel)
+    expect(wheelSet).toBeDefined()
+    const rotation = Number(wheelSet![1].rotation)
+    expect(((rotation % 360) + 360) % 360).toBe(landing)
+    const textSet = gsapSet.mock.calls.find(([target]) => target !== wheel)
+    expect(Array.from(textSet![0] as NodeListOf<Element>)).toEqual(Array.from(wheel.querySelectorAll('.wheel-prize-text')))
+    expect(textSet![1].rotation).toBe(-rotation)
+    expect(wrapper.get('.wheel-action').attributes('aria-busy')).toBe('false')
+    expect(availableDraws(wrapper)).toBe('0')
+    expect(showSuccess).toHaveBeenCalledWith('activityCenter.lottery.won Reward 10.00')
+  })
+
+  it('kills an active wheel timeline and releases motion media when unmounted', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })))
+    gsapControls.autoComplete = false
+    drawLottery.mockResolvedValue(successfulDraw)
+    getActivity.mockResolvedValue({ ...activeLottery, participation: { ...activeLottery.participation, available_draws: 0 } })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('.wheel-action').trigger('click')
+    await flushPromises()
+
+    expect(gsapTimeline).toHaveBeenCalledOnce()
+    expect(gsapMatchMedia).toHaveBeenCalledOnce()
+    const timeline = gsapTimeline.mock.results[0].value
+    const motionMedia = gsapMatchMedia.mock.results[0].value
+    expect(timeline.kill).not.toHaveBeenCalled()
+    expect(motionMedia.revert).not.toHaveBeenCalled()
+    expect(refreshUser).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+    await flushPromises()
+
+    expect(timeline.kill).toHaveBeenCalledOnce()
+    expect(motionMedia.revert).toHaveBeenCalledOnce()
+    expect(getActivity).toHaveBeenCalledWith('recharge-lottery')
+    expect(refreshUser).toHaveBeenCalledOnce()
   })
 
   it('accelerates, cruises, and decelerates with continuous angular velocity', async () => {

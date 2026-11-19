@@ -6720,6 +6720,24 @@
                 </p>
               </div>
 
+              <div>
+                <label for="telegram-support-username" class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t("admin.settings.site.telegramSupportUsername") }}
+                </label>
+                <input
+                  id="telegram-support-username"
+                  v-model="form.telegram_support_username"
+                  data-testid="telegram-support-username"
+                  type="text"
+                  class="input"
+                  autocomplete="off"
+                  :placeholder="t('admin.settings.site.telegramSupportUsernamePlaceholder')"
+                />
+                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t("admin.settings.site.telegramSupportUsernameHint") }}
+                </p>
+              </div>
+
               <!-- Doc URL -->
               <div>
                 <label
@@ -10020,6 +10038,7 @@ const form = reactive<SettingsForm>({
   site_subtitle: "Connect once. Route any model.",
   api_base_url: "",
   contact_info: "",
+  telegram_support_username: "King_kkmomo",
   doc_url: "",
   home_content: "",
   compact_home_enabled: false,
@@ -11757,6 +11776,7 @@ async function saveSettings() {
       site_subtitle: form.site_subtitle,
       api_base_url: form.api_base_url,
       contact_info: form.contact_info,
+      telegram_support_username: form.telegram_support_username,
       doc_url: form.doc_url,
       home_content: form.home_content,
       compact_home_enabled: form.compact_home_enabled,
@@ -12683,7 +12703,7 @@ const betaDisplayNames: Record<string, string> = {
 };
 
 // 快捷预设：按 beta_token 定义预设方案
-const betaPresets: Record<
+const betaPresets = computed<Record<
   string,
   Array<{
     label: string;
@@ -12692,7 +12712,7 @@ const betaPresets: Record<
     model_whitelist: string[];
     fallback_action: "pass" | "filter" | "block";
   }>
-> = {
+>>(() => ({
   "context-1m-2025-08-07": [
     {
       label: t("admin.settings.betaPolicy.presetOpusOnly"),
@@ -12702,7 +12722,7 @@ const betaPresets: Record<
       fallback_action: "filter",
     },
   ],
-};
+}));
 
 // 常用模型模式（具体 ID + 通配符示例）
 const commonModelPatterns = [

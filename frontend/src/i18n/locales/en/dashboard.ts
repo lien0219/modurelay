@@ -585,15 +585,27 @@ export default {
     detailLoadError: 'Failed to load channel detail',
     detailTitle: 'Channel Detail',
     closeDetail: 'Close',
+    overview: 'Status overview',
+    timeRange: 'Availability period',
+    monitoredChannels: 'Monitored channels',
+    viewDetails: 'View details',
+    openDetail: 'View monitoring details for {name}',
+    summary: {
+      total: 'Monitors',
+      operational: 'Operational',
+      attention: 'Attention',
+      pending: 'Pending'
+    },
     windowTab: {
       '7d': '7 days',
       '15d': '15 days',
       '30d': '30 days'
     },
     overall: {
-      operational: 'OPERATIONAL',
-      degraded: 'DEGRADED',
-      unavailable: 'UNAVAILABLE'
+      operational: 'All channels operational',
+      degraded: 'Some channels need attention',
+      unavailable: 'No status available',
+      pending: 'Awaiting channel check results'
     },
     columns: {
       name: 'Name',

@@ -536,7 +536,7 @@ html.mr-console-theme .date-picker-trigger {
   min-height: 2.25rem;
   border-color: var(--glass-border);
   background-color: var(--color-surface-soft);
-  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 var(--color-border-subtle);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 
 html.mr-console-theme .date-picker-trigger:hover {

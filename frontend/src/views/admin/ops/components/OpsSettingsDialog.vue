@@ -86,12 +86,12 @@ const alertRecipientInput = ref('')
 const reportRecipientInput = ref('')
 
 // 严重级别选项
-const severityOptions: Array<{ value: AlertSeverity | ''; label: string }> = [
+const severityOptions = computed<Array<{ value: AlertSeverity | ''; label: string }>>(() => [
   { value: '', label: t('admin.ops.email.minSeverityAll') },
   { value: 'critical', label: t('common.critical') },
   { value: 'warning', label: t('common.warning') },
   { value: 'info', label: t('common.info') }
-]
+])
 
 // 验证邮箱
 function isValidEmailAddress(email: string): boolean {

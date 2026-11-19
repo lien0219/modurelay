@@ -2,19 +2,21 @@
   <AppLayout>
     <div class="console-data-page console-user-operations console-channel-status-v1">
       <header class="console-data-heading">
-        <h1 class="console-data-title">{{ t('nav.channelStatus') }}</h1>
+        <div>
+          <h1 class="console-data-title">{{ t('nav.channelStatus') }}</h1>
+          <p class="console-data-description">{{ t('channelStatus.description') }}</p>
+        </div>
       </header>
-      <div class="console-data-toolbar console-channel-controls">
-        <MonitorHero
-          :overall-status="overallStatus"
-          :interval-seconds="DEFAULT_INTERVAL_SECONDS"
-          :window="currentWindow"
-          :loading="loading"
-          :auto-refresh="autoRefresh"
-          @update:window="handleWindowChange"
-          @refresh="refresh()"
-        />
-      </div>
+      <MonitorHero
+        :summary="statusSummary"
+        :overall-status="overallStatus"
+        :interval-seconds="DEFAULT_INTERVAL_SECONDS"
+        :window="currentWindow"
+        :loading="loading"
+        :auto-refresh="autoRefresh"
+        @update:window="handleWindowChange"
+        @refresh="refresh()"
+      />
 
       <MonitorCardGrid
         :items="items"
@@ -88,6 +90,17 @@ const overallStatus = computed<OverallStatus>(() => {
     if (it.primary_status !== STATUS_OPERATIONAL) return 'degraded'
   }
   return 'operational'
+})
+
+// Display counts use the latest primary status, independently of historical availability.
+const statusSummary = computed(() => {
+  const summary = { total: items.value.length, operational: 0, attention: 0, pending: 0 }
+  for (const item of items.value) {
+    if (!item.primary_status) summary.pending += 1
+    else if (item.primary_status === STATUS_OPERATIONAL) summary.operational += 1
+    else summary.attention += 1
+  }
+  return summary
 })
 
 const detailTitle = computed(() => {

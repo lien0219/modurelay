@@ -15,7 +15,7 @@ import (
 func TestActivityAdminRecordsEmptyPagePreservesTotal(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(25))
 	mock.ExpectQuery("WITH page_events AS").WillReturnRows(sqlmock.NewRows([]string{"record"}))
@@ -42,7 +42,7 @@ func TestActivityAdminRecordsRejectsUntrustedSortBeforeDatabaseAccess(t *testing
 func TestActivityAdminRecordRechargesDerivesUserFromEventAndPreservesEmptyPageTotal(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT user_id FROM activity_lottery_draws WHERE id").WithArgs(int64(9)).WillReturnRows(sqlmock.NewRows([]string{"user_id"}).AddRow(42))
 	mock.ExpectQuery("WITH credited AS").WithArgs(int64(42), "platform").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
@@ -59,7 +59,7 @@ func TestActivityAdminRecordRechargesDerivesUserFromEventAndPreservesEmptyPageTo
 func TestActivityAdminRecordRechargesMissingEventIsNotFound(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT user_id FROM activity_benefit_claims WHERE id").WithArgs(int64(9)).WillReturnError(sql.ErrNoRows)
 	mock.ExpectRollback()
@@ -71,7 +71,7 @@ func TestActivityAdminRecordRechargesMissingEventIsNotFound(t *testing.T) {
 func TestActivityAdminRecordDetailMissingIsNotFound(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 	mock.ExpectQuery("WITH page_events AS").WillReturnRows(sqlmock.NewRows([]string{"record"}))
@@ -84,7 +84,7 @@ func TestActivityAdminRecordDetailMissingIsNotFound(t *testing.T) {
 func TestActivityAdminRecordScansCurrentLimitsAndNullableBalance(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	mock.ExpectQuery("WITH page_events AS").WillReturnRows(sqlmock.NewRows([]string{"record", "per_user_limit", "daily_limit", "drawn_today", "current_config"}).AddRow(
@@ -100,7 +100,7 @@ func TestActivityAdminRecordScansCurrentLimitsAndNullableBalance(t *testing.T) {
 func TestActivityAdminRecordWithoutCurrentConfigHasNoAvailableDraws(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	mock.ExpectQuery("WITH page_events AS").WillReturnRows(sqlmock.NewRows([]string{"record", "per_user_limit", "daily_limit", "drawn_today", "current_config"}).AddRow(
@@ -122,7 +122,7 @@ func TestActivityAdminRecordsLocalTimezoneUsesDSTWindow(t *testing.T) {
 
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	now := time.Date(2026, time.March, 8, 16, 0, 0, 0, time.UTC)
 	// New York's spring-forward day is 23 hours, unlike the database's UTC day.
 	dayStart := time.Date(2026, time.March, 8, 5, 0, 0, 0, time.UTC)
@@ -142,7 +142,7 @@ func TestActivityAdminRecordsLocalTimezoneUsesDSTWindow(t *testing.T) {
 func TestActivityAdminRecordsDerivesBalanceBeforeOnlyFromEventSnapshot(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
 	mock.ExpectQuery("WITH page_events AS").WillReturnRows(sqlmock.NewRows([]string{"record", "per_user_limit", "daily_limit", "drawn_today", "current_config"}).

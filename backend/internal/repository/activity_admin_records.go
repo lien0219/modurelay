@@ -222,7 +222,7 @@ ORDER BY ` + outerOrder
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var raw []byte
 		var perUser, daily, drawnToday int
@@ -298,7 +298,7 @@ func (r *activityRepository) ListAdminRecordRecharges(ctx context.Context, kind 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var row service.ActivityAdminRecharge
 		if err := rows.Scan(&row.ID, &row.Source, &row.Amount, &row.CreditedAt, &row.PaymentType, &row.OrderNo); err != nil {

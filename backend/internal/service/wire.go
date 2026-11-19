@@ -1038,6 +1038,7 @@ var ProviderSet = wire.NewSet(
 	NewSMSService,
 	NewEmailVerificationService,
 	NewVerificationRecordService,
+	NewSupportTicketService,
 	ProvideEmailVerificationWorker,
 )
 

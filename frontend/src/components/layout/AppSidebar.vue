@@ -76,6 +76,8 @@
           v-for="item in siteNavItems"
           :key="item.path"
           :to="item.path"
+          :target="item.openInNewTab ? '_blank' : undefined"
+          :rel="item.openInNewTab ? 'noopener noreferrer' : undefined"
           class="sidebar-link mb-1"
           :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact }"
           :title="sidebarCompact || bottomNavigation ? item.label : undefined"
@@ -176,22 +178,37 @@
             </span>
           </div>
 
-          <router-link
-            v-for="item in personalNavItems"
-            :key="item.path"
-            :to="item.path"
-            class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact }"
-            :title="sidebarCompact || bottomNavigation ? item.label : undefined"
-            :aria-label="item.label"
-            :aria-current="isActive(item.path) ? 'page' : undefined"
-            :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
-            @click.capture="handleMenuItemClick(item.path, $event)"
-          >
-            <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
-            <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-            <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
-          </router-link>
+          <template v-for="item in personalNavItems" :key="item.path">
+            <a
+              v-if="item.externalUrl"
+              :href="item.externalUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="sidebar-link mb-1"
+              :class="{ 'sidebar-link-collapsed': sidebarCompact }"
+              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+              :aria-label="item.label"
+              @click.capture="handleMenuItemClick(item.path, $event)"
+            >
+              <component :is="item.icon" class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
+            </a>
+            <router-link
+              v-else
+              :to="item.path"
+              class="sidebar-link mb-1"
+              :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact }"
+              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+              :aria-label="item.label"
+              :aria-current="isActive(item.path) ? 'page' : undefined"
+              :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
+              @click.capture="handleMenuItemClick(item.path, $event)"
+            >
+              <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
+              <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
+              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
+            </router-link>
+          </template>
         </div>
       </template>
 
@@ -199,22 +216,37 @@
       <template v-else-if="!appStore.backendModeEnabled">
         <div class="sidebar-section">
           <div v-if="consoleTheme" class="console-nav-heading" :class="{ 'console-nav-heading--compact': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ t('nav.myAccount') }}</div>
-          <router-link
-            v-for="(item, index) in userNavItems"
-            :key="item.path"
-            :to="item.path"
-            class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact, 'console-nav-break': index > 0 && navigationSection(item.path) !== navigationSection(userNavItems[index - 1].path) }"
-            :title="sidebarCompact || bottomNavigation ? item.label : undefined"
-            :aria-label="item.label"
-            :aria-current="isActive(item.path) ? 'page' : undefined"
-            :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
-            @click.capture="handleMenuItemClick(item.path, $event)"
-          >
-            <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
-            <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-            <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
-          </router-link>
+          <template v-for="(item, index) in userNavItems" :key="item.path">
+            <a
+              v-if="item.externalUrl"
+              :href="item.externalUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="sidebar-link mb-1"
+              :class="{ 'sidebar-link-collapsed': sidebarCompact, 'console-nav-break': index > 0 && navigationSection(item.path) !== navigationSection(userNavItems[index - 1].path) }"
+              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+              :aria-label="item.label"
+              @click.capture="handleMenuItemClick(item.path, $event)"
+            >
+              <component :is="item.icon" class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
+            </a>
+            <router-link
+              v-else
+              :to="item.path"
+              class="sidebar-link mb-1"
+              :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact, 'console-nav-break': index > 0 && navigationSection(item.path) !== navigationSection(userNavItems[index - 1].path) }"
+              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+              :aria-label="item.label"
+              :aria-current="isActive(item.path) ? 'page' : undefined"
+              :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
+              @click.capture="handleMenuItemClick(item.path, $event)"
+            >
+              <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
+              <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
+              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
+            </router-link>
+          </template>
         </div>
       </template>
     </nav>
@@ -324,12 +356,15 @@ import { isConsoleThemeRoute } from '@/composables/useConsoleThemeScope'
 import { useThemeMode } from '@/composables/useThemeMode'
 import { usePrefersReducedMotion } from '@/composables/usePrefersReducedMotion'
 import { listenToMediaQuery } from '@/utils/mediaQuery'
+import { buildTelegramSupportUrl } from '@/utils/telegramSupport'
 
 interface NavItem {
   path: string
   label: string
   icon: unknown
   iconSvg?: string
+  externalUrl?: string
+  openInNewTab?: boolean
   hideInSimpleMode?: boolean
   children?: NavItem[]
   /**
@@ -443,6 +478,7 @@ function handleSidebarKeydown(event: KeyboardEvent) {
 }
 
 function navigationSection(path: string): string {
+  if (/^\/(?:tickets|telegram-support)$/.test(path)) return 'support'
   if (/^\/(?:quick-start|tools|ai-learning)$/.test(path)) return 'tools'
   if (/^\/(?:plan-catalog|subscriptions|purchase|recharge|orders|invoices)$/.test(path)) return 'billing'
   if (/^\/(?:activities|resource-center|redeem|affiliate|distribution)$/.test(path)) return 'community'
@@ -467,8 +503,16 @@ const siteName = computed(() => appStore.siteName || brand.name)
 const siteLogo = computed(() => sanitizeUrl(appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
 const siteVersion = computed(() => appStore.siteVersion)
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
+const telegramSupportUrl = computed(() => buildTelegramSupportUrl(appStore.cachedPublicSettings?.telegram_support_username))
 
 // SVG Icon Components
+const TelegramIcon = {
+  render: () => h('svg', {
+    fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+  }, [h('path', { d: 'M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13' })])
+}
+
 const DashboardIcon = {
   render: () =>
     h(
@@ -718,6 +762,16 @@ const CanvasIcon = {
 
 const SiteHomeIcon = {
   render: () => h(Icon, { name: 'home' })
+}
+
+const ArcadeIcon = {
+  render: () => h('svg', {
+    fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.6',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+  }, [
+    h('path', { d: 'M7.2 8.25h9.6a4.05 4.05 0 0 1 3.93 3.08l.8 3.22a2.16 2.16 0 0 1-3.53 2.15l-2.1-1.78H8.1L6 16.7a2.16 2.16 0 0 1-3.53-2.15l.8-3.22A4.05 4.05 0 0 1 7.2 8.25Z' }),
+    h('path', { d: 'M7.5 10.5v3m-1.5-1.5h3m6.25-.75h.01m2.25 1.5h.01' })
+  ])
 }
 
 const AboutIcon = {
@@ -1012,6 +1066,7 @@ const flagToolCenter = makeSidebarFlag(FeatureFlags.toolCenter)
 const siteNavItems = computed((): NavItem[] => [
   { path: '/home', label: t('nav.home'), icon: SiteHomeIcon },
   { path: '/about', label: t('nav.aboutUs'), icon: AboutIcon },
+  { path: '/arcade', label: t('nav.arcade'), icon: ArcadeIcon, openInNewTab: true },
 ])
 
 // buildSelfNavItems 构造用户自己的导航项（用户端主菜单和管理员的"我的账户"子菜单共享这组声明）。
@@ -1046,6 +1101,10 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/invoices', label: t('invoices.title'), icon: OrderIcon, featureFlag: flagInvoices },
     { path: '/activities', label: t('nav.activityCenter'), icon: CalendarIcon, featureFlag: flagActivityCenter },
     { path: '/resource-center', label: t('nav.resourceCenter'), icon: ResourceCenterIcon, featureFlag: flagResourceCenter },
+    { path: '/tickets', label: t('nav.supportTickets'), icon: MessageIcon },
+    ...(telegramSupportUrl.value
+      ? [{ path: '/telegram-support', label: t('nav.telegramSupport'), icon: TelegramIcon, externalUrl: telegramSupportUrl.value }]
+      : []),
     { path: '/redeem', label: t('nav.redeem'), icon: GiftIcon, hideInSimpleMode: true },
     { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAffiliate },
     { path: '/distribution', label: t('nav.distribution'), icon: DistributionIcon },
@@ -1097,6 +1156,7 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/detection-center', label: t('nav.detectionCenter'), icon: SignalIcon },
     { path: '/admin/official-pricing', label: t('nav.officialPricing'), icon: PriceTagIcon },
     { path: '/admin/users', label: t('nav.users'), icon: UsersIcon, hideInSimpleMode: true },
+    { path: '/admin/tickets', label: t('admin.tickets.title'), icon: MessageIcon },
     { path: '/admin/groups', label: t('nav.groups'), icon: FolderIcon },
     {
       path: '/admin/channels',

@@ -13,6 +13,7 @@ import canvas from './canvas'
 import tools from './tools'
 import invoices from './invoices'
 import billingCenter from './billingCenter'
+import tickets from './tickets'
 
 export default {
   adminAccessKeys,
@@ -30,8 +31,10 @@ export default {
   ...tools,
   invoices,
   billingCenter,
+  ...tickets,
   nav: {
     ...common.nav,
     ...tools.nav,
+    ...tickets.nav,
   },
 }

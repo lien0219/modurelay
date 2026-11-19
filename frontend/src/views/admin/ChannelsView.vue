@@ -663,7 +663,7 @@ import PricingEntryCard from '@/components/admin/channel/PricingEntryCard.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useKeyedDebouncedSearch } from '@/composables/useKeyedDebouncedSearch'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 
 // Web Search global enabled state (loaded once on mount)
@@ -795,7 +795,7 @@ const compositePlatforms = platformOrder
 // ── Helpers ──
 function formatDate(value: string): string {
   if (!value) return '-'
-  return new Date(value).toLocaleDateString()
+  return new Date(value).toLocaleDateString(locale.value)
 }
 
 // ── Platform section helpers ──

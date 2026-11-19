@@ -100,14 +100,17 @@
           :aria-label="copy.chrome.navigation"
         >
           <a
-            href="#relay"
-            :aria-current="activeSection === 'relay' ? 'location' : undefined"
+            href="#models"
+            :aria-current="activeSection === 'models' ? 'location' : undefined"
             @click="closeMenu()"
-            >{{ copy.nav.relay }}</a
+            >{{ copy.nav.models }}</a
           >
-          <router-link v-if="showModelPlazaEntry" to="/model-plaza" @click="closeMenu()">
-            {{ t('nav.modelPlaza') }}
-          </router-link>
+          <a
+            href="#about"
+            :aria-current="activeSection === 'about' ? 'location' : undefined"
+            @click="closeMenu()"
+            >{{ copy.nav.about }}</a
+          >
           <a
             v-if="canvasEnabled"
             href="#canvas"
@@ -116,10 +119,22 @@
             >{{ copy.nav.canvas }}</a
           >
           <a
-            href="#about"
-            :aria-current="activeSection === 'about' ? 'location' : undefined"
+            href="#relay"
+            :aria-current="activeSection === 'relay' ? 'location' : undefined"
             @click="closeMenu()"
-            >{{ copy.nav.about }}</a
+            >{{ copy.nav.relay }}</a
+          >
+          <a
+            href="#plans"
+            :aria-current="activeSection === 'plans' ? 'location' : undefined"
+            @click="closeMenu()"
+            >{{ copy.nav.plans }}</a
+          >
+          <a
+            href="#enterprise"
+            :aria-current="activeSection === 'enterprise' ? 'location' : undefined"
+            @click="closeMenu()"
+            >{{ copy.nav.procurement }}</a
           >
           <a
             v-if="docUrl"
@@ -200,15 +215,8 @@
                 {{ isAuthenticated ? copy.contact.dashboardCta : copy.hero.primaryCta }}
                 <Icon name="arrowRight" size="sm" aria-hidden="true" />
               </router-link>
-              <router-link
-                v-if="showModelPlazaEntry"
-                to="/model-plaza"
-                class="prism-button prism-button-secondary prism-hero-secondary"
-              >
-                {{ copy.hero.secondaryCta }}
-              </router-link>
               <a
-                v-else-if="canvasEnabled"
+                v-if="canvasEnabled"
                 href="#canvas"
                 class="prism-button prism-button-secondary prism-hero-secondary"
               >
@@ -244,6 +252,20 @@
           "
         />
       </div>
+      <section
+        id="models"
+        data-home-section
+        class="prism-section prism-container"
+        data-home-reveal
+        aria-labelledby="prism-models-title"
+      >
+        <div class="prism-section-heading home-business-heading">
+          <h2 id="prism-models-title">{{ copy.business.modelsTitle }}</h2>
+        </div>
+        <HomeModelSpectrum
+          :locale="locale === 'zh' ? 'zh' : 'en'"
+        />
+      </section>
       <section
         id="about"
         data-home-section
@@ -313,8 +335,8 @@
               {{ capability }}
             </li>
           </ul>
-          <router-link :to="relayDestination" class="prism-text-link prism-relay-cta">
-            {{ showModelPlazaEntry ? copy.relay.modelsAction : copy.relay.usageAction }}
+          <router-link to="/key-usage" class="prism-text-link prism-relay-cta">
+            {{ copy.relay.usageAction }}
             <Icon name="arrowRight" size="md" aria-hidden="true" />
           </router-link>
         </div>
@@ -323,6 +345,34 @@
           :locale="locale === 'zh' ? 'zh' : 'en'"
           :api-base-url="apiBaseUrl"
         />
+      </section>
+      <section
+        id="plans"
+        data-home-section
+        class="prism-section prism-container"
+        data-home-reveal
+        aria-labelledby="prism-plans-title"
+      >
+        <div class="prism-section-heading home-business-heading">
+          <span class="prism-eyebrow">{{ copy.business.plansEyebrow }}</span>
+          <h2 id="prism-plans-title">{{ copy.business.plansTitle }}</h2>
+        </div>
+        <HomeUsagePlans
+          :locale="locale === 'zh' ? 'zh' : 'en'"
+        />
+      </section>
+      <section
+        id="enterprise"
+        data-home-section
+        class="prism-section prism-container"
+        data-home-reveal
+        aria-labelledby="prism-enterprise-title"
+      >
+        <div class="prism-section-heading home-business-heading">
+          <span class="prism-eyebrow">{{ copy.business.enterpriseEyebrow }}</span>
+          <h2 id="prism-enterprise-title">{{ copy.business.enterpriseTitle }}</h2>
+        </div>
+        <HomeProcurement :locale="locale === 'zh' ? 'zh' : 'en'" />
       </section>
       <section
         id="contact"
@@ -370,9 +420,6 @@
         <a v-if="docUrl" :href="docUrl" target="_blank" rel="noopener noreferrer">
           {{ copy.chrome.docs }}
         </a>
-        <router-link v-if="showModelPlazaEntry" to="/model-plaza">
-          {{ t('nav.modelPlaza') }}
-        </router-link>
         <router-link to="/key-usage">{{ copy.chrome.usage }}</router-link>
         <LocaleSwitcher placement="top-end" />
       </div>
@@ -401,6 +448,12 @@ import { toggleThemeWithTransition } from '@/utils/themeTransition'
 import '@/styles/prism.css'
 // Keep the photo point-cloud payload off the route's initial text/navigation render.
 const HomeAmbientField = defineAsyncComponent(() => import('@/components/home/HomeAmbientField.vue'))
+const loadHomeModelSpectrum = () => import('@/components/home/HomeModelSpectrum.vue')
+const loadHomeUsagePlans = () => import('@/components/home/HomeUsagePlans.vue')
+const loadHomeProcurement = () => import('@/components/home/HomeProcurement.vue')
+const HomeModelSpectrum = defineAsyncComponent(loadHomeModelSpectrum)
+const HomeUsagePlans = defineAsyncComponent(loadHomeUsagePlans)
+const HomeProcurement = defineAsyncComponent(loadHomeProcurement)
 const zhCopy = {
   chrome: {
     loading: '正在加载中继生态场',
@@ -420,9 +473,12 @@ const zhCopy = {
   },
   nav: {
     home: '首页',
+    models: '模型',
     about: '企业服务',
     canvas: '无限画布',
     relay: 'AI 模型网关',
+    plans: '使用计划',
+    procurement: '企业采购',
     contact: '开始使用'
   },
   hero: {
@@ -431,8 +487,14 @@ const zhCopy = {
     description:
       '已为 10+ 企业提供 AI 服务与采购支持，集中管理模型接入、智能路由、成本与用量审计，构建可靠、可控、可扩展的 AI 服务基础',
     primaryCta: '开始使用',
-    secondaryCta: '查看模型',
     endpoint: '兼容端点'
+  },
+  business: {
+    modelsTitle: '文本模型与视频模型',
+    plansEyebrow: 'USAGE & VALUE',
+    plansTitle: '从首次验证，到规模化使用',
+    enterpriseEyebrow: 'ENTERPRISE PROCUREMENT',
+    enterpriseTitle: '以适合业务的方式，采购 AI 能力'
   },
   about: {
     eyebrow: '关于我们',
@@ -476,7 +538,6 @@ const zhCopy = {
     description: '沿用现有 SDK 与请求结构，通过已配置的策略分配模型线路，统一记录调用与用量',
     capabilitiesLabel: 'AI 模型网关能力',
     capabilities: ['兼容 API', '策略路由', '用量记录'],
-    modelsAction: '查看可用模型',
     usageAction: '查询用量'
   },
   contact: {
@@ -508,9 +569,12 @@ const enCopy = {
   },
   nav: {
     home: 'Home',
+    models: 'Models',
     about: 'Services',
     canvas: 'Infinite canvas',
     relay: 'AI Gateway',
+    plans: 'Usage plans',
+    procurement: 'Procurement',
     contact: 'Get started'
   },
   hero: {
@@ -519,8 +583,14 @@ const enCopy = {
     description:
       'Supporting 10+ enterprises with AI services and procurement, ModuRelay brings model access, intelligent routing, cost governance and usage auditing into one reliable, scalable platform',
     primaryCta: 'Get started',
-    secondaryCta: 'Browse models',
     endpoint: 'Compatible endpoint'
+  },
+  business: {
+    modelsTitle: 'Text and video models',
+    plansEyebrow: 'USAGE & VALUE',
+    plansTitle: 'From your first test to production scale',
+    enterpriseEyebrow: 'ENTERPRISE PROCUREMENT',
+    enterpriseTitle: 'AI procurement that fits your business'
   },
   about: {
     eyebrow: 'About us',
@@ -575,7 +645,6 @@ const enCopy = {
       'Keep existing SDKs and request formats, route requests through configured policies, and track calls and usage in one place',
     capabilitiesLabel: 'AI Model Gateway capabilities',
     capabilities: ['Compatible API', 'Policy routing', 'Usage records'],
-    modelsAction: 'Browse available models',
     usageAction: 'Inspect usage'
   },
   contact: {
@@ -631,7 +700,6 @@ const modelPlazaRequiresAuth = computed(
 const showModelPlazaEntry = computed(
   () => modelPlazaEnabled.value && (isAuthenticated.value || !modelPlazaRequiresAuth.value)
 )
-const relayDestination = computed(() => (showModelPlazaEntry.value ? '/model-plaza' : '/key-usage'))
 const apiBaseUrl = computed(() => {
   const configured = appStore.cachedPublicSettings?.api_base_url
   return typeof configured === 'string' && configured.trim()
@@ -689,13 +757,22 @@ function closeDesktopMenu() {
 
 watch(officialHomeEnabled, () => closeMenu())
 let fragmentFrame = 0
+let fragmentGeneration = 0
 
-function restoreFragmentPosition(event?: HashChangeEvent) {
+async function restoreFragmentPosition(event?: HashChangeEvent) {
+  const generation = ++fragmentGeneration
   window.cancelAnimationFrame(fragmentFrame)
+  fragmentFrame = 0
+  const id = window.location.hash.slice(1)
+  if (!officialHomeEnabled.value || !['home', 'models', 'about', 'canvas', 'relay', 'plans', 'enterprise', 'contact', 'prism-main'].includes(id)) return
+  // Resolve the sections above the target before measuring its final position.
+  // A normal first-screen visit keeps the asynchronous component loading path.
+  await Promise.allSettled([loadHomeModelSpectrum(), loadHomeUsagePlans(), loadHomeProcurement()])
+  await nextTick()
+  if (generation !== fragmentGeneration || !officialHomeEnabled.value || window.location.hash.slice(1) !== id) return
   fragmentFrame = window.requestAnimationFrame(() => {
     fragmentFrame = 0
-    const id = window.location.hash.slice(1)
-    if (!['home', 'about', 'canvas', 'relay', 'contact', 'prism-main'].includes(id)) return
+    if (generation !== fragmentGeneration || !officialHomeEnabled.value || window.location.hash.slice(1) !== id) return
     const target = homeRoot.value?.querySelector<HTMLElement>('#' + id)
     // The router restores the initial scroll position before this frame. Keep
     // existing section URLs usable once the normally scrolling page is ready.
@@ -723,6 +800,7 @@ onMounted(() => {
   restoreFragmentPosition()
 })
 onBeforeUnmount(() => {
+  fragmentGeneration++
   window.cancelAnimationFrame(fragmentFrame)
   window.removeEventListener('hashchange', restoreFragmentPosition)
   document.removeEventListener('click', closeMenuOutside)
@@ -731,6 +809,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.home-business-heading { margin-bottom: clamp(30px, 4vw, 52px); }
+.home-business-heading .prism-description { max-width: 680px; margin-inline: auto; font-size: 15px; line-height: 1.85; }
+@media (max-width: 700px) { .home-business-heading .prism-description { font-size: 13px; } }
 .compact-home {
   background: var(--mr-canvas);
   color: var(--mr-text);

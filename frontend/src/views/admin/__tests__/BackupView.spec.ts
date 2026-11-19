@@ -59,6 +59,7 @@ vi.mock('@/composables/useStepUp', () => ({
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({
+    locale: { value: 'en' },
     t: (key: string, params?: Record<string, unknown>) =>
       params?.index !== undefined ? `${key}:${params.index}` : params?.day !== undefined ? `${key}:${params.day}` : key,
   }),

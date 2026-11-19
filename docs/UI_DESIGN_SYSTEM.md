@@ -126,6 +126,12 @@ console controls dense enough for repeated operations.
   marketing object.
 - Light mode uses a thin border and a very weak contact shadow.
 - Dark mode relies primarily on gray-green borders and subtle inner highlights.
+- Give each visible perimeter or table separator one owner. Do not stack a
+  parent border, child border, outline ring, or hard inset shadow along the same
+  edge. Keep keyboard focus outlines and meaningful selection indicators.
+- Glass reflection layers should use soft fills rather than a second inset
+  border. When reusing a pseudo-element, reset inherited dimensions and
+  positioning so decorative lines cannot inherit partial widths or offsets.
 - Hover may increase border contrast and add at most a small shadow or
   `translateY(-1px)`/`translateY(-2px)`.
 - Do not use persistent glow, large tilt, or scale-up hover effects.

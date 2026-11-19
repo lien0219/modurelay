@@ -15,10 +15,10 @@
         </button>
 
         <div class="app-page-heading hidden sm:block">
-          <h1 class="max-w-[34vw] text-base font-semibold text-[color:var(--color-text-primary)] lg:max-w-none lg:text-lg">
+          <h1 :title="pageTitle" class="max-w-[34vw] text-base font-semibold text-[color:var(--color-text-primary)] lg:max-w-none lg:text-lg">
             {{ pageTitle }}
           </h1>
-          <p v-if="pageDescription" class="hidden text-xs text-[color:var(--color-text-muted)] lg:block">
+          <p v-if="pageDescription" :title="pageDescription" class="hidden text-xs text-[color:var(--color-text-muted)] lg:block">
             {{ pageDescription }}
           </p>
         </div>

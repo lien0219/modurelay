@@ -7,7 +7,7 @@ import BillingReconciliationProgress from './BillingReconciliationProgress.vue'
 import BillingErrorCode from './BillingErrorCode.vue'
 import './ops-monitoring.css'
 const props = defineProps<{ refreshToken?: number }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const data = ref<OpsBillingHealth | null>(null)
 const loading = ref(false)
 const error = ref(false)
@@ -39,7 +39,7 @@ function groupStatus(state: string | undefined, checkedAt: string | null | undef
 const reconciliationStatus = computed(() => groupStatus(data.value?.state, data.value?.checked_at, data.value?.state_reason))
 const operationalStatus = computed(() => groupStatus(data.value?.operational_state, data.value?.operational_checked_at, data.value?.operational_state_reason))
 function formatTimestamp(value: string) {
-  return Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString() : t('admin.ops.monitoring.states.Unknown')
+  return Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString(locale.value) : t('admin.ops.monitoring.states.Unknown')
 }
 const reconciliationCounters = computed(() => [
   { label: t('admin.ops.monitoring.billing.missingUsage'), value: reconciliationStatus.value.state === 'Available' ? data.value?.missing_usage_logs : null },
@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
       <tbody><tr v-for="gap in data.recording_gaps" :key="gap.instance_id" class="border-t border-[var(--color-border)]">
         <td class="max-w-64 break-words p-2 text-xs">
           <span class="break-all font-mono">{{ gap.instance_id }}</span>
-          <time v-if="gap.missed_count > 0" class="mt-1 block" :datetime="gap.last_missed_at">{{ new Date(gap.last_missed_at).toLocaleString() }}</time>
+          <time v-if="gap.missed_count > 0" class="mt-1 block" :datetime="gap.last_missed_at">{{ new Date(gap.last_missed_at).toLocaleString(locale) }}</time>
           <p v-if="gap.coverage_unknown" class="mt-2 font-medium text-[var(--color-warning)]">{{ t('admin.ops.monitoring.billing.coverageUnknown') }}</p>
           <p v-if="gap.coverage_unknown" class="mt-1 text-[var(--color-text-secondary)]">{{ t('admin.ops.monitoring.billing.coverageUnknownHint') }}</p>
         </td>
@@ -178,8 +178,8 @@ onBeforeUnmount(() => {
           <td class="p-2">{{ finding.kind }}</td>
           <td class="p-2 font-mono">{{ finding.expected_cost }}</td>
           <td class="p-2 font-mono">{{ finding.actual_cost ?? t('admin.ops.monitoring.states.Unknown') }}</td>
-          <td class="whitespace-nowrap p-2"><time :datetime="finding.last_seen_at">{{ new Date(finding.last_seen_at).toLocaleString() }}</time></td>
-          <td class="whitespace-nowrap p-2"><time v-if="finding.resolved_at" :datetime="finding.resolved_at">{{ new Date(finding.resolved_at).toLocaleString() }}</time><span v-else>—</span></td>
+          <td class="whitespace-nowrap p-2"><time :datetime="finding.last_seen_at">{{ new Date(finding.last_seen_at).toLocaleString(locale) }}</time></td>
+          <td class="whitespace-nowrap p-2"><time v-if="finding.resolved_at" :datetime="finding.resolved_at">{{ new Date(finding.resolved_at).toLocaleString(locale) }}</time><span v-else>—</span></td>
         </tr></tbody>
       </table>
     </div>

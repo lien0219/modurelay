@@ -146,6 +146,15 @@ describe('feature route guard', () => {
     expect(next).toHaveBeenCalledWith('/dashboard')
   })
 
+  it('requires administrator access for support ticket management', async () => {
+    const route = routerHarness.routes.find(item => item.path === '/admin/tickets')
+    expect(route?.meta.requiresAuth).toBe(true)
+    expect(route?.meta.requiresAdmin).toBe(true)
+    const { navigation, next } = runGuard({ ...route?.meta, titleKey: undefined }, '/admin/tickets')
+    await navigation
+    expect(next).toHaveBeenCalledWith('/dashboard')
+  })
+
   it('waits for the first public-settings request before deciding payment access', async () => {
     const deferred = createDeferred<{ payment_enabled: boolean }>()
     appStore.fetchPublicSettings.mockImplementation(async () => {

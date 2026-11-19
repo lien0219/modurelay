@@ -1,356 +1,154 @@
 <template>
   <AppLayout :enable-onboarding="false">
-    <main class="activity-page console-content-page console-activity-page">
+    <main class="activity-page activity-campaign-page console-content-page console-activity-page" :class="{ 'activity-motion-active': ambienceActive }">
       <div class="activity-shell">
-        <div v-if="loading" class="activity-loading" aria-busy="true">
+        <div v-if="loading" class="activity-loading" aria-busy="true" :aria-label="t('common.loading')">
           <span class="activity-loading__hero"></span>
           <span class="activity-loading__tabs"></span>
           <span class="activity-loading__content"></span>
         </div>
 
         <template v-else>
-          <section class="activity-hero">
+          <section class="activity-hero" aria-labelledby="activity-center-title">
             <div class="activity-hero__copy">
-              <p class="activity-eyebrow">{{ t('activityCenter.heroEyebrow') }}</p>
-              <h1>{{ t('activityCenter.heroTitle') }}</h1>
+              <p class="activity-eyebrow"><Icon name="sparkles" size="sm" aria-hidden="true" />{{ t('activityCenter.heroEyebrow') }}</p>
+              <h1 id="activity-center-title">{{ t('activityCenter.heroTitle') }}</h1>
               <p class="activity-hero__description">{{ t('activityCenter.heroDescription') }}</p>
-
               <div class="activity-hero__highlights">
-                <div class="activity-highlight">
-                  <span class="activity-highlight__icon"><Icon name="gift" size="md" aria-hidden="true" /></span>
-                  <span>
-                    <strong>{{ t('activityCenter.heroHighlightRewards') }}</strong>
-                    <small>{{ t('activityCenter.heroHighlightRewardsDesc') }}</small>
-                  </span>
-                </div>
-                <div class="activity-highlight">
-                  <span class="activity-highlight__icon activity-highlight__icon--accent"><Icon name="sparkles" size="md" aria-hidden="true" /></span>
-                  <span>
-                    <strong>{{ t('activityCenter.heroHighlightEasy') }}</strong>
-                    <small>{{ t('activityCenter.heroHighlightEasyDesc') }}</small>
-                  </span>
-                </div>
-                <div class="activity-highlight">
-                  <span class="activity-highlight__icon"><Icon name="trophy" size="md" aria-hidden="true" /></span>
-                  <span>
-                    <strong>{{ t('activityCenter.heroHighlightFresh') }}</strong>
-                    <small>{{ t('activityCenter.heroHighlightFreshDesc') }}</small>
-                  </span>
-                </div>
+                <div class="activity-highlight"><Icon name="gift" size="sm" aria-hidden="true" /><span><strong>{{ t('activityCenter.heroHighlightRewards') }}</strong><small>{{ t('activityCenter.heroHighlightRewardsDesc') }}</small></span></div>
+                <div class="activity-highlight"><Icon name="sparkles" size="sm" aria-hidden="true" /><span><strong>{{ t('activityCenter.heroHighlightEasy') }}</strong><small>{{ t('activityCenter.heroHighlightEasyDesc') }}</small></span></div>
+                <div class="activity-highlight"><Icon name="trophy" size="sm" aria-hidden="true" /><span><strong>{{ t('activityCenter.heroHighlightFresh') }}</strong><small>{{ t('activityCenter.heroHighlightFreshDesc') }}</small></span></div>
               </div>
             </div>
-
             <div class="activity-hero__visual" aria-hidden="true">
-              <span class="activity-orbit activity-orbit--one"></span>
-              <span class="activity-orbit activity-orbit--two"></span>
-              <span class="activity-confetti activity-confetti--one"></span>
-              <span class="activity-confetti activity-confetti--two"></span>
-              <span class="activity-confetti activity-confetti--three"></span>
-              <img :src="benefitGiftImage" alt="" class="activity-hero__gift" />
+              <img :src="benefitGiftImage" alt="" width="160" height="160" class="activity-hero__gift" decoding="async" />
               <span class="activity-hero__note">{{ t('activityCenter.heroNote') }}</span>
             </div>
           </section>
 
           <section v-if="activities.length" class="activity-tabs">
             <nav class="activity-switcher" :aria-label="t('activityCenter.activityList')">
-              <button
-                v-for="activity in activities"
-                :key="activity.id"
-                type="button"
-                class="activity-switch"
-                :class="activitySwitchClass(activity)"
-                :aria-disabled="activity.availability !== 'active'"
-                :aria-pressed="selectedSlug === activity.slug"
-                @click="selectActivity(activity)"
-              >
-                <Icon :name="activity.type === 'recharge_lottery' ? 'trophy' : 'gift'" size="sm" />
-                <span>{{ activity.title }}</span>
-                <span v-if="activity.availability !== 'active'" class="activity-switch__status">
-                  {{ t('activityCenter.status.' + activity.availability) }}
-                </span>
+              <button v-for="activity in activities" :key="activity.id" type="button"
+                class="activity-switch" :class="activitySwitchClass(activity)"
+                :aria-disabled="activity.availability !== 'active'" :aria-pressed="selectedSlug === activity.slug"
+                @click="selectActivity(activity)">
+                <span class="activity-switch__icon"><Icon :name="activity.type === 'recharge_lottery' ? 'trophy' : 'gift'" size="md" aria-hidden="true" /></span>
+                <span class="activity-switch__copy"><strong>{{ getActivityDisplayTitle(activity, t) }}</strong><small class="activity-switch__status">{{ t('activityCenter.status.' + activity.availability) }}</small></span>
+                <Icon v-if="selectedSlug === activity.slug" name="checkCircle" size="sm" aria-hidden="true" />
               </button>
             </nav>
             <span class="activity-tabs__hint">{{ t('activityCenter.currentActivityHint') }}</span>
           </section>
 
           <section v-if="!activities.length" class="activity-empty">
-            <span class="activity-empty__icon"><Icon name="gift" size="xl" /></span>
+            <span class="activity-empty__icon"><Icon name="gift" size="xl" aria-hidden="true" /></span>
             <strong>{{ t('activityCenter.empty') }}</strong>
+            <button type="button" class="campaign-secondary-button" @click="loadAll"><Icon name="refresh" size="sm" aria-hidden="true" />{{ t('activityCenter.refresh') }}</button>
           </section>
 
-          <template v-if="selectedActivity?.type === 'recharge_lottery' && selectedActivity.lottery">
-            <section class="lottery-stage">
-              <div class="wheel-panel">
-                <div class="activity-section-heading">
-                  <div>
-                    <p class="activity-section-kicker">{{ t('activityCenter.lottery.sectionEyebrow') }}</p>
-                    <h2>{{ selectedActivity.title }}</h2>
-                    <p>
-                      {{ t('activityCenter.lottery.rechargeRuleImmediate', {
-                        threshold: money(selectedActivity.lottery.recharge_threshold),
-                        draws: selectedActivity.lottery.draws_per_threshold,
-                      }) }}
-                    </p>
-                  </div>
-                  <span class="activity-status-pill">
-                    <span></span>
-                    {{ t('activityCenter.status.active') }}
-                  </span>
-                </div>
-
-                <div class="wheel-stage">
-                  <div class="wheel-frame" :class="{ 'wheel-frame--spinning': spinning }">
-                    <div class="wheel-pointer" aria-hidden="true" />
-                    <div
-                      ref="wheelDisc"
-                      class="wheel-disc"
-                      :class="{ 'wheel-disc--spinning': spinning }"
-                      :style="{ background: wheelBackground }"
-                      :aria-label="prizeSummary"
-                      role="img"
-                    >
-                      <span
-                        v-for="(prize, index) in selectedActivity.lottery.prizes"
-                        :key="prize.id"
-                        class="wheel-prize-label"
-                        :class="{ 'wheel-prize-label--dense': selectedActivity.lottery.prizes.length > 8 }"
-                        :style="wheelPrizeStyle(index, selectedActivity.lottery.prizes.length)"
-                        aria-hidden="true"
-                      >
-                        <span class="wheel-prize-anchor">
-                          <span class="wheel-prize-text">{{ prize.name }}</span>
-                        </span>
-                      </span>
-                      <span class="wheel-center">
-                        <Icon name="gift" size="lg" />
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    class="wheel-action"
-                    :disabled="spinning || !(selectedActivity.participation?.available_draws || 0)"
-                    :aria-busy="spinning"
-                    @click="spinLottery"
-                  >
-                    <span v-if="spinning" class="wheel-action__spinner"></span>
-                    <Icon v-else name="sparkles" size="sm" />
-                    {{ spinning ? t('activityCenter.lottery.spinning') : spinButtonLabel }}
-                    <small v-if="!spinning">{{ t('activityCenter.lottery.remainingDraws', { count: selectedActivity.participation?.available_draws || 0 }) }}</small>
-                  </button>
-                </div>
-              </div>
-
-              <aside class="lottery-console" :aria-label="t('activityCenter.lottery.summary')">
-                <section class="lottery-console__metrics">
-                  <div class="lottery-console__heading">
-                    <div>
-                      <p class="activity-section-kicker">{{ t('activityCenter.lottery.summaryEyebrow') }}</p>
-                      <h2>{{ t('activityCenter.lottery.summary') }}</h2>
-                    </div>
-                    <span class="lottery-console__available">{{ selectedActivity.participation?.available_draws || 0 }} {{ t('activityCenter.lottery.times') }}</span>
-                  </div>
-
-                  <dl class="lottery-metrics">
-                    <div class="summary-row summary-row--primary">
-                      <dt>{{ t('activityCenter.lottery.available') }}</dt>
-                      <dd>{{ selectedActivity.participation?.available_draws || 0 }}</dd>
-                    </div>
-                    <div class="summary-row">
-                      <dt>{{ t('activityCenter.lottery.totalDraws') }}</dt>
-                      <dd>{{ selectedActivity.participation?.used_draws || 0 }} {{ t('activityCenter.lottery.times') }}</dd>
-                    </div>
-                    <div v-if="selectedActivity.lottery.per_user_draw_limit > 0" class="summary-row">
-                      <dt>{{ t('activityCenter.lottery.totalDrawLimit') }}</dt>
-                      <dd>{{ selectedActivity.lottery.per_user_draw_limit }} {{ t('activityCenter.lottery.times') }}</dd>
-                    </div>
-                    <div v-if="selectedActivity.lottery.daily_draw_limit > 0" class="summary-row">
-                      <dt>{{ t('activityCenter.lottery.dailyDrawLimit') }}</dt>
-                      <dd>{{ selectedActivity.lottery.daily_draw_limit }} {{ t('activityCenter.lottery.times') }}</dd>
-                    </div>
-                    <div class="summary-row">
-                      <dt>{{ t('activityCenter.lottery.totalRewards') }}</dt>
-                      <dd>${{ money(selectedActivity.participation?.reward_total) }}</dd>
-                    </div>
-                  </dl>
-                </section>
-
-                <section class="lottery-progress-card">
-                  <div class="lottery-progress-card__topline">
-                    <div>
-                      <p class="activity-section-kicker">{{ t('activityCenter.lottery.nextChanceEyebrow') }}</p>
-                      <h3>{{ t('activityCenter.lottery.nextChance') }}</h3>
-                    </div>
-                    <strong>{{ t('activityCenter.lottery.amountRemaining', { amount: money(selectedActivity.participation?.next_draw_recharge_amount) }) }}</strong>
-                  </div>
-
-                  <div
-                    class="progress-track"
-                    role="progressbar"
-                    :aria-label="t('activityCenter.lottery.rechargeProgress')"
-                    :aria-valuenow="progressPercent"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                  >
-                    <span class="progress-value" :style="{ width: progressPercent + '%' }"></span>
-                  </div>
-
-                  <div class="lottery-progress-card__bottom">
-                    <span>
-                      {{ t('activityCenter.lottery.progressDetail', {
-                        current: money(selectedActivity.participation?.recharge_progress_amount),
-                        threshold: money(selectedActivity.lottery.recharge_threshold),
-                      }) }}
-                    </span>
-                    <RouterLink to="/recharge">
-                      <Icon name="creditCard" size="sm" />
-                      {{ t('activityCenter.lottery.recharge') }}
-                    </RouterLink>
-                  </div>
-                </section>
-
-                <section class="lottery-prizes">
-                  <div class="lottery-prizes__heading">
-                    <div>
-                      <p class="activity-section-kicker">{{ t('activityCenter.lottery.prizeOverviewEyebrow') }}</p>
-                      <h3>{{ t('activityCenter.lottery.availablePrizes') }}</h3>
-                    </div>
-                    <span>{{ selectedActivity.lottery.prizes.length }}</span>
-                  </div>
-                  <ul :aria-label="t('activityCenter.lottery.availablePrizes')">
-                    <li v-for="(prize, index) in selectedActivity.lottery.prizes" :key="prize.id" class="prize-chip">
-                      <span class="prize-chip__icon"><Icon name="gift" size="sm" /></span>
-                      <span>
-                        <strong>{{ prize.name }}</strong>
-                        <small>{{ t('activityCenter.lottery.prizeLabel', { index: index + 1 }) }}</small>
-                      </span>
-                    </li>
-                  </ul>
-                </section>
-              </aside>
-            </section>
-          </template>
-
-          <section
-            v-if="selectedActivity?.type === 'limited_time_benefit' && selectedActivity.benefit"
-            class="benefit-stage"
-          >
-            <div class="benefit-content">
+          <section v-if="selectedActivity?.type === 'recharge_lottery' && selectedActivity.lottery" ref="campaignStage" class="lottery-stage" aria-labelledby="lottery-title">
+            <div class="wheel-panel">
               <div class="activity-section-heading">
                 <div>
-                  <p class="activity-section-kicker">{{ t('activityCenter.benefit.eyebrow') }}</p>
-                  <h2>{{ selectedActivity.title }}</h2>
-                  <p>{{ selectedActivity.description || t('activityCenter.benefit.defaultDescription') }}</p>
+                  <p class="activity-section-kicker">{{ t('activityCenter.lottery.sectionEyebrow') }}</p>
+                  <h2 id="lottery-title">{{ getActivityDisplayTitle(selectedActivity, t) }}</h2>
+                  <p>{{ t('activityCenter.lottery.rechargeRuleImmediate', { threshold: money(selectedActivity.lottery.recharge_threshold), draws: selectedActivity.lottery.draws_per_threshold }) }}</p>
                 </div>
-                <span class="activity-status-pill">
-                  <span></span>
-                  {{ (selectedActivity.participation?.benefit_claims_today || 0) > 0
-                    ? t('activityCenter.benefit.claimedToday')
-                    : t('activityCenter.benefit.availableToday') }}
-                </span>
+                <span class="activity-status-pill"><span></span>{{ t('activityCenter.status.active') }}</span>
               </div>
-
-              <div class="benefit-reward-card">
-                <span class="benefit-reward-card__icon"><Icon name="gift" size="lg" /></span>
-                <span>
-                  <small>{{ t('activityCenter.benefit.rewardEyebrow') }}</small>
-                  <strong data-testid="benefit-reward-message">
-                    {{ isRandomBenefit ? t('activityCenter.benefit.randomReveal') : t('activityCenter.benefit.fixedReveal') }}
-                  </strong>
-                  <p>{{ t('activityCenter.benefit.rewardDescription') }}</p>
-                </span>
-              </div>
-
-              <div class="benefit-facts">
-                <div>
-                  <span class="benefit-fact__icon"><Icon name="gift" size="sm" /></span>
-                  <span>
-                    <strong>{{ t('activityCenter.benefit.remaining', { count: selectedActivity.participation?.remaining_stock || 0 }) }}</strong>
-                    <small>{{ t('activityCenter.benefit.remainingHint') }}</small>
-                  </span>
+              <p v-if="activityPeriod" class="campaign-period"><Icon name="calendar" size="sm" aria-hidden="true" />{{ activityPeriod }}</p>
+              <div class="wheel-stage">
+                <div class="wheel-frame" :class="{ 'wheel-frame--spinning': wheelLightSlug === selectedSlug }">
+                  <div class="wheel-lights" aria-hidden="true">
+                    <span v-for="index in 36" :key="index" :style="{ '--light-angle': (index * 10) + 'deg', '--light-delay': ((index - 36) * 0.05) + 's' }"><i></i></span>
+                  </div>
+                  <div class="wheel-pointer" aria-hidden="true"></div>
+                  <div ref="wheelDisc" class="wheel-disc" :class="{ 'wheel-disc--spinning': spinning }"
+                    :style="{ background: wheelBackground }" :aria-label="prizeSummary" role="img">
+                    <span v-for="(prize, index) in selectedActivity.lottery.prizes" :key="prize.id" class="wheel-prize-label"
+                      :class="{ 'wheel-prize-label--dense': selectedActivity.lottery.prizes.length > 8 }"
+                      :style="wheelPrizeStyle(index, selectedActivity.lottery.prizes.length)" aria-hidden="true">
+                      <span class="wheel-prize-anchor"><span class="wheel-prize-text">{{ prize.name }}</span></span>
+                    </span>
+                  </div>
+                  <span class="wheel-center" aria-hidden="true"><Icon name="gift" size="lg" /><small>{{ t('activityCenter.lottery.hubLabel') }}</small></span>
                 </div>
-                <div>
-                  <span class="benefit-fact__icon"><Icon name="sparkles" size="sm" /></span>
-                  <span>
-                    <strong data-testid="benefit-daily-claim-rule">{{ t('activityCenter.benefit.dailyRule') }}</strong>
-                    <small>{{ t('activityCenter.benefit.dailyHint') }}</small>
-                  </span>
-                </div>
-                <div>
-                  <span class="benefit-fact__icon benefit-fact__icon--success"><Icon name="trophy" size="sm" /></span>
-                  <span>
-                    <strong>
-                      {{ (selectedActivity.participation?.benefit_claims_today || 0) > 0
-                        ? t('activityCenter.benefit.claimedToday')
-                        : t('activityCenter.benefit.availableToday') }}
-                    </strong>
-                    <small>{{ t('activityCenter.benefit.statusHint') }}</small>
-                  </span>
-                </div>
+                <button type="button" class="wheel-action" :disabled="spinning || !(selectedActivity.participation?.available_draws || 0)"
+                  :aria-busy="spinning" @click="spinLottery">
+                  <span v-if="spinning" class="wheel-action__spinner"></span><Icon v-else name="sparkles" size="md" aria-hidden="true" />
+                  <span>{{ spinning ? t('activityCenter.lottery.spinning') : spinButtonLabel }}</span>
+                  <small v-if="!spinning">{{ t('activityCenter.lottery.remainingDraws', { count: selectedActivity.participation?.available_draws || 0 }) }}</small>
+                </button>
               </div>
-
-              <div v-if="selectedBenefitClaim" class="benefit-result" role="status" data-testid="benefit-claim-result">
-                <span>{{ t('activityCenter.benefit.received') }}</span>
-                <strong>+${{ money(selectedBenefitClaim.reward_amount) }}</strong>
-              </div>
-
-              <button
-                type="button"
-                class="benefit-action"
-                :disabled="claiming || !canClaimBenefit"
-                :aria-busy="claiming"
-                @click="claimBenefit"
-              >
-                <span v-if="claiming" class="wheel-action__spinner"></span>
-                <Icon v-else name="gift" size="sm" />
-                {{ benefitClaimButtonLabel }}
-              </button>
             </div>
 
+            <aside class="lottery-console" :aria-label="t('activityCenter.lottery.summary')">
+              <section class="lottery-console__metrics">
+                <div class="lottery-console__heading"><h2>{{ t('activityCenter.lottery.summary') }}</h2><Icon name="trophy" size="md" aria-hidden="true" /></div>
+                <dl class="lottery-metrics">
+                  <div class="summary-row summary-row--primary"><dt>{{ t('activityCenter.lottery.available') }}</dt><dd>{{ selectedActivity.participation?.available_draws || 0 }}</dd></div>
+                  <div class="summary-row"><dt>{{ t('activityCenter.lottery.totalDraws') }}</dt><dd>{{ selectedActivity.participation?.used_draws || 0 }}<small>{{ t('activityCenter.lottery.times') }}</small></dd></div>
+                  <div class="summary-row summary-row--reward"><dt>{{ t('activityCenter.lottery.totalRewards') }}</dt><dd>${{ money(selectedActivity.participation?.reward_total) }}</dd></div>
+                  <div v-if="selectedActivity.lottery.per_user_draw_limit > 0" class="summary-row summary-row--limit"><dt>{{ t('activityCenter.lottery.totalDrawLimit') }}</dt><dd>{{ selectedActivity.lottery.per_user_draw_limit }} {{ t('activityCenter.lottery.times') }}</dd></div>
+                  <div v-if="selectedActivity.lottery.daily_draw_limit > 0" class="summary-row summary-row--limit"><dt>{{ t('activityCenter.lottery.dailyDrawLimit') }}</dt><dd>{{ selectedActivity.lottery.daily_draw_limit }} {{ t('activityCenter.lottery.times') }}</dd></div>
+                </dl>
+              </section>
+
+              <section class="lottery-progress-card">
+                <div class="lottery-progress-card__topline"><h3>{{ t('activityCenter.lottery.nextChance') }}</h3><strong>{{ t('activityCenter.lottery.amountRemaining', { amount: money(selectedActivity.participation?.next_draw_recharge_amount) }) }}</strong></div>
+                <div class="progress-track" role="progressbar" :aria-label="t('activityCenter.lottery.rechargeProgress')" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100">
+                  <span class="progress-value" :style="{ transform: 'scaleX(' + progressPercent / 100 + ')' }"></span>
+                </div>
+                <div class="lottery-progress-card__bottom">
+                  <span>{{ t('activityCenter.lottery.progressDetail', { current: money(selectedActivity.participation?.recharge_progress_amount), threshold: money(selectedActivity.lottery.recharge_threshold) }) }}</span>
+                  <RouterLink to="/recharge"><Icon name="creditCard" size="sm" aria-hidden="true" />{{ t('activityCenter.lottery.recharge') }}<Icon name="arrowRight" size="xs" aria-hidden="true" /></RouterLink>
+                </div>
+              </section>
+
+              <section class="lottery-prizes">
+                <div class="lottery-prizes__heading"><h3>{{ t('activityCenter.lottery.availablePrizes') }}</h3><span>{{ selectedActivity.lottery.prizes.length }}</span></div>
+                <ul :aria-label="t('activityCenter.lottery.availablePrizes')">
+                  <li v-for="(prize, index) in selectedActivity.lottery.prizes" :key="prize.id" class="prize-chip" :style="prizeToneStyle(index)">
+                    <span class="prize-chip__icon"><Icon name="gift" size="md" aria-hidden="true" /></span>
+                    <span><strong>{{ prize.name }}</strong><small>{{ t('activityCenter.lottery.prizeLabel', { index: index + 1 }) }}</small></span>
+                  </li>
+                </ul>
+              </section>
+            </aside>
+          </section>
+
+          <section v-if="selectedActivity?.type === 'limited_time_benefit' && selectedActivity.benefit" ref="campaignStage" class="benefit-stage" aria-labelledby="benefit-title">
+            <div class="benefit-content">
+              <div class="activity-section-heading">
+                <div><p class="activity-section-kicker">{{ t('activityCenter.benefit.eyebrow') }}</p><h2 id="benefit-title">{{ getActivityDisplayTitle(selectedActivity, t) }}</h2><p>{{ getActivityDisplayDescription(selectedActivity, t) || t('activityCenter.benefit.defaultDescription') }}</p></div>
+                <span class="activity-status-pill"><span></span>{{ (selectedActivity.participation?.benefit_claims_today || 0) > 0 ? t('activityCenter.benefit.claimedToday') : t('activityCenter.benefit.availableToday') }}</span>
+              </div>
+              <p v-if="activityPeriod" class="campaign-period"><Icon name="calendar" size="sm" aria-hidden="true" />{{ activityPeriod }}</p>
+              <div class="benefit-reward-card">
+                <span class="benefit-reward-card__icon"><Icon name="gift" size="lg" aria-hidden="true" /></span>
+                <span><small>{{ t('activityCenter.benefit.rewardEyebrow') }}</small><strong data-testid="benefit-reward-message">{{ isRandomBenefit ? t('activityCenter.benefit.randomReveal') : t('activityCenter.benefit.fixedReveal') }}</strong><p>{{ t('activityCenter.benefit.rewardDescription') }}</p></span>
+              </div>
+              <div class="benefit-facts">
+                <div><span class="benefit-fact__icon"><Icon name="gift" size="sm" aria-hidden="true" /></span><span><strong>{{ t('activityCenter.benefit.remaining', { count: selectedActivity.participation?.remaining_stock || 0 }) }}</strong><small>{{ t('activityCenter.benefit.remainingHint') }}</small></span></div>
+                <div><span class="benefit-fact__icon"><Icon name="calendar" size="sm" aria-hidden="true" /></span><span><strong data-testid="benefit-daily-claim-rule">{{ t('activityCenter.benefit.dailyRule') }}</strong><small>{{ t('activityCenter.benefit.dailyHint') }}</small></span></div>
+                <div><span class="benefit-fact__icon benefit-fact__icon--success"><Icon name="checkCircle" size="sm" aria-hidden="true" /></span><span><strong>{{ (selectedActivity.participation?.benefit_claims_today || 0) > 0 ? t('activityCenter.benefit.claimedToday') : t('activityCenter.benefit.availableToday') }}</strong><small>{{ t('activityCenter.benefit.statusHint') }}</small></span></div>
+              </div>
+              <div v-if="selectedBenefitClaim" class="benefit-result" role="status" data-testid="benefit-claim-result"><span><Icon name="checkCircle" size="sm" aria-hidden="true" />{{ t('activityCenter.benefit.received') }}</span><strong>+${{ money(selectedBenefitClaim.reward_amount) }}</strong></div>
+              <button type="button" class="benefit-action" :disabled="claiming || !canClaimBenefit" :aria-busy="claiming" @click="claimBenefit"><span v-if="claiming" class="wheel-action__spinner"></span><Icon v-else name="gift" size="md" aria-hidden="true" />{{ benefitClaimButtonLabel }}<Icon name="arrowRight" size="sm" aria-hidden="true" /></button>
+            </div>
             <figure class="benefit-visual" aria-hidden="true">
-              <span class="benefit-visual__orbit benefit-visual__orbit--one"></span>
-              <span class="benefit-visual__orbit benefit-visual__orbit--two"></span>
-              <img :src="benefitGiftImage" alt="" class="benefit-image" data-testid="benefit-marketing-image" />
-              <span class="benefit-visual__note">{{ t('activityCenter.benefit.visualNote') }}</span>
+              <span class="benefit-visual__ring"></span>
+              <span class="benefit-visual__spark benefit-visual__spark--one"><Icon name="sparkles" size="lg" /></span>
+              <span class="benefit-visual__spark benefit-visual__spark--two"><Icon name="sparkles" size="md" /></span>
+              <img :src="benefitGiftImage" alt="" width="360" height="360" class="benefit-image" data-testid="benefit-marketing-image" decoding="async" />
+              <span class="benefit-visual__note"><Icon name="gift" size="sm" />{{ t('activityCenter.benefit.visualNote') }}</span>
             </figure>
           </section>
 
-          <section v-if="selectedActivity" class="reward-history">
-            <header class="reward-history__header">
-              <div>
-                <p class="activity-section-kicker">{{ t('activityCenter.rewards.eyebrow') }}</p>
-                <h2>{{ t('activityCenter.rewards.title') }}</h2>
-                <p>{{ t('activityCenter.rewards.description') }}</p>
-              </div>
-              <button
-                type="button"
-                class="refresh-button"
-                :disabled="loading"
-                :title="t('activityCenter.refresh')"
-                :aria-label="t('activityCenter.refresh')"
-                @click="loadAll"
-              >
-                <Icon name="refresh" size="sm" />
-              </button>
-            </header>
-
-            <div v-if="selectedRewards.length" class="reward-history__list">
-              <div v-for="reward in selectedRewards" :key="reward.id" class="reward-row">
-                <span class="reward-row__icon"><Icon name="gift" size="sm" /></span>
-                <span class="reward-row__copy">
-                  <strong>{{ reward.activity_title }}</strong>
-                  <small>{{ t('activityCenter.rewards.' + reward.source_type) }} · {{ formatDate(reward.created_at) }}</small>
-                </span>
-                <strong class="reward-row__amount">+${{ money(reward.amount) }}</strong>
-              </div>
-            </div>
-
-            <div v-else class="reward-history__empty">
-              <span><Icon name="gift" size="lg" /></span>
-              <strong>{{ t('activityCenter.rewards.empty') }}</strong>
-              <small>{{ t('activityCenter.rewards.emptyHint') }}</small>
-            </div>
+          <section v-if="selectedActivity" class="reward-history" aria-labelledby="reward-history-title">
+            <header class="reward-history__header"><div><h2 id="reward-history-title">{{ t('activityCenter.rewards.title') }}</h2><p>{{ t('activityCenter.rewards.description') }}</p></div><button type="button" class="refresh-button" :disabled="loading" :title="t('activityCenter.refresh')" :aria-label="t('activityCenter.refresh')" @click="loadAll"><Icon name="refresh" size="sm" aria-hidden="true" /></button></header>
+            <div v-if="selectedRewards.length" class="reward-history__list"><div v-for="reward in selectedRewards" :key="reward.id" class="reward-row"><span class="reward-row__icon"><Icon name="gift" size="md" aria-hidden="true" /></span><span class="reward-row__copy"><strong>{{ rewardActivityTitle(reward) }}</strong><small>{{ t('activityCenter.rewards.' + reward.source_type) }} · <time :datetime="reward.created_at">{{ formatDate(reward.created_at) }}</time></small></span><strong class="reward-row__amount">+${{ money(reward.amount) }}</strong></div></div>
+            <div v-else class="reward-history__empty"><Icon name="gift" size="lg" aria-hidden="true" /><strong>{{ t('activityCenter.rewards.empty') }}</strong><small>{{ t('activityCenter.rewards.emptyHint') }}</small></div>
           </section>
         </template>
       </div>
@@ -371,17 +169,22 @@ import benefitGiftImage from '@/assets/activity/limited-benefit-gift.jpg'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import type { Activity, ActivityReward, BenefitClaimResult } from '@/types'
+import { useActivityAmbience } from '@/features/activity/useActivityAmbience'
+import { getActivityDisplayDescription, getActivityDisplayTitle } from '@/features/activity/presentation'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const loading = ref(true)
 const spinning = ref(false)
+const wheelLightSlug = ref('')
 const claiming = ref(false)
 const lastBenefitClaim = ref<(BenefitClaimResult & { activity_id: number }) | null>(null)
 const activities = ref<Activity[]>([])
 const rewards = ref<ActivityReward[]>([])
 const selectedSlug = ref('')
+const campaignStage = ref<HTMLElement | null>(null)
+const { ambienceActive } = useActivityAmbience(campaignStage)
 const wheelDisc = ref<HTMLElement | null>(null)
 const wheelRotation = ref(0)
 const reduceWheelMotion = ref(false)
@@ -407,9 +210,19 @@ const isRandomBenefit = computed(() => Number(selectedActivity.value?.benefit?.r
 const selectedBenefitClaim = computed(() => lastBenefitClaim.value?.activity_id === selectedActivity.value?.id
   ? lastBenefitClaim.value
   : null)
+const wheelToneAssignments = computed(() => wheelTones(selectedActivity.value, selectedActivity.value?.lottery?.prizes.length || 1))
+const activityPeriod = computed(() => {
+  const config = selectedActivity.value?.lottery || selectedActivity.value?.benefit
+  const start = config?.starts_at && Number.isFinite(Date.parse(config.starts_at)) ? formatDate(config.starts_at) : ''
+  const end = config?.ends_at && Number.isFinite(Date.parse(config.ends_at)) ? formatDate(config.ends_at) : ''
+  if (start && end) return t('activityCenter.period.range', { start, end })
+  if (start) return t('activityCenter.period.from', { start })
+  if (end) return t('activityCenter.period.until', { end })
+  return ''
+})
 const wheelBackground = computed(() => {
   const count = Math.max(1, selectedActivity.value?.lottery?.prizes.length || 1)
-  const colors = wheelTones(selectedActivity.value, count).map(tone => `var(--wheel-tone-${tone})`)
+  const colors = wheelToneAssignments.value.map(tone => `var(--wheel-tone-${tone})`)
   const slices = colors.flatMap((color, index) => {
     const start = (index / count) * 360
     const end = ((index + 1) / count) * 360
@@ -465,7 +278,7 @@ function wheelTones(activity: Activity | null, count: number): number[] {
     .sort((left, right) => wheelHash(`${configSeed}:${left}`) - wheelHash(`${configSeed}:${right}`) || left - right)
   if (count <= WHEEL_BASE_TONE_COUNT) return baseTones.slice(0, count)
 
-  // Keep related light/dark variants apart so adjacent segments remain visibly distinct.
+  // Offset related hues across the two palette groups so neighbors remain distinct.
   const variantOffset = count === WHEEL_TONE_COUNT ? 2 : 1
   const variantTones = baseTones.map((_, index) => baseTones[(index + variantOffset) % WHEEL_BASE_TONE_COUNT] + WHEEL_BASE_TONE_COUNT)
   return [...baseTones, ...variantTones].slice(0, count)
@@ -570,12 +383,21 @@ function animateWheel(endRotation: number): Promise<void> {
 }
 
 function activitySwitchClass(activity: Activity): string[] {
-  if (activity.availability !== 'active') {
-    return ['cursor-not-allowed border-gray-200 bg-gray-50 text-gray-400 grayscale-[0.3] focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-dark-700 dark:bg-dark-900 dark:text-gray-500']
-  }
-  return selectedSlug.value === activity.slug
-    ? ['border-primary-300 bg-primary-50 text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-300']
-    : ['border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-300 dark:hover:bg-dark-700']
+  return [
+    ...(activity.availability !== 'active' ? ['is-unavailable', 'cursor-not-allowed'] : []),
+    ...(selectedSlug.value === activity.slug ? ['is-selected'] : []),
+  ]
+}
+
+function rewardActivityTitle(reward: ActivityReward): string {
+  const activity = activities.value.find(item => item.id === reward.activity_id)
+  return activity
+    ? getActivityDisplayTitle({ ...activity, title: reward.activity_title }, t)
+    : reward.activity_title
+}
+
+function prizeToneStyle(index: number): CSSProperties {
+  return { '--prize-color': `var(--wheel-tone-${wheelToneAssignments.value[index] || 1})` } as CSSProperties
 }
 
 function selectActivity(activity: Activity): void {
@@ -643,12 +465,12 @@ function isTerminalActionError(error: unknown): boolean {
 function money(value?: string | null): string {
   const amount = Number(value || 0)
   return Number.isFinite(amount)
-    ? new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 8 }).format(amount)
+    ? new Intl.NumberFormat(locale.value, { minimumFractionDigits: 2, maximumFractionDigits: 8 }).format(amount)
     : '0.00'
 }
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
 function errorCode(error: unknown): string {
@@ -741,6 +563,7 @@ async function spinLottery(): Promise<void> {
     return
   }
   spinning.value = true
+  wheelLightSlug.value = activity.slug
   pendingActivityActions.add(activity.slug)
   invalidateActivityReads(activity.slug)
   const idempotencyKey = pendingRequestID('draw', activity.slug)
@@ -761,6 +584,7 @@ async function spinLottery(): Promise<void> {
     const segment = 360 / Math.max(1, activity.lottery.prizes.length)
     const target = 360 - (prizeIndex + 0.5) * segment
     if (selectedSlug.value === activity.slug) await animateWheel(nextWheelRotation(target))
+    wheelLightSlug.value = ''
     if (Number(result.reward_amount) > 0) {
       appStore.showSuccess(t('activityCenter.lottery.won', { name: result.prize_name, amount: money(result.reward_amount) }))
     } else {
@@ -773,6 +597,7 @@ async function spinLottery(): Promise<void> {
     appStore.showError(code === 'LOTTERY_NO_CHANCE' ? t('activityCenter.lottery.noChance') : errorMessage(error))
   } finally {
     pendingActivityActions.delete(activity.slug)
+    wheelLightSlug.value = ''
     spinning.value = false
   }
 }
@@ -850,1329 +675,294 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.activity-page {
-  min-height: calc(100dvh - 4rem);
+/* Campaign art is intentionally independent of brand/status colors. */
+.activity-page.activity-campaign-page {
+  --campaign-accent: #ad2750;
+  --campaign-soft: #fff0f3;
+  --campaign-border: #edced8;
+  --campaign-secondary: #6850b4;
+  --campaign-secondary-soft: #f3f0fc;
+  --campaign-warm: #fff5e7;
+  --campaign-action: #ad2750;
+  --campaign-on-action: #ffffff;
+  --wheel-tone-1: #ba315d;
+  --wheel-tone-2: #985014;
+  --wheel-tone-3: #577615;
+  --wheel-tone-4: #147665;
+  --wheel-tone-5: #2764bc;
+  --wheel-tone-6: #7841b6;
+  --wheel-tone-7: #bd412b;
+  --wheel-tone-8: #83700b;
+  --wheel-tone-9: #237d3e;
+  --wheel-tone-10: #087789;
+  --wheel-tone-11: #5756bb;
+  --wheel-tone-12: #a03593;
+  --wheel-divider: #ffffff70;
+  min-width: 0;
   color: var(--color-text-primary);
-}
-
-.activity-shell {
-  width: min(1480px, calc(100% - 40px));
-  margin-inline: auto;
-  padding: 24px 0 52px;
-}
-
-.activity-loading {
-  display: grid;
-  gap: 14px;
-}
-
-.activity-loading > span {
-  display: block;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-  animation: activity-pulse 1.45s ease-in-out infinite;
-}
-
-.activity-loading__hero { height: 310px; }
-.activity-loading__tabs { height: 62px; }
-.activity-loading__content { height: 560px; }
-
-.activity-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(430px, .92fr);
-  min-height: 310px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--color-primary) 8%, transparent), transparent 34%),
-    var(--color-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.activity-hero__copy {
-  position: relative;
-  z-index: 2;
-  min-width: 0;
-  padding: 36px 40px;
-}
-
-.activity-eyebrow,
-.activity-section-kicker {
-  margin: 0;
-  color: var(--color-primary);
-  font-size: .7rem;
-  font-weight: 760;
-  letter-spacing: .09em;
-  text-transform: uppercase;
-}
-
-.activity-hero h1 {
-  max-width: 760px;
-  margin: .8rem 0 0;
-  font-size: clamp(2.15rem, 3.3vw, 3.2rem);
-  font-weight: 740;
-  line-height: 1.12;
-  letter-spacing: -.048em;
-}
-
-.activity-hero__description {
-  max-width: 700px;
-  margin: .85rem 0 0;
-  color: var(--color-text-secondary);
-  font-size: .92rem;
-  line-height: 1.7;
-}
-
-.activity-hero__highlights {
-  display: grid;
-  max-width: 760px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 1.55rem;
-}
-
-.activity-highlight {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 9px;
-}
-
-.activity-highlight__icon {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  flex: 0 0 38px;
-  place-items: center;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 11px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.activity-highlight__icon--accent {
-  border-color: color-mix(in srgb, var(--color-accent) 28%, var(--color-border));
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-}
-
-.activity-highlight > span:last-child {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.activity-highlight strong {
-  font-size: .76rem;
-  font-weight: 680;
-}
-
-.activity-highlight small {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: .66rem;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.activity-hero__visual {
-  position: relative;
-  overflow: hidden;
-  border-left: 1px solid var(--color-border-subtle);
-  background:
-    radial-gradient(circle at 55% 48%, color-mix(in srgb, var(--color-primary) 14%, transparent), transparent 36%),
-    linear-gradient(135deg, color-mix(in srgb, var(--color-primary-soft) 78%, var(--color-surface-soft)), var(--color-surface-soft));
-}
-
-.activity-hero__gift {
-  position: absolute;
-  z-index: 3;
-  top: 50%;
-  left: 50%;
-  width: min(66%, 350px);
-  max-height: 82%;
-  object-fit: cover;
-  object-position: 50% 46%;
-  border-radius: 34px;
-  box-shadow: var(--shadow-lg);
-  transform: translate(-50%, -50%) rotate(2deg);
-  filter: saturate(.82) contrast(.96);
-}
-
-.activity-orbit {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.activity-orbit--one { width: 330px; height: 210px; }
-.activity-orbit--two {
-  width: 470px;
-  height: 290px;
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--color-accent) 24%, var(--color-border));
-}
-
-.activity-confetti {
-  position: absolute;
-  z-index: 4;
-  width: 12px;
-  height: 28px;
-  border-radius: 4px;
-  background: var(--color-primary);
-  transform: rotate(26deg);
-}
-
-.activity-confetti--one { top: 46px; left: 18%; }
-.activity-confetti--two { top: 72px; right: 13%; background: var(--color-warning); transform: rotate(-24deg); }
-.activity-confetti--three { right: 24%; bottom: 36px; background: var(--color-accent); transform: rotate(52deg); }
-
-.activity-hero__note {
-  position: absolute;
-  z-index: 5;
-  right: 18px;
-  bottom: 16px;
-  padding: 7px 10px;
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  background: var(--glass-bg);
-  color: var(--color-primary);
-  font-size: .67rem;
-  font-weight: 650;
-  box-shadow: var(--shadow-xs);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-
-.activity-tabs {
-  display: flex;
-  min-height: 62px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  background: var(--glass-bg);
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-}
-
-.activity-switcher {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.activity-switch {
-  display: inline-flex;
-  min-height: 38px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px;
-  border-radius: 10px;
-  font-size: .78rem;
-  font-weight: 620;
-  transition-property: color, background-color, border-color, box-shadow, filter, transform;
-  transition-duration: var(--motion-fast);
-  transition-timing-function: var(--ease-standard);
-}
-
-.activity-switch:hover:not([aria-disabled='true']) {
-  transform: translateY(-1px);
-}
-
-.activity-switch__status {
-  font-size: .65rem;
-  font-weight: 500;
-}
-
-.activity-tabs__hint {
-  flex: 0 0 auto;
-  color: var(--color-text-muted);
-  font-size: .69rem;
-}
-
-.activity-empty {
-  display: grid;
-  min-height: 360px;
-  place-items: center;
-  align-content: center;
-  gap: 8px;
-  margin-top: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-}
-
-.activity-empty__icon {
-  display: grid;
-  width: 58px;
-  height: 58px;
-  place-items: center;
-  border-radius: 17px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.lottery-stage {
-  display: grid;
-  grid-template-columns: minmax(520px, .98fr) minmax(0, 1.02fr);
-  gap: 14px;
-  margin-top: 14px;
-}
-
-.wheel-panel,
-.lottery-console,
-.benefit-stage,
-.reward-history {
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-xs);
-}
-
-.wheel-panel {
-  --wheel-divider: color-mix(in srgb, var(--color-surface-raised) 76%, var(--color-border));
-  --wheel-tone-1: color-mix(in srgb, var(--color-primary) 52%, var(--color-surface));
-  --wheel-tone-2: color-mix(in srgb, var(--color-accent) 45%, var(--color-surface));
-  --wheel-tone-3: color-mix(in srgb, var(--color-warning) 39%, var(--color-surface));
-  --wheel-tone-4: color-mix(in srgb, var(--color-text-secondary) 35%, var(--color-surface));
-  --wheel-tone-5: color-mix(in srgb, var(--color-success) 39%, var(--color-surface));
-  --wheel-tone-6: color-mix(in srgb, var(--color-info) 43%, var(--color-surface));
-  --wheel-tone-7: color-mix(in srgb, var(--color-primary-hover) 31%, var(--color-surface));
-  --wheel-tone-8: color-mix(in srgb, var(--color-accent) 29%, var(--color-surface));
-  --wheel-tone-9: color-mix(in srgb, var(--color-warning) 25%, var(--color-surface));
-  --wheel-tone-10: color-mix(in srgb, var(--color-text-muted) 25%, var(--color-surface));
-  --wheel-tone-11: color-mix(in srgb, var(--color-success) 26%, var(--color-surface));
-  --wheel-tone-12: color-mix(in srgb, var(--color-info) 28%, var(--color-surface));
-  min-width: 0;
-  padding: 22px;
-  overflow: hidden;
-}
-
-.activity-section-heading {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.activity-section-heading > div {
-  min-width: 0;
-}
-
-.activity-section-heading h2 {
-  margin: 5px 0 0;
-  color: var(--color-text-primary);
-  font-size: 1.15rem;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.activity-section-heading p:not(.activity-section-kicker) {
-  max-width: 660px;
-  margin: 5px 0 0;
-  color: var(--color-text-muted);
-  font-size: .74rem;
-  line-height: 1.55;
-}
-
-.activity-status-pill {
-  display: inline-flex;
-  min-height: 30px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 7px;
-  padding: 0 9px;
-  border: 1px solid color-mix(in srgb, var(--color-success) 22%, var(--color-border));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-success) 7%, var(--color-surface));
-  color: var(--color-success);
-  font-size: .66rem;
-  font-weight: 650;
-}
-
-.activity-status-pill > span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.wheel-stage {
-  display: grid;
-  justify-items: center;
-  margin-top: 16px;
-}
-
-.wheel-frame {
-  position: relative;
-  width: min(100%, 480px);
-  aspect-ratio: 1;
-  isolation: isolate;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 50%;
-  background: var(--color-primary-soft);
-  box-shadow:
-    inset 0 0 0 8px var(--color-surface-raised),
-    inset 0 0 0 10px var(--color-primary-border),
-    0 22px 60px color-mix(in srgb, var(--color-primary) 16%, transparent);
-  transition:
-    border-color var(--motion-base) var(--ease-standard),
-    box-shadow var(--motion-base) var(--ease-standard);
-}
-
-.wheel-frame::before {
-  position: absolute;
-  z-index: 0;
-  inset: 12px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-surface) 74%, transparent);
-  content: '';
-  pointer-events: none;
-}
-
-.wheel-frame::after {
-  position: absolute;
-  z-index: 5;
-  inset: 2px;
-  border: 4px dotted color-mix(in srgb, var(--color-primary) 32%, var(--color-surface));
-  border-radius: 50%;
-  content: '';
-  pointer-events: none;
-}
-
-.wheel-frame--spinning {
-  box-shadow:
-    inset 0 0 0 8px var(--color-surface-raised),
-    inset 0 0 0 10px var(--color-primary-border),
-    0 0 0 4px var(--color-primary-ring),
-    0 26px 70px color-mix(in srgb, var(--color-primary) 22%, transparent);
-}
-
-.wheel-disc {
-  position: absolute;
-  z-index: 1;
-  inset: 20px;
-  overflow: hidden;
-  border: 9px solid var(--color-surface-raised);
-  border-radius: 50%;
-  box-shadow:
-    0 3px 10px color-mix(in srgb, var(--color-bg-deep) 16%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 13%, transparent);
-  transform-origin: 50% 50%;
-}
-
-.wheel-disc--spinning {
-  will-change: transform;
-}
-
-.wheel-pointer {
-  position: absolute;
-  z-index: 8;
-  top: -2px;
-  left: 50%;
-  width: 32px;
-  height: 42px;
-  transform: translateX(-50%);
-  clip-path: polygon(8% 0, 92% 0, 50% 100%);
-  background: var(--color-primary);
-  filter: drop-shadow(0 3px 3px color-mix(in srgb, var(--color-bg-deep) 28%, transparent));
-}
-
-.wheel-pointer::after {
-  position: absolute;
-  top: 7px;
-  left: 50%;
-  width: 8px;
-  height: 8px;
-  transform: translateX(-50%);
-  border: 2px solid color-mix(in srgb, var(--color-primary-active) 62%, transparent);
-  border-radius: 50%;
-  background: var(--color-surface-raised);
-  content: '';
-}
-
-.wheel-prize-label {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  transform: rotate(var(--prize-angle));
-  pointer-events: none;
-}
-
-.wheel-prize-anchor {
-  position: absolute;
-  top: 17%;
-  left: 50%;
-  transform: translateX(-50%) rotate(calc(-1 * var(--prize-angle)));
-}
-
-.wheel-prize-text {
-  display: block;
-  max-width: 88px;
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.2;
-  text-align: center;
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 1px color-mix(in srgb, var(--color-surface) 74%, transparent);
-  white-space: nowrap;
-}
-
-.wheel-prize-label--dense .wheel-prize-text {
-  max-width: 60px;
-  font-size: 11px;
-}
-
-.wheel-center {
-  position: absolute;
-  z-index: 4;
-  top: 50%;
-  left: 50%;
-  display: grid;
-  width: 78px;
-  height: 78px;
-  place-items: center;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
-  color: var(--color-primary-hover);
-  box-shadow:
-    0 0 0 7px var(--color-surface-raised),
-    0 0 0 8px var(--color-border),
-    var(--shadow-md);
-  transform: translate(-50%, -50%);
-}
-
-.wheel-action,
-.benefit-action {
-  display: inline-flex;
-  min-height: 46px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin-top: 16px;
-  padding: 0 18px;
-  border: 1px solid var(--color-primary);
-  border-radius: 11px;
-  background: var(--color-primary);
-  color: var(--color-surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: .8rem;
-  font-weight: 680;
-  box-shadow: var(--shadow-sm);
-  transition:
-    filter var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-standard);
-}
-
-.wheel-action small {
-  margin-left: 3px;
-  opacity: .75;
-  font-size: .64rem;
-  font-weight: 550;
-}
-
-.wheel-action:hover:not(:disabled),
-.benefit-action:hover:not(:disabled) {
-  filter: brightness(.96);
-  transform: translateY(-1px);
-}
-
-.wheel-action:disabled,
-.benefit-action:disabled {
-  cursor: not-allowed;
-  opacity: .55;
-}
-
-.wheel-action__spinner {
-  width: 15px;
-  height: 15px;
-  border: 2px solid color-mix(in srgb, var(--color-surface) 42%, transparent);
-  border-top-color: var(--color-surface);
-  border-radius: 50%;
-  animation: activity-spin .8s linear infinite;
-}
-
-.lottery-console {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: 12px;
-  padding: 16px;
-}
-
-.lottery-console__metrics,
-.lottery-progress-card,
-.lottery-prizes {
-  border: 1px solid var(--color-border);
-  border-radius: 13px;
-  background: var(--color-surface-raised);
-}
-
-.lottery-console__metrics {
-  padding: 14px;
-}
-
-.lottery-console__heading,
-.lottery-progress-card__topline,
-.lottery-prizes__heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.lottery-console__heading h2,
-.lottery-progress-card__topline h3,
-.lottery-prizes__heading h3 {
-  margin: 4px 0 0;
-  color: var(--color-text-primary);
-  font-size: .88rem;
-  font-weight: 680;
-}
-
-.lottery-console__available {
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  padding: 0 9px;
-  border-radius: 999px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: .68rem;
-  font-weight: 680;
-}
-
-.lottery-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.summary-row {
-  display: grid;
-  min-height: 72px;
-  align-content: center;
-  gap: 5px;
-  padding: 11px 12px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 10px;
-  background: var(--color-surface-soft);
-}
-
-.summary-row dt {
-  color: var(--color-text-muted);
-  font-size: .66rem;
-}
-
-.summary-row dd {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-size: .82rem;
-  font-weight: 680;
-  font-variant-numeric: tabular-nums;
-}
-
-.summary-row--primary dd {
-  color: var(--color-primary);
-  font-size: 1.55rem;
-  line-height: 1;
-}
-
-.lottery-progress-card {
-  padding: 14px;
-}
-
-.lottery-progress-card__topline > strong {
-  color: var(--color-text-primary);
-  font-size: .76rem;
-  font-weight: 680;
-}
-
-.progress-track {
-  height: 8px;
-  margin-top: 14px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--color-surface-soft);
-}
-
-.progress-value {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--color-primary), var(--color-accent));
-  transition: width var(--motion-base) var(--ease-standard);
-}
-
-.lottery-progress-card__bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 9px;
-}
-
-.lottery-progress-card__bottom > span {
-  color: var(--color-text-muted);
-  font-size: .65rem;
-  line-height: 1.45;
-}
-
-.lottery-progress-card__bottom > a {
-  display: inline-flex;
-  min-height: 34px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  padding: 0 11px;
-  border-radius: 9px;
-  background: var(--color-primary);
-  color: var(--color-surface);
-  font-size: .7rem;
-  font-weight: 650;
-  text-decoration: none;
-}
-
-.lottery-prizes {
-  padding: 14px;
-}
-
-.lottery-prizes__heading > span {
-  display: grid;
-  min-width: 26px;
-  height: 26px;
-  place-items: center;
-  border-radius: 999px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: .65rem;
-  font-weight: 700;
-}
-
-.lottery-prizes ul {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.prize-chip {
-  display: flex;
-  min-width: 0;
-  min-height: 54px;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 9px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface-soft);
-}
-
-.prize-chip__icon {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.prize-chip > span:last-child {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.prize-chip strong {
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: .7rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.prize-chip small {
-  color: var(--color-text-muted);
-  font-size: .6rem;
-}
-
-.benefit-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(380px, .88fr);
-  min-height: 420px;
-  margin-top: 14px;
-  overflow: hidden;
-}
-
-.benefit-content {
-  min-width: 0;
-  align-self: center;
-  padding: 30px 34px;
-}
-
-.benefit-reward-card {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  margin-top: 22px;
-  padding: 16px;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 13px;
-  background: linear-gradient(100deg, var(--color-primary-soft), color-mix(in srgb, var(--color-accent-soft) 70%, var(--color-surface)));
-}
-
-.benefit-reward-card__icon {
-  display: grid;
-  width: 52px;
-  height: 52px;
-  flex: 0 0 52px;
-  place-items: center;
-  border-radius: 15px;
-  background: var(--color-surface);
-  color: var(--color-primary);
-  box-shadow: var(--shadow-xs);
-}
-
-.benefit-reward-card > span:last-child {
-  min-width: 0;
-}
-
-.benefit-reward-card small {
-  display: block;
-  color: var(--color-primary);
-  font-size: .65rem;
-  font-weight: 700;
-}
-
-.benefit-reward-card strong {
-  display: block;
-  margin-top: 3px;
-  color: var(--color-text-primary);
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.benefit-reward-card p {
-  margin: 3px 0 0;
-  color: var(--color-text-muted);
-  font-size: .68rem;
-  line-height: 1.45;
-}
-
-.benefit-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
-  margin-top: 14px;
-}
-
-.benefit-facts > div {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface-soft);
-}
-
-.benefit-fact__icon {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.benefit-fact__icon--success {
-  background: color-mix(in srgb, var(--color-success) 9%, var(--color-surface));
-  color: var(--color-success);
-}
-
-.benefit-facts > div > span:last-child {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.benefit-facts strong {
-  color: var(--color-text-primary);
-  font-size: .7rem;
-  font-weight: 650;
-  line-height: 1.4;
-}
-
-.benefit-facts small {
-  color: var(--color-text-muted);
-  font-size: .6rem;
-  line-height: 1.4;
-}
-
-.benefit-result {
-  display: flex;
-  max-width: 420px;
-  min-height: 46px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 14px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-success) 22%, var(--color-border));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--color-success) 6%, var(--color-surface));
-}
-
-.benefit-result span {
-  color: var(--color-text-secondary);
-  font-size: .72rem;
-}
-
-.benefit-result strong {
-  color: var(--color-success);
-  font-size: .95rem;
-}
-
-.benefit-action {
-  min-width: 160px;
-  margin-top: 18px;
-}
-
-.benefit-visual {
-  position: relative;
-  min-width: 0;
-  min-height: 420px;
-  overflow: hidden;
-  border-left: 1px solid var(--color-border-subtle);
-  background:
-    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 40%),
-    var(--color-surface-soft);
-}
-
-.benefit-image {
-  position: absolute;
-  z-index: 3;
-  top: 50%;
-  left: 50%;
-  width: min(74%, 390px);
-  max-height: 76%;
-  object-fit: cover;
-  object-position: 50% 48%;
-  border-radius: 26px;
-  box-shadow: var(--shadow-lg);
-  transform: translate(-50%, -50%) rotate(2deg);
-  filter: saturate(0.82) contrast(0.96);
-}
-
-:global(html.dark .activity-page .benefit-image) {
-  filter: brightness(0.72) saturate(0.72) contrast(0.94);
-}
-
-.benefit-visual__orbit {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.benefit-visual__orbit--one { width: 320px; height: 220px; }
-.benefit-visual__orbit--two {
-  width: 440px;
-  height: 310px;
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--color-accent) 23%, var(--color-border));
-}
-
-.benefit-visual__note {
-  position: absolute;
-  z-index: 4;
-  right: 20px;
-  bottom: 18px;
-  max-width: 180px;
-  padding: 8px 10px;
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  background: var(--glass-bg);
-  color: var(--color-primary);
-  font-size: .67rem;
-  font-weight: 650;
-  line-height: 1.45;
-  box-shadow: var(--shadow-xs);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-
-.reward-history {
-  margin-top: 14px;
-  overflow: hidden;
-}
-
-.reward-history__header {
-  display: flex;
-  min-height: 78px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.reward-history__header h2 {
-  margin: 4px 0 0;
-  color: var(--color-text-primary);
-  font-size: .9rem;
-  font-weight: 680;
-}
-
-.reward-history__header p:not(.activity-section-kicker) {
-  margin: 3px 0 0;
-  color: var(--color-text-muted);
-  font-size: .66rem;
-}
-
-.refresh-button {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-border);
-  border-radius: 9px;
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition:
-    color var(--motion-fast) var(--ease-standard),
-    background-color var(--motion-fast) var(--ease-standard),
-    border-color var(--motion-fast) var(--ease-standard);
-}
-
-.refresh-button:hover {
-  border-color: var(--color-primary-border);
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.reward-history__list {
-  display: grid;
-}
-
-.reward-row {
-  display: grid;
-  min-height: 64px;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 11px;
-  padding: 10px 18px;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.reward-row:last-child {
-  border-bottom: 0;
-}
-
-.reward-row__icon {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border-radius: 10px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.reward-row__copy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.reward-row__copy strong {
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: .75rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reward-row__copy small {
-  color: var(--color-text-muted);
-  font-size: .64rem;
-}
-
-.reward-row__amount {
-  color: var(--color-success);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .78rem;
-  font-weight: 700;
-}
-
-.reward-history__empty {
-  display: grid;
-  min-height: 180px;
-  justify-items: center;
-  align-content: center;
-  gap: 5px;
-  padding: 24px;
-  text-align: center;
-}
-
-.reward-history__empty > span {
-  display: grid;
-  width: 52px;
-  height: 52px;
-  place-items: center;
-  margin-bottom: 3px;
-  border-radius: 15px;
-  background: var(--color-surface-soft);
-  color: var(--color-text-disabled);
-}
-
-.reward-history__empty strong {
-  color: var(--color-text-secondary);
-  font-size: .78rem;
-  font-weight: 650;
-}
-
-.reward-history__empty small {
-  color: var(--color-text-muted);
-  font-size: .65rem;
-}
-
-.activity-switch:focus-visible,
-.refresh-button:focus-visible,
-.wheel-action:focus-visible,
-.benefit-action:focus-visible,
-.lottery-progress-card__bottom > a:focus-visible {
-  outline: 2px solid var(--color-primary-ring);
-  outline-offset: 2px;
-}
-
-@keyframes activity-spin {
+  overflow-wrap: anywhere;
+}
+:global(html.dark .activity-page.activity-campaign-page) {
+  --campaign-accent: #ffa5c0;
+  --campaign-soft: #30202b;
+  --campaign-border: #5f364c;
+  --campaign-secondary: #b7a6ff;
+  --campaign-secondary-soft: #252238;
+  --campaign-warm: #2c271d;
+  --campaign-action: #ffb3ca;
+  --campaign-on-action: #411026;
+}
+.activity-page.activity-campaign-page .activity-shell { display: grid; width: 100%; max-width: none; gap: 20px; padding: 0 0 20px; margin: 0; }
+.activity-page.activity-campaign-page :is(h1, h2, h3, p, figure, dl, dd, ul) { margin: 0; }
+.activity-page.activity-campaign-page :is(button, a):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
+.activity-page.activity-campaign-page :is(button, a) { -webkit-tap-highlight-color: transparent; }
+.activity-page.activity-campaign-page svg { flex-shrink: 0; }
+.activity-page.activity-campaign-page .activity-loading { display: grid; gap: 16px; }
+.activity-page.activity-campaign-page .activity-loading > span { display: block; border-radius: 16px; background: var(--color-surface-soft); }
+.activity-page.activity-campaign-page .activity-loading__hero { height: 200px; }
+.activity-page.activity-campaign-page .activity-loading__tabs { height: 80px; }
+.activity-page.activity-campaign-page .activity-loading__content { height: 540px; }
+.activity-page.activity-campaign-page .activity-hero { display: grid; grid-template-columns: minmax(0, 1fr) 220px; min-height: 0; gap: 20px; align-items: center; padding: 24px 28px; border: 1px solid var(--campaign-border); border-radius: 18px; background: var(--color-surface); background: linear-gradient(110deg, var(--campaign-soft), var(--color-surface) 65%, var(--campaign-warm)); box-shadow: none; }
+.activity-page.activity-campaign-page .activity-hero__copy { min-width: 0; padding: 0; }
+.activity-page.activity-campaign-page .activity-eyebrow { display: flex; align-items: center; gap: 6px; color: var(--campaign-accent); font-size: 12px; font-weight: 650; letter-spacing: normal; }
+.activity-page.activity-campaign-page .activity-hero h1 { margin-top: 8px; font-size: clamp(24px, 2vw, 30px); font-weight: 700; line-height: 1.4; letter-spacing: normal; }
+.activity-page.activity-campaign-page .activity-hero__description { max-width: 66ch; margin-top: 6px; color: var(--color-text-secondary); font-size: 14px; line-height: 1.65; }
+.activity-page.activity-campaign-page .activity-hero__highlights { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 20px; }
+.activity-page.activity-campaign-page .activity-highlight { display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
+.activity-page.activity-campaign-page .activity-highlight > svg { margin-top: 2px; color: var(--campaign-accent); }
+.activity-page.activity-campaign-page .activity-highlight > span { display: grid; min-width: 0; gap: 2px; }
+.activity-page.activity-campaign-page .activity-highlight strong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+.activity-page.activity-campaign-page .activity-highlight small { overflow: visible; color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; white-space: normal; }
+.activity-page.activity-campaign-page .activity-hero__visual { display: flex; min-width: 0; min-height: 0; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.activity-page.activity-campaign-page .activity-hero__gift { position: static; width: 112px; height: 112px; max-height: none; object-fit: cover; border-radius: 24px; box-shadow: var(--shadow-xs); transform: rotate(5deg); }
+.activity-page.activity-campaign-page .activity-hero__note { position: static; padding: 0; color: var(--campaign-accent); background: transparent; border: 0; box-shadow: none; font-size: 12px; line-height: 1.6; text-align: center; }
+.activity-page.activity-campaign-page .activity-tabs { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 16px 24px; padding: 0; margin: 0; border: 0; background: transparent; }
+.activity-page.activity-campaign-page .activity-switcher { display: flex; min-width: 0; flex-wrap: wrap; align-items: stretch; gap: 10px; overflow: visible; }
+.activity-page.activity-campaign-page .activity-switch { display: inline-flex; min-width: 180px; max-width: 100%; min-height: 68px; flex-wrap: nowrap; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--color-border); border-radius: 12px; color: var(--color-text-secondary); background: var(--color-surface); font: inherit; font-size: 14px; text-align: start; white-space: normal; transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease; }
+.activity-page.activity-campaign-page .activity-switch.is-selected { border-color: var(--campaign-border); color: var(--campaign-accent); background: var(--campaign-soft); }
+.activity-page.activity-campaign-page .activity-switch__icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 10px; color: var(--campaign-secondary); background: var(--campaign-secondary-soft); }
+.activity-page.activity-campaign-page .activity-switch.is-selected .activity-switch__icon { color: var(--campaign-accent); background: var(--color-surface); }
+.activity-page.activity-campaign-page .activity-switch__copy { display: grid; min-width: 0; flex: 1; align-self: stretch; grid-template-rows: 1fr auto; gap: 3px; }
+.activity-page.activity-campaign-page .activity-switch__copy strong { font-size: 14px; font-weight: 650; line-height: 1.45; }
+.activity-page.activity-campaign-page .activity-switch__status { color: var(--color-text-secondary); font-size: 12px; font-weight: 400; }
+.activity-page.activity-campaign-page .activity-switch.is-unavailable { color: var(--color-text-muted); background: var(--color-surface-soft); }
+.activity-page.activity-campaign-page .activity-tabs__hint { max-width: 44ch; flex: 0 1 40%; color: var(--color-text-muted); font-size: 12px; line-height: 1.6; text-align: end; }
+.activity-page.activity-campaign-page .activity-empty { display: grid; min-height: 260px; align-content: center; justify-items: center; gap: 16px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); }
+.activity-page.activity-campaign-page .activity-empty__icon { display: grid; width: 56px; height: 56px; place-items: center; border-radius: 16px; color: var(--campaign-accent); background: var(--campaign-soft); }
+.activity-page.activity-campaign-page .campaign-secondary-button { display: inline-flex; min-height: 40px; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--color-border); border-radius: 10px; color: var(--color-text-primary); background: var(--color-surface); font-size: 14px; }
+.activity-page.activity-campaign-page .lottery-stage { display: grid; min-width: 0; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: 20px; margin: 0; align-items: stretch; }
+.activity-page.activity-campaign-page .wheel-panel { min-width: 0; padding: 24px; overflow: hidden; border: 1px solid var(--campaign-border); border-radius: 18px; background: var(--color-surface); background: radial-gradient(ellipse at 50% 55%, var(--campaign-secondary-soft), transparent 70%), var(--color-surface); }
+.activity-page.activity-campaign-page .activity-section-heading { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 0; }
+.activity-page.activity-campaign-page .activity-section-heading > div { min-width: 0; }
+.activity-page.activity-campaign-page .activity-section-kicker { color: var(--campaign-accent); font-size: 12px; font-weight: 650; line-height: 1.5; letter-spacing: normal; }
+.activity-page.activity-campaign-page .activity-section-heading h2 { margin-top: 6px; color: var(--color-text-primary); font-size: 20px; font-weight: 700; line-height: 1.45; }
+.activity-page.activity-campaign-page .activity-section-heading p:not(.activity-section-kicker) { max-width: 62ch; margin-top: 6px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.7; }
+.activity-page.activity-campaign-page .activity-status-pill { display: inline-flex; flex: 0 0 auto; min-height: 28px; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid var(--color-success-border); border-radius: 999px; color: var(--color-success); background: var(--color-success-soft); font-size: 12px; font-weight: 600; line-height: 1.5; }
+.activity-page.activity-campaign-page .activity-status-pill > span { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.activity-page.activity-campaign-page .campaign-period { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.6; }
+.activity-page.activity-campaign-page .campaign-period svg { margin-top: 2px; }
+.activity-page.activity-campaign-page .wheel-stage { display: grid; min-width: 0; justify-items: center; gap: 24px; padding: 24px 8px 4px; }
+.activity-page.activity-campaign-page .wheel-frame { position: relative; width: min(100%, 440px); aspect-ratio: 1; isolation: isolate; border: 1px solid #8d779d; border-radius: 50%; background: #28213d; background: linear-gradient(145deg, #6e466d, #22243e 45%, #57578e); box-shadow: 0 12px 32px #29203d24; }
+.activity-page.activity-campaign-page .wheel-frame::before { position: absolute; z-index: 0; inset: 11px; border-radius: 50%; background: #11162a; content: ''; pointer-events: none; }
+.activity-page.activity-campaign-page .wheel-frame::after { position: absolute; z-index: -1; inset: -14px; border-radius: 50%; background: radial-gradient(circle, transparent 65%, #c369d622 70%, transparent 74%); content: ''; pointer-events: none; }
+.activity-page.activity-campaign-page .wheel-lights { position: absolute; z-index: 4; inset: 0; border-radius: 50%; pointer-events: none; }
+.activity-page.activity-campaign-page .wheel-lights > span { position: absolute; inset: 0; transform: rotate(var(--light-angle)); }
+.activity-page.activity-campaign-page .wheel-lights i { position: absolute; top: 7px; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #ffe5ac; box-shadow: 0 0 4px #ffd590, 0 0 10px #ffd590aa; opacity: .75; }
+.activity-page.activity-campaign-page .wheel-lights > span:nth-child(3n + 1) i { background: #ffb5db; box-shadow: 0 0 4px #fc79c5, 0 0 10px #fc79c5aa; }
+.activity-page.activity-campaign-page .wheel-lights > span:nth-child(3n + 2) i { background: #a4f5fc; box-shadow: 0 0 4px #60dcec, 0 0 10px #60dcecaa; }
+.activity-page.activity-campaign-page .wheel-frame--spinning .wheel-lights i { animation: campaign-light-chase 1.8s linear infinite; animation-delay: var(--light-delay); animation-play-state: paused; }
+.activity-page.activity-campaign-page.activity-motion-active .wheel-frame--spinning .wheel-lights i { animation-play-state: running; }
+.activity-page.activity-campaign-page .wheel-disc { position: absolute; z-index: 1; inset: 21px; overflow: hidden; border: 0; border-radius: 50%; background: var(--wheel-tone-1); transform-origin: 50% 50%; }
+.activity-page.activity-campaign-page .wheel-disc::after { position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(circle at 32% 15%, #ffffff08, transparent 50%, #13112330 100%); content: ''; pointer-events: none; }
+.activity-page.activity-campaign-page .wheel-disc--spinning { will-change: transform; }
+.activity-page.activity-campaign-page .wheel-pointer { position: absolute; z-index: 8; top: -7px; left: 50%; width: 30px; height: 43px; transform: translateX(-50%); background: #ffe6a0; clip-path: polygon(10% 0, 90% 0, 100% 26%, 50% 100%, 0 26%); }
+.activity-page.activity-campaign-page .wheel-pointer::after { position: absolute; top: 6px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #78481c; content: ''; }
+.activity-page.activity-campaign-page .wheel-prize-label { position: absolute; z-index: 2; inset: 0; transform: rotate(var(--prize-angle)); pointer-events: none; }
+.activity-page.activity-campaign-page .wheel-prize-anchor { position: absolute; top: 16%; left: 50%; transform: translateX(-50%) rotate(calc(-1 * var(--prize-angle))); }
+.activity-page.activity-campaign-page .wheel-prize-text { display: block; max-width: 92px; overflow: hidden; color: #ffffff; font-size: clamp(13px, 1.2vw, 18px); font-weight: 700; line-height: 1.35; text-align: center; text-overflow: ellipsis; text-shadow: 0 1px 2px #00000038; white-space: nowrap; }
+.activity-page.activity-campaign-page .wheel-prize-label--dense .wheel-prize-text { max-width: 60px; font-size: 13px; }
+.activity-page.activity-campaign-page .wheel-center { position: absolute; z-index: 5; top: 50%; left: 50%; display: flex; width: 80px; height: 80px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1px solid #f8d59c; border-radius: 50%; color: #633615; background: #ffedc5; background: linear-gradient(145deg, #fff8e7, #f7cf87); box-shadow: 0 4px 16px #17112340; transform: translate(-50%, -50%); }
+.activity-page.activity-campaign-page .wheel-center small { max-width: calc(100% - 8px); font-size: 11px; font-weight: 650; line-height: 1.2; text-align: center; overflow-wrap: normal; word-break: normal; }
+.activity-page.activity-campaign-page .wheel-action, .activity-page.activity-campaign-page .benefit-action { position: relative; display: inline-flex; min-height: 48px; max-width: 100%; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 12px 24px; margin: 0; overflow: hidden; border: 0; border-radius: 12px; color: var(--campaign-on-action); background: var(--campaign-action); font: inherit; font-size: 15px; font-weight: 700; line-height: 1.5; cursor: pointer; box-shadow: var(--shadow-xs); transition: transform 160ms ease, opacity 160ms ease; }
+.activity-page.activity-campaign-page .wheel-action { min-width: min(100%, 260px); }
+.activity-page.activity-campaign-page .wheel-action::after, .activity-page.activity-campaign-page .benefit-action::after { position: absolute; inset: 0; background: linear-gradient(110deg, transparent 25%, #ffffff26 50%, transparent 75%); content: ''; pointer-events: none; transform: translateX(-120%); animation: campaign-sheen 6s ease-in-out infinite; animation-play-state: paused; }
+.activity-page.activity-campaign-page .wheel-action small { padding-inline-start: 10px; border-inline-start: 1px solid currentColor; color: inherit; font-size: 12px; font-weight: 500; line-height: 1.5; }
+.activity-page.activity-campaign-page .wheel-action:disabled, .activity-page.activity-campaign-page .benefit-action:disabled { opacity: .55; cursor: not-allowed; }
+.activity-page.activity-campaign-page .wheel-action:disabled::after, .activity-page.activity-campaign-page .benefit-action:disabled::after { animation: none; }
+.activity-page.activity-campaign-page .wheel-action__spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: campaign-spin 850ms linear infinite; }
+.activity-page.activity-campaign-page .lottery-console { display: grid; min-width: 0; align-content: start; gap: 20px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.activity-page.activity-campaign-page .lottery-console__metrics, .activity-page.activity-campaign-page .lottery-progress-card, .activity-page.activity-campaign-page .lottery-prizes { min-width: 0; padding: 20px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); box-shadow: none; }
+.activity-page.activity-campaign-page .lottery-console__heading, .activity-page.activity-campaign-page .lottery-progress-card__topline, .activity-page.activity-campaign-page .lottery-prizes__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.activity-page.activity-campaign-page .lottery-console__heading > svg { color: var(--campaign-accent); }
+.activity-page.activity-campaign-page .lottery-console__heading h2, .activity-page.activity-campaign-page .lottery-progress-card__topline h3, .activity-page.activity-campaign-page .lottery-prizes__heading h3 { color: var(--color-text-primary); font-size: 16px; font-weight: 650; line-height: 1.5; }
+.activity-page.activity-campaign-page .lottery-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; margin-top: 16px; }
+.activity-page.activity-campaign-page .summary-row { display: grid; min-width: 0; align-content: start; gap: 6px; }
+.activity-page.activity-campaign-page .summary-row dt { color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.activity-page.activity-campaign-page .summary-row dd { color: var(--color-text-primary); font-size: 22px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.activity-page.activity-campaign-page .summary-row dd small { margin-inline-start: 5px; color: var(--color-text-secondary); font-size: 12px; font-weight: 500; }
+.activity-page.activity-campaign-page .summary-row--primary dd { color: var(--campaign-accent); font-size: 40px; line-height: 1.1; }
+.activity-page.activity-campaign-page .summary-row--reward { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid var(--color-border); }
+.activity-page.activity-campaign-page .summary-row--reward dd { color: var(--campaign-accent); }
+.activity-page.activity-campaign-page .summary-row--limit { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+.activity-page.activity-campaign-page .summary-row--limit dd { font-size: 13px; }
+.activity-page.activity-campaign-page .lottery-progress-card__topline { flex-wrap: wrap; }
+.activity-page.activity-campaign-page .lottery-progress-card__topline > strong { color: var(--campaign-secondary); font-size: 13px; line-height: 1.5; }
+.activity-page.activity-campaign-page .progress-track { height: 8px; overflow: hidden; margin-top: 16px; border-radius: 999px; background: var(--color-surface-soft); }
+.activity-page.activity-campaign-page .progress-value { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--campaign-secondary); background: linear-gradient(90deg, var(--campaign-secondary), var(--campaign-accent)); transform-origin: left; transition: transform 200ms ease; }
+.activity-page.activity-campaign-page .lottery-progress-card__bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 12px; }
+.activity-page.activity-campaign-page .lottery-progress-card__bottom > span { color: var(--color-text-secondary); font-size: 12px; line-height: 1.6; }
+.activity-page.activity-campaign-page .lottery-progress-card__bottom > a { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 9px; color: var(--color-text-primary); background: var(--color-surface-soft); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.activity-page.activity-campaign-page .lottery-prizes__heading > span { color: var(--color-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.activity-page.activity-campaign-page .lottery-prizes ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; padding: 0; margin-top: 8px; list-style: none; }
+.activity-page.activity-campaign-page .prize-chip { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--color-border-subtle); }
+.activity-page.activity-campaign-page .prize-chip__icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 10px; color: #ffffff; background: var(--prize-color); }
+.activity-page.activity-campaign-page .prize-chip > span:last-child { display: grid; min-width: 0; gap: 2px; }
+.activity-page.activity-campaign-page .prize-chip strong { color: var(--color-text-primary); font-size: 14px; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.activity-page.activity-campaign-page .prize-chip small { color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.activity-page.activity-campaign-page .benefit-stage { display: grid; min-width: 0; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); margin: 0; overflow: hidden; border: 1px solid var(--campaign-border); border-radius: 18px; background: var(--color-surface); box-shadow: none; }
+.activity-page.activity-campaign-page .benefit-content { min-width: 0; align-self: center; padding: 28px; }
+.activity-page.activity-campaign-page .benefit-reward-card { display: flex; min-width: 0; align-items: center; gap: 14px; margin-top: 24px; padding: 20px; border: 0; border-radius: 14px; color: var(--campaign-accent); background: var(--campaign-soft); }
+.activity-page.activity-campaign-page .benefit-reward-card__icon { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border-radius: 14px; background: var(--color-surface); }
+.activity-page.activity-campaign-page .benefit-reward-card > span:last-child { min-width: 0; }
+.activity-page.activity-campaign-page .benefit-reward-card small { display: block; color: var(--campaign-accent); font-size: 12px; font-weight: 600; line-height: 1.5; }
+.activity-page.activity-campaign-page .benefit-reward-card strong { display: block; margin-top: 5px; color: var(--color-text-primary); font-size: 20px; font-weight: 700; line-height: 1.5; }
+.activity-page.activity-campaign-page .benefit-reward-card p { margin-top: 6px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.65; }
+.activity-page.activity-campaign-page .benefit-facts { display: grid; gap: 0; margin-top: 12px; }
+.activity-page.activity-campaign-page .benefit-facts > div { display: flex; min-width: 0; align-items: flex-start; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--color-border-subtle); }
+.activity-page.activity-campaign-page .benefit-fact__icon { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; color: var(--campaign-secondary); }
+.activity-page.activity-campaign-page .benefit-fact__icon--success { color: var(--color-success); }
+.activity-page.activity-campaign-page .benefit-facts > div > span:last-child { display: grid; min-width: 0; gap: 3px; }
+.activity-page.activity-campaign-page .benefit-facts strong { color: var(--color-text-primary); font-size: 13px; font-weight: 600; line-height: 1.6; }
+.activity-page.activity-campaign-page .benefit-facts small { color: var(--color-text-secondary); font-size: 12px; line-height: 1.6; }
+.activity-page.activity-campaign-page .benefit-result { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; padding: 14px 16px; border-radius: 10px; color: var(--color-success); background: var(--color-success-soft); }
+.activity-page.activity-campaign-page .benefit-result span { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; line-height: 1.5; }
+.activity-page.activity-campaign-page .benefit-result strong { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.activity-page.activity-campaign-page .benefit-action { min-width: min(100%, 200px); margin-top: 20px; }
+.activity-page.activity-campaign-page .benefit-visual { position: relative; display: flex; min-width: 0; min-height: 420px; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 32px; overflow: hidden; border: 0; background: var(--campaign-secondary-soft); background: radial-gradient(ellipse at 45% 35%, var(--campaign-warm), transparent 70%), var(--campaign-secondary-soft); }
+.activity-page.activity-campaign-page .benefit-visual__ring { position: absolute; width: min(80%, 380px); aspect-ratio: 1; border: 1px dashed var(--campaign-border); border-radius: 50%; transform: rotate(-20deg); }
+.activity-page.activity-campaign-page .benefit-image { position: relative; z-index: 1; display: block; width: min(100%, 280px); height: auto; aspect-ratio: 1; max-height: none; object-fit: cover; border-radius: 28px; box-shadow: var(--shadow-md); transform: rotate(-5deg); filter: saturate(1.05); animation: campaign-float 7s ease-in-out infinite; animation-play-state: paused; }
+:global(html.dark .activity-page .benefit-image) { filter: brightness(.8) saturate(1.05); }
+.activity-page.activity-campaign-page .benefit-visual__note { position: relative; z-index: 1; display: inline-flex; max-width: 30ch; align-items: flex-start; justify-content: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--glass-border); border-radius: 10px; color: var(--campaign-secondary); background: var(--glass-bg-strong); font-size: 12px; font-weight: 600; line-height: 1.6; }
+.activity-page.activity-campaign-page .benefit-visual__note svg { margin-top: 2px; }
+.activity-page.activity-campaign-page .benefit-visual__spark { position: absolute; color: var(--campaign-secondary); }
+.activity-page.activity-campaign-page .benefit-visual__spark--one { top: 12%; right: 12%; transform: rotate(12deg); }
+.activity-page.activity-campaign-page .benefit-visual__spark--two { bottom: 20%; left: 10%; color: var(--campaign-accent); }
+.activity-page.activity-campaign-page .reward-history { min-width: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); box-shadow: none; }
+.activity-page.activity-campaign-page .reward-history__header { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--color-border); }
+.activity-page.activity-campaign-page .reward-history__header h2 { color: var(--color-text-primary); font-size: 16px; font-weight: 650; line-height: 1.5; }
+.activity-page.activity-campaign-page .reward-history__header p { margin-top: 4px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.6; }
+.activity-page.activity-campaign-page .refresh-button { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 1px solid var(--color-border); border-radius: 9px; color: var(--color-text-secondary); background: var(--color-surface); }
+.activity-page.activity-campaign-page .reward-history__list { display: grid; }
+.activity-page.activity-campaign-page .reward-row { display: grid; min-width: 0; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 16px 20px; }
+.activity-page.activity-campaign-page .reward-row + .reward-row { border-top: 1px solid var(--color-border-subtle); }
+.activity-page.activity-campaign-page .reward-row__icon { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 10px; color: var(--campaign-accent); background: var(--campaign-soft); }
+.activity-page.activity-campaign-page .reward-row__copy { display: grid; min-width: 0; gap: 4px; }
+.activity-page.activity-campaign-page .reward-row__copy strong { font-size: 14px; font-weight: 600; line-height: 1.5; }
+.activity-page.activity-campaign-page .reward-row__copy small { color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.activity-page.activity-campaign-page .reward-row__amount { max-width: 24ch; color: var(--campaign-accent); font-size: 16px; font-weight: 650; line-height: 1.5; text-align: end; font-variant-numeric: tabular-nums; }
+.activity-page.activity-campaign-page .reward-history__empty { display: flex; min-height: 150px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; color: var(--color-text-secondary); text-align: center; }
+.activity-page.activity-campaign-page .reward-history__empty > svg { color: var(--campaign-accent); }
+.activity-page.activity-campaign-page .reward-history__empty strong { color: var(--color-text-primary); font-size: 14px; font-weight: 500; }
+.activity-page.activity-campaign-page .reward-history__empty small { font-size: 12px; line-height: 1.6; }
+.activity-page.activity-campaign-page.activity-motion-active .wheel-action::after, .activity-page.activity-campaign-page.activity-motion-active .benefit-action::after, .activity-page.activity-campaign-page.activity-motion-active .benefit-image { animation-play-state: running; }
+@keyframes campaign-light-chase {
+  0%, 50%, 100% { opacity: .25; transform: scale(.85); }
+  12%, 22% { opacity: 1; transform: scale(1.55); }
+}
+@keyframes campaign-sheen {
+  0%, 60% { transform: translateX(-120%); }
+  90%, 100% { transform: translateX(120%); }
+}
+@keyframes campaign-float {
+  0%, 100% { transform: translateY(0) rotate(-5deg); }
+  50% { transform: translateY(-8px) rotate(-3deg); }
+}
+@keyframes campaign-spin {
   to { transform: rotate(360deg); }
 }
-
-@keyframes activity-pulse {
-  0%, 100% { opacity: .55; }
-  50% { opacity: 1; }
+@media (min-width: 1900px) {
+.activity-page.activity-campaign-page .wheel-panel { display: grid; grid-template-columns: minmax(0, .65fr) minmax(0, 1fr); align-items: center; gap: 16px 24px; }
+.activity-page.activity-campaign-page .wheel-panel > .activity-section-heading { grid-column: 1; flex-direction: column; }
+.activity-page.activity-campaign-page .wheel-panel > .campaign-period { grid-column: 1; }
+.activity-page.activity-campaign-page .wheel-stage { grid-column: 2; grid-row: 1 / 3; padding-block: 16px; }
 }
-
-@media (max-width: 1220px) {
-  .activity-hero {
-    grid-template-columns: minmax(0, 1fr) 360px;
-  }
-
-  .lottery-stage {
-    grid-template-columns: minmax(470px, .9fr) minmax(0, 1.1fr);
-  }
-
-  .benefit-stage {
-    grid-template-columns: minmax(0, 1fr) 360px;
-  }
+@media (max-width: 1200px) {
+.activity-page.activity-campaign-page .lottery-stage { grid-template-columns: minmax(0, 1fr); }
+.activity-page.activity-campaign-page .lottery-console { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.activity-page.activity-campaign-page .lottery-prizes { grid-column: 1 / -1; }
+.activity-page.activity-campaign-page .lottery-prizes ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.activity-page.activity-campaign-page .benefit-stage { grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); }
+.activity-page.activity-campaign-page .benefit-visual { padding: 24px; }
 }
-
-@media (max-width: 980px) {
-  .activity-shell {
-    width: min(100% - 28px, 860px);
-  }
-
-  .activity-hero,
-  .lottery-stage,
-  .benefit-stage {
-    grid-template-columns: 1fr;
-  }
-
-  .activity-hero__visual {
-    min-height: 240px;
-    border-top: 1px solid var(--color-border-subtle);
-    border-left: 0;
-  }
-
-  .lottery-console {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .lottery-prizes {
-    grid-column: 1 / -1;
-  }
-
-  .benefit-visual {
-    min-height: 300px;
-    border-top: 1px solid var(--color-border-subtle);
-    border-left: 0;
-  }
+@media (max-width: 900px) {
+.activity-page.activity-campaign-page .activity-hero { grid-template-columns: minmax(0, 1fr) 140px; padding: 20px; }
+.activity-page.activity-campaign-page .activity-hero__highlights { gap: 12px 20px; }
+.activity-page.activity-campaign-page .activity-tabs { align-items: flex-start; flex-direction: column; gap: 10px; }
+.activity-page.activity-campaign-page .activity-tabs__hint { max-width: none; flex: auto; text-align: start; }
+.activity-page.activity-campaign-page .benefit-stage { grid-template-columns: minmax(0, 1fr); }
+.activity-page.activity-campaign-page .benefit-visual { min-height: 300px; padding: 28px; }
+.activity-page.activity-campaign-page .benefit-image { width: 180px; }
+.activity-page.activity-campaign-page .benefit-visual__ring { width: 260px; }
 }
-
-@media (max-width: 700px) {
-  .activity-shell {
-    width: min(100% - 20px, 560px);
-    padding-top: 16px;
-  }
-
-  .activity-hero {
-    min-height: auto;
-    border-radius: 14px;
-  }
-
-  .activity-hero__copy {
-    padding: 24px 20px;
-  }
-
-  .activity-hero h1 {
-    font-size: 2rem;
-  }
-
-  .activity-hero__highlights {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .activity-highlight small {
-    white-space: normal;
-  }
-
-  .activity-hero__visual {
-    display: none;
-  }
-
-  .activity-tabs {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .activity-tabs__hint {
-    white-space: normal;
-  }
-
-  .activity-switch {
-    min-height: 42px;
-  }
-
-  .wheel-panel,
-  .lottery-console,
-  .benefit-content {
-    padding: 16px;
-  }
-
-  .activity-section-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .wheel-frame {
-    width: min(100%, 380px);
-  }
-
-  .wheel-prize-text {
-    max-width: 66px;
-    font-size: 11px;
-  }
-
-  .wheel-prize-label--dense .wheel-prize-text {
-    max-width: 44px;
-    font-size: 10px;
-  }
-
-  .lottery-console {
-    grid-template-columns: 1fr;
-  }
-
-  .lottery-prizes {
-    grid-column: auto;
-  }
-
-  .lottery-progress-card__bottom {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .lottery-prizes ul,
-  .lottery-metrics {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .benefit-facts {
-    grid-template-columns: 1fr;
-  }
-
-  .benefit-visual {
-    display: none;
-  }
-
-  .benefit-action {
-    width: 100%;
-  }
+@media (max-width: 640px) {
+.activity-page.activity-campaign-page .activity-shell { gap: 16px; }
+.activity-page.activity-campaign-page .activity-hero { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px 16px; }
+.activity-page.activity-campaign-page .activity-hero h1 { font-size: 24px; }
+.activity-page.activity-campaign-page .activity-hero__visual { flex-direction: row; justify-content: flex-start; gap: 12px; }
+.activity-page.activity-campaign-page .activity-hero__gift { width: 48px; height: 48px; border-radius: 12px; transform: rotate(5deg); }
+.activity-page.activity-campaign-page .activity-hero__note { text-align: start; }
+.activity-page.activity-campaign-page .activity-hero__highlights { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 16px; }
+.activity-page.activity-campaign-page .activity-highlight > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
+.activity-page.activity-campaign-page .activity-switcher { width: 100%; gap: 8px; }
+.activity-page.activity-campaign-page .activity-switch { min-width: 0; flex: 1 1 140px; gap: 8px; padding: 12px; }
+.activity-page.activity-campaign-page .activity-switch__icon { width: 30px; height: 30px; }
+.activity-page.activity-campaign-page .activity-switch__copy strong { font-size: 13px; }
+.activity-page.activity-campaign-page .wheel-panel { padding: 20px 16px; }
+.activity-page.activity-campaign-page .activity-section-heading { flex-wrap: wrap; }
+.activity-page.activity-campaign-page .activity-section-heading h2 { font-size: 18px; }
+.activity-page.activity-campaign-page .wheel-stage { gap: 20px; padding: 24px 0 0; }
+.activity-page.activity-campaign-page .wheel-frame { width: min(100%, 360px); }
+.activity-page.activity-campaign-page .wheel-disc { inset: 18px; }
+.activity-page.activity-campaign-page .wheel-prize-text { max-width: 60px; font-size: 14px; }
+.activity-page.activity-campaign-page .wheel-prize-label--dense .wheel-prize-text { max-width: 44px; font-size: 12px; }
+.activity-page.activity-campaign-page .wheel-center { width: 64px; height: 64px; }
+.activity-page.activity-campaign-page .wheel-center small { font-size: 10px; }
+.activity-page.activity-campaign-page .wheel-lights i { top: 6px; width: 5px; height: 5px; margin-left: -2.5px; }
+.activity-page.activity-campaign-page .wheel-action { width: 100%; padding-inline: 14px; }
+.activity-page.activity-campaign-page .lottery-console { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.activity-page.activity-campaign-page .lottery-console__metrics, .activity-page.activity-campaign-page .lottery-progress-card, .activity-page.activity-campaign-page .lottery-prizes { padding: 18px 16px; }
+.activity-page.activity-campaign-page .lottery-prizes { grid-column: auto; }
+.activity-page.activity-campaign-page .lottery-prizes ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.activity-page.activity-campaign-page .benefit-content { padding: 20px 16px; }
+.activity-page.activity-campaign-page .benefit-reward-card { gap: 10px; padding: 16px 12px; }
+.activity-page.activity-campaign-page .benefit-reward-card__icon { width: 40px; height: 40px; }
+.activity-page.activity-campaign-page .benefit-reward-card strong { font-size: 18px; }
+.activity-page.activity-campaign-page .benefit-action { width: 100%; }
+.activity-page.activity-campaign-page .reward-history__header { padding: 16px; }
+.activity-page.activity-campaign-page .reward-row { grid-template-columns: 32px minmax(0, 1fr); gap: 8px 10px; padding: 16px; }
+.activity-page.activity-campaign-page .reward-row__icon { width: 32px; height: 32px; }
+.activity-page.activity-campaign-page .reward-row__amount { grid-column: 2; text-align: start; }
+.activity-page.activity-campaign-page .refresh-button { width: 44px; height: 44px; }
 }
-
-@media (max-width: 430px) {
-  .lottery-prizes ul,
-  .lottery-metrics {
-    grid-template-columns: 1fr;
-  }
-
-  .wheel-frame {
-    width: min(100%, 330px);
-  }
-
-  .wheel-disc {
-    inset: 16px;
-  }
-
-  .wheel-center {
-    width: 66px;
-    height: 66px;
-  }
+@media (pointer: coarse) {
+.activity-page.activity-campaign-page :is(.activity-switch, .refresh-button, .campaign-secondary-button, .lottery-progress-card__bottom > a) { min-height: 44px; }
 }
-
+@media (hover: hover) and (pointer: fine) {
+.activity-page.activity-campaign-page .activity-switch:hover:not([aria-disabled="true"]) { border-color: var(--campaign-border); transform: translateY(-1px); }
+.activity-page.activity-campaign-page :is(.wheel-action, .benefit-action):hover:not(:disabled) { transform: translateY(-1px); }
+.activity-page.activity-campaign-page :is(.refresh-button, .campaign-secondary-button):hover { color: var(--color-primary); background: var(--color-primary-soft); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .activity-switch,
-  .wheel-frame,
-  .progress-value,
-  .refresh-button,
-  .wheel-action,
-  .benefit-action {
-    transition-duration: 1ms;
-  }
-
-  .activity-switch:hover:not([aria-disabled='true']),
-  .wheel-action:hover:not(:disabled),
-  .benefit-action:hover:not(:disabled) {
-    transform: none;
-  }
-
-  .activity-loading > span,
-  .wheel-action__spinner {
-    animation: none;
-  }
+.activity-page.activity-campaign-page *, .activity-page.activity-campaign-page *::before, .activity-page.activity-campaign-page *::after { animation: none !important; transition: none !important; }
+.activity-page.activity-campaign-page :is(.activity-switch, .wheel-action, .benefit-action):hover { transform: none; }
+}
+@media (forced-colors: active) {
+.activity-page.activity-campaign-page .activity-hero, .activity-page.activity-campaign-page .wheel-panel, .activity-page.activity-campaign-page .benefit-stage { border-color: CanvasText; }
+.activity-page.activity-campaign-page .activity-switch.is-selected { border-color: Highlight; outline: 1px solid Highlight; outline-offset: -1px; }
+.activity-page.activity-campaign-page :is(.wheel-action, .benefit-action, .wheel-center, .prize-chip__icon) { border: 1px solid ButtonText; }
+.activity-page.activity-campaign-page .wheel-disc { forced-color-adjust: none; }
+.activity-page.activity-campaign-page .wheel-prize-text { forced-color-adjust: none; color: #ffffff; }
+.activity-page.activity-campaign-page .wheel-lights { display: none; }
+.activity-page.activity-campaign-page .progress-value { background: Highlight; }
 }
 </style>

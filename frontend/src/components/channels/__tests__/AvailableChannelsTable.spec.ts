@@ -1,7 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
 import { createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
@@ -14,21 +10,6 @@ vi.mock('vue-i18n', async () => {
     ...actual,
     useI18n: () => ({ t: (key: string) => key }),
   }
-})
-
-const componentPath = resolve(dirname(fileURLToPath(import.meta.url)), '../AvailableChannelsTable.vue')
-const componentSource = readFileSync(componentPath, 'utf8')
-
-describe('AvailableChannelsTable scroll integration', () => {
-  // #4555：根元素必须是 TablePageLayout 滚动链约定的 .table-wrapper，
-  // 否则内容超出视口高度时被外层 overflow-hidden 裁剪且没有滚动条。
-  it('mounts the table on the .table-wrapper scroll hook', () => {
-    expect(componentSource).toMatch(/<div class="table-wrapper">\s*<table/)
-  })
-
-  it('does not clip content with its own overflow-hidden card wrapper', () => {
-    expect(componentSource).not.toMatch(/<div class="card overflow-hidden">/)
-  })
 })
 
 const rows: UserAvailableChannel[] = [
@@ -97,12 +78,23 @@ function mountTable(props = {}) {
         PlatformIcon: { template: '<i data-platform-icon />' },
         GroupBadge: {
           name: 'GroupBadge',
-          props: ['name', 'rateMultiplier', 'userRateMultiplier', 'userWhitelistAllowed'],
+          props: {
+            name: String,
+            platform: String,
+            subscriptionType: String,
+            rateMultiplier: Number,
+            userRateMultiplier: { type: Number, default: null },
+            userWhitelistAllowed: { type: Boolean, default: undefined },
+            alwaysShowRate: Boolean,
+            truncate: Boolean,
+            fullNameTitle: Boolean,
+          },
           template:
             '<span data-group-badge>{{ name }}:{{ rateMultiplier }}:{{ userRateMultiplier }}</span>',
         },
         SupportedModelChip: {
-          props: ['model', 'noPricingLabel'],
+          name: 'SupportedModelChip',
+          props: ['model', 'pricingKeyPrefix', 'noPricingLabel', 'showPlatform', 'platformHint'],
           template: '<span data-model-chip>{{ model.name }}:{{ noPricingLabel }}</span>',
         },
       },
@@ -110,7 +102,7 @@ function mountTable(props = {}) {
   })
 }
 
-describe('AvailableChannelsTable responsive surfaces', () => {
+describe('AvailableChannelsTable channel directory', () => {
   it('passes authorization to badges on desktop and mobile without filtering public data', () => {
     const restrictedRows = structuredClone(rows)
     restrictedRows[0].platforms[0].groups[0].user_whitelist_allowed = false
@@ -122,44 +114,97 @@ describe('AvailableChannelsTable responsive surfaces', () => {
       expect(section.get('[data-model-chip]').text()).toContain('claude-test')
     }
   })
-  it('keeps the five-column table as the desktop-only surface', () => {
-    const wrapper = mountTable()
-    const desktop = wrapper.get('[data-testid="desktop-channels"]')
-
-    // TablePageLayout has a more-specific `display: table` rule for descendants,
-    // so these display utilities must remain important at both breakpoints.
-    expect(desktop.classes()).toContain('!hidden')
-    expect(desktop.classes()).toContain('lg:!table')
-    expect(desktop.findAll('thead th')).toHaveLength(5)
-    expect(desktop.text()).toContain('Primary channel')
-    expect(desktop.text()).toContain('Fast and reliable access')
-    expect(desktop.findAll('[data-group-badge]')).toHaveLength(2)
-    expect(desktop.get('[data-model-chip]').text()).toContain('claude-test:No pricing')
+  it('groups each channel by its heading and gives each platform separate groups and models regions', () => {
+    const multiplePlatforms = structuredClone(rows)
+    multiplePlatforms[0].platforms.push({
+      platform: 'openai',
+      groups: [],
+      supported_models: [{ name: 'gpt-test', platform: 'openai', pricing: null }],
+    })
+    const multiPlatformWrapper = mountTable({ rows: multiplePlatforms })
+    for (const surface of ['desktop-channels', 'mobile-channels']) {
+      const directory = multiPlatformWrapper.get(`[data-testid="${surface}"]`)
+      expect(directory.find('table').exists()).toBe(false)
+      const channel = directory.get('section[aria-label="Primary channel"]')
+      expect(channel.get('header h2').text()).toBe('Primary channel')
+      expect(channel.get('header p').text()).toBe('Fast and reliable access')
+      expect(channel.findAll('dl')).toHaveLength(2)
+      expect(channel.findAll('dl').map((platform) => platform.findAll('dt').map((heading) => heading.text())))
+        .toEqual([
+          ['Groups and rates', 'Models and pricing'],
+          ['Groups and rates', 'Models and pricing'],
+        ])
+      expect(channel.findAll('[data-model-chip]').map((model) => model.text()))
+        .toEqual(['claude-test:No pricing', 'gpt-test:No pricing'])
+    }
   })
 
-  it('renders a mobile-only readable surface with groups, rates, peaks, and model pricing chips', () => {
+  it('retains groups, personal rates, peak windows and pricing chips on both responsive surfaces', () => {
     const wrapper = mountTable()
-    const mobile = wrapper.get('[data-testid="mobile-channels"]')
-
-    expect(mobile.classes()).toContain('lg:hidden')
-    expect(mobile.classes()).toContain('overflow-x-hidden')
-    expect(mobile.text()).toContain('Primary channel')
-    expect(mobile.text()).toContain('Fast and reliable access')
-    expect(mobile.text()).toContain('Groups and rates')
-    expect(mobile.text()).toContain('Models and pricing')
-    expect(mobile.text()).toContain('availableChannels.exclusive')
-    expect(mobile.text()).toContain('availableChannels.public')
-    expect(mobile.get('[data-group-badge]').text()).toBe('Exclusive Pro:1.2:0.8')
-    expect(mobile.findAll('[data-group-badge]')).toHaveLength(2)
-    expect(mobile.get('[data-icon="clock"]')).toBeTruthy()
-    expect(mobile.text()).toContain('08:00')
-    expect(mobile.text()).toContain('10:00')
-    expect(mobile.text()).toContain('×1.5')
-    expect(mobile.get('[data-model-chip]').text()).toBe('claude-test:No pricing')
-    expect(mobile.findAll('.max-w-full')).not.toHaveLength(0)
+    for (const surface of ['desktop-channels', 'mobile-channels']) {
+      const directory = wrapper.get(`[data-testid="${surface}"]`)
+      expect(directory.text()).toContain('availableChannels.exclusive')
+      expect(directory.text()).toContain('availableChannels.public')
+      expect(directory.get('[data-group-badge]').text()).toBe('Exclusive Pro:1.2:0.8')
+      expect(directory.findAll('[data-group-badge]')).toHaveLength(2)
+      expect(directory.get('[data-icon="clock"]').element.parentElement?.title)
+        .toBe('common.peakRateTooltipcommon.peakRateImageNote')
+      expect(directory.text()).toContain('08:00')
+      expect(directory.text()).toContain('10:00')
+      expect(directory.text()).toContain('×1.5')
+      expect(directory.get('[data-model-chip]').text()).toBe('claude-test:No pricing')
+    }
   })
 
-  it('keeps the mobile placeholders when a platform has no groups or models', () => {
+  it('keeps exclusive groups first, API order within each category, zero rates and subscription metadata', () => {
+    const mixedRows = structuredClone(rows)
+    const [exclusive, publicGroup] = mixedRows[0].platforms[0].groups
+    mixedRows[0].platforms[0].groups = [
+      publicGroup,
+      { ...exclusive, subscription_type: 'subscription' },
+      { ...exclusive, id: 3, name: 'Second exclusive', subscription_type: '' },
+      { ...publicGroup, id: 4, name: 'Second public' },
+    ]
+    const wrapper = mountTable({ rows: mixedRows, userGroupRates: { 1: 0 } })
+
+    for (const surface of ['desktop-channels', 'mobile-channels']) {
+      const badges = wrapper.get(`[data-testid="${surface}"]`).findAllComponents({ name: 'GroupBadge' })
+      expect(badges.map((badge) => badge.props('name')))
+        .toEqual(['Exclusive Pro', 'Second exclusive', 'Public', 'Second public'])
+      expect(badges[0].props()).toMatchObject({
+        platform: 'anthropic', subscriptionType: 'subscription', rateMultiplier: 1.2,
+        userRateMultiplier: 0, alwaysShowRate: true, truncate: false, fullNameTitle: true,
+      })
+      expect(badges[1].props('subscriptionType')).toBe('standard')
+      expect(badges[1].props('userRateMultiplier')).toBeNull()
+    }
+  })
+
+  it('forwards complete pricing DTOs to the existing pricing popover component', () => {
+    const pricedRows = structuredClone(rows)
+    const model = pricedRows[0].platforms[0].supported_models[0]
+    model.pricing = {
+      billing_mode: 'token', input_price: 3, output_price: 15,
+      cache_write_price: 3.75, cache_write_1h_price: 6, cache_read_price: 0.3,
+      image_input_price: null, image_output_price: null, per_request_price: null,
+      intervals: [{
+        min_tokens: 200000, max_tokens: null, tier_label: 'Long context',
+        input_price: 6, output_price: 22.5, cache_write_price: 7.5,
+        cache_read_price: 0.6, per_request_price: null,
+      }],
+    }
+    const wrapper = mountTable({ rows: pricedRows })
+
+    for (const surface of ['desktop-channels', 'mobile-channels']) {
+      const chip = wrapper.get(`[data-testid="${surface}"]`).getComponent({ name: 'SupportedModelChip' })
+      expect(chip.props()).toMatchObject({
+        model, pricingKeyPrefix: 'availableChannels.pricing', noPricingLabel: 'No pricing',
+        showPlatform: false, platformHint: 'anthropic',
+      })
+    }
+  })
+
+  it('keeps descriptions and platform placeholders when groups or models are absent', () => {
     const wrapper = mountTable({
       rows: [
         {
@@ -169,12 +214,14 @@ describe('AvailableChannelsTable responsive surfaces', () => {
         },
       ],
     })
-    const mobile = wrapper.get('[data-testid="mobile-channels"]')
-
-    expect(mobile.text()).toContain('Fallback channel')
-    expect(mobile.text()).toContain('openai')
-    expect(mobile.text()).toContain('No models')
-    expect(mobile.findAll('dd')[0].text()).toBe('-')
+    for (const surface of ['desktop-channels', 'mobile-channels']) {
+      const directory = wrapper.get(`[data-testid="${surface}"]`)
+      expect(directory.text()).toContain('Fallback channel')
+      expect(directory.get('header p').text()).toBe('-')
+      expect(directory.text()).toContain('openai')
+      expect(directory.text()).toContain('No models')
+      expect(directory.findAll('dd')[0].text()).toBe('-')
+    }
   })
 
   it('provides loading and empty states on both responsive surfaces', async () => {

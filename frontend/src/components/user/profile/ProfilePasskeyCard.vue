@@ -189,7 +189,7 @@ import ProfileSecurityDialog from './ProfileSecurityDialog.vue'
 
 const props = defineProps<{ enabled: boolean }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 const supported = passkeyAPI.isSupported()
 const loading = ref(false)
@@ -294,7 +294,7 @@ async function confirmDelete(): Promise<void> {
 }
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale.value, {
     year: 'numeric',
     month: 'short',
     day: 'numeric'

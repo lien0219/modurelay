@@ -62,6 +62,7 @@ func TestSettingHandler_GetPublicSettings_ExposesForceEmailOnThirdPartySignup(t 
 			service.SettingKeyCanvasEnabled:                "true",
 			service.SettingKeyPlanCatalogEnabled:           "true",
 			service.SettingKeyEmailServiceEnabled:          "true",
+			service.SettingKeyTelegramSupportUsername:      "support_team7",
 		},
 	}
 	h := NewSettingHandler(service.NewSettingService(repo, &config.Config{}), "test-version")
@@ -77,10 +78,11 @@ func TestSettingHandler_GetPublicSettings_ExposesForceEmailOnThirdPartySignup(t 
 	var resp struct {
 		Code int `json:"code"`
 		Data struct {
-			ForceEmailOnThirdPartySignup bool `json:"force_email_on_third_party_signup"`
-			CanvasEnabled                bool `json:"canvas_enabled"`
-			PlanCatalogEnabled           bool `json:"plan_catalog_enabled"`
-			EmailServiceEnabled          bool `json:"email_service_enabled"`
+			ForceEmailOnThirdPartySignup bool   `json:"force_email_on_third_party_signup"`
+			CanvasEnabled                bool   `json:"canvas_enabled"`
+			PlanCatalogEnabled           bool   `json:"plan_catalog_enabled"`
+			EmailServiceEnabled          bool   `json:"email_service_enabled"`
+			TelegramSupportUsername      string `json:"telegram_support_username"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
@@ -89,6 +91,7 @@ func TestSettingHandler_GetPublicSettings_ExposesForceEmailOnThirdPartySignup(t 
 	require.True(t, resp.Data.CanvasEnabled)
 	require.True(t, resp.Data.PlanCatalogEnabled)
 	require.True(t, resp.Data.EmailServiceEnabled)
+	require.Equal(t, "support_team7", resp.Data.TelegramSupportUsername)
 }
 
 func TestSettingHandler_GetPublicSettings_ExposesTencentCaptchaConfiguration(t *testing.T) {

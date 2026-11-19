@@ -34,7 +34,7 @@
               v-if="showCloseButton"
               @click="emit('close')"
               class="base-dialog-close -mr-2 rounded-xl p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:ring-offset-2 dark:text-dark-500 dark:hover:bg-dark-700 dark:hover:text-dark-300 dark:focus-visible:ring-offset-dark-900"
-              aria-label="Close modal"
+              :aria-label="closeLabel"
             >
               <Icon name="x" size="md" />
             </button>
@@ -61,7 +61,7 @@ const openDialogs = new Set<string>()
 </script>
 
 <script setup lang="ts">
-import { computed, watch, onMounted, onBeforeUnmount, onUnmounted, ref, nextTick } from 'vue'
+import { computed, watch, onMounted, onBeforeUnmount, onUnmounted, ref, nextTick, getCurrentInstance } from 'vue'
 import { AnimatePresence, motion } from 'motion-v'
 import Icon from '@/components/icons/Icon.vue'
 import { usePrefersReducedMotion } from '@/composables/usePrefersReducedMotion'
@@ -70,6 +70,11 @@ import { setModalScrollLock } from '@/composables/modalScrollLock'
 // 生成唯一ID以避免多个对话框时ID冲突
 const dialogId = `modal-title-${++dialogIdCounter}`
 const scrollLockOwner = Symbol('BaseDialog')
+const instance = getCurrentInstance()
+const closeLabel = computed(() => {
+  const translate = instance?.appContext.config.globalProperties.$t
+  return typeof translate === 'function' ? translate('common.close') : 'Close modal'
+})
 
 // 焦点管理
 const dialogRef = ref<HTMLElement | null>(null)
@@ -359,12 +364,13 @@ html.mr-console-theme .base-dialog-panel .modal-footer {
   border-color: var(--color-border-subtle);
 }
 
-html.mr-console-theme .base-dialog-panel .modal-header { border-radius: 22px 22px 0 0; }
+html.mr-console-theme .base-dialog-panel .modal-header { gap: 12px; align-items: flex-start; border-radius: 22px 22px 0 0; }
 html.mr-console-theme .base-dialog-panel .modal-footer { border-radius: 0 0 22px 22px; }
-html.mr-console-theme .base-dialog-panel .modal-title { color: var(--color-text-primary); }
+html.mr-console-theme .base-dialog-panel .modal-title { min-width: 0; overflow-wrap: anywhere; color: var(--color-text-primary); }
 
 html.mr-console-theme .base-dialog-close {
   display: inline-flex;
+  flex-shrink: 0;
   min-width: 36px;
   min-height: 36px;
   align-items: center;

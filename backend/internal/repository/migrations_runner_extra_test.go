@@ -12,6 +12,7 @@ import (
 	"time"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
+	"github.com/Wei-Shaw/sub2api/migrations"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,6 +35,25 @@ func TestApplyMigrations_DelegatesToApplyMigrationsFS(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "acquire migrations lock")
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestSupportTicketMigrationHasNoUTF8BOM(t *testing.T) {
+	const migration = "296_support_tickets.sql"
+	content, err := migrations.FS.ReadFile(migration)
+	require.NoError(t, err)
+	require.False(t, strings.HasPrefix(string(content), "\uFEFF"), "%s must not start with a UTF-8 BOM", migration)
+	require.True(t, strings.HasPrefix(strings.TrimSpace(string(content)), "--"), "%s should start with its SQL comment", migration)
+}
+
+func TestSupportTicketAttachmentsMigrationKeepsImageBytesPrivate(t *testing.T) {
+	content, err := migrations.FS.ReadFile("298_support_ticket_attachments.sql")
+	require.NoError(t, err)
+	sql := string(content)
+	require.Contains(t, sql, "CREATE TABLE IF NOT EXISTS support_ticket_attachments")
+	require.Contains(t, sql, "content BYTEA NOT NULL")
+	require.Contains(t, sql, "REFERENCES support_tickets(id) ON DELETE CASCADE")
+	require.Contains(t, sql, "octet_length(content)")
+	require.NotContains(t, strings.ToLower(sql), "public")
 }
 
 func TestBillingReliabilityIndexesMigrationCleansInvalidIndexesBeforeRetry(t *testing.T) {

@@ -339,31 +339,48 @@
               {{ t('redeem.historyWillAppear') }}
             </p>
           </div>
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-            <span>{{ t('common.total') }}: {{ historyTotal }} {{ t('pagination.results') }}</span>
-            <label>
-              {{ t('pagination.perPage') }}
-              <Select
-                v-model="historyPageSize"
-                class="w-20"
-                :disabled="loadingHistory || submitting"
-                @change="fetchHistory(1)"
-                :aria-label="t('pagination.perPage')"
-                :options="[
-                  ...[20, 50, 100].map((size) => ({ value: size, label: String(size) }))
-                ]"
-              />
-            </label>
-            <button
-              class="btn btn-secondary"
-              :disabled="loadingHistory || submitting || historyPage <= 1"
-              @click="fetchHistory(historyPage - 1)"
-            >{{ t('pagination.previous') }}</button>
-            <button
-              class="btn btn-secondary"
-              :disabled="loadingHistory || submitting || historyPage * historyPageSize >= historyTotal"
-              @click="fetchHistory(historyPage + 1)"
-            >{{ t('pagination.next') }}</button>
+          <div class="console-redeem-pagination" :aria-busy="loadingHistory">
+            <div class="console-redeem-pagination-meta">
+              <span class="console-redeem-pagination-total">
+                {{ t('common.total') }}: <strong>{{ historyTotal }}</strong> {{ t('pagination.results') }}
+              </span>
+              <div class="console-redeem-page-size">
+                <span>{{ t('pagination.perPage') }}</span>
+                <Select
+                  v-model="historyPageSize"
+                  class="console-redeem-page-size-select"
+                  :disabled="loadingHistory || submitting"
+                  @change="fetchHistory(1)"
+                  :aria-label="t('pagination.perPage')"
+                  :options="[
+                    ...[20, 50, 100].map((size) => ({ value: size, label: String(size) }))
+                  ]"
+                />
+              </div>
+            </div>
+            <div class="console-redeem-pager">
+              <button
+                type="button"
+                class="btn btn-secondary console-redeem-page-button"
+                :disabled="loadingHistory || submitting || historyPage <= 1"
+                @click="fetchHistory(historyPage - 1)"
+              >
+                <Icon name="chevronLeft" size="sm" aria-hidden="true" />
+                {{ t('pagination.previous') }}
+              </button>
+              <span class="console-redeem-page-position" aria-live="polite" aria-atomic="true">
+                {{ t('pagination.pageOf', { page: historyPage, total: Math.max(1, Math.ceil(historyTotal / historyPageSize)) }) }}
+              </span>
+              <button
+                type="button"
+                class="btn btn-secondary console-redeem-page-button"
+                :disabled="loadingHistory || submitting || historyPage * historyPageSize >= historyTotal"
+                @click="fetchHistory(historyPage + 1)"
+              >
+                {{ t('pagination.next') }}
+                <Icon name="chevronRight" size="sm" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -542,6 +559,121 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.console-redeem-pagination {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-top: 16px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.console-redeem-pagination-meta,
+.console-redeem-page-size,
+.console-redeem-pager {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.console-redeem-pagination-meta {
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.console-redeem-pagination-total strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.console-redeem-page-size {
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.console-redeem-page-size-select {
+  width: 88px;
+  flex: 0 0 88px;
+}
+
+.console-redeem-page-size-select :deep(.select-trigger) {
+  min-height: 36px;
+  height: 36px;
+  padding-block: 6px;
+}
+
+.console-redeem-pager {
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.console-redeem-page-button {
+  min-height: 36px;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.console-redeem-page-position {
+  padding-inline: 4px;
+  color: var(--color-text-primary);
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .console-redeem-pagination {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .console-redeem-pagination-meta {
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .console-redeem-pager {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    margin: 0;
+  }
+
+  .console-redeem-page-button {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+
+  .console-redeem-page-size-select :deep(.select-trigger) {
+    min-height: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 380px) {
+  .console-redeem-page-button :deep(svg) {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .console-redeem-page-button {
+    min-height: 44px;
+  }
+
+  .console-redeem-page-size-select :deep(.select-trigger) {
+    min-height: 44px;
+    height: 44px;
+  }
+}
+
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 180ms var(--ease-standard), transform 180ms var(--ease-standard);

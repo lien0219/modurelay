@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import HomeProviderRail from '../HomeProviderRail.vue'
-import ModelIcon from '@/components/common/ModelIcon.vue'
 
 const wrappers: VueWrapper[] = []
 let intersectionCallback: IntersectionObserverCallback | undefined
@@ -89,9 +88,13 @@ describe('HomeProviderRail', () => {
     for (const copy of wrapper.findAll('.home-provider-group[data-copy]')) {
       expect(copy.attributes('aria-hidden')).toBe('true')
     }
-    expect(
-      new Set(wrapper.findAllComponents(ModelIcon).map((icon) => icon.props('model')))
-    ).toEqual(new Set(['gpt-4', 'claude', 'gemini', 'deepseek']))
+    const logos = wrapper.findAll('[data-home-provider-logo]')
+    expect(logos).toHaveLength(32)
+    expect(new Set(logos.map((logo) => logo.attributes('data-brand')))).toEqual(
+      new Set(['openai', 'anthropic', 'gemini', 'deepseek'])
+    )
+    expect(logos.every((logo) => logo.find('img').attributes('src').startsWith('/images/home/providers/'))
+    ).toBe(true)
   })
 
   it('only plays CSS motion while visible and pauses offscreen or in a background tab', async () => {
