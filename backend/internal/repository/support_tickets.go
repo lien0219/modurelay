@@ -18,11 +18,6 @@ func NewSupportTicketRepository(db *sql.DB) service.SupportTicketRepository {
 
 const supportTicketColumns = "id, user_id, subject, category, priority, status, created_at, updated_at, closed_at"
 
-type supportTicketQueryer interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
 func scanSupportTicket(scan func(...any) error) (*service.SupportTicket, error) {
 	var item service.SupportTicket
 	var closed sql.NullTime
@@ -160,7 +155,7 @@ func (r *supportTicketRepository) list(ctx context.Context, filter service.Suppo
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := make([]service.SupportTicket, 0)
 	for rows.Next() {
 		item, e := scanSupportTicketWithUser(rows.Scan)
@@ -202,7 +197,7 @@ func (r *supportTicketRepository) detail(ctx context.Context, ticketID int64, us
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	messages := make([]service.SupportTicketMessage, 0)
 	for rows.Next() {
 		item, e := scanSupportTicketMessage(rows.Scan)

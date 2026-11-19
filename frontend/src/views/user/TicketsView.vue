@@ -489,7 +489,7 @@ onBeforeUnmount(clearSelectedAttachments)
 </script>
 
 <style scoped>
-.tickets-page { min-width: 0; gap: clamp(22px, 2vw, 24px); }
+.tickets-page { display: flex; min-width: 0; flex-direction: column; gap: clamp(22px, 2vw, 24px); }
 .tickets-workspace { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .tickets-toolbar { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; }
 .tickets-search-field { position: relative; display: flex; min-width: 180px; flex: 1; align-items: center; gap: 9px; color: var(--color-text-muted); }

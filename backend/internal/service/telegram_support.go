@@ -20,7 +20,7 @@ func NormalizeTelegramSupportUsername(username string) (string, error) {
 		return DefaultTelegramSupportUsername, nil
 	}
 	if !telegramSupportUsernamePattern.MatchString(username) {
-		return "", fmt.Errorf("Telegram username must be 5-32 characters using only letters, digits, or underscores")
+		return "", fmt.Errorf("telegram username must be 5-32 characters using only letters, digits, or underscores")
 	}
 	return username, nil
 }
