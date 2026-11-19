@@ -40,7 +40,9 @@ describe('ticketsAPI', () => {
 
     await ticketsAPI.create(data)
 
-    expect(apiClient.post).toHaveBeenCalledWith('/user/tickets', data)
+    expect(apiClient.post).toHaveBeenCalledWith('/user/tickets', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
   })
 
   it('loads a private attachment through the authenticated blob endpoint', async () => {

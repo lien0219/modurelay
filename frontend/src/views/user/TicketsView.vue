@@ -171,8 +171,6 @@
           <span class="tickets-status" :class="'tickets-status-' + selectedTicket.status">{{ t('tickets.status.' + selectedTicket.status) }}</span>
         </header>
 
-        <TicketAttachmentGallery :ticket-id="selectedTicket.id" :attachments="selectedTicket.attachments || []" audience="user" />
-
         <div class="ticket-messages" aria-live="polite">
           <p v-if="!selectedTicket.messages?.length" class="ticket-no-messages">{{ t('tickets.noMessages') }}</p>
           <article v-for="message in selectedTicket.messages || []" :key="message.id" class="ticket-message" :class="{ 'ticket-message-user': message.sender_type === 'user' }">
@@ -181,6 +179,12 @@
               <time :datetime="message.created_at">{{ formatDate(message.created_at) }}</time>
             </div>
             <p>{{ message.content }}</p>
+            <TicketAttachmentGallery
+              v-if="message.id === initialUserMessageId"
+              :ticket-id="selectedTicket.id"
+              :attachments="selectedTicket.attachments || []"
+              audience="user"
+            />
           </article>
         </div>
 
@@ -247,6 +251,7 @@ const selectedFiles = ref<Array<{ file: File; previewUrl: string }>>([])
 const attachmentInput = ref<HTMLInputElement | null>(null)
 const selectedTicketId = ref<number | null>(null)
 const selectedTicket = ref<SupportTicketDetail | null>(null)
+const initialUserMessageId = computed(() => selectedTicket.value?.messages.find(message => message.sender_type === 'user')?.id ?? null)
 const detailLoading = ref(false)
 const detailError = ref('')
 const detailSubmitting = ref(false)

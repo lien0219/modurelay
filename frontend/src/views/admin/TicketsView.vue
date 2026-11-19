@@ -156,8 +156,6 @@
           </div>
         </header>
 
-        <TicketAttachmentGallery :ticket-id="selectedTicket.id" :attachments="selectedTicket.attachments || []" audience="admin" />
-
         <section class="admin-ticket-conversation" :aria-label="t('admin.tickets.conversation')">
           <h3>{{ t('admin.tickets.conversation') }}</h3>
           <p v-if="!selectedTicket.messages?.length" class="admin-ticket-no-messages">{{ t('admin.tickets.noMessages') }}</p>
@@ -172,6 +170,12 @@
               <time :datetime="message.created_at">{{ formatDate(message.created_at) }}</time>
             </div>
             <p>{{ message.content }}</p>
+            <TicketAttachmentGallery
+              v-if="message.id === initialUserMessageId"
+              :ticket-id="selectedTicket.id"
+              :attachments="selectedTicket.attachments || []"
+              audience="admin"
+            />
           </article>
         </section>
 
@@ -249,6 +253,7 @@ const detailLoading = ref(false)
 const detailSaving = ref(false)
 const detailError = ref('')
 const selectedTicket = ref<AdminTicketDetail | null>(null)
+const initialUserMessageId = computed(() => selectedTicket.value?.messages.find(message => message.sender_type === 'user')?.id ?? null)
 const replyText = ref('')
 const replyError = ref('')
 const editStatus = ref<TicketStatus>('open')

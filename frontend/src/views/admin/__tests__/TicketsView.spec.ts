@@ -110,7 +110,7 @@ describe('Admin TicketsView', () => {
 
     expect(api.detail).toHaveBeenCalledWith(17)
     expect(wrapper.get('[data-testid="admin-ticket-detail"]').text()).toContain('The request times out.')
-    expect(wrapper.get('[data-testid="ticket-attachment-gallery"]').attributes()).toMatchObject({
+    expect(wrapper.get('.admin-ticket-message [data-testid="ticket-attachment-gallery"]').attributes()).toMatchObject({
       'data-audience': 'admin',
       'data-ticket-id': '17',
       'data-count': '1',

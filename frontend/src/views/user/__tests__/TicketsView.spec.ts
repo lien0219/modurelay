@@ -29,7 +29,10 @@ const sampleTicket: SupportTicket = {
 }
 const sampleDetail: SupportTicketDetail = {
   ...sampleTicket,
-  messages: [{ id: 31, ticket_id: 21, sender_type: 'admin' as const, content: 'Please share the request ID.', created_at: '2026-11-19T08:10:00Z' }],
+  messages: [
+    { id: 30, ticket_id: 21, sender_type: 'user' as const, content: 'See attached screenshot.', created_at: '2026-11-19T08:00:00Z' },
+    { id: 31, ticket_id: 21, sender_type: 'admin' as const, content: 'Please share the request ID.', created_at: '2026-11-19T08:10:00Z' },
+  ],
   attachments: [{ id: 41, file_name: 'screen.png', content_type: 'image/png', size_bytes: 512, created_at: '2026-11-19T08:10:00Z' }],
 }
 
@@ -102,12 +105,14 @@ describe('user tickets workflow', () => {
 
     expect(api.detail).toHaveBeenCalledWith(21)
     expect(wrapper.text()).toContain('Please share the request ID.')
-    expect(wrapper.findAll('.ticket-message')).toHaveLength(1)
-    expect(wrapper.get('[data-testid="ticket-attachment-gallery"]').attributes()).toMatchObject({
+    expect(wrapper.findAll('.ticket-message')).toHaveLength(2)
+    const firstMessage = wrapper.findAll('.ticket-message')[0]
+    expect(firstMessage.find('[data-testid="ticket-attachment-gallery"]').attributes()).toMatchObject({
       'data-audience': 'user',
       'data-ticket-id': '21',
       'data-count': '1',
     })
+    expect(wrapper.findAll('.ticket-message')[1].find('[data-testid="ticket-attachment-gallery"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

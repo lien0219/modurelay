@@ -62,7 +62,9 @@ export const ticketsAPI = {
   list: (params: TicketListParams = {}) =>
     apiClient.get<TicketPage>('/user/tickets', { params }),
   create: (data: TicketCreateInput | FormData) =>
-    apiClient.post<SupportTicketDetail>('/user/tickets', data),
+    data instanceof FormData
+      ? apiClient.post<SupportTicketDetail>('/user/tickets', data, { headers: { 'Content-Type': 'multipart/form-data' } })
+      : apiClient.post<SupportTicketDetail>('/user/tickets', data),
   detail: (id: number) => apiClient.get<SupportTicketDetail>('/user/tickets/' + id),
   attachment: (ticketId: number, attachmentId: number) =>
     apiClient.get<Blob>(`/user/tickets/${ticketId}/attachments/${attachmentId}`, { responseType: 'blob' }),
