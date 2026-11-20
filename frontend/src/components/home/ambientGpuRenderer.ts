@@ -57,6 +57,7 @@ const vertexShader = /* glsl */ `
   varying float vSpark;
   varying float vStretch;
   varying float vAngle;
+  varying float vLion;
 
   vec3 rotatePoint(vec3 p) {
     vec3 q = vec3(p.x * uRotation.y + p.z * uRotation.x, p.y,
@@ -96,45 +97,41 @@ const vertexShader = /* glsl */ `
     float diffuse = max(0.0, dot(n, normalize(vec3(-0.42, -0.48, 0.77))));
     float luminance = dot(aColor, vec3(0.2126, 0.7152, 0.0722));
     float warm = smoothstep(0.015, 0.18, aColor.r - aColor.b);
-    float rim = pow(1.0 - max(0.0, n.z), 1.7);
-    // Source RGB preserves eyes, black stripes, rosettes and feather detail.
-    // Contrast comes from shaded RGB, never from fading the entire light portrait.
-    float face = uLion * exp(-pow(position.x / 0.23, 2.0)
-      - pow((position.y + 0.025) / 0.29, 2.0));
-    float tone = pow(clamp(luminance, 0.0, 1.0), mix(0.82, 1.18 - face * 0.38, uDark));
+    float tone = pow(clamp(luminance, 0.0, 1.0), mix(0.82, 1.18, uDark));
     vec3 shadow = mix(uShadowCool, uShadowWarm, warm);
     vec3 highlight = mix(uHighlightCool, uHighlightWarm, warm);
-    vec3 photo = mix(shadow, highlight, tone) * (0.82 + diffuse * 0.18);
-    photo = mix(photo, pow(aColor, vec3(0.78)) * (0.92 + diffuse * 0.08), face * uDark * 0.70);
-    // Lift the photographed irises without replacing pupils or eyelid detail.
-    float eyes = uLion * exp(-pow((abs(position.x) - 0.105) / 0.030, 2.0)
-      - pow((position.y + 0.060) / 0.021, 2.0)) * smoothstep(0.10, 0.40, luminance);
-    photo += vec3(0.22, 0.14, 0.035) * eyes * uDark * warm;
-    photo *= 1.0 - (uLion - face) * uDark * 0.12;
-    // Dark fur stays dark; only bright source strands receive warm/cool rim light.
-    photo += mix(vec3(0.04, 0.075, 0.10), vec3(0.08, 0.045, 0.01), warm)
-      * rim * tone * uDark;
+    // Bright source strokes become dark ink on a light canvas.
+    float photoTone = mix(1.0 - tone, tone, max(uDark, uWord));
+    vec3 photo = mix(shadow, highlight, photoTone) * (0.82 + diffuse * 0.18);
+    // The source is already a colored particle portrait on a dark background.
+    photo = mix(photo, aColor, uDark * (1.0 - uWord));
     vec3 wordColor = mix(uHighlightCool, uHighlightWarm, smoothstep(0.15, 0.85, aSeed.x));
     photo = mix(photo, wordColor * (0.76 + diffuse * 0.24), uWord);
     vec3 fieldColor = mix(mix(uShadowCool, uHighlightCool, 0.60),
       mix(uShadowWarm, uHighlightWarm, 0.63), smoothstep(0.18, 0.82, aSeed.x));
     vColor = mix(fieldColor, photo, arrival);
-    float reading = 1.0 - 0.46 * exp(-0.5 * (
-      pow((xy.x - uViewport.x * 0.5) / min(uViewport.x * 0.36, 500.0), 2.0)
-      + pow((xy.y - uViewport.y * 0.29) / min(uViewport.y * 0.29, 250.0), 2.0)));
+    float lightPortrait = (1.0 - uDark) * (1.0 - uWord) * arrival;
+    float mobileReading = lightPortrait * (1.0 - smoothstep(480.0, 700.0, uViewport.x));
+    float readingStrength = mix(0.46, 0.90, mobileReading);
+    float reading = 1.0 - readingStrength * exp(-0.5 * (
+      pow((xy.x - uViewport.x * 0.5) / min(uViewport.x * mix(0.36, 0.65, mobileReading), 500.0), 2.0)
+      + pow((xy.y - uViewport.y * mix(0.29, 0.40, mobileReading)) / min(uViewport.y * 0.29, 250.0), 2.0)));
     float edge = smoothstep(0.0, 24.0, xy.x) * smoothstep(0.0, 24.0, uViewport.x - xy.x)
       * smoothstep(0.0, 36.0, xy.y) * smoothstep(0.0, 36.0, uViewport.y - xy.y);
-    float detail = mix(0.72 + luminance * 0.28, 0.30 + sqrt(luminance) * 0.70, uDark);
+    float detail = mix(0.40 + sqrt(luminance) * 0.60, 0.30 + sqrt(luminance) * 0.70, uDark);
     detail = mix(detail, 0.86, uWord);
     float field = uFieldAlpha * mix(0.60, 1.0, aSeed.z);
-    float surface = uPortraitAlpha * mix(detail, max(detail, 0.80), face * uDark);
+    float surface = uPortraitAlpha * detail;
     vAlpha = reading * edge * mix(field, surface, arrival) * uEntry * uBreath;
     vSpark = step(0.985, aSeed.z) * (0.40 + uBreath * 0.60) * (0.45 + uDark * 0.55);
     vStretch = 1.0 + uTransition * 0.85;
     vAngle = atan(radial.y, radial.x) + swirl;
+    vLion = uLion;
     gl_PointSize = uRatio * uSize * mix(1.0, perspective, arrival)
-      * (0.72 + aSeed.z * 0.48) * (1.0 + vSpark * 0.35 + uTransition * 0.55)
-      * mix(0.90 + uBreath * 0.10, 1.20, arrival);
+      * mix(0.72 + aSeed.z * 0.48, 0.84 + aSeed.z * 0.24, uLion)
+      * (1.0 + vSpark * 0.35 + uTransition * 0.55)
+      * mix(0.90 + uBreath * 0.10, mix(0.90, 1.20, uWord), arrival)
+      * mix(1.0, 1.22, lightPortrait);
   }
 `
 
@@ -144,12 +141,13 @@ const fragmentShader = /* glsl */ `
   varying float vSpark;
   varying float vStretch;
   varying float vAngle;
+  varying float vLion;
   void main() {
     vec2 uv = gl_PointCoord - vec2(0.5);
     vec2 rotated = mat2(cos(vAngle), sin(vAngle), -sin(vAngle), cos(vAngle)) * uv;
     float radius = length(vec2(rotated.x, rotated.y * vStretch)) * 2.0;
     if (radius > 1.0) discard;
-    float core = 1.0 - smoothstep(0.28, 1.0, radius);
+    float core = 1.0 - smoothstep(mix(0.28, 0.68, vLion), 1.0, radius);
     float halo = exp(-radius * radius * 4.5) * vSpark * 0.24;
     gl_FragColor = vec4(vColor + vSpark * core * 0.035, vAlpha * (core + halo));
   }

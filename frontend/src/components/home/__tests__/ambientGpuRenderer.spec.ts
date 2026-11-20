@@ -231,6 +231,29 @@ describe('ambient GPU renderer', () => {
     expect(chromatic / gpu.count).toBeGreaterThan(0.15)
   })
 
+  it('renders the lion with a steadier particle edge', async () => {
+    const { gpu, renderer } = await initialize(1280)
+    gpu.render(frame(23))
+
+    const material = renderedPoints(renderer).material as ShaderMaterial
+    expect(material.uniforms.uLion.value).toBe(1)
+    expect(material.vertexShader).toContain(
+      'mix(0.72 + aSeed.z * 0.48, 0.84 + aSeed.z * 0.24, uLion)'
+    )
+    expect(material.vertexShader).toContain('vLion = uLion;')
+    expect(material.fragmentShader).toContain('mix(0.28, 0.68, vLion)')
+
+    gpu.render(frame(5))
+    expect((renderedPoints(renderer).material as ShaderMaterial).uniforms.uLion.value).toBe(0)
+  })
+
+  it('uses the source RGB for animal portraits in dark mode', async () => {
+    const { gpu, renderer } = await initialize(1280)
+    gpu.render(frame(23))
+    const material = renderedPoints(renderer).material as ShaderMaterial
+    expect(material.vertexShader).toContain('mix(photo, aColor, uDark * (1.0 - uWord))')
+  })
+
   it('updates all particle targets across all seven shapes while preserving the renderer', async () => {
     const { gpu, renderer } = await initialize(390)
     const signatures = new Set<string>()

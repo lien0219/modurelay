@@ -294,6 +294,7 @@ function draw(delta = 0) {
   const centerX = width * 0.5
   const centerY = height * 0.55
   const cloud = particles[0]?.clouds[cycle.shape]
+  const lightAnimal = !props.isDark && cycle.shape !== 'ai' && cycle.shape !== 'modurelay'
   const trail = Math.max(-12, Math.min(12, scroll.velocity * 0.026))
   if (Math.abs(trail) > 1) context.beginPath()
   // Warm/cool materials share fixed buffers: at most 64 fills, without per-point gradients.
@@ -322,7 +323,9 @@ function draw(delta = 0) {
     const shade = fieldShade + ((point.shade ?? 0.5) - fieldShade) * cycle.reform
     const material = props.isDark
       ? 0.16 + shade * 0.84
-      : 0.2 + (1 - shade) * 0.8
+      : lightAnimal
+        ? (0.2 + (1 - shade) * 0.8) * (1 - cycle.reform) + (0.4 + shade * 0.6) * cycle.reform
+        : 0.2 + (1 - shade) * 0.8
     const tone = Math.min(TONE_BUCKETS - 1, Math.floor(point.opacity * material * TONE_BUCKETS))
     const fieldRadius = particle.size * (width < 600 ? 0.85 : 1.15)
     const radius = fieldRadius + (point.radius - fieldRadius) * cycle.reform
@@ -354,8 +357,9 @@ function draw(delta = 0) {
     if (bucketHeads[bucket] < 0) continue
     const color = Math.floor(bucket / SIZE_BUCKETS)
     const tone = color % TONE_BUCKETS
-    const radius =
-      (width < 600 ? 0.95 : 1.25) + (bucket % SIZE_BUCKETS) * (width < 600 ? 0.36 : 0.5)
+    const radius = ((width < 600 ? 0.95 : 1.25) +
+      (bucket % SIZE_BUCKETS) * (width < 600 ? 0.36 : 0.5)) *
+      (lightAnimal ? 1 + cycle.reform * 0.15 : 1)
     context.globalAlpha = ((tone + 0.5) / TONE_BUCKETS) * opacity
     context.fillStyle = bucketColors[color]
     context.beginPath()
