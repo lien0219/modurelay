@@ -269,10 +269,7 @@ export default {
   },
 
   arcade: {
-    eyebrow: 'MODURELAY / 游戏',
     title: '游戏中心',
-    subtitle: '四款经典小游戏，成绩保存在当前设备。',
-    catalogEyebrow: '选择一款游戏',
     catalogTitle: '游戏合集',
     gameCount: '{count} 款游戏',
     play: '开始',
@@ -287,14 +284,11 @@ export default {
     noRecord: '暂无记录',
     recordScore: '最高 {score}',
     recordTime: '最快 {time}',
-    openSourceNotices: '开源许可说明',
-    noticeAttribution: '游戏逻辑参考以下 MIT 项目，本版本未包含第三方游戏图片或音频。',
-    fullLicenseNotices: '查看完整许可文本',
     cards: {
-      tile: { title: '2048', description: '合并相同数字方块，挑战 2048。' },
-      snake: { title: '贪吃蛇', description: '控制方向收集食物，避开边界和自身。' },
-      minesweeper: { title: '扫雷', description: '根据数字线索，找出安全格并完成棋盘。' },
-      memory: { title: '记忆翻牌', description: '翻开卡片配对，用更少步数完成挑战。' }
+      tile: { title: '2048' },
+      snake: { title: '贪吃蛇' },
+      minesweeper: { title: '扫雷' },
+      memory: { title: '记忆翻牌' }
     },
     score: '得分',
     bestScoreLabel: '最高分',
@@ -309,8 +303,9 @@ export default {
       youWin: '已合成 2048！', board: '2048 游戏棋盘', tileLabel: '{value} 方块', touchInstructions: '滑动即可移动方块。'
     },
     snake: {
-      score: '得分', bestScore: '最高分', bestTime: '最佳用时', newGame: '重新开始', start: '开始', ready: '选择方向开始',
-      pause: '暂停', resume: '继续', gameOver: '游戏结束', youWin: '棋盘已清空！', board: '贪吃蛇游戏棋盘',
+      score: '得分', bestScore: '最高分', elapsed: '用时', bestTime: '最佳用时', newGame: '重新开始', start: '开始',
+      ready: '点击开始或选择方向。', instructions: '可用方向键、WASD 或方向按钮操作。',
+      pause: '暂停', paused: '游戏已暂停', resume: '继续', gameOver: '游戏结束', youWin: '棋盘已清空！', board: '贪吃蛇游戏棋盘',
       boardSummary: '贪吃蛇棋盘。得分 {score}，蛇长 {length}。可使用方向键或方向控制按钮操作。',
       controls: { label: '贪吃蛇方向控制', up: '向上移动', down: '向下移动', left: '向左移动', right: '向右移动' },
       head: '蛇头', body: '蛇身', food: '食物', emptyCell: '空白格'

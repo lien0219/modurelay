@@ -12,9 +12,17 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
 const initial = () => ({ board: [2, 0, ...Array(14).fill(0)], score: 0, status: 'playing' as const })
 
-function render() {
-  return mount(Game2048, { props: { bestScore: 10 } })
+function render(attachTo?: HTMLElement) {
+  return mount(Game2048, { attachTo, props: { bestScore: 10 } })
 }
+
+function dispatchTouch(board: Element, type: string, touches: TouchPoint[], changedTouches: TouchPoint[] = []) {
+  const event = new Event(type, { bubbles: true })
+  Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } })
+  board.dispatchEvent(event)
+}
+
+type TouchPoint = Pick<Touch, 'identifier' | 'clientX' | 'clientY'>
 
 describe('Game2048 component', () => {
   beforeEach(() => {
@@ -52,19 +60,62 @@ describe('Game2048 component', () => {
     wrapper.unmount()
   })
 
-  it('supports touch swipes and starts a fresh game from the restart control', async () => {
+  it('leaves browser and system keyboard shortcuts available', () => {
+    const wrapper = render()
+    const root = wrapper.get('[data-testid="arcade-game-2048"]').element
+    const shortcuts = [
+      { key: 'w', ctrlKey: true },
+      { key: 'a', metaKey: true },
+      { key: 'ArrowLeft', altKey: true },
+      { key: 'ArrowDown', shiftKey: true }
+    ]
+
+    for (const shortcut of shortcuts) {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...shortcut })
+      root.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(false)
+    }
+
+    expect(engine.move2048).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('only moves the board for a completed single-finger swipe', () => {
     const wrapper = render()
     const board = wrapper.get('[role="group"]').element
-    const start = new Event('touchstart', { bubbles: true })
-    Object.defineProperty(start, 'touches', { value: [{ clientX: 120, clientY: 40 }] })
-    const end = new Event('touchend', { bubbles: true })
-    Object.defineProperty(end, 'changedTouches', { value: [{ clientX: 40, clientY: 42 }] })
-    board.dispatchEvent(start)
-    board.dispatchEvent(end)
-    await flushPromises()
+    const start = { identifier: 1, clientX: 120, clientY: 40 }
+    const left = { identifier: 1, clientX: 40, clientY: 42 }
+    const secondFinger = { ...left, identifier: 2 }
+
+    dispatchTouch(board, 'touchstart', [start])
+    dispatchTouch(board, 'touchcancel', [], [start])
+    dispatchTouch(board, 'touchend', [], [left])
+    dispatchTouch(board, 'touchstart', [start])
+    dispatchTouch(board, 'touchend', [], [{ ...start, clientX: 118 }])
+    dispatchTouch(board, 'touchstart', [start, secondFinger])
+    dispatchTouch(board, 'touchend', [], [left, secondFinger])
+    dispatchTouch(board, 'touchstart', [start])
+    dispatchTouch(board, 'touchend', [], [secondFinger])
+
+    expect(engine.move2048).not.toHaveBeenCalled()
+
+    dispatchTouch(board, 'touchstart', [start])
+    dispatchTouch(board, 'touchend', [], [left])
 
     expect(engine.move2048).toHaveBeenCalledWith(expect.any(Object), 'left')
-    await wrapper.get('button[aria-label="arcade.game2048.newGame"]').trigger('click')
+    wrapper.unmount()
+  })
+
+  it('focuses the game on launch and returns focus to it after a restart', async () => {
+    const wrapper = render(document.body)
+    const root = wrapper.get('[data-testid="arcade-game-2048"]').element
+    const restart = wrapper.get<HTMLButtonElement>('button[aria-label="arcade.game2048.newGame"]')
+
+    expect(document.activeElement).toBe(root)
+    restart.element.focus()
+    await restart.trigger('click')
+
+    expect(document.activeElement).toBe(root)
     expect(engine.create2048Game).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })

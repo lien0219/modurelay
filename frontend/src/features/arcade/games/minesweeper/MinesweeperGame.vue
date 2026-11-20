@@ -1,5 +1,10 @@
 <template>
-  <section class="arcade-game arcade-minesweeper" data-testid="arcade-game-minesweeper">
+  <section
+    ref="gameRoot"
+    class="arcade-game arcade-minesweeper"
+    data-testid="arcade-game-minesweeper"
+    tabindex="-1"
+  >
     <div class="arcade-game-toolbar">
       <div class="arcade-game-stats">
         <div class="arcade-game-stat">
@@ -64,7 +69,7 @@
       </div>
     </div>
 
-    <p v-if="game.status !== 'playing'" class="minesweeper-result" role="status" aria-live="polite">
+    <p v-if="game.status !== 'playing'" class="minesweeper-result" :class="{ 'is-lost': game.status === 'lost' }" role="status" aria-live="polite">
       <span class="minesweeper-result-mark" aria-hidden="true">{{ game.status === 'won' ? '✓' : '×' }}</span>
       {{ game.status === 'won' ? t('arcade.youWin') : t('arcade.gameOver') }}
     </p>
@@ -74,7 +79,7 @@
         class="minesweeper-board"
         role="group"
         :aria-label="t('arcade.minesweeper.boardLabel')"
-        :style="{ gridTemplateColumns: `repeat(${game.columns}, minmax(0, 1fr))` }"
+        :style="{ '--mine-columns': game.columns }"
       >
         <button
           v-for="(cell, index) in game.cells"
@@ -139,6 +144,7 @@ const difficultyOptions: Array<{ id: Difficulty; rows: number; columns: number; 
 const difficulty = ref<Difficulty>('easy')
 const mode = ref<'reveal' | 'flag'>('reveal')
 const game = ref<MinesweeperState>(createMinesweeperGame(9, 9, 10, 0))
+const gameRoot = ref<HTMLElement | null>(null)
 const hasStarted = ref(false)
 const elapsedMs = ref(0)
 const recordSubmitted = ref(false)
@@ -250,7 +256,7 @@ function handleCellClick(index: number) {
 }
 
 function cellContent(cell: MineCell) {
-  if (cell.flagged && !cell.revealed) return 'F'
+  if (cell.flagged && !cell.revealed) return '⚑'
   if (!cell.revealed) return ''
   if (cell.mine) return '✹'
   return cell.adjacent > 0 ? String(cell.adjacent) : ''
@@ -265,97 +271,67 @@ function cellLabel(cell: MineCell, index: number) {
   return t('arcade.minesweeper.cellRevealed', { row, column, adjacent: cell.adjacent })
 }
 
-onMounted(() => document.addEventListener('visibilitychange', syncClockVisibility))
+onMounted(() => {
+  gameRoot.value?.focus({ preventScroll: true })
+  document.addEventListener('visibilitychange', syncClockVisibility)
+})
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', syncClockVisibility)
   clearClock()
 })
 </script>
 
-<style scoped>
-.arcade-minesweeper {
-  display: grid;
-  gap: 18px;
-  min-width: 0;
-  color: var(--arcade-text, #edf4ff);
-}
+<style scoped src="../game-panel.css"></style>
 
-.arcade-game-toolbar,
+<style scoped>
 .minesweeper-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--arcade-border, var(--color-border));
 }
-
-.arcade-game-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.arcade-game-stat {
-  display: grid;
-  min-width: 90px;
-  gap: 3px;
-  padding: 9px 12px;
-  border: 1px solid var(--arcade-border, rgba(222, 235, 255, 0.15));
-  border-radius: 13px;
-  background: var(--arcade-glass, rgba(20, 31, 51, 0.62));
-  color: var(--arcade-muted, rgba(237, 244, 255, 0.68));
-  font-size: 12px;
-}
-
-.arcade-game-stat strong {
-  color: var(--arcade-text, #edf4ff);
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.arcade-game-action,
-.minesweeper-segment button {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1px solid var(--arcade-border, rgba(222, 235, 255, 0.18));
-  border-radius: 12px;
-  background: var(--arcade-glass, rgba(20, 31, 51, 0.68));
-  color: var(--arcade-text, #edf4ff);
-  padding: 0 13px;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
-}
-
-.arcade-game-action:hover,
-.minesweeper-segment button:hover {
-  border-color: var(--arcade-accent-border, rgba(104, 226, 205, 0.65));
-  background: var(--arcade-glass-strong, rgba(36, 57, 82, 0.84));
-}
-
-.arcade-game-action:focus-visible,
-.minesweeper-segment button:focus-visible,
-.minesweeper-cell:focus-visible {
-  outline: 3px solid var(--arcade-focus, #67e8d1);
-  outline-offset: 2px;
-}
-
-.minesweeper-controls { flex-wrap: wrap; }
 
 .minesweeper-segment {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+}
+
+.minesweeper-segment button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--arcade-border, var(--color-border));
+  border-radius: 10px;
+  background: var(--arcade-panel, var(--color-surface));
+  color: var(--arcade-text, var(--color-text-primary));
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.minesweeper-segment button:hover {
+  border-color: var(--arcade-accent-border, var(--color-primary-border));
+  background: var(--arcade-panel-soft, var(--color-surface-soft));
+}
+
+.minesweeper-segment button:focus-visible,
+.minesweeper-board-scroll:focus-visible {
+  outline: 2px solid var(--arcade-focus, var(--color-primary));
+  outline-offset: 2px;
 }
 
 .minesweeper-segment button[aria-pressed='true'] {
-  border-color: var(--arcade-accent-border, rgba(104, 226, 205, 0.7));
-  background: var(--arcade-accent-soft, rgba(70, 205, 183, 0.2));
-  color: var(--arcade-accent, #82efdc);
+  border-color: var(--arcade-accent-border, var(--color-primary-border));
+  background: var(--arcade-accent-soft, var(--color-primary-soft));
+  font-weight: 650;
 }
 
 .minesweeper-result {
@@ -364,24 +340,21 @@ onBeforeUnmount(() => {
   gap: 10px;
   margin: 0;
   padding: 12px 14px;
-  border: 1px solid var(--arcade-accent-border, rgba(104, 226, 205, 0.42));
-  border-radius: 14px;
-  background: var(--arcade-accent-soft, rgba(70, 205, 183, 0.12));
-  color: var(--arcade-text, #edf4ff);
+  border-radius: 10px;
+  background: var(--arcade-success-soft, var(--color-success-soft));
+  color: var(--arcade-text, var(--color-text-primary));
   font-weight: 650;
 }
 
 .minesweeper-result-mark {
-  display: grid;
-  width: 27px;
-  height: 27px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--arcade-accent, #63d7c2);
-  color: #102421;
+  color: var(--arcade-success, var(--color-success));
 }
 
+.minesweeper-result.is-lost { background: var(--arcade-danger-soft, var(--color-danger-soft)); }
+.minesweeper-result.is-lost .minesweeper-result-mark { color: var(--arcade-danger, var(--color-danger)); }
+
 .minesweeper-board-scroll {
+  min-width: 0;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -389,63 +362,63 @@ onBeforeUnmount(() => {
 }
 
 .minesweeper-board {
+  --mine-gap: 4px;
+  --mine-padding: 10px;
+  --mine-spacing: calc((var(--mine-columns) - 1) * var(--mine-gap) + 2 * var(--mine-padding));
   display: grid;
-  width: max-content;
-  gap: 4px;
-  margin: 0 auto;
-  padding: 10px;
-  border: 1px solid var(--arcade-border, rgba(222, 235, 255, 0.16));
-  border-radius: 19px;
-  background: var(--arcade-board, rgba(9, 16, 30, 0.58));
+  width: min(100%, calc(var(--mine-columns) * 38px + var(--mine-spacing)));
+  min-width: calc(var(--mine-columns) * 24px + var(--mine-spacing));
+  grid-template-columns: repeat(var(--mine-columns), minmax(0, 1fr));
+  gap: var(--mine-gap);
+  margin-inline: auto;
+  padding: var(--mine-padding);
+  border-radius: 12px;
+  background: var(--arcade-board, var(--color-surface-soft));
 }
 
 .minesweeper-cell {
   display: grid;
-  width: clamp(25px, 3.4vw, 38px);
   aspect-ratio: 1;
   place-items: center;
-  border: 1px solid var(--arcade-cell-border, rgba(218, 231, 255, 0.16));
-  border-radius: 8px;
-  background: var(--arcade-cell, rgba(72, 94, 126, 0.58));
-  color: var(--arcade-cell-number, #d9e7ff);
+  padding: 0;
+  border: 1px solid var(--arcade-cell-border, var(--color-border-strong));
+  border-radius: 6px;
+  background: var(--arcade-panel, var(--color-surface));
+  color: var(--arcade-text, var(--color-text-primary));
   font: inherit;
-  font-size: clamp(11px, 1.5vw, 15px);
+  font-size: clamp(12px, 1.5vw, 15px);
   font-weight: 750;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.minesweeper-cell:hover:not(:disabled) { transform: translateY(-1px); }
-.minesweeper-cell:disabled { cursor: default; }
-.minesweeper-cell.is-revealed { border-color: var(--arcade-cell-open-border, rgba(222, 235, 255, 0.1)); background: var(--arcade-cell-open, rgba(190, 209, 232, 0.15)); }
-.minesweeper-cell.is-flagged { color: var(--arcade-flag, #ffb454); }
-.minesweeper-cell.is-mine { background: var(--arcade-danger-soft, rgba(255, 96, 116, 0.28)); color: var(--arcade-danger, #ff8191); }
-.minesweeper-cell[data-adjacent='1'] { color: var(--arcade-number-one, #69d7ff); }
-.minesweeper-cell[data-adjacent='2'] { color: var(--arcade-number-two, #71e1a2); }
-.minesweeper-cell[data-adjacent='3'] { color: var(--arcade-number-three, #ffc56b); }
-.minesweeper-cell[data-adjacent='4'] { color: var(--arcade-number-four, #c5a6ff); }
-
-@supports (backdrop-filter: blur(1px)) {
-  .arcade-game-stat,
-  .arcade-game-action,
-  .minesweeper-segment button { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.minesweeper-cell:focus-visible {
+  outline: 2px solid var(--arcade-focus, var(--color-primary));
+  outline-offset: -2px;
 }
+
+@media (hover: hover) {
+  .minesweeper-cell:not(:disabled):not(.is-revealed):hover { border-color: var(--arcade-accent-border, var(--color-primary-border)); }
+}
+
+.minesweeper-cell:disabled,
+.minesweeper-cell.is-revealed { cursor: default; }
+.minesweeper-cell.is-revealed { border-color: var(--arcade-cell-open-border, var(--color-border)); background: var(--arcade-board, var(--color-surface-soft)); }
+.minesweeper-cell.is-flagged { color: var(--arcade-flag, var(--color-warning)); }
+.minesweeper-cell.is-mine { background: var(--arcade-danger-soft, var(--color-danger-soft)); color: var(--arcade-danger, var(--color-danger)); }
+.minesweeper-cell.is-revealed:not(.is-mine)[data-adjacent='1'] { color: var(--arcade-number-one, var(--color-info)); }
+.minesweeper-cell.is-revealed:not(.is-mine)[data-adjacent='2'] { color: var(--arcade-number-two, var(--color-success)); }
+.minesweeper-cell.is-revealed:not(.is-mine)[data-adjacent='3'] { color: var(--arcade-number-three, var(--color-warning)); }
+.minesweeper-cell.is-revealed:not(.is-mine)[data-adjacent='4'] { color: var(--arcade-number-four, var(--color-text-secondary)); }
 
 @media (max-width: 680px) {
-  .arcade-game-toolbar { align-items: flex-start; flex-direction: column; }
-  .arcade-game-stats { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .arcade-game-stat { min-width: 0; }
-  .arcade-game-action { align-self: flex-end; min-height: 44px; }
   .minesweeper-controls { align-items: stretch; flex-direction: column; }
-  .minesweeper-segment { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+  .minesweeper-segment { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .minesweeper-segment button { min-height: 44px; }
-  .minesweeper-board { margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arcade-game-action,
   .minesweeper-segment button,
   .minesweeper-cell { transition: none; }
-  .minesweeper-cell:hover:not(:disabled) { transform: none; }
 }
 </style>

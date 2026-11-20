@@ -1,5 +1,10 @@
 <template>
-  <section class="arcade-game arcade-memory" data-testid="arcade-game-memory">
+  <section
+    ref="gameRoot"
+    class="arcade-game arcade-memory"
+    data-testid="arcade-game-memory"
+    tabindex="-1"
+  >
     <div class="arcade-game-toolbar">
       <div class="arcade-game-stats">
         <div class="arcade-game-stat">
@@ -91,6 +96,7 @@ const { t } = useI18n()
 
 const PAIR_SYMBOLS = ['✦', '◈', '△', '○', '□', '⬡', '♡', '☾']
 const game = ref<MemoryState>(createMemoryGame(PAIR_SYMBOLS))
+const gameRoot = ref<HTMLElement | null>(null)
 const hasStarted = ref(false)
 const elapsedMs = ref(0)
 const recordSubmitted = ref(false)
@@ -198,7 +204,10 @@ function flipCard(id: number) {
   }
 }
 
-onMounted(() => document.addEventListener('visibilitychange', syncClockVisibility))
+onMounted(() => {
+  gameRoot.value?.focus({ preventScroll: true })
+  document.addEventListener('visibilitychange', syncClockVisibility)
+})
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', syncClockVisibility)
   if (mismatchTimeout !== null) clearTimeout(mismatchTimeout)
@@ -206,71 +215,11 @@ onBeforeUnmount(() => {
 })
 </script>
 
+<style scoped src="../game-panel.css"></style>
+
 <style scoped>
-.arcade-memory {
-  display: grid;
-  gap: 18px;
-  min-width: 0;
-  color: var(--arcade-text, #edf4ff);
-}
-
-.arcade-game-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-}
-
-.arcade-game-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.arcade-game-stat {
-  display: grid;
-  min-width: 90px;
-  gap: 3px;
-  padding: 9px 12px;
-  border: 1px solid var(--arcade-border, rgba(222, 235, 255, 0.15));
-  border-radius: 13px;
-  background: var(--arcade-glass, rgba(20, 31, 51, 0.62));
-  color: var(--arcade-muted, rgba(237, 244, 255, 0.68));
-  font-size: 12px;
-}
-
-.arcade-game-stat strong {
-  color: var(--arcade-text, #edf4ff);
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.arcade-game-action {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1px solid var(--arcade-border, rgba(222, 235, 255, 0.18));
-  border-radius: 12px;
-  background: var(--arcade-glass, rgba(20, 31, 51, 0.68));
-  color: var(--arcade-text, #edf4ff);
-  padding: 0 13px;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
-}
-
-.arcade-game-action:hover {
-  border-color: var(--arcade-accent-border, rgba(104, 226, 205, 0.65));
-  background: var(--arcade-glass-strong, rgba(36, 57, 82, 0.84));
-}
-
-.arcade-game-action:focus-visible,
 .memory-card:focus-visible {
-  outline: 3px solid var(--arcade-focus, #67e8d1);
+  outline: 2px solid var(--arcade-focus, var(--color-primary));
   outline-offset: 3px;
 }
 
@@ -280,25 +229,23 @@ onBeforeUnmount(() => {
   gap: 10px;
   margin: 0;
   padding: 12px 14px;
-  border: 1px solid var(--arcade-accent-border, rgba(104, 226, 205, 0.42));
-  border-radius: 14px;
-  background: var(--arcade-accent-soft, rgba(70, 205, 183, 0.12));
-  color: var(--arcade-text, #edf4ff);
+  border-radius: 10px;
+  background: var(--arcade-success-soft, var(--color-success-soft));
+  color: var(--arcade-text, var(--color-text-primary));
   font-weight: 650;
 }
 
-.memory-result span { color: var(--arcade-accent, #82efdc); }
+.memory-result span { color: var(--arcade-success, var(--color-success)); }
 
 .memory-board {
   display: grid;
-  width: min(100%, 620px);
+  width: min(100%, 496px);
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(8px, 2vw, 14px);
-  margin-inline: auto;
-  padding: clamp(10px, 2vw, 18px);
-  border: 1px solid var(--arcade-border, rgba(222, 235, 255, 0.16));
-  border-radius: 22px;
-  background: var(--arcade-board, rgba(9, 16, 30, 0.58));
+  justify-self: center;
+  padding: clamp(8px, 2vw, 14px);
+  border-radius: 12px;
+  background: var(--arcade-board, var(--color-surface-soft));
 }
 
 .memory-card {
@@ -308,20 +255,19 @@ onBeforeUnmount(() => {
   aspect-ratio: 1;
   place-items: center;
   overflow: hidden;
-  border: 1px solid var(--arcade-card-border, rgba(219, 230, 255, 0.2));
-  border-radius: clamp(12px, 2vw, 19px);
-  background: var(--arcade-glass, rgba(34, 47, 70, 0.68));
-  color: var(--arcade-text, #edf4ff);
+  border: 1px solid var(--arcade-card-border, var(--color-border));
+  border-radius: 12px;
+  background: var(--arcade-panel, var(--color-surface));
+  color: var(--arcade-text, var(--color-text-primary));
   font: inherit;
   font-size: clamp(24px, 7vw, 48px);
   cursor: pointer;
-  transition: transform 220ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
 .memory-card:hover:not(:disabled) {
-  transform: translateY(-2px);
-  border-color: var(--arcade-accent-border, rgba(104, 226, 205, 0.65));
-  box-shadow: 0 10px 25px rgba(3, 8, 20, 0.24);
+  border-color: var(--arcade-accent-border, var(--color-primary-border));
+  background: var(--arcade-panel-soft, var(--color-surface-soft));
 }
 
 .memory-card:disabled { cursor: default; }
@@ -336,41 +282,30 @@ onBeforeUnmount(() => {
 }
 
 .memory-card-back {
-  color: var(--arcade-accent, #82efdc);
+  color: var(--arcade-accent, var(--color-primary));
   font-size: clamp(19px, 5vw, 32px);
 }
 
 .memory-card-front {
   transform: rotateY(180deg);
   opacity: 0;
-  color: var(--arcade-memory-symbol, #d8c5ff);
+  color: var(--arcade-memory-symbol, var(--color-primary));
 }
 
 .memory-card.is-open .memory-card-back,
 .memory-card.is-matched .memory-card-back { transform: rotateY(180deg); opacity: 0; }
 .memory-card.is-open .memory-card-front,
 .memory-card.is-matched .memory-card-front { transform: rotateY(0); opacity: 1; }
-.memory-card.is-matched { border-color: var(--arcade-accent-border, rgba(104, 226, 205, 0.65)); background: var(--arcade-accent-soft, rgba(70, 205, 183, 0.18)); }
+.memory-card.is-open { border-color: var(--arcade-accent-border, var(--color-primary-border)); background: var(--arcade-accent-soft, var(--color-primary-soft)); }
+.memory-card.is-matched { border-color: var(--arcade-success-border, var(--color-success-border)); background: var(--arcade-success-soft, var(--color-success-soft)); }
 
-@supports (backdrop-filter: blur(1px)) {
-  .arcade-game-stat,
-  .arcade-game-action,
-  .memory-card { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-}
 
-@media (max-width: 620px) {
-  .arcade-game-toolbar { align-items: flex-start; flex-direction: column; }
-  .arcade-game-stats { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .arcade-game-stat { min-width: 0; }
-  .arcade-game-action { align-self: flex-end; min-height: 44px; }
-  .memory-board { gap: 7px; padding: 8px; border-radius: 16px; }
-  .memory-card { border-radius: 11px; }
+@media (max-width: 680px) {
+  .memory-card { border-radius: 9px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arcade-game-action,
   .memory-card,
   .memory-card-face { transition: none; }
-  .memory-card:hover:not(:disabled) { transform: none; }
 }
 </style>

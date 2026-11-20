@@ -269,10 +269,7 @@ export default {
   },
 
   arcade: {
-    eyebrow: 'MODURELAY / PLAY',
     title: 'Arcade',
-    subtitle: 'Four classic games. Your best stays on this device.',
-    catalogEyebrow: 'Choose a game',
     catalogTitle: 'Game collection',
     gameCount: '{count} games',
     play: 'Play',
@@ -287,14 +284,11 @@ export default {
     noRecord: 'No record yet',
     recordScore: 'Best {score}',
     recordTime: 'Best {time}',
-    openSourceNotices: 'Open-source notices',
-    noticeAttribution: 'Game logic references the MIT projects below. No third-party game artwork or audio is included.',
-    fullLicenseNotices: 'View full license notices',
     cards: {
-      tile: { title: '2048', description: 'Slide matching tiles together and reach 2048.' },
-      snake: { title: 'Snake', description: 'Guide the snake, collect food, and avoid the edges.' },
-      minesweeper: { title: 'Minesweeper', description: 'Read the clues and clear every safe cell.' },
-      memory: { title: 'Memory', description: 'Match every pair with as few moves as you can.' }
+      tile: { title: '2048' },
+      snake: { title: 'Snake' },
+      minesweeper: { title: 'Minesweeper' },
+      memory: { title: 'Memory' }
     },
     score: 'Score',
     bestScoreLabel: 'Best score',
@@ -309,8 +303,9 @@ export default {
       youWin: '2048 reached!', board: '2048 game board', tileLabel: 'Tile {value}', touchInstructions: 'Swipe to move tiles.'
     },
     snake: {
-      score: 'Score', bestScore: 'Best score', bestTime: 'Best time', newGame: 'New game', start: 'Start', ready: 'Choose a direction to start',
-      pause: 'Pause', resume: 'Resume', gameOver: 'Game over', youWin: 'Board cleared!', board: 'Snake game board',
+      score: 'Score', bestScore: 'Best score', elapsed: 'Elapsed', bestTime: 'Best time', newGame: 'New game', start: 'Start',
+      ready: 'Press Start or choose a direction.', instructions: 'Use the arrow keys, WASD, or the direction buttons.',
+      pause: 'Pause', paused: 'Game paused', resume: 'Resume', gameOver: 'Game over', youWin: 'Board cleared!', board: 'Snake game board',
       boardSummary: 'Snake game board. Score {score}. Snake length {length}. Use the arrow keys or direction controls.',
       controls: { label: 'Snake direction controls', up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right' },
       head: 'Snake head', body: 'Snake body', food: 'Food', emptyCell: 'Empty cell'

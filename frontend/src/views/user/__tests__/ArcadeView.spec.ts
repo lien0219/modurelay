@@ -1,19 +1,23 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import i18n, { loadLocaleMessages } from '@/i18n'
 import ArcadeView from '../ArcadeView.vue'
 
 beforeEach(async () => {
   localStorage.clear()
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   await loadLocaleMessages('en')
 })
 
-function mountArcade() {
+afterEach(() => vi.restoreAllMocks())
+
+function mountArcade(attachTo?: HTMLElement) {
   return mount(ArcadeView, {
+    attachTo,
     global: {
       plugins: [i18n],
       stubs: {
-        AppLayout: { template: '<div><slot /></div>' },
+        AppLayout: { template: '<div data-testid="app-layout-shell"><slot /></div>' },
         Icon: true
       }
     }
@@ -21,6 +25,16 @@ function mountArcade() {
 }
 
 describe('arcade collection', () => {
+  it('renders as a standalone page without the console shell', () => {
+    const wrapper = mountArcade()
+
+    expect(wrapper.get('[data-testid="arcade-root"]').element.tagName).toBe('MAIN')
+    expect(wrapper.find('[data-testid="app-layout-shell"]').exists()).toBe(false)
+    expect(wrapper.find('.arcade-subtitle').exists()).toBe(false)
+    expect(wrapper.find('.arcade-notices').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('shows four local games and loads the selected game on demand', async () => {
     const wrapper = mountArcade()
 
@@ -37,6 +51,71 @@ describe('arcade collection', () => {
     await vi.waitFor(() => expect(wrapper.get('[data-testid="arcade-catalog"]').exists()).toBe(true))
     expect(wrapper.get('[data-testid="arcade-catalog"]').exists()).toBe(true)
     wrapper.unmount()
+  })
+
+  it('restores the catalog scroll position and launch button focus when returning from a game', async () => {
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(420)
+    const wrapper = mountArcade(document.body)
+
+    try {
+      const initialLaunchButton = wrapper.get('[data-testid="arcade-play-snake"]')
+      await initialLaunchButton.trigger('click')
+      await vi.waitFor(() => expect(wrapper.find('[data-testid="arcade-game-snake"]').exists()).toBe(true))
+      expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0)
+
+      const backButton = wrapper.get('[data-testid="arcade-back"]')
+      backButton.element.focus()
+      await backButton.trigger('click')
+      await vi.waitFor(() => expect(wrapper.find('[data-testid="arcade-catalog"]').exists()).toBe(true))
+      await vi.waitFor(() => {
+        const launchButton = wrapper.get('[data-testid="arcade-play-snake"]')
+        expect(document.activeElement).toBe(launchButton.element)
+      })
+      expect(window.scrollTo).toHaveBeenLastCalledWith(0, 420)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.each(['2048', 'snake'] as const)('moves keyboard focus into the selected %s game', async gameId => {
+    const wrapper = mountArcade(document.body)
+    const launchButton = wrapper.get(`[data-testid="arcade-play-${gameId}"]`)
+    launchButton.element.focus()
+
+    await launchButton.trigger('click')
+    await vi.waitFor(() => expect(wrapper.find(`[data-testid="arcade-game-${gameId}"]`).exists()).toBe(true))
+    const gameRoot = wrapper.get(`[data-testid="arcade-game-${gameId}"]`)
+    const activeElement = document.activeElement
+
+    wrapper.unmount()
+    expect(activeElement).toBe(gameRoot.element)
+  })
+
+  it('receives Snake movement keys immediately after loading and reopening the game', async () => {
+    const wrapper = mountArcade(document.body)
+
+    try {
+      for (const key of ['ArrowUp', 'a']) {
+        await wrapper.get('[data-testid="arcade-play-snake"]').trigger('click')
+        await vi.waitFor(() => {
+          const game = wrapper.find('[data-testid="arcade-game-snake"]')
+          expect(game.exists()).toBe(true)
+          expect(document.activeElement).toBe(game.element)
+        })
+        const cells = wrapper.findAll('.snake-cell')
+        const headIndex = () => cells.findIndex(cell => cell.classes('snake-cell--head'))
+        const initialHead = headIndex()
+        const keydown = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        document.activeElement?.dispatchEvent(keydown)
+        expect(keydown.defaultPrevented).toBe(true)
+        await vi.waitFor(() => expect(headIndex()).toBeLessThan(initialHead))
+        expect((initialHead - headIndex()) % 18 === 0).toBe(key === 'ArrowUp')
+        await wrapper.get('[data-testid="arcade-back"]').trigger('click')
+        await vi.waitFor(() => expect(wrapper.find('[data-testid="arcade-catalog"]').exists()).toBe(true))
+      }
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('keeps its independent appearance preference in local storage', async () => {

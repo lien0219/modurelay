@@ -24,8 +24,8 @@ const initial = () => ({
 let originalHidden: PropertyDescriptor | undefined
 let originalVisibilityState: PropertyDescriptor | undefined
 
-function render() {
-  return mount(SnakeGame, { props: { bestScore: 3, bestTimeMs: 12000 } })
+function render(attachTo?: HTMLElement) {
+  return mount(SnakeGame, { attachTo, props: { bestScore: 3, bestTimeMs: 12000 } })
 }
 
 describe('SnakeGame component', () => {
@@ -80,15 +80,89 @@ describe('SnakeGame component', () => {
     wrapper.unmount()
   })
 
+  it.each(['click', 'direction'] as const)('keeps arrow keys available after starting from the start button by %s', async activation => {
+    const wrapper = render(document.body)
+    try {
+      const root = wrapper.get('[data-testid="arcade-game-snake"]').element
+      const start = wrapper.get('button[aria-label="arcade.snake.start"]')
+      start.element.focus()
+      if (activation === 'click') await start.trigger('click')
+      else await start.trigger('keydown', { key: 'ArrowLeft' })
+
+      expect(document.activeElement).toBe(root)
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+      await vi.advanceTimersByTimeAsync(150)
+      expect(engine.stepSnake).toHaveBeenCalledWith(expect.objectContaining({ direction: 'up' }))
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('accepts keyboard and touch direction input', async () => {
     const wrapper = render()
     await wrapper.get('[data-testid="arcade-game-snake"]').trigger('keydown', { key: 'w' })
     await wrapper.get('button[aria-label="arcade.snake.controls.left"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(150)
 
     expect(engine.createSnakeGame).toHaveBeenNthCalledWith(2, 4, 3, expect.any(Function), 'up')
     expect(engine.changeSnakeDirection).toHaveBeenCalledWith(expect.any(Object), 'left')
     expect(vi.getTimerCount()).toBe(1)
     wrapper.unmount()
+  })
+
+  it.each([
+    ['Ctrl', { ctrlKey: true }],
+    ['Meta', { metaKey: true }],
+    ['Alt', { altKey: true }],
+    ['Shift', { shiftKey: true }],
+    ['IME composition', { isComposing: true }]
+  ] as const)('does not consume direction keys during %s', (_label, modifiers) => {
+    const wrapper = render()
+    const event = new KeyboardEvent('keydown', { key: 'w', bubbles: true, cancelable: true, ...modifiers })
+
+    wrapper.get('[data-testid="arcade-game-snake"]').element.dispatchEvent(event)
+    const prevented = event.defaultPrevented
+    const createCalls = engine.createSnakeGame.mock.calls.length
+    const directionCalls = engine.changeSnakeDirection.mock.calls.length
+    wrapper.unmount()
+
+    expect(prevented).toBe(false)
+    expect(createCalls).toBe(1)
+    expect(directionCalls).toBe(0)
+  })
+
+  it('accepts only one turn between movement ticks', async () => {
+    const wrapper = render()
+    await wrapper.get('button[aria-label="arcade.snake.start"]').trigger('click')
+    const game = wrapper.get('[data-testid="arcade-game-snake"]')
+
+    await game.trigger('keydown', { key: 'ArrowUp' })
+    await game.trigger('keydown', { key: 'ArrowLeft' })
+
+    expect(engine.changeSnakeDirection).toHaveBeenCalledTimes(1)
+    expect(engine.changeSnakeDirection).toHaveBeenCalledWith(expect.any(Object), 'up')
+    await vi.advanceTimersByTimeAsync(150)
+
+    expect(engine.changeSnakeDirection).toHaveBeenCalledTimes(1)
+    expect(engine.stepSnake).toHaveBeenCalledWith(expect.objectContaining({ direction: 'up' }))
+    wrapper.unmount()
+  })
+
+  it('keeps the one-turn limit while pausing and resuming a round', async () => {
+    const wrapper = render()
+    try {
+      await wrapper.get('button[aria-label="arcade.snake.start"]').trigger('click')
+      await wrapper.get('button[aria-label="arcade.snake.pause"]').trigger('click')
+      const game = wrapper.get('[data-testid="arcade-game-snake"]')
+      await game.trigger('keydown', { key: 'ArrowUp' })
+      await game.trigger('keydown', { key: 'ArrowLeft' })
+      await wrapper.get('button[aria-label="arcade.snake.resume"]').trigger('click')
+      await vi.advanceTimersByTimeAsync(150)
+
+      expect(engine.stepSnake).toHaveBeenCalledWith(expect.objectContaining({ direction: 'up' }))
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('starts in the first requested direction even when it reverses the default heading', async () => {
