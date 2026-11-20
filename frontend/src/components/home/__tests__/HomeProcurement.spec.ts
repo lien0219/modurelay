@@ -87,6 +87,37 @@ describe('HomeProcurement', () => {
     expect(wrapper.findAll('a')).toHaveLength(0)
   })
 
+  it('lets readers inspect each procurement step and resets the detail when switching workflows', async () => {
+    const wrapper = render()
+    const steps = wrapper.findAll('[data-procurement-stage]')
+    expect(steps).toHaveLength(3)
+    expect(steps[0].attributes('aria-pressed')).toBe('true')
+    const detailId = steps[1].attributes('aria-controls')
+    expect(detailId).toBeTruthy()
+    await steps[1].trigger('click')
+    expect(steps[1].attributes('aria-pressed')).toBe('true')
+    expect(steps[0].attributes('aria-pressed')).toBe('false')
+    expect(wrapper.get('[data-procurement-detail]').attributes('id')).toBe(detailId)
+    expect(wrapper.get('[data-procurement-detail]').text()).toContain('付款信息')
+    await wrapper.findAll('[data-procurement-option]')[1].trigger('click')
+    expect(wrapper.findAll('[data-procurement-stage]')[0].attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-procurement-detail]').text()).toContain('结算网络')
+  })
+
+  it('allows readers to pause and resume the visible workflow preview', async () => {
+    const wrapper = render()
+    callback?.([{ isIntersecting: true }] as IntersectionObserverEntry[], {} as IntersectionObserver)
+    await nextTick()
+    const toggle = wrapper.get('[data-procurement-playback]')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    await vi.advanceTimersByTimeAsync(10400)
+    expect(wrapper.get('[data-procurement-scene]').attributes('data-scene')).toBe('corporate')
+    await toggle.trigger('click')
+    await vi.advanceTimersByTimeAsync(5200)
+    expect(wrapper.get('[data-procurement-scene]').attributes('data-scene')).toBe('onchain')
+  })
+
   it('preserves English content and a manually usable static experience under reduced motion', async () => {
     reduced = true
     const wrapper = render({ locale: 'en' })
