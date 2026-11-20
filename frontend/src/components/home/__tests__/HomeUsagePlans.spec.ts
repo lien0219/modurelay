@@ -29,6 +29,28 @@ describe('homepage usage plans and discount demo', () => {
     expect(wrapper.findAll('a')).toHaveLength(0)
   })
 
+  it('explains the plan stages and gateway capabilities in Chinese and English', () => {
+    const zh = render()
+    expect(zh.findAll('.usage-plan-description').map(item => item.text())).toEqual([
+      '适合功能验证与早期接入，按实际调用灵活使用。',
+      '面向持续增长的生产用量，可评估适用的规模折扣。',
+      '结合组织采购与业务需求，沟通定制方案。'
+    ])
+    expect(zh.get('.usage-value-panel h4').text()).toBe('更顺畅的模型接入与用量管理')
+    expect(zh.findAll('.usage-value-point strong').map(item => item.text())).toEqual(['兼容 API', '策略路由', '用量记录'])
+    expect(zh.get('.usage-chart-context').text()).toContain('区间示意')
+
+    const en = render('en')
+    expect(en.findAll('.usage-plan-description').map(item => item.text())).toEqual([
+      'Validate integrations with flexible, usage-based access.',
+      'Evaluate volume discounts as production usage grows.',
+      'Coordinate procurement around your organization’s needs.'
+    ])
+    expect(en.get('.usage-value-panel h4').text()).toBe('A clearer path from access to usage management')
+    expect(en.findAll('.usage-value-point strong').map(item => item.text())).toEqual(['Compatible API', 'Policy routing', 'Usage records'])
+    expect(en.get('.usage-chart-context').text()).toContain('Schematic')
+  })
+
   it('lets users switch the plan demonstration', async () => {
     const wrapper = render()
     const plans = wrapper.findAll('[data-testid="home-usage-plan"]')
