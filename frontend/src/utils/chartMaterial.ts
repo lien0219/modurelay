@@ -140,14 +140,11 @@ function materialize(chart: Chart, meta: ChartMeta, state: ChartMaterialState): 
         const gradient = ctx.createRadialGradient(x, y, Math.max(0, innerRadius), x, y, outerRadius)
         gradient.addColorStop(0, shade)
         gradient.addColorStop(0.68, tint(baseColor, state.theme.dark ? -0.22 : -0.04)!)
-        gradient.addColorStop(0.94, tint(baseColor, state.theme.dark ? -0.12 : 0.02)!)
-        gradient.addColorStop(0.985, bright)
-        gradient.addColorStop(1, tint(baseColor, state.theme.dark ? -0.02 : 0.04)!)
+        gradient.addColorStop(1, bright)
         return gradient
       })
-      options.borderColor = state.theme.surface
-      options.borderWidth = 1.5
-      options.borderAlign = 'inner'
+      // Arc boundaries belong to the dataset. A second material stroke and a
+      // subpixel highlight ring create jagged seams, especially on small arcs.
       // Dataset-level hoverOffset takes precedence over global defaults in Chart.js.
       // Gate only the resolved element so reduced motion also covers explicit offsets.
       if (!state.motionEnabled) options.offset = 0

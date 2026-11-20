@@ -126,6 +126,22 @@ describe('resolved chart materials', () => {
     expect(line.meta.dataset?.options.borderColor).toBe('rgba(39,139,85,1)')
   })
 
+  it.each(['doughnut', 'pie', 'polarArea'])('preserves caller-owned arc edges through material and hover updates: %s', (type) => {
+    const { chart, meta, element, sourceOptions } = fakeChart(type)
+    const edges = { borderWidth: 0, borderColor: 'transparent', borderAlign: 'center', spacing: 0 }
+    element.options = Object.freeze({ ...sourceOptions, ...edges })
+    const material = createGlassChartMaterial({ motionAllowed: () => true, onActiveIndex: vi.fn() })
+    callHook(material.plugin, 'beforeUpdate', chart)
+    callHook(material.plugin, 'afterDatasetUpdate', chart, { meta })
+    expect(element.options).toMatchObject(edges)
+    expect(typeof element.options.backgroundColor).toBe('object')
+    element.active = true
+    callHook(material.plugin, 'beforeDatasetsDraw', chart)
+    expect(element.options).toMatchObject(edges)
+    material.destroy()
+    expect(element.options).toMatchObject(edges)
+  })
+
   it('keeps independent chart caches and restores materials after native hover replacement', () => {
     const one = fakeChart()
     const two = fakeChart()

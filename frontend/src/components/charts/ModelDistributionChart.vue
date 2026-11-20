@@ -271,6 +271,7 @@ import UserBreakdownSubTable from './UserBreakdownSubTable.vue'
 import type { ModelStat, UserSpendingRankingItem, UserBreakdownItem } from '@/types'
 import { getUserBreakdown } from '@/api/admin/dashboard'
 import { getChartJsAnimation } from '@/utils/chartAnimation'
+import { doughnutDatasetOptions, doughnutLayoutOptions } from '@/utils/doughnutChartOptions'
 import {
   expandChartPalette,
   useChartPalette,
@@ -383,16 +384,15 @@ const displayModelStats = computed(() => {
 
 const chartData = computed(() => {
   if (!displayModelStats.value.length) return null
+  const data = displayModelStats.value.map((m) => toFiniteNumber(props.metric === 'actual_cost' ? m.actual_cost : m.total_tokens))
 
   return {
     labels: displayModelStats.value.map((m) => m.model),
     datasets: [
       {
-        data: displayModelStats.value.map((m) => toFiniteNumber(props.metric === 'actual_cost' ? m.actual_cost : m.total_tokens)),
+        data,
         backgroundColor: expandChartPalette(chartColors.value, displayModelStats.value.length),
-        borderColor: chartTheme.value.surface,
-        borderWidth: 2,
-        spacing: 1
+        ...doughnutDatasetOptions(data)
       }
     ]
   }
@@ -417,9 +417,7 @@ const rankingChartData = computed(() => {
       {
         data,
         backgroundColor,
-        borderColor: chartTheme.value.surface,
-        borderWidth: 2,
-        spacing: 1
+        ...doughnutDatasetOptions(data)
       }
     ]
   }
@@ -459,6 +457,7 @@ const rankingDisplayItems = computed<RankingDisplayItem[]>(() => {
 const doughnutOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  ...doughnutLayoutOptions(),
   animation: getChartJsAnimation(),
   plugins: {
     legend: {
@@ -483,6 +482,7 @@ const doughnutOptions = computed(() => ({
 const rankingDoughnutOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  ...doughnutLayoutOptions(),
   animation: getChartJsAnimation(),
   plugins: {
     legend: {

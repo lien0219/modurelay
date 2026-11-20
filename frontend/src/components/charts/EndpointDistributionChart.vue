@@ -151,7 +151,8 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import UserBreakdownSubTable from './UserBreakdownSubTable.vue'
 import type { EndpointStat, UserBreakdownItem } from '@/types'
 import { getUserBreakdown } from '@/api/admin/dashboard'
-import { expandChartPalette, useChartPalette, useChartThemeColors } from '@/utils/chartColors'
+import { expandChartPalette, useChartPalette } from '@/utils/chartColors'
+import { doughnutDatasetOptions, doughnutLayoutOptions } from '@/utils/doughnutChartOptions'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -224,7 +225,6 @@ const toggleBreakdown = async (endpoint: string) => {
 }
 
 const chartColors = useChartPalette()
-const chartTheme = useChartThemeColors()
 
 const displayEndpointStats = computed(() => {
   const sourceStats = props.source === 'upstream'
@@ -240,18 +240,17 @@ const displayEndpointStats = computed(() => {
 
 const chartData = computed(() => {
   if (!displayEndpointStats.value?.length) return null
+  const data = displayEndpointStats.value.map((item) =>
+    props.metric === 'actual_cost' ? item.actual_cost : item.total_tokens
+  )
 
   return {
     labels: displayEndpointStats.value.map((item) => item.endpoint),
     datasets: [
       {
-        data: displayEndpointStats.value.map((item) =>
-          props.metric === 'actual_cost' ? item.actual_cost : item.total_tokens
-        ),
+        data,
         backgroundColor: expandChartPalette(chartColors.value, displayEndpointStats.value.length),
-        borderColor: chartTheme.value.surface,
-        borderWidth: 2,
-        spacing: 1
+        ...doughnutDatasetOptions(data)
       }
     ]
   }
@@ -260,6 +259,7 @@ const chartData = computed(() => {
 const doughnutOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  ...doughnutLayoutOptions(),
   plugins: {
     legend: {
       display: false

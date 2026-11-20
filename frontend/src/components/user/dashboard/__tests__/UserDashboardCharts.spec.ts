@@ -127,6 +127,17 @@ function groupedModels() {
 }
 
 describe('UserDashboardCharts', () => {
+  it('keeps one nonzero model sector continuous and adds spacing only when a second appears', async () => {
+    const wrapper = mountCharts({ models: [model('active', 100), model('zero', 0)] })
+    const chart = wrapper.getComponent({ name: 'Doughnut' })
+    expect(chartData(wrapper).datasets[0]).toMatchObject({ data: [100, 0], borderWidth: 0, spacing: 0, hoverOffset: 5 })
+    expect(chart.props('options').layout).toEqual({ padding: 6 })
+
+    await wrapper.setProps({ models: [model('active', 100), model('second', 50)] })
+    expect(chartData(wrapper).datasets[0]).toMatchObject({ data: [100, 50], borderWidth: 0, spacing: 1, hoverOffset: 5 })
+    expect(chart.props('options').cutout).toBe('74%')
+  })
+
   it('preserves original model order, five financial columns, and display precision', () => {
     const models = [
       model('zeta', 2500, { requests: 12345, actual_cost: 0.123456, cost: 0.987654 }),

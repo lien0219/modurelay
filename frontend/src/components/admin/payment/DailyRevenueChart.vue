@@ -103,6 +103,10 @@ const chartOptions = computed(() => ({
   animation: getChartJsAnimation(),
   interaction: { mode: 'index' as const, intersect: false },
   scales: {
+    x: {
+      ticks: { color: chartTheme.value.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 6, autoSkipPadding: 10 },
+      grid: { display: false },
+    },
     y: {
       type: 'linear' as const,
       display: true,

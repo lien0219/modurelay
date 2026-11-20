@@ -3,15 +3,15 @@
     <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
       {{ t('admin.dashboard.tokenUsageTrend') }}
     </h3>
-    <div v-if="loading" class="flex h-48 items-center justify-center">
+    <div v-if="loading" class="flex h-64 items-center justify-center sm:h-48">
       <LoadingSpinner />
     </div>
-    <div v-else-if="trendData.length > 0 && chartData" class="h-48">
+    <div v-else-if="trendData.length > 0 && chartData" class="h-64 sm:h-48">
       <Line :data="chartData" :options="lineOptions" :plugins="glassPlugins" />
     </div>
     <div
       v-else
-      class="flex h-48 items-center justify-center text-sm text-gray-500 dark:text-gray-400"
+      class="flex h-64 items-center justify-center text-sm text-gray-500 dark:text-gray-400 sm:h-48"
     >
       <slot name="empty">{{ t('admin.dashboard.noDataAvailable') }}</slot>
     </div>
@@ -191,6 +191,10 @@ const lineOptions = computed(() => ({
       },
       ticks: {
         color: chartColors.value.text,
+        maxRotation: 0,
+        autoSkip: true,
+        maxTicksLimit: 6,
+        autoSkipPadding: 10,
         font: {
           size: 10
         }

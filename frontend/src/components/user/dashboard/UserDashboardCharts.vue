@@ -147,6 +147,7 @@ import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
 import type { TrendDataPoint, ModelStat } from '@/types'
 import { formatCompactNumber, formatCostFixed as formatCost, formatNumberLocaleString as formatNumber, formatTokensK as formatTokens } from '@/utils/format'
 import { getChartJsAnimation } from '@/utils/chartAnimation'
+import { doughnutDatasetOptions, doughnutLayoutOptions } from '@/utils/doughnutChartOptions'
 import { expandChartPalette, useChartPalette, useChartThemeColors } from '@/utils/chartColors'
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Title, Tooltip, Legend, Filler } from 'chart.js'
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Title, Tooltip, Legend, Filler)
@@ -223,9 +224,7 @@ const modelData = computed(() => totalModelTokens.value <= 0 ? null : {
   datasets: [{
     data: modelSegments.value.map(segment => segment.value),
     backgroundColor: expandChartPalette(chartPalette.value, modelSegments.value.length),
-    borderColor: chartTheme.value.surface,
-    borderWidth: 2,
-    spacing: 1
+    ...doughnutDatasetOptions(modelSegments.value.map(segment => segment.value))
   }]
 })
 
@@ -233,7 +232,7 @@ const doughnutOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
   cutout: '74%',
-  layout: { padding: 6 },
+  ...doughnutLayoutOptions(),
   animation: getChartJsAnimation(),
   plugins: {
     legend: { display: false },

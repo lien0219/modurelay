@@ -52,6 +52,7 @@
         @selection-drag="dragMoved"
         @selection-drag-stop="dragStopped"
         @selection-end="syncSelection"
+        @viewport-change="viewport = $event"
         @viewport-change-end="viewport = $event"
       >
         <template #node-doodle="node">

@@ -82,6 +82,21 @@ const globalStubs = {
 }
 
 describe('Ops SLA-scoped error charts', () => {
+  it('keeps a single error category continuous and reserves room for hover without a border', async () => {
+    const upstream = { status_code: 503, total: 3, sla: 3, business_limited: 0 }
+    const wrapper = mount(OpsErrorDistributionChart, {
+      props: { loading: false, data: { total: 3, items: [upstream] } },
+      global: globalStubs,
+    })
+    const chart = wrapper.getComponent({ name: 'Doughnut' })
+    expect(chart.props('data').datasets[0]).toMatchObject({ data: [3], borderWidth: 0, spacing: 0, hoverOffset: 5 })
+    expect(chart.props('options')).toMatchObject({ layout: { padding: 6 }, cutout: '65%' })
+
+    await wrapper.setProps({ data: { total: 5, items: [upstream, { status_code: 400, total: 2, sla: 2, business_limited: 0 }] } })
+    expect(chart.props('data').datasets[0]).toMatchObject({ data: [3, 2], borderWidth: 0, spacing: 1, hoverOffset: 5 })
+    wrapper.unmount()
+  })
+
   it('links keyboard focus and pointer hover without hiding error categories or changing counts', async () => {
     const wrapper = mount(OpsErrorDistributionChart, {
       props: {

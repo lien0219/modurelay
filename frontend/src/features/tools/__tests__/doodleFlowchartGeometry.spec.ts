@@ -54,6 +54,9 @@ describe('Doodle local flow document and geometry', () => {
     expect(byId.get('start')!.y).toBe(40)
     expect(byId.get('left')!.y).toBe(byId.get('right')!.y)
     expect(byId.get('left')!.x).not.toBe(byId.get('right')!.x)
+    const branchCenterX = (byId.get('left')!.x + byId.get('right')!.x) / 2
+    expect(byId.get('start')!.x).toBe(branchCenterX)
+    expect(byId.get('join')!.x).toBe(branchCenterX)
     expect(byId.get('join')!.y).toBeGreaterThan(byId.get('left')!.y)
     expect(byId.get('isolated')!.y).toBeGreaterThan(byId.get('join')!.y)
   })

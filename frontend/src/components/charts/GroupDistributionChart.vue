@@ -126,7 +126,8 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import UserBreakdownSubTable from './UserBreakdownSubTable.vue'
 import type { GroupStat, UserBreakdownItem } from '@/types'
 import { getUserBreakdown } from '@/api/admin/dashboard'
-import { expandChartPalette, useChartPalette, useChartThemeColors } from '@/utils/chartColors'
+import { expandChartPalette, useChartPalette } from '@/utils/chartColors'
+import { doughnutDatasetOptions, doughnutLayoutOptions } from '@/utils/doughnutChartOptions'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -188,7 +189,6 @@ const toggleBreakdown = async (type: string, id: number | string) => {
 }
 
 const chartColors = useChartPalette()
-const chartTheme = useChartThemeColors()
 
 const displayGroupStats = computed(() => {
   if (!props.groupStats?.length) return []
@@ -199,16 +199,15 @@ const displayGroupStats = computed(() => {
 
 const chartData = computed(() => {
   if (!props.groupStats?.length) return null
+  const data = displayGroupStats.value.map((g) => toFiniteNumber(props.metric === 'actual_cost' ? g.actual_cost : g.total_tokens))
 
   return {
     labels: displayGroupStats.value.map((g) => g.group_name || String(g.group_id)),
     datasets: [
       {
-        data: displayGroupStats.value.map((g) => toFiniteNumber(props.metric === 'actual_cost' ? g.actual_cost : g.total_tokens)),
+        data,
         backgroundColor: expandChartPalette(chartColors.value, displayGroupStats.value.length),
-        borderColor: chartTheme.value.surface,
-        borderWidth: 2,
-        spacing: 1
+        ...doughnutDatasetOptions(data)
       }
     ]
   }
@@ -217,6 +216,7 @@ const chartData = computed(() => {
 const doughnutOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  ...doughnutLayoutOptions(),
   plugins: {
     legend: {
       display: false

@@ -29,7 +29,8 @@ vi.mock('vue-i18n', async () => {
 
 vi.mock('vue-chartjs', () => ({
   Doughnut: {
-    props: ['data'],
+    name: 'Doughnut',
+    props: ['data', 'options'],
     template: '<div class="chart-data">{{ JSON.stringify(data) }}</div>',
   },
 }))
@@ -53,6 +54,18 @@ describe('GroupDistributionChart', () => {
       actual_cost: 0.9,
     },
   ]
+
+  it.each(['tokens', 'actual_cost'] as const)('uses only spacing between visible group sectors with hover room: %s', async (metric) => {
+    const wrapper = mount(GroupDistributionChart, { props: { groupStats, metric } })
+    const chart = wrapper.getComponent({ name: 'Doughnut' })
+    expect(chart.props('data').datasets[0]).toMatchObject({ borderWidth: 0, spacing: 1, hoverOffset: 5 })
+    expect(chart.props('options').layout).toEqual({ padding: 6 })
+
+    await wrapper.setProps({ groupStats: [groupStats[0], { ...groupStats[1], total_tokens: 0, actual_cost: 0 }] })
+    expect(chart.props('data').datasets[0]).toMatchObject({ borderWidth: 0, spacing: 0, hoverOffset: 5 })
+    expect(chart.props('data').datasets[0].data).toEqual(metric === 'tokens' ? [1200, 0] : [0.1, 0])
+    wrapper.unmount()
+  })
 
   it('uses total_tokens and token ordering by default', () => {
     const wrapper = mount(GroupDistributionChart, {

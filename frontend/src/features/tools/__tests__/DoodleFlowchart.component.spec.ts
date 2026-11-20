@@ -17,7 +17,7 @@ vi.mock('@vue-flow/core', async (original) => {
     VueFlow: defineComponent({
       name: 'VueFlow',
       props: ['nodes', 'edges', 'panOnDrag', 'nodesDraggable', 'nodesConnectable', 'connectOnClick'],
-      emits: ['connect', 'nodeClick', 'nodeDoubleClick', 'edgeClick', 'paneClick', 'nodeDragStart', 'nodeDrag', 'nodeDragStop', 'update:nodes', 'update:edges', 'init', 'selectionEnd'],
+      emits: ['connect', 'nodeClick', 'nodeDoubleClick', 'edgeClick', 'paneClick', 'nodeDragStart', 'nodeDrag', 'nodeDragStop', 'selectionDragStart', 'selectionDrag', 'selectionDragStop', 'viewportChange', 'update:nodes', 'update:edges', 'init', 'selectionEnd'],
       setup(props, { emit }) {
         const source = ref<{ nodeId: string; handleId: string } | null>(null)
         function connectFromClickedHandle(event: MouseEvent): void {
@@ -276,6 +276,61 @@ describe('Doodle flowchart editor', () => {
     api.deleteSelection()
     await wrapper.vm.$nextTick()
     expect(flow().props('nodes').map((node: DoodleFlowNode) => node.id)).toEqual([currentNodes[2]!.id])
+  })
+
+  it('uses the current zoom for snap tolerance before the viewport interaction ends', async () => {
+    const { wrapper, flow } = setup()
+    await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
+    await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
+    const [fixed, moving] = flow().props('nodes') as DoodleFlowNode[]
+    const initial = [
+      { ...fixed!, position: { x: 100, y: 100 } },
+      { ...moving!, position: { x: 500, y: 500 } },
+    ]
+    flow().vm.$emit('update:nodes', initial)
+    await wrapper.vm.$nextTick()
+    flow().vm.$emit('nodeDragStart', { node: initial[1], nodes: [initial[1]], event: new MouseEvent('mousedown') })
+    const dragged = { ...initial[1]!, position: { x: 268, y: 170 } }
+    flow().vm.$emit('update:nodes', [initial[0], dragged])
+    flow().vm.$emit('viewportChange', { x: 80, y: 36, zoom: 2 })
+    flow().vm.$emit('nodeDrag', { node: dragged, nodes: [dragged], event: new MouseEvent('mousemove') })
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="doodle-flow-snap-guide-vertical"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="doodle-flow-snap-guide-horizontal"]').exists()).toBe(false)
+    flow().vm.$emit('nodeDragStop', { node: dragged, nodes: [dragged], event: new MouseEvent('mouseup') })
+    await wrapper.vm.$nextTick()
+    expect(flow().props('nodes')[1].position).toEqual(dragged.position)
+  })
+
+  it('snaps a multi-selection as one translation and undoes it once for paired Vue Flow drag events', async () => {
+    const { wrapper, api, flow } = setup()
+    for (let index = 0; index < 3; index++) await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
+    const current = flow().props('nodes') as DoodleFlowNode[]
+    const initial = current.map((node, index) => ({ ...node, position: [
+      { x: 100, y: 100 }, { x: 600, y: 500 }, { x: 824, y: 500 },
+    ][index]! }))
+    flow().vm.$emit('update:nodes', initial)
+    await wrapper.vm.$nextTick()
+    const start = { node: initial[1], nodes: initial.slice(1), event: new MouseEvent('mousedown') }
+    // Vue Flow's selection overlay emits both selection and node drag hooks.
+    flow().vm.$emit('selectionDragStart', start)
+    flow().vm.$emit('nodeDragStart', start)
+    const dragged = initial.slice(1).map(node => ({ ...node, position: { x: node.position.x - 332, y: node.position.y - 330 } }))
+    flow().vm.$emit('update:nodes', [initial[0], ...dragged])
+    const stop = { node: dragged[0], nodes: dragged, event: new MouseEvent('mouseup') }
+    flow().vm.$emit('selectionDragStop', stop)
+    flow().vm.$emit('nodeDragStop', stop)
+    await wrapper.vm.$nextTick()
+    const snapped = (flow().props('nodes') as DoodleFlowNode[]).map(node => node.position)
+    expect(snapped).toEqual([{ x: 100, y: 100 }, { x: 260, y: 164 }, { x: 484, y: 164 }])
+
+    api.undo()
+    await wrapper.vm.$nextTick()
+    expect((flow().props('nodes') as DoodleFlowNode[]).map(node => node.position)).toEqual(initial.map(node => node.position))
+    api.redo()
+    await wrapper.vm.$nextTick()
+    expect((flow().props('nodes') as DoodleFlowNode[]).map(node => node.position)).toEqual(snapped)
   })
 
   it('keeps modified click selection consistent with the Vue Flow store', async () => {

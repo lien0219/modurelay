@@ -55,4 +55,22 @@ describe('verification chart financial meaning', () => {
     expect(wrapper.text()).toContain('60.0% · 3/5')
     expect(wrapper.find('table').exists()).toBe(false)
   })
+
+  it('fits long axis labels without losing full labels or skipping categories', () => {
+    const label = 'platform-with-a-very-long-name-for-mobile-chart'
+    const wrapper = mount(VerificationAnalytics, {
+      props: { analytics, admin: false, verificationType: 'email', platformLabels: { telegram: label } },
+      global: { stubs: { Icon: true } },
+    })
+    const chart = wrapper.findComponent(Bar)
+    const ticks = chart.props('options').scales.y.ticks
+    expect(ticks.autoSkip).toBe(false)
+    const ctx = { measureText: (text: string) => ({ width: Array.from(text).length * 7 }) }
+    const formatted = ticks.callback.call({ chart: { width: 300, ctx }, getLabelForValue: () => label }, 0)
+    expect(formatted).toMatch(/^platform.*…$/)
+    expect(ctx.measureText(formatted).width).toBeLessThanOrEqual(300 * 0.32)
+    expect(chart.props('data').labels).toEqual([label])
+    expect(wrapper.text()).toContain(label)
+    expect(wrapper.find('span.truncate').exists()).toBe(false)
+  })
 })

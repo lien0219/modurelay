@@ -134,6 +134,12 @@ export function layoutFlowchart(
   const rankById = new Map(connected.map(node => [node.id, componentRank[componentById.get(node.id)!]!]))
   const maxRank = Math.max(-1, ...rankById.values())
   const positions = new Map<string, { x: number; y: number }>()
+  const layerWidths = new Map<number, number>()
+  for (const node of connected) {
+    const rank = rankById.get(node.id)!
+    layerWidths.set(rank, (layerWidths.get(rank) || 0) + 1)
+  }
+  const widestLayer = Math.max(0, ...layerWidths.values())
 
   for (let rank = 0; rank <= maxRank; rank++) {
     const layer = connected.filter(node => rankById.get(node.id) === rank)
@@ -153,7 +159,8 @@ export function layoutFlowchart(
     layer.sort((left, right) => parentCenter(left) - parentCenter(right)
       || branchPriority(left) - branchPriority(right)
       || indexById.get(left.id)! - indexById.get(right.id)!)
-    layer.forEach((node, column) => positions.set(node.id, { x: 40 + column * 224, y: 40 + rank * 176 }))
+    const layerOffset = (widestLayer - layer.length) * 224 / 2
+    layer.forEach((node, column) => positions.set(node.id, { x: 40 + layerOffset + column * 224, y: 40 + rank * 176 }))
   }
 
   const isolatedRank = maxRank + 1

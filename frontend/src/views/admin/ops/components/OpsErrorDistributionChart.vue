@@ -9,6 +9,7 @@ import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { useChartThemeColors } from '@/utils/chartColors'
 import { useGlassChart } from '@/composables/useGlassChart'
+import { doughnutDatasetOptions, doughnutLayoutOptions } from '@/utils/doughnutChartOptions'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -90,10 +91,7 @@ const chartData = computed(() => {
       {
         data: categories.value.map((c) => c.count),
         backgroundColor: categories.value.map((c) => c.color),
-        borderColor: chartTheme.value.surface,
-        borderWidth: 2,
-        hoverOffset: 5,
-        spacing: 1
+        ...doughnutDatasetOptions(categories.value.map((c) => c.count))
       }
     ]
   }
@@ -102,6 +100,7 @@ const chartData = computed(() => {
 const options = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  ...doughnutLayoutOptions(),
   plugins: {
     legend: { display: false },
     tooltip: {
