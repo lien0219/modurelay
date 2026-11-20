@@ -256,7 +256,7 @@ const updatePosition = () => {
   const topEdge = (viewport?.offsetTop ?? 0) + 8
   const rightEdge = leftEdge + (viewport?.width ?? window.innerWidth) - 16
   const bottomEdge = topEdge + (viewport?.height ?? window.innerHeight) - 16
-  const width = Math.max(0, Math.min(420, rightEdge - leftEdge))
+  const width = Math.max(0, Math.min(Math.max(420, rect.width), rightEdge - leftEdge))
   const anchorTop = Math.max(topEdge, Math.min(rect.top, bottomEdge))
   const anchorBottom = Math.max(topEdge, Math.min(rect.bottom, bottomEdge))
   const below = Math.max(0, bottomEdge - anchorBottom - 4)

@@ -488,7 +488,7 @@
     <BaseDialog
       :show="showCreateModal || showEditModal"
       :title="showEditModal ? t('keys.editKey') : t('keys.createKey')"
-      width="normal"
+      width="wide"
       @close="closeModals"
     >
       <form id="key-form" @submit.prevent="handleSubmit" class="keys-form">
@@ -2001,7 +2001,6 @@ onUnmounted(() => {
 .keys-row-actions > button > span { white-space: nowrap; }
 .keys-form { display: grid; min-width: 0; gap: 20px; }
 .keys-form > * { min-width: 0; }
-.keys-form > :not(:first-child) { padding-top: 20px; border-top: 1px solid var(--color-border-subtle); }
 .keys-form :is(input, textarea, button):focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 3px;
@@ -2038,7 +2037,6 @@ onUnmounted(() => {
   .keys-selection-actions > button { flex: 1; }
   .keys-row-actions { gap: 8px; }
   .keys-row-actions > button { min-width: 46px; }
-  .keys-form > :not(:first-child) { padding-top: 18px; }
 }
 @media (pointer: coarse) {
   .keys-form > div > .flex.items-center.justify-between { min-height: 44px; }
