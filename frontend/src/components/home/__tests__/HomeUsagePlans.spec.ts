@@ -36,25 +36,63 @@ describe('homepage usage plans and discount demo', () => {
     expect(plans[2].attributes('aria-pressed')).toBe('true')
   })
 
-  it('uses one consistent, unlabelled schematic line per plan card', () => {
+  it('keeps decorative water ripples inside each plan visual', () => {
     const wrapper = render()
     const charts = wrapper.findAll('.usage-plan-visual')
     expect(charts).toHaveLength(3)
     for (const chart of charts) {
       expect(chart.attributes('viewBox')).toBe('0 0 220 64')
-      expect(chart.findAll('path')).toHaveLength(1)
-      expect(chart.find('.usage-plan-visual-guide').exists()).toBe(false)
-      expect(chart.findAll('circle')).toHaveLength(0)
+      expect(chart.attributes('aria-hidden')).toBe('true')
+      expect(chart.findAll('path')).toHaveLength(0)
+      const rings = chart.findAll('ellipse')
+      expect(rings.length).toBeGreaterThanOrEqual(2)
+      for (const ring of rings) {
+        const cx = Number(ring.attributes('cx'))
+        const cy = Number(ring.attributes('cy'))
+        const rx = Number(ring.attributes('rx'))
+        const ry = Number(ring.attributes('ry'))
+        expect(cx - rx).toBeGreaterThan(0)
+        expect(cx + rx).toBeLessThan(220)
+        expect(cy - ry).toBeGreaterThan(0)
+        expect(cy + ry).toBeLessThan(64)
+      }
     }
   })
 
-  it('keeps the chart responsive and shows only the confirmed discount endpoints', async () => {
+  it.each([260, 320, 760, 960])('keeps every bar inside the plot at width %i', async width => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+    const wrapper = render()
+    await wrapper.vm.$nextTick()
+    const grid = wrapper.findAll('.usage-chart-grid line')
+    const left = Number(grid[0].attributes('x1'))
+    const right = Number(grid[0].attributes('x2'))
+    const top = Number(grid[0].attributes('y1'))
+    const bottom = Number(grid[grid.length - 1].attributes('y1'))
+    for (const bar of wrapper.findAll('.usage-chart-bar')) {
+      const x = Number(bar.attributes('x'))
+      const y = Number(bar.attributes('y'))
+      expect(x).toBeGreaterThan(left)
+      expect(x + Number(bar.attributes('width'))).toBeLessThan(right)
+      expect(y).toBeGreaterThanOrEqual(top)
+      expect(y + Number(bar.attributes('height'))).toBeCloseTo(bottom)
+    }
+  })
+
+  it('keeps the responsive discount chart as a bar progression with confirmed endpoints', async () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320)
     const wrapper = render()
     await wrapper.vm.$nextTick()
     expect(wrapper.get('.usage-chart').attributes('viewBox')).toBe('0 0 320 280')
     expect(wrapper.findAll('.usage-chart-x').map(label => label.text())).toEqual(['原价', '最低价'])
-    expect(wrapper.get('.usage-chart-current').attributes('d')).toBeTruthy()
+    const bars = wrapper.findAll('.usage-chart-bar')
+    expect(bars).toHaveLength(10)
+    expect(bars.every(bar => Number(bar.attributes('height')) > 0)).toBe(true)
+    expect(Number(bars[0].attributes('height'))).toBeLessThan(Number(bars[9].attributes('height')))
+    expect(bars[0].classes()).toContain('usage-chart-bar--context')
+    expect(bars[5].classes()).toContain('usage-chart-bar--forest')
+    expect(bars[7].classes()).toContain('usage-chart-bar--teal')
+    expect(bars[9].classes()).toContain('usage-chart-bar--minimum')
+    expect(wrapper.get('.usage-chart').attributes('aria-label')).toContain('10根柱形')
     expect(wrapper.get('.usage-chart-baseline').attributes('d')).toBeTruthy()
     expect(wrapper.findAll('.usage-chart-y').map(label => label.text())).toEqual(['1折', '10折'])
     expect(wrapper.text()).not.toContain('$')
