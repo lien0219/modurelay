@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { canConnectFlowNodes, flowNodeSize, flowRoute, renderFlowchartPng, snapshotFlowchart, type DoodleFlowDocument } from '../doodleFlowchart'
+import { canConnectFlowNodes, flowNodeSize, flowRoute, layoutFlowchart, renderFlowchartPng, snapshotFlowchart, snapFlowchartNodes, type DoodleFlowDocument } from '../doodleFlowchart'
 
 const fixture = (): DoodleFlowDocument => ({
   nodes: [
@@ -39,6 +39,45 @@ describe('Doodle local flow document and geometry', () => {
       expect(points.at(-1)).toEqual({ x: 50, y: 20 })
       points.slice(1).forEach((point, i) => expect(point.x === points[i]!.x || point.y === points[i]!.y).toBe(true))
     }
+  })
+
+  it('lays connected branches into separate columns and places joins after their parents', () => {
+    const nodes = ['start', 'left', 'right', 'join', 'isolated'].map((id, index) => ({
+      id, type: 'doodle' as const, position: { x: 900 + index * 17, y: 700 },
+      data: { kind: id === 'start' ? 'start' as const : 'process' as const, label: id },
+    }))
+    const arranged = layoutFlowchart(nodes, [
+      { id: 'a', source: 'start', target: 'left' }, { id: 'b', source: 'start', target: 'right' },
+      { id: 'c', source: 'left', target: 'join' }, { id: 'd', source: 'right', target: 'join' },
+    ])
+    const byId = new Map(arranged.map(node => [node.id, node.position]))
+    expect(byId.get('start')!.y).toBe(40)
+    expect(byId.get('left')!.y).toBe(byId.get('right')!.y)
+    expect(byId.get('left')!.x).not.toBe(byId.get('right')!.x)
+    expect(byId.get('join')!.y).toBeGreaterThan(byId.get('left')!.y)
+    expect(byId.get('isolated')!.y).toBeGreaterThan(byId.get('join')!.y)
+  })
+
+  it('places cyclic components safely after acyclic layers without overlapping nodes', () => {
+    const nodes = ['start', 'a', 'b', 'downstream', 'isolated'].map((id, index) => ({
+      id, type: 'doodle' as const, position: { x: index * 30, y: index * 25 }, data: { kind: 'process' as const, label: id },
+    }))
+    const arranged = layoutFlowchart(nodes, [
+      { id: '1', source: 'start', target: 'a' }, { id: '2', source: 'a', target: 'b' },
+      { id: '3', source: 'b', target: 'a' }, { id: '4', source: 'b', target: 'downstream' },
+    ])
+    expect(new Set(arranged.map(node => `${node.position.x},${node.position.y}`)).size).toBe(nodes.length)
+    expect(arranged.find(node => node.id === 'start')!.position.y).toBeLessThan(arranged.find(node => node.id === 'a')!.position.y)
+    expect(arranged.find(node => node.id === 'isolated')!.position.y).toBeGreaterThan(arranged.find(node => node.id === 'downstream')!.position.y)
+  })
+
+  it('snaps dragged nodes to nearby edges and center lines using a zoom-adjusted tolerance', () => {
+    const nodes = [
+      { id: 'fixed', type: 'doodle' as const, position: { x: 100, y: 100 }, data: { kind: 'process' as const, label: 'Fixed' } },
+      { id: 'moving', type: 'doodle' as const, position: { x: 268, y: 170 }, data: { kind: 'process' as const, label: 'Moving' } },
+    ]
+    expect(snapFlowchartNodes(nodes, ['moving'], 1, 10)).toEqual({ dx: -8, dy: -6, verticalGuide: 260, horizontalGuide: 164 })
+    expect(snapFlowchartNodes(nodes, ['moving'], 2, 10)).toEqual({ dx: 0, dy: 0 })
   })
 })
 

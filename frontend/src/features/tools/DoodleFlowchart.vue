@@ -9,24 +9,12 @@
         </svg>
         {{ labels[kind] }}
       </button>
+      <button type="button" data-testid="doodle-flow-arrange" :aria-label="labels.arrange" :title="labels.arrange" :disabled="!nodes.length" @click="arrangeFlow">{{ labels.arrange }}</button>
       <span class="doodle-flow-toolbar__spacer" />
       <button type="button" :aria-label="labels.zoomOut" :title="labels.zoomOut" @click="zoomBy(.8)"><Icon name="minus" size="sm" /></button>
       <output class="doodle-flow-zoom">{{ Math.round(viewport.zoom * 100) }}%</output>
       <button type="button" :aria-label="labels.zoomIn" :title="labels.zoomIn" @click="zoomBy(1.25)"><Icon name="plus" size="sm" /></button>
       <button type="button" :aria-label="labels.fitView" :title="labels.fitView" @click="fitView"><Icon name="fitScreen" size="sm" /></button>
-    </div>
-
-    <div v-if="currentTool === 'connect'" class="doodle-flow-connect" role="group" :aria-label="labels.connect">
-      <select v-model="sourceId" data-testid="doodle-flow-source" :aria-label="labels.sourceNode || labels.connectHint">
-        <option value="" disabled>{{ labels.sourceNode || labels.start }}</option>
-        <option v-for="node in nodes.filter(n => n.data.kind !== 'end')" :key="node.id" :value="node.id">{{ node.data.label }}</option>
-      </select>
-      <Icon name="arrowRight" size="sm" aria-hidden="true" />
-      <select v-model="targetId" data-testid="doodle-flow-target" :aria-label="labels.targetNode || labels.nodeLabel">
-        <option value="" disabled>{{ labels.targetNode || labels.end }}</option>
-        <option v-for="node in nodes.filter(n => n.data.kind !== 'start')" :key="node.id" :value="node.id">{{ node.data.label }}</option>
-      </select>
-      <button type="button" data-testid="doodle-flow-connect" :disabled="!validConnection({source: sourceId, target: targetId})" @click="connect({source: sourceId, target: targetId})">{{ labels.connect }}</button>
     </div>
 
     <div ref="canvasRef" class="doodle-flow-canvas doodle-flowchart__viewport" data-testid="doodle-flow-canvas" tabindex="0" :aria-label="labels.keyboardHint" :aria-describedby="hintId">
@@ -40,6 +28,7 @@
         :max-zoom="3"
         :pan-on-drag="isPanning ? true : [1]"
         :nodes-draggable="!isPanning && currentTool !== 'connect'"
+        :nodes-connectable="currentTool === 'connect'"
         :selection-on-drag="!isPanning && currentTool === 'select'"
         :pan-activation-key-code="null"
         :selection-key-code="null"
@@ -49,46 +38,63 @@
         :zoom-on-double-click="false"
         :prevent-scrolling="false"
         :node-drag-threshold="4"
-        :is-valid-connection="validConnection"
         :default-marker-color="'var(--color-text-secondary)'"
         @init="initialize"
         @connect="connect"
         @node-click="nodeClicked"
+        @node-double-click="nodeDoubleClicked"
         @edge-click="edgeClicked"
         @pane-click="clearSelection"
         @node-drag-start="dragStarted"
+        @node-drag="dragMoved"
         @node-drag-stop="dragStopped"
         @selection-drag-start="dragStarted"
+        @selection-drag="dragMoved"
         @selection-drag-stop="dragStopped"
         @selection-end="syncSelection"
         @viewport-change-end="viewport = $event"
       >
         <template #node-doodle="node">
-          <div class="doodle-flow-node" :class="[`doodle-flow-node--${node.data.kind}`, { 'is-selected': selectedNodeIds.includes(node.id) }]" :style="{width: `${flowNodeSize(node.data.kind).width}px`, height: `${flowNodeSize(node.data.kind).height}px`}" :aria-label="node.data.label">
+          <div class="doodle-flow-node" :class="[`doodle-flow-node--${node.data.kind}`, { 'is-selected': selectedNodeIds.includes(node.id) }]" :style="{width: `${flowNodeSize(node.data.kind).width}px`, height: `${flowNodeSize(node.data.kind).height}px`}" :aria-label="node.data.label" @mousedown.capture="blockHandleDrag" @touchstart.capture="blockHandleDrag">
             <svg class="doodle-flow-node__face" :viewBox="`0 0 160 ${flowNodeSize(node.data.kind).height}`" aria-hidden="true" data-flow-face>
               <polygon v-if="node.data.kind === 'decision'" points="80,1 159,52 80,103 1,52" />
               <rect v-else-if="node.data.kind === 'process'" x="1" y="1" width="158" height="62" rx="10" />
               <ellipse v-else cx="80" cy="32" rx="79" ry="31" />
             </svg>
-            <span class="doodle-flow-node__label">{{ node.data.label }}</span>
-            <Handle v-if="node.data.kind !== 'start'" id="top" type="target" :position="Position.Top" />
-            <Handle v-if="node.data.kind !== 'end'" id="bottom" type="source" :position="Position.Bottom" />
-            <Handle v-if="node.data.kind === 'decision'" id="left" type="source" :position="Position.Left" />
-            <Handle v-if="node.data.kind === 'decision'" id="right" type="source" :position="Position.Right" />
+            <input
+              v-if="editingNodeId === node.id"
+              :value="labelDraft"
+              class="doodle-flow-node__editor"
+              data-testid="doodle-flow-label-editor"
+              :aria-label="labels.nodeLabel"
+              maxlength="120"
+              @pointerdown.stop
+              @mousedown.stop
+              @click.stop
+              @dblclick.stop
+              @input="labelDraft = ($event.target as HTMLInputElement).value"
+              @blur="commitLabel"
+              @keydown.enter="commitLabelFromKeyboard"
+              @keydown.esc="cancelLabelEdit"
+            />
+            <span v-else class="doodle-flow-node__label">{{ node.data.label }}</span>
+            <!-- Validate new connections here; Vue Flow also uses its global validator when syncing existing edges. -->
+            <Handle v-if="node.data.kind !== 'start'" id="top" type="target" :position="Position.Top" :connectable="currentTool === 'connect'" :is-valid-connection="validConnection" />
+            <Handle v-if="node.data.kind !== 'end'" id="bottom" type="source" :position="Position.Bottom" :connectable="currentTool === 'connect'" :is-valid-connection="validConnection" />
+            <Handle v-if="node.data.kind === 'decision'" id="left" type="source" :position="Position.Left" :connectable="currentTool === 'connect'" :is-valid-connection="validConnection" />
+            <Handle v-if="node.data.kind === 'decision'" id="right" type="source" :position="Position.Right" :connectable="currentTool === 'connect'" :is-valid-connection="validConnection" />
           </div>
         </template>
         <template #edge-doodle="edge">
           <BaseEdge :id="edge.id" :path="flowRoutePath({ x: edge.sourceX, y: edge.sourceY }, { x: edge.targetX, y: edge.targetY }, edge.sourceHandleId || 'bottom')" :marker-end="edge.markerEnd" :interaction-width="20" />
         </template>
       </VueFlow>
+      <div v-if="snapGuides.vertical !== null" class="doodle-flow-snap-guide doodle-flow-snap-guide--vertical" data-testid="doodle-flow-snap-guide-vertical" aria-hidden="true" :style="{ left: `${snapGuides.vertical * viewport.zoom + viewport.x}px` }" />
+      <div v-if="snapGuides.horizontal !== null" class="doodle-flow-snap-guide doodle-flow-snap-guide--horizontal" data-testid="doodle-flow-snap-guide-horizontal" aria-hidden="true" :style="{ top: `${snapGuides.horizontal * viewport.zoom + viewport.y}px` }" />
       <p v-if="!nodes.length" class="doodle-flow-empty">{{ labels.connectHint }}</p>
     </div>
 
     <div v-if="selectedNode" class="doodle-flow-inspector">
-      <label class="doodle-flow-label">
-        <span>{{ labels.nodeLabel }}</span>
-        <input :value="selectedNode.data.label" data-testid="doodle-flow-label" maxlength="120" @input="labelDraft = ($event.target as HTMLInputElement).value" @change="commitLabel" @blur="commitLabel" @keydown.enter="commitLabelFromKeyboard" />
-      </label>
       <div class="doodle-flow-moves" role="group" :aria-label="labels.select">
         <button v-for="move in moves" :key="move.key" type="button" :aria-label="labels[move.label]" :title="labels[move.label]" :data-testid="`doodle-flow-move-${move.key}`" @click="nudgeSelected(move.x, move.y)"><Icon :name="move.icon" size="sm" /></button>
       </div>
@@ -102,7 +108,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, unref, watch } from 'vue'
 import { BaseEdge, Handle, MarkerType, Position, VueFlow, type Connection, type EdgeMouseEvent, type NodeDragEvent, type NodeMouseEvent, type VueFlowStore } from '@vue-flow/core'
 import Icon from '@/components/icons/Icon.vue'
-import { canConnectFlowNodes, flowNodeSize, flowRoutePath, renderFlowchartPng, snapshotFlowchart, type DoodleBackground, type DoodleFlowchartLabels, type DoodleFlowDocument, type DoodleFlowEdge, type DoodleFlowNode, type DoodleFlowNodeKind, type DoodleFlowTool } from './doodleFlowchart'
+import { canConnectFlowNodes, flowNodeSize, flowRoutePath, layoutFlowchart, renderFlowchartPng, snapshotFlowchart, snapFlowchartNodes, type DoodleBackground, type DoodleFlowchartLabels, type DoodleFlowDocument, type DoodleFlowEdge, type DoodleFlowNode, type DoodleFlowNodeKind, type DoodleFlowTool } from './doodleFlowchart'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 
@@ -115,10 +121,10 @@ const edges = ref<DoodleFlowEdge[]>([])
 const viewport = ref({ x: 0, y: 0, zoom: 1 })
 const selectedNodeIds = ref<string[]>([])
 const selectedEdgeIds = ref<string[]>([])
+const snapGuides = ref<{ vertical: number | null; horizontal: number | null }>({ vertical: null, horizontal: null })
 const currentTool = ref<DoodleFlowTool>('select')
-const sourceId = ref('')
-const targetId = ref('')
 const labelDraft = ref('')
+const editingNodeId = ref<string | null>(null)
 const spaceDown = ref(false)
 const past = ref<DoodleFlowDocument[]>([])
 const future = ref<DoodleFlowDocument[]>([])
@@ -174,13 +180,12 @@ function clear(): void {
   edges.value = []
   past.value = []
   future.value = []
-  sourceId.value = ''
-  targetId.value = ''
   clearSelection()
 }
 function clearSelection(): void {
   selectedNodeIds.value = []
   selectedEdgeIds.value = []
+  editingNodeId.value = null
   labelDraft.value = ''
   instance?.removeSelectedElements()
 }
@@ -231,24 +236,45 @@ function addNode(kind: DoodleFlowNodeKind): void {
     if (right > width - 20 || bottom > (bounds?.height || 440) - 20) fitView()
   })
 }
+function arrangeFlow(): void {
+  commitLabel()
+  if (!nodes.value.length) return
+  const previous = snapshot()
+  nodes.value = layoutFlowchart(nodes.value, edges.value)
+  record(previous)
+  void nextTick(fitView)
+}
 function validConnection(connection: Pick<Connection, 'source' | 'target'> & Partial<Connection>): boolean {
   return canConnectFlowNodes({ nodes: nodes.value, edges: edges.value }, connection)
 }
 function connect(connection: Pick<Connection, 'source' | 'target'> & Partial<Connection>): void {
-  if (!validConnection(connection)) return
+  if (currentTool.value !== 'connect' || !validConnection(connection)) return
   const previous = snapshot()
   edges.value = [...edges.value, { id: `edge-${++nextId}`, type: 'doodle', source: connection.source, target: connection.target,
     sourceHandle: connection.sourceHandle || 'bottom', targetHandle: 'top', markerEnd: edgeOptions.markerEnd }]
   record(previous)
 }
 function nodeClicked({ node }: NodeMouseEvent): void {
-  if (currentTool.value === 'connect') {
-    if (!sourceId.value || sourceId.value === node.id) sourceId.value = node.id
-    else { targetId.value = node.id; connect({ source: sourceId.value, target: targetId.value }); sourceId.value = '' }
-    return
-  }
+  if (currentTool.value === 'connect') return
   if (instance) syncSelection()
   else selectNode(node.id)
+}
+function blockHandleDrag(event: MouseEvent | TouchEvent): void {
+  const target = event.target
+  if (currentTool.value === 'connect' && target instanceof Element && target.closest('.vue-flow__handle')) {
+    event.stopPropagation()
+  }
+}
+function nodeDoubleClicked({ node }: NodeMouseEvent): void {
+  if (currentTool.value !== 'select') return
+  selectNode(node.id)
+  editingNodeId.value = node.id
+  labelDraft.value = node.data.label
+  void nextTick(() => {
+    const input = rootRef.value?.querySelector<HTMLInputElement>('[data-testid="doodle-flow-label-editor"]')
+    input?.focus()
+    input?.select()
+  })
 }
 function edgeClicked({ edge }: EdgeMouseEvent): void {
   commitLabel()
@@ -258,21 +284,49 @@ function edgeClicked({ edge }: EdgeMouseEvent): void {
 function dragStarted({ node, nodes: dragged }: NodeDragEvent): void {
   commitLabel()
   beforeDrag = snapshot()
+  snapGuides.value = { vertical: null, horizontal: null }
   selectedNodeIds.value = dragged?.length ? dragged.map(item => item.id) : [node.id]
   selectedEdgeIds.value = []
   labelDraft.value = nodes.value.find(item => item.id === selectedNodeIds.value[0])?.data.label || ''
 }
-function dragStopped(): void {
+function dragMoved({ node, nodes: dragged }: NodeDragEvent): void {
+  const movingIds = dragged?.length ? dragged.map(item => item.id) : [node.id]
+  const snapped = snapFlowchartNodes(nodes.value, movingIds, viewport.value.zoom, 10)
+  snapGuides.value = {
+    vertical: snapped.verticalGuide ?? null,
+    horizontal: snapped.horizontalGuide ?? null,
+  }
+}
+function dragStopped({ node, nodes: dragged }: NodeDragEvent): void {
+  const movingIds = dragged?.length ? dragged.map(item => item.id) : [node.id]
+  const moving = new Set(movingIds)
+  const snapped = snapFlowchartNodes(nodes.value, movingIds, viewport.value.zoom, 10)
+  if (snapped.dx || snapped.dy) {
+    nodes.value = nodes.value.map(item => moving.has(item.id)
+      ? { ...item, position: { x: item.position.x + snapped.dx, y: item.position.y + snapped.dy } } : item)
+  }
+  snapGuides.value = { vertical: null, horizontal: null }
   if (beforeDrag) record(beforeDrag)
   beforeDrag = undefined
 }
 function commitLabel(): void {
-  const node = selectedNode.value
-  if (!node || labelDraft.value === node.data.label) return
-  const previous = snapshot()
+  const editingId = editingNodeId.value
+  const node = nodes.value.find(item => item.id === editingId)
+  if (!editingId || !node) return
   const label = labelDraft.value.slice(0, 120)
-  nodes.value = nodes.value.map(item => item.id === node.id ? { ...item, data: { ...item.data, label } } : item)
-  record(previous)
+  if (label !== node.data.label) {
+    const previous = snapshot()
+    nodes.value = nodes.value.map(item => item.id === editingId ? { ...item, data: { ...item.data, label } } : item)
+    record(previous)
+  }
+  editingNodeId.value = null
+}
+function cancelLabelEdit(event: KeyboardEvent): void {
+  if (!editingNodeId.value) return
+  event.preventDefault()
+  const node = nodes.value.find(item => item.id === editingNodeId.value)
+  labelDraft.value = node?.data.label || ''
+  editingNodeId.value = null
 }
 function commitLabelFromKeyboard(event: KeyboardEvent): void {
   if (event.isComposing || event.keyCode === 229) return
@@ -297,9 +351,8 @@ function nudgeSelected(dx: number, dy: number): void {
   record(previous)
 }
 function setTool(tool: string): void {
+  commitLabel()
   currentTool.value = tool === 'pan' || tool === 'connect' ? tool : 'select'
-  sourceId.value = ''
-  targetId.value = ''
   emit('update:tool', currentTool.value)
 }
 function initialize(flow: VueFlowStore): void { instance = flow }
@@ -374,7 +427,7 @@ function getPngCanvas(): HTMLCanvasElement | null {
   } })
 }
 watch(() => props.tool, value => { if (value !== currentTool.value) setTool(value) }, { immediate: true })
-watch(() => props.active, value => { if (!value) { spaceDown.value = false; commitLabel() } })
+watch(() => props.active, value => { if (!value) { spaceDown.value = false; snapGuides.value = { vertical: null, horizontal: null }; commitLabel() } })
 watch([hasUndo, hasRedo], ([canUndo, canRedo]) => emit('history-change', { canUndo, canRedo }), { immediate: true })
 function releaseSpace(): void { spaceDown.value = false }
 window.addEventListener('blur', releaseSpace)
@@ -385,23 +438,21 @@ defineExpose({ undo, redo, clear, deleteSelection, nudgeSelected, getPngCanvas, 
 
 <style scoped>
 .doodle-flowchart { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 12px; color: var(--color-text-primary); }
-.doodle-flow-toolbar, .doodle-flow-connect, .doodle-flow-inspector { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
+.doodle-flow-toolbar, .doodle-flow-inspector { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
 .doodle-flow-toolbar__spacer { flex: 1; }
 .doodle-flowchart button { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text-secondary); cursor: pointer; font: inherit; font-size: 13px; transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease; }
 .doodle-flowchart button:hover:not(:disabled) { border-color: var(--color-primary-border); background: var(--color-primary-soft); color: var(--color-primary); }
 .doodle-flowchart button:disabled { opacity: .5; cursor: not-allowed; }
 .doodle-flowchart button:focus-visible, .doodle-flowchart input:focus-visible, .doodle-flowchart select:focus-visible, .doodle-flow-canvas:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .doodle-flow-zoom { min-width: 44px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
-.doodle-flow-connect select, .doodle-flow-label input { min-width: 0; min-height: 36px; padding: 7px 10px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-surface); color: var(--color-text-primary); font: inherit; font-size: 13px; }
-.doodle-flow-connect select { flex: 1 1 140px; max-width: 280px; }
 .doodle-flow-canvas { position: relative; width: 100%; height: clamp(300px, 52vh, 640px); min-height: 300px; overflow: hidden; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-soft); isolation: isolate; }
 .doodle-flowchart--white .doodle-flow-canvas { background: #fff; }
 .doodle-flowchart--dark .doodle-flow-canvas { background: #0d1210; }
 .doodle-flow-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; margin: 0; color: var(--color-text-muted); font-size: 13px; text-align: center; pointer-events: none; }
+.doodle-flow-snap-guide { position: absolute; z-index: 10; background: var(--color-primary); opacity: .75; pointer-events: none; }
+.doodle-flow-snap-guide--vertical { top: 0; bottom: 0; width: 1px; }
+.doodle-flow-snap-guide--horizontal { left: 0; right: 0; height: 1px; }
 .doodle-flow-inspector { min-height: 42px; }
-.doodle-flow-label { display: flex; flex: 1 1 240px; min-width: 0; align-items: center; gap: 10px; font-size: 12px; color: var(--color-text-secondary); }
-.doodle-flow-label > span { flex: 0 0 auto; }
-.doodle-flow-label input { width: 100%; max-width: 440px; }
 .doodle-flow-moves { display: flex; gap: 4px; }
 .doodle-flow-delete { margin-left: auto; }
 .doodle-flow-hint { margin: 0; color: var(--color-text-muted); font-size: 12px; line-height: 1.6; }
@@ -410,6 +461,8 @@ defineExpose({ undo, redo, clear, deleteSelection, nudgeSelected, getPngCanvas, 
 .doodle-flow-node.is-selected .doodle-flow-node__face { stroke: var(--color-primary); stroke-width: 2.5; }
 .doodle-flow-node__label { position: relative; max-width: 124px; max-height: 51px; overflow: hidden; overflow-wrap: anywhere; text-align: center; font-size: 14px; line-height: 17px; white-space: pre-wrap; }
 .doodle-flow-node--decision .doodle-flow-node__label { max-width: 92px; }
+.doodle-flow-node__editor { position: relative; z-index: 1; width: calc(100% - 32px); min-width: 0; max-width: 124px; min-height: 32px; padding: 3px 5px; border: 1px solid var(--color-primary-border); border-radius: 3px; background: var(--color-surface-raised); color: var(--color-text-primary); font: inherit; font-size: 14px; line-height: 17px; text-align: center; }
+.doodle-flow-node--decision .doodle-flow-node__editor { max-width: 92px; }
 .doodle-flowchart :deep(.vue-flow__node-doodle) { border: 0; padding: 0; background: transparent; border-radius: 0; box-shadow: none; }
 .doodle-flowchart :deep(.vue-flow__node:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 5px; border-radius: 8px; }
 .doodle-flowchart :deep(.vue-flow__edge-path) { stroke: var(--color-text-secondary); stroke-width: 2; }

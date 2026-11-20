@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import DoodleFlowchart from '../DoodleFlowchart.vue'
 import type { DoodleFlowchartLabels, DoodleFlowNode } from '../doodleFlowchart'
@@ -8,22 +8,46 @@ vi.mock('@vue-flow/core', async (original) => {
   const actual = await original<Record<string, unknown>>()
   return {
     ...actual,
+    Handle: defineComponent({
+      name: 'Handle',
+      props: ['id', 'type', 'connectable', 'position'],
+      emits: ['pointerStart'],
+      template: '<button type="button" class="vue-flow__handle" :data-handle-id="id" :data-handle-type="type" @mousedown="$emit(\'pointerStart\')" @click.stop />',
+    }),
     VueFlow: defineComponent({
       name: 'VueFlow',
-      props: ['nodes', 'edges', 'panOnDrag', 'nodesDraggable', 'connectOnClick'],
-      emits: ['connect', 'nodeClick', 'edgeClick', 'paneClick', 'nodeDragStart', 'nodeDragStop', 'update:nodes', 'update:edges', 'init', 'selectionEnd'],
-      template: '<div class="flow-test-viewport"><button v-for="node in nodes" :key="node.id" class="vue-flow__node" :data-id="node.id" :data-node-id="node.id" @click="$emit(\'nodeClick\', {node, event: $event})">{{ node.data.label }}</button><svg><g v-for="edge in edges" :key="edge.id" class="vue-flow__edge" :data-id="edge.id" tabindex="0" /></svg></div>',
+      props: ['nodes', 'edges', 'panOnDrag', 'nodesDraggable', 'nodesConnectable', 'connectOnClick'],
+      emits: ['connect', 'nodeClick', 'nodeDoubleClick', 'edgeClick', 'paneClick', 'nodeDragStart', 'nodeDrag', 'nodeDragStop', 'update:nodes', 'update:edges', 'init', 'selectionEnd'],
+      setup(props, { emit }) {
+        const source = ref<{ nodeId: string; handleId: string } | null>(null)
+        function connectFromClickedHandle(event: MouseEvent): void {
+          if (!props.nodesConnectable || !props.connectOnClick) return
+          const handle = (event.target as HTMLElement).closest<HTMLElement>('.vue-flow__handle')
+          if (!handle) return
+          const nodeId = handle.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId
+          const handleId = handle.dataset.handleId
+          if (!nodeId || !handleId) return
+          if (handle.dataset.handleType === 'source') {
+            source.value = { nodeId, handleId }
+          } else if (source.value) {
+            emit('connect', { source: source.value.nodeId, sourceHandle: source.value.handleId, target: nodeId, targetHandle: handleId })
+            source.value = null
+          }
+        }
+        return { connectFromClickedHandle }
+      },
+      template: '<div class="flow-test-viewport" @click.capture="connectFromClickedHandle"><div v-for="node in nodes" :key="node.id" class="vue-flow__node" :data-id="node.id" :data-node-id="node.id" tabindex="0" @click="$emit(\'nodeClick\', {node, event: $event})" @dblclick="$emit(\'nodeDoubleClick\', {node, event: $event})"><slot name="node-doodle" v-bind="node" /></div><svg><g v-for="edge in edges" :key="edge.id" class="vue-flow__edge" :data-id="edge.id" tabindex="0" /></svg></div>',
     }),
   }
 })
 vi.mock('@/components/icons/Icon.vue', () => ({ default: { template: '<span aria-hidden="true" />' } }))
 
 const labels: DoodleFlowchartLabels = {
-  tools: 'Flowchart tools', sourceNode: 'Source node', targetNode: 'Target node',
+  tools: 'Flowchart tools',
   start: 'Start', end: 'End', process: 'Process', decision: 'Decision', nodeLabel: 'Node label',
   deleteSelection: 'Delete selection', connectHint: 'Choose source and destination', keyboardHint: 'Shortcuts',
-  zoomIn: 'Zoom in', zoomOut: 'Zoom out', fitView: 'Fit view', select: 'Select', pan: 'Pan', connect: 'Connect',
-  moveUp: 'Move up', moveDown: 'Move down', moveLeft: 'Move left', moveRight: 'Move right',
+  zoomIn: 'Zoom in', zoomOut: 'Zoom out', fitView: 'Fit view', arrange: 'Arrange flow', select: 'Select', pan: 'Pan', connect: 'Connect',
+  moveUp: 'Move up', moveDown: 'Move down', moveLeft: 'Move left', moveRight: 'Move right', autoLayout: 'Auto arrange',
 }
 type FlowApi = {
   undo(): void
@@ -50,8 +74,12 @@ describe('Doodle flowchart editor', () => {
     await wrapper.get('[data-testid="doodle-flow-add-start"]').trigger('click')
     await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
     expect(flow().props('nodes')).toHaveLength(2)
-    await wrapper.get('[data-testid="doodle-flow-label"]').setValue('Review input')
-    await wrapper.get('[data-testid="doodle-flow-label"]').trigger('change')
+    expect(wrapper.find('[data-testid="doodle-flow-label"]').exists()).toBe(false)
+    const selected = flow().props('nodes')[1] as DoodleFlowNode
+    await wrapper.get(`[data-node-id="${selected.id}"]`).trigger('dblclick')
+    const editor = wrapper.get<HTMLInputElement>('[data-testid="doodle-flow-label-editor"]')
+    await editor.setValue('Review input')
+    await editor.trigger('blur')
     expect(flow().props('nodes')[1].data.label).toBe('Review input')
     api.undo()
     await wrapper.vm.$nextTick()
@@ -62,6 +90,24 @@ describe('Doodle flowchart editor', () => {
     expect(wrapper.emitted('history-change')?.at(-1)).toEqual([{ canUndo: true, canRedo: false }])
   })
 
+  it('records inline label editing once when Enter is followed by blur', async () => {
+    const { wrapper, api, flow } = setup()
+    await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
+    const node = flow().props('nodes')[0] as DoodleFlowNode
+    await wrapper.get(`[data-node-id="${node.id}"]`).trigger('dblclick')
+    const editor = wrapper.get<HTMLInputElement>('[data-testid="doodle-flow-label-editor"]')
+    await editor.setValue('Approved')
+    await editor.trigger('keydown', { key: 'Enter', isComposing: false })
+    await editor.trigger('blur')
+
+    api.undo()
+    await wrapper.vm.$nextTick()
+    expect(flow().props('nodes')[0].data.label).toBe('Process')
+    api.undo()
+    await wrapper.vm.$nextTick()
+    expect(flow().props('nodes')).toHaveLength(0)
+  })
+
   it('places newly added nodes in distinct grid cells without obscuring earlier nodes', async () => {
     const { wrapper, flow } = setup()
     for (let index = 0; index < 7; index++) await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
@@ -69,11 +115,49 @@ describe('Doodle flowchart editor', () => {
     expect(new Set(positions).size).toBe(7)
   })
 
+  it('arranges branches by their connections and records the whole arrangement as one edit', async () => {
+    const { wrapper, api, flow } = setup()
+    for (const kind of ['start', 'decision', 'process', 'process', 'end', 'process'] as const) {
+      await wrapper.get(`[data-testid="doodle-flow-add-${kind}"]`).trigger('click')
+    }
+    const initialNodes = flow().props('nodes') as DoodleFlowNode[]
+    const [start, decision, left, right, end] = initialNodes
+    api.setTool('connect')
+    for (const connection of [
+      { source: start!.id, target: decision!.id },
+      { source: decision!.id, target: left!.id, sourceHandle: 'left' },
+      { source: decision!.id, target: right!.id, sourceHandle: 'right' },
+      { source: left!.id, target: end!.id },
+      { source: right!.id, target: end!.id },
+    ]) flow().vm.$emit('connect', connection)
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="doodle-flow-arrange"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    const arrangedNodes = flow().props('nodes') as DoodleFlowNode[]
+    const byId = new Map(arrangedNodes.map(node => [node.id, node]))
+    expect(byId.get(start!.id)!.position.y).toBeLessThan(byId.get(decision!.id)!.position.y)
+    expect(byId.get(left!.id)!.position.y).toBe(byId.get(right!.id)!.position.y)
+    expect(byId.get(left!.id)!.position.x).toBeLessThan(byId.get(right!.id)!.position.x)
+    expect(byId.get(end!.id)!.position.y).toBeGreaterThan(byId.get(left!.id)!.position.y)
+    expect(byId.get(initialNodes[5]!.id)!.position.y).toBeGreaterThan(byId.get(end!.id)!.position.y)
+    expect(flow().props('edges')).toHaveLength(5)
+
+    api.undo()
+    await wrapper.vm.$nextTick()
+    expect((flow().props('nodes') as DoodleFlowNode[]).map(node => node.position)).toEqual(initialNodes.map(node => node.position))
+    expect(flow().props('edges')).toHaveLength(5)
+    api.redo()
+    await wrapper.vm.$nextTick()
+    expect((flow().props('nodes') as DoodleFlowNode[]).map(node => node.position)).toEqual(arrangedNodes.map(node => node.position))
+  })
+
   it('accepts connections through Vue Flow and prevents duplicate and reverse-terminal edges', async () => {
     const { wrapper, api, flow } = setup()
     await wrapper.get('[data-testid="doodle-flow-add-start"]').trigger('click')
     await wrapper.get('[data-testid="doodle-flow-add-end"]').trigger('click')
     const [start, end] = flow().props('nodes') as DoodleFlowNode[]
+    api.setTool('connect')
     flow().vm.$emit('connect', { source: start!.id, target: end!.id, sourceHandle: 'bottom', targetHandle: 'top' })
     await wrapper.vm.$nextTick()
     expect(flow().props('edges')).toHaveLength(1)
@@ -89,16 +173,31 @@ describe('Doodle flowchart editor', () => {
     expect(flow().props('edges')).toHaveLength(1)
   })
 
-  it('offers click-operated connections and movement controls as alternatives to dragging', async () => {
+  it('connects only through clicked connection points in connect mode', async () => {
     const { wrapper, api, flow } = setup()
     await wrapper.get('[data-testid="doodle-flow-add-start"]').trigger('click')
     await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
     const [start, process] = flow().props('nodes') as DoodleFlowNode[]
+    expect(flow().props('nodesConnectable')).toBe(false)
+    expect(wrapper.find('[data-testid="doodle-flow-source"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="doodle-flow-target"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="doodle-flow-connect"]').exists()).toBe(false)
     api.setTool('connect')
     await wrapper.vm.$nextTick()
-    await wrapper.get('[data-testid="doodle-flow-source"]').setValue(start!.id)
-    await wrapper.get('[data-testid="doodle-flow-target"]').setValue(process!.id)
-    await wrapper.get('[data-testid="doodle-flow-connect"]').trigger('click')
+    expect(flow().props('nodesConnectable')).toBe(true)
+    const sourceHandle = wrapper.get(`[data-node-id="${start!.id}"] [data-handle-id="bottom"]`)
+    await sourceHandle.trigger('mousedown')
+    expect(wrapper.findComponent({ name: 'Handle' }).emitted('pointerStart')).toBeUndefined()
+    await wrapper.get(`[data-node-id="${start!.id}"]`).trigger('click')
+    await wrapper.get(`[data-node-id="${process!.id}"]`).trigger('click')
+    expect(flow().props('edges')).toHaveLength(0)
+    await sourceHandle.trigger('click')
+    await wrapper.get(`[data-node-id="${process!.id}"]`).trigger('click')
+    expect(flow().props('edges')).toHaveLength(0)
+    await wrapper.get(`[data-node-id="${process!.id}"] [data-handle-id="top"]`).trigger('click')
+    expect(flow().props('edges')).toHaveLength(1)
+    api.setTool('select')
+    await wrapper.get(`[data-node-id="${process!.id}"]`).trigger('click')
     expect(flow().props('edges')).toHaveLength(1)
     const previousY = flow().props('nodes')[1].position.y
     await wrapper.get('[data-testid="doodle-flow-move-down"]').trigger('click')
@@ -124,6 +223,7 @@ describe('Doodle flowchart editor', () => {
 
     await wrapper.get('[data-testid="doodle-flow-add-end"]').trigger('click')
     const end = flow().props('nodes')[1] as DoodleFlowNode
+    api.setTool('connect')
     flow().vm.$emit('connect', { source: node.id, target: end.id })
     await wrapper.vm.$nextTick()
     flow().vm.$emit('edgeClick', { edge: flow().props('edges')[0], event: new MouseEvent('click') })
@@ -131,6 +231,39 @@ describe('Doodle flowchart editor', () => {
     await wrapper.vm.$nextTick()
     expect(flow().props('nodes')).toHaveLength(2)
     expect(flow().props('edges')).toHaveLength(0)
+  })
+
+  it('previews edge and center-line snaps while dragging and commits the aligned position once on release', async () => {
+    const { wrapper, api, flow } = setup()
+    await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
+    await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
+    const [fixed, moving] = flow().props('nodes') as DoodleFlowNode[]
+    const initial = [
+      { ...fixed!, position: { x: 100, y: 100 } },
+      { ...moving!, position: { x: 268, y: 170 } },
+    ]
+    flow().vm.$emit('update:nodes', initial)
+    await wrapper.vm.$nextTick()
+    const dragged = { ...initial[1]!, position: { x: 268, y: 170 } }
+    flow().vm.$emit('nodeDragStart', { node: dragged, nodes: [dragged], event: new MouseEvent('mousedown') })
+    flow().vm.$emit('nodeDrag', { node: dragged, nodes: [dragged], event: new MouseEvent('mousemove') })
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="doodle-flow-snap-guide-vertical"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="doodle-flow-snap-guide-horizontal"]').exists()).toBe(true)
+    expect((flow().props('nodes') as DoodleFlowNode[])[1]!.position).toEqual({ x: 268, y: 170 })
+
+    flow().vm.$emit('nodeDragStop', { node: dragged, nodes: [dragged], event: new MouseEvent('mouseup') })
+    await wrapper.vm.$nextTick()
+    expect((flow().props('nodes') as DoodleFlowNode[])[1]!.position).toEqual({ x: 260, y: 164 })
+    expect(wrapper.find('[data-testid="doodle-flow-snap-guide-vertical"]').exists()).toBe(false)
+
+    api.undo()
+    await wrapper.vm.$nextTick()
+    expect((flow().props('nodes') as DoodleFlowNode[]).map(node => node.position)).toEqual(initial.map(node => node.position))
+    api.redo()
+    await wrapper.vm.$nextTick()
+    expect((flow().props('nodes') as DoodleFlowNode[])[1]!.position).toEqual({ x: 260, y: 164 })
   })
 
   it('deletes the actual box selection instead of the previously clicked node', async () => {
@@ -160,7 +293,8 @@ describe('Doodle flowchart editor', () => {
     const { wrapper, flow } = setup()
     await wrapper.get('[data-testid="doodle-flow-add-decision"]').trigger('click')
     const originalX = flow().props('nodes')[0].position.x
-    await wrapper.get('[data-testid="doodle-flow-label"]').trigger('keydown', { key: 'ArrowRight' })
+    await wrapper.get(`[data-node-id="${(flow().props('nodes')[0] as DoodleFlowNode).id}"]`).trigger('dblclick')
+    await wrapper.get('[data-testid="doodle-flow-label-editor"]').trigger('keydown', { key: 'ArrowRight' })
     expect(flow().props('nodes')[0].position.x).toBe(originalX)
     await wrapper.trigger('keydown', { key: 'Delete', isComposing: true })
     expect(flow().props('nodes')).toHaveLength(1)
@@ -179,7 +313,8 @@ describe('Doodle flowchart editor', () => {
   it('does not commit a label while Enter is confirming an IME composition', async () => {
     const { wrapper, flow } = setup()
     await wrapper.get('[data-testid="doodle-flow-add-process"]').trigger('click')
-    const input = wrapper.get<HTMLInputElement>('[data-testid="doodle-flow-label"]')
+    await wrapper.get(`[data-node-id="${(flow().props('nodes')[0] as DoodleFlowNode).id}"]`).trigger('dblclick')
+    const input = wrapper.get<HTMLInputElement>('[data-testid="doodle-flow-label-editor"]')
     input.element.value = '中文输入'
     await input.trigger('input')
     await input.trigger('keydown', { key: 'Enter', isComposing: true })
@@ -210,6 +345,7 @@ describe('Doodle flowchart editor', () => {
     await wrapper.get('[data-testid="doodle-flow-add-start"]').trigger('click')
     await wrapper.get('[data-testid="doodle-flow-add-end"]').trigger('click')
     const [source, target] = flow().props('nodes') as DoodleFlowNode[]
+    api.setTool('connect')
     flow().vm.$emit('connect', { source: source!.id, target: target!.id })
     await wrapper.vm.$nextTick()
     await wrapper.get('.vue-flow__edge').trigger('keydown', { key: 'Enter' })

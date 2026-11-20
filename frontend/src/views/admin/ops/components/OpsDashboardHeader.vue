@@ -14,6 +14,7 @@ import { useAdminSettingsStore } from '@/stores'
 import { formatDateTimeLocalInput, formatNumber } from '@/utils/format'
 import { formatMemorySizeMB } from '../utils/opsFormatters'
 import { useChartThemeColors } from '@/utils/chartColors'
+import { usePrefersReducedMotion } from '@/composables/usePrefersReducedMotion'
 
 type RealtimeWindow = '1min' | '5min' | '30min' | '1h'
 
@@ -53,6 +54,7 @@ const emit = defineEmits<Emits>()
 
 const { t, locale } = useI18n()
 const chartTheme = useChartThemeColors()
+const prefersReducedMotion = usePrefersReducedMotion()
 const svgId = useId()
 const healthGradientId = `${svgId}-ops-health`
 const trafficGradientId = `${svgId}-ops-traffic`
@@ -1014,7 +1016,7 @@ function handleToolbarRefresh() {
         <div class="grid h-full grid-cols-1 gap-6 md:grid-cols-[200px_1fr] md:items-center">
           <!-- 1) Health Score -->
           <div
-            class="group relative flex cursor-pointer flex-col items-center justify-center rounded-xl py-2 transition-ui hover:bg-[var(--color-surface)] md:border-r md:border-[var(--color-border)] md:pr-6"
+            class="group relative flex cursor-pointer flex-col items-center justify-center rounded-xl py-2 transition-ui hover:bg-[var(--color-surface)] md:border-r md:border-[var(--color-border)]"
           >
             <!-- Diagnosis Popover (hover) -->
             <div
@@ -1233,7 +1235,15 @@ function handleToolbarRefresh() {
                     :stroke="`url(#${trafficGradientId})`"
                     stroke-width="2"
                     vector-effect="non-scaling-stroke"
-                  />
+                  >
+                    <animate
+                      v-if="!prefersReducedMotion"
+                      attributeName="d"
+                      dur="2s"
+                      repeatCount="indefinite"
+                      values="M0 16 Q 20 16, 40 16 T 80 16 T 120 10 T 160 22 T 200 16 T 240 16 T 280 16;M0 16 Q 20 16, 40 16 T 80 16 T 120 22 T 160 10 T 200 16 T 240 16 T 280 16;M0 16 Q 20 16, 40 16 T 80 16 T 120 10 T 160 22 T 200 16 T 240 16 T 280 16"
+                    />
+                  </path>
                 </svg>
               </div>
             </div>

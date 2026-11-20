@@ -32,21 +32,189 @@ export interface DoodleFlowchartLabels {
   zoomIn: string
   zoomOut: string
   fitView: string
+  arrange: string
   select: string
   pan: string
   connect: string
-  sourceNode: string
-  targetNode: string
   moveUp: string
   moveDown: string
   moveLeft: string
   moveRight: string
+  autoLayout?: string
 }
 interface FlowPoint { x: number; y: number }
 export interface DoodleFlowPalette { fill: string; text: string; border: string; line: string; fontFamily?: string }
 
 export function flowNodeSize(kind: DoodleFlowNodeKind): { width: number; height: number } {
   return { width: 160, height: kind === 'decision' ? 104 : 64 }
+}
+
+export function layoutFlowchart(
+  nodes: readonly DoodleFlowNode[],
+  edges: readonly DoodleFlowEdge[],
+): DoodleFlowNode[] {
+  if (!nodes.length) return []
+
+  const nodeById = new Map(nodes.map(node => [node.id, node]))
+  const outgoing = new Map(nodes.map(node => [node.id, new Set<string>()]))
+  const incoming = new Map(nodes.map(node => [node.id, new Set<string>()]))
+  for (const edge of edges) {
+    if (!nodeById.has(edge.source) || !nodeById.has(edge.target) || edge.source === edge.target) continue
+    outgoing.get(edge.source)!.add(edge.target)
+    incoming.get(edge.target)!.add(edge.source)
+  }
+
+  // Condense cycles before ranking so every downstream node still follows its parents.
+  const visited = new Set<string>()
+  const finishOrder: string[] = []
+  for (const node of nodes) {
+    if (visited.has(node.id)) continue
+    const stack: Array<{ id: string; expanded: boolean }> = [{ id: node.id, expanded: false }]
+    while (stack.length) {
+      const frame = stack.pop()!
+      if (frame.expanded) {
+        finishOrder.push(frame.id)
+        continue
+      }
+      if (visited.has(frame.id)) continue
+      visited.add(frame.id)
+      stack.push({ id: frame.id, expanded: true })
+      for (const target of outgoing.get(frame.id)!) {
+        if (!visited.has(target)) stack.push({ id: target, expanded: false })
+      }
+    }
+  }
+
+  const componentById = new Map<string, number>()
+  const components: string[][] = []
+  for (const id of finishOrder.reverse()) {
+    if (componentById.has(id)) continue
+    const componentId = components.length
+    const component: string[] = []
+    const stack = [id]
+    componentById.set(id, componentId)
+    while (stack.length) {
+      const current = stack.pop()!
+      component.push(current)
+      for (const parent of incoming.get(current)!) {
+        if (componentById.has(parent)) continue
+        componentById.set(parent, componentId)
+        stack.push(parent)
+      }
+    }
+    components.push(component)
+  }
+
+  const componentOutgoing = components.map(() => new Set<number>())
+  const componentIncomingCount = components.map(() => 0)
+  for (const source of nodes) {
+    const sourceComponent = componentById.get(source.id)!
+    for (const targetId of outgoing.get(source.id)!) {
+      const targetComponent = componentById.get(targetId)!
+      if (sourceComponent === targetComponent || componentOutgoing[sourceComponent]!.has(targetComponent)) continue
+      componentOutgoing[sourceComponent]!.add(targetComponent)
+      componentIncomingCount[targetComponent]!++
+    }
+  }
+
+  const componentRank = components.map(() => 0)
+  const ready = componentIncomingCount.flatMap((count, id) => count === 0 ? [id] : [])
+  for (let index = 0; index < ready.length; index++) {
+    const source = ready[index]!
+    for (const target of componentOutgoing[source]!) {
+      componentRank[target] = Math.max(componentRank[target]!, componentRank[source]! + 1)
+      componentIncomingCount[target]!--
+      if (componentIncomingCount[target] === 0) ready.push(target)
+    }
+  }
+
+  const indexById = new Map(nodes.map((node, index) => [node.id, index]))
+  const connected = nodes.filter(node => incoming.get(node.id)!.size > 0 || outgoing.get(node.id)!.size > 0)
+  const isolated = nodes.filter(node => incoming.get(node.id)!.size === 0 && outgoing.get(node.id)!.size === 0)
+  const rankById = new Map(connected.map(node => [node.id, componentRank[componentById.get(node.id)!]!]))
+  const maxRank = Math.max(-1, ...rankById.values())
+  const positions = new Map<string, { x: number; y: number }>()
+
+  for (let rank = 0; rank <= maxRank; rank++) {
+    const layer = connected.filter(node => rankById.get(node.id) === rank)
+    const branchPriority = (node: DoodleFlowNode) => {
+      const priorities: number[] = edges
+        .filter(edge => edge.target === node.id && rankById.get(edge.source) !== undefined && rankById.get(edge.source)! < rank)
+        .map(edge => edge.sourceHandle === 'left' ? -1 : edge.sourceHandle === 'right' ? 1 : 0)
+      return priorities.length ? priorities.reduce<number>((sum, value) => sum + value, 0) / priorities.length : 0
+    }
+    const parentCenter = (node: DoodleFlowNode) => {
+      const parents = [...incoming.get(node.id)!]
+        .map(parentId => positions.get(parentId))
+        .filter((position): position is { x: number; y: number } => !!position)
+      if (!parents.length) return Number.POSITIVE_INFINITY
+      return parents.reduce((sum, parent) => sum + parent.x + 80, 0) / parents.length
+    }
+    layer.sort((left, right) => parentCenter(left) - parentCenter(right)
+      || branchPriority(left) - branchPriority(right)
+      || indexById.get(left.id)! - indexById.get(right.id)!)
+    layer.forEach((node, column) => positions.set(node.id, { x: 40 + column * 224, y: 40 + rank * 176 }))
+  }
+
+  const isolatedRank = maxRank + 1
+  isolated.forEach((node, column) => positions.set(node.id, { x: 40 + column * 224, y: 40 + isolatedRank * 176 }))
+  return nodes.map(node => ({ ...node, position: positions.get(node.id) || { x: 40, y: 40 } }))
+}
+
+export function snapFlowchartNodes(
+  nodes: readonly DoodleFlowNode[],
+  movingIds: readonly string[],
+  zoom: number,
+  tolerance: number,
+): { dx: number; dy: number; verticalGuide?: number; horizontalGuide?: number } {
+  const moving = new Set(movingIds)
+  const movingNodes = nodes.filter(node => moving.has(node.id))
+  const stationaryNodes = nodes.filter(node => !moving.has(node.id))
+  if (!movingNodes.length || !stationaryNodes.length) return { dx: 0, dy: 0 }
+
+  const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+  const limit = Math.max(0, tolerance) / safeZoom
+  const closest = (axis: 'x' | 'y') => {
+    let best: { delta: number; guide: number } | undefined
+    for (const movingNode of movingNodes) {
+      const movingSize = flowNodeSize(movingNode.data.kind)
+      const movingStart = movingNode.position[axis]
+      const movingLength = axis === 'x' ? movingSize.width : movingSize.height
+      const movingFeatures = [
+        { value: movingStart, center: false },
+        { value: movingStart + movingLength / 2, center: true },
+        { value: movingStart + movingLength, center: false },
+      ]
+      for (const fixedNode of stationaryNodes) {
+        const fixedSize = flowNodeSize(fixedNode.data.kind)
+        const fixedStart = fixedNode.position[axis]
+        const fixedLength = axis === 'x' ? fixedSize.width : fixedSize.height
+        const fixedFeatures = [
+          { value: fixedStart, center: false },
+          { value: fixedStart + fixedLength / 2, center: true },
+          { value: fixedStart + fixedLength, center: false },
+        ]
+        for (let movingIndex = 0; movingIndex < movingFeatures.length; movingIndex++) {
+          for (let fixedIndex = 0; fixedIndex < fixedFeatures.length; fixedIndex++) {
+            if (movingFeatures[movingIndex]!.center !== fixedFeatures[fixedIndex]!.center) continue
+            const delta = fixedFeatures[fixedIndex]!.value - movingFeatures[movingIndex]!.value
+            if (Math.abs(delta) > limit || (best && Math.abs(delta) >= Math.abs(best.delta))) continue
+            best = { delta, guide: fixedFeatures[fixedIndex]!.value }
+          }
+        }
+      }
+    }
+    return best
+  }
+
+  const vertical = closest('x')
+  const horizontal = closest('y')
+  return {
+    dx: vertical?.delta || 0,
+    dy: horizontal?.delta || 0,
+    ...(vertical ? { verticalGuide: vertical.guide } : {}),
+    ...(horizontal ? { horizontalGuide: horizontal.guide } : {}),
+  }
 }
 
 /** Keep the local flow document independent of Vue Flow's measured DOM/store fields. */
