@@ -26,7 +26,9 @@ describe('HomeModelSpectrum', () => {
     expect(wrapper.get('[data-family=openai]').text()).toContain('OpenAI')
     expect(wrapper.get('[data-family=deepseek] [data-home-provider-logo]').attributes('data-brand')).toBe('deepseek')
     expect(wrapper.get('[data-family=openai] [data-home-provider-logo]').attributes('data-brand')).toBe('openai')
-    expect(wrapper.get('[data-family=mistral] .home-provider-logo-fallback').text()).toBe('M')
+    expect(wrapper.get('[data-family=mistral] [data-home-provider-logo]').attributes('data-brand')).toBe('mistral')
+    expect(wrapper.findAll('[data-family] img')).toHaveLength(20)
+    expect(wrapper.findAll('.home-provider-logo-fallback')).toHaveLength(0)
     expect(wrapper.findAll('[data-home-provider-logo] img').every((image) =>
       image.attributes('src').startsWith('/images/home/providers/')
     )).toBe(true)
@@ -44,6 +46,8 @@ describe('HomeModelSpectrum', () => {
     expect(wrapper.get('[data-family=sora]').exists()).toBe(true)
     expect(wrapper.get('[data-family=sora] [data-home-provider-logo]').attributes('data-brand')).toBe('openai')
     expect(wrapper.get('[data-family=veo] [data-home-provider-logo]').attributes('data-brand')).toBe('gemini')
+    expect(wrapper.findAll('[data-family] img')).toHaveLength(8)
+    expect(wrapper.findAll('.home-provider-logo-fallback')).toHaveLength(0)
     await tabs[1].trigger('keydown', { key: 'Home' })
     expect(tabs[0].attributes('aria-selected')).toBe('true')
     expect(wrapper.get('[data-family=deepseek]').exists()).toBe(true)
@@ -51,9 +55,12 @@ describe('HomeModelSpectrum', () => {
 
   it('changes the selected model illustration manually and keeps English copy localized', async () => {
     const wrapper = mountSpectrum({ locale: 'en' })
-    await wrapper.get('[data-family=claude]').trigger('click')
-    expect(wrapper.get('[data-family=claude]').attributes('aria-pressed')).toBe('true')
-    expect(wrapper.get('[data-testid=model-spectrum-demo]').text()).toContain('Claude')
+    await wrapper.get('[data-family=mistral]').trigger('click')
+    expect(wrapper.get('[data-family=mistral]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid=model-spectrum-demo]').text()).toContain('Mistral')
+    expect(wrapper.get('[data-testid=model-spectrum-demo] img').attributes('src')).toBe(
+      wrapper.get('[data-family=mistral] img').attributes('src')
+    )
     expect(wrapper.text()).not.toMatch(/[\u4e00-\u9fff]/)
   })
 
