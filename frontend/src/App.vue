@@ -9,6 +9,7 @@ import { useAppStore, useAuthStore, useSubscriptionStore, useAnnouncementStore, 
 import { getSetupStatus } from '@/api/setup'
 import { updateFavicon } from '@/utils/branding'
 import { disposeOnboardingTour, removeOnboardingArtifacts } from '@/utils/onboardingCleanup'
+import { hasOpenHomeResponsibilityDialog } from '@/utils/homeRouteGuard'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { useConsoleThemeScope } from '@/composables/useConsoleThemeScope'
@@ -47,10 +48,11 @@ function disposePublicOnboardingOverlay() {
 function cleanupHomeOverlayState() {
   if (!isHomeRoute()) return
 
-  // The public home has no modal state. Clear the body lock left behind by a
-  // tour or dialog before it can affect the next render.
-  document.body.classList.remove('modal-open')
-  document.body.style.removeProperty('overflow')
+  // Keep the body lock owned by the homepage's responsibility dialog.
+  if (!hasOpenHomeResponsibilityDialog()) {
+    document.body.classList.remove('modal-open')
+    document.body.style.removeProperty('overflow')
+  }
   removeOnboardingArtifacts()
 }
 

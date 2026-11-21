@@ -1,10 +1,10 @@
 <template>
-  <Teleport to="body">
+  <Teleport :to="teleportTarget">
     <AnimatePresence>
       <motion.div
         v-if="show"
         :key="dialogId"
-        class="modal-overlay viewport-scrim"
+        :class="['modal-overlay', 'viewport-scrim', overlayClass]"
         :style="zIndexStyle"
         :aria-labelledby="dialogId"
         role="dialog"
@@ -27,17 +27,19 @@
         >
           <!-- Header -->
           <div class="modal-header">
-            <h3 :id="dialogId" class="modal-title">
-              {{ title }}
-            </h3>
-            <button
-              v-if="showCloseButton"
-              @click="emit('close')"
-              class="base-dialog-close -mr-2 rounded-xl p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:ring-offset-2 dark:text-dark-500 dark:hover:bg-dark-700 dark:hover:text-dark-300 dark:focus-visible:ring-offset-dark-900"
-              :aria-label="closeLabel"
-            >
-              <Icon name="x" size="md" />
-            </button>
+            <slot name="header" :title-id="dialogId">
+              <h3 :id="dialogId" class="modal-title">
+                {{ title }}
+              </h3>
+              <button
+                v-if="showCloseButton"
+                @click="emit('close')"
+                class="base-dialog-close -mr-2 rounded-xl p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:ring-offset-2 dark:text-dark-500 dark:hover:bg-dark-700 dark:hover:text-dark-300 dark:focus-visible:ring-offset-dark-900"
+                :aria-label="closeLabel"
+              >
+                <Icon name="x" size="md" />
+              </button>
+            </slot>
           </div>
 
           <!-- Body -->
@@ -101,6 +103,8 @@ interface Props {
   closeOnClickOutside?: boolean
   showCloseButton?: boolean
   zIndex?: number
+  teleportTarget?: string | HTMLElement
+  overlayClass?: string
 }
 
 interface Emits {
@@ -112,7 +116,9 @@ const props = withDefaults(defineProps<Props>(), {
   closeOnEscape: true,
   closeOnClickOutside: false,
   showCloseButton: true,
-  zIndex: 50
+  zIndex: 50,
+  teleportTarget: 'body',
+  overlayClass: ''
 })
 
 const emit = defineEmits<Emits>()

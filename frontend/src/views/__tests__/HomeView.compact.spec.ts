@@ -262,6 +262,24 @@ describe('HomeView compact mode', () => {
     ).toBe('top-end')
   })
 
+  it('shows service boundaries and opens the fixed responsibility details in a modal', async () => {
+    localeState.value = 'zh'
+    const wrapper = mountHome()
+    const section = wrapper.get('[data-testid="home-service-responsibility"]')
+
+    expect(section.findAll('[data-responsibility-item]')).toHaveLength(4)
+    expect(section.text()).toContain('不向中国大陆及平台列明的受限地区提供服务')
+
+    await section.get('[data-testid="home-responsibility-details"]').trigger('click')
+
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
+      '服务提供方政策与可用性'
+    )
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
+      '本说明仅作概述。平台服务及相关模型的使用还须遵守适用法律'
+    )
+  })
+
   it('retains the complete Chinese introduction, service directory and product descriptions', () => {
     localeState.value = 'zh'
     const wrapper = mountHome({ canvas_enabled: true })

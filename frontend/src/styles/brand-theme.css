@@ -2,6 +2,7 @@
    Only opt-in official surfaces receive these tokens; authored pages do not. */
 .prism-home.prism-surface,
 .gateway-public.prism-surface,
+.prism-surface.service-responsibility-dialog-theme,
 .arcade-page[data-theme],
 html.mr-console-theme {
   --prism-bg: #fafbf9;
@@ -26,6 +27,7 @@ html.mr-console-theme {
 
 .dark .prism-home.prism-surface,
 .dark .gateway-public.prism-surface,
+.dark .prism-surface.service-responsibility-dialog-theme,
 .arcade-page[data-theme='dark'],
 html.dark.mr-console-theme {
   --prism-bg: #0d1210;

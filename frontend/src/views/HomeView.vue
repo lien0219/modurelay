@@ -402,6 +402,7 @@
           </div>
         </div>
       </section>
+      <HomeServiceResponsibility :locale="homeLocale" />
     </main>
     <footer class="prism-footer prism-container">
       <div class="prism-footer-brand">
@@ -439,6 +440,7 @@ import HomeProviderRail from '@/components/home/HomeProviderRail.vue'
 import HomeCanvasShowcase from '@/components/home/HomeCanvasShowcase.vue'
 import HomeServiceShowcase from '@/components/home/HomeServiceShowcase.vue'
 import HomeIntegrationDemo from '@/components/home/HomeIntegrationDemo.vue'
+import HomeServiceResponsibility from '@/components/home/HomeServiceResponsibility.vue'
 import { useThemeMode } from '@/composables/useThemeMode'
 import { useHomeNavigation } from '@/composables/useHomeNavigation'
 import { useHomeSectionMotion } from '@/composables/useHomeSectionMotion'
@@ -663,6 +665,7 @@ const authStore = useAuthStore()
 const appStore = useAppStore()
 const isDark = useThemeMode()
 const copy = computed(() => (locale.value === 'zh' ? zhCopy : enCopy))
+const homeLocale = computed<'zh' | 'en'>(() => locale.value === 'zh' ? 'zh' : 'en')
 const heroHeadline = computed(() => {
   const text = copy.value.hero.tagline
   const position = locale.value === 'zh' ? text.indexOf('，') : text.indexOf(' on ')
