@@ -1038,7 +1038,10 @@ var ProviderSet = wire.NewSet(
 	NewSMSService,
 	NewEmailVerificationService,
 	NewVerificationRecordService,
+	NewSupportTicketService,
 	ProvideEmailVerificationWorker,
+	NewUsageBillingLaneCombiner,
+	ProvideUsageBillingRepository,
 )
 
 // ProvideEmailVerificationWorker starts the server-side email polling,
@@ -1048,6 +1051,11 @@ func ProvideEmailVerificationWorker(service *EmailVerificationService, sms *SMSS
 	worker := NewEmailVerificationWorker(service, sms, db, lockCache)
 	worker.Start()
 	return worker
+}
+
+// ProvideUsageBillingRepository 以按用户合并结算的通道作为各服务使用的计费仓储。
+func ProvideUsageBillingRepository(lanes *UsageBillingLaneCombiner) UsageBillingRepository {
+	return lanes
 }
 
 // ProvideUserPlatformQuotaUsageFlusher 创建并启动 UserPlatformQuotaUsageFlusher。

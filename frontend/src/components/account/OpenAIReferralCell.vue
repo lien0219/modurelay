@@ -3,7 +3,7 @@
     <button
       type="button"
       data-testid="referral-count"
-      class="rounded px-1.5 py-0.5 text-[10px] font-medium text-violet-600 hover:bg-violet-50 disabled:opacity-50 dark:text-violet-400 dark:hover:bg-violet-900/30"
+      class="rounded px-1.5 py-0.5 text-[10px] font-medium text-secondary-600 hover:bg-secondary-50 disabled:opacity-50 dark:text-secondary-400 dark:hover:bg-secondary-900/30"
       :disabled="loading || sending"
       :title="countTitle"
       @click="refresh()"
@@ -13,7 +13,7 @@
     <button
       type="button"
       data-testid="referral-open"
-      class="rounded px-1.5 py-0.5 text-[10px] font-medium text-blue-600 hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-900/30"
+      class="rounded px-1.5 py-0.5 text-[10px] font-medium text-primary-600 hover:bg-primary-50 disabled:opacity-50 dark:text-primary-400 dark:hover:bg-primary-900/30"
       :disabled="sending || isShadow"
       :title="isShadow ? t('admin.accounts.openaiReferral.shadowHint') : undefined"
       @click="openDialog"
@@ -34,9 +34,9 @@
         <p class="text-sm text-gray-600 dark:text-gray-300">
           {{ t('admin.accounts.openaiReferral.fromAccount') }} <strong>{{ account.name }}</strong>
         </p>
-        <div class="flex items-center justify-between rounded-lg bg-violet-50 p-3 text-sm dark:bg-violet-900/20">
+        <div class="flex items-center justify-between rounded-lg bg-secondary-50 p-3 text-sm dark:bg-secondary-900/20">
           <div>
-            <p class="font-medium text-violet-800 dark:text-violet-300">{{ programLabel }}</p>
+            <p class="font-medium text-secondary-800 dark:text-secondary-300">{{ programLabel }}</p>
             <p class="mt-1 text-gray-600 dark:text-gray-300">{{ t('admin.accounts.openaiReferral.available') }} {{ countDisplay }}</p>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" :disabled="loading || sending" @click="refresh()">
@@ -97,7 +97,7 @@ import { refreshOpenAIReferrals, sendOpenAIReferralInvite } from '@/api/admin/ac
 import BaseDialog from '@/components/common/BaseDialog.vue'
 
 const props = defineProps<{ account: Account }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const eligibility = ref<OpenAIReferralEligibility | null>(props.account.extra?.codex_referral_snapshot ?? null)
 const show = ref(false)
 const loading = ref(false)
@@ -119,7 +119,7 @@ const count = computed(() => {
 const countDisplay = computed(() => count.value ?? '—')
 const countTitle = computed(() => {
   const time = eligibility.value?.fetched_at
-  return time ? t('admin.accounts.openaiReferral.checkedAt', { time: new Date(time * 1000).toLocaleString() }) : t('admin.accounts.openaiReferral.queryHint')
+  return time ? t('admin.accounts.openaiReferral.checkedAt', { time: new Date(time * 1000).toLocaleString(locale.value) }) : t('admin.accounts.openaiReferral.queryHint')
 })
 const programLabel = computed(() => t(eligibility.value?.program_id === 'codex_referral_workspace'
   ? 'admin.accounts.openaiReferral.workspace' : 'admin.accounts.openaiReferral.personal'))

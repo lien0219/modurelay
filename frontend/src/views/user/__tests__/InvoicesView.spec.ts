@@ -1,3 +1,5 @@
+import Select from '@/components/common/Select.vue'
+import { updateSelect } from '@/test-utils/select'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import InvoicesView from '../InvoicesView.vue'
@@ -119,10 +121,10 @@ describe('user invoice workflow', () => {
   it('requires enterprise tax and bank details for special VAT invoices', async () => {
     const wrapper = await setup()
     await fillForm(wrapper)
-    await wrapper.get('#invoice-title-type').setValue('personal')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-title-type')!, 'personal')
     expect(wrapper.find('#invoice-tax').exists()).toBe(false)
-    await wrapper.get('#invoice-type').setValue('vat_special')
-    expect((wrapper.get('#invoice-title-type').element as HTMLSelectElement).value).toBe('enterprise')
+    await updateSelect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-type')!, 'vat_special')
+    expect(wrapper.findAllComponents(Select).find(select => select.props('id') === 'invoice-title-type')!.props('modelValue')).toBe('enterprise')
     expect(wrapper.get('#invoice-title-type').attributes('disabled')).toBeDefined()
     for (const selector of ['#invoice-tax', '#invoice-address', '#invoice-phone', '#invoice-bank_name', '#invoice-bank_account']) {
       expect(wrapper.get(selector).attributes('required')).toBeDefined()

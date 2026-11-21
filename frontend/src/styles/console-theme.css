@@ -1,0 +1,422 @@
+/* Official authenticated work surfaces. Keeping the opt-in on html makes
+   body-mounted dialogs, selects, notifications and charts share one theme.
+   No transform/filter/contain is applied to their positioning ancestors. */
+html.mr-console-theme {
+  --color-bg-deep: var(--prism-bg);
+  --color-bg: var(--prism-bg);
+  --color-bg-subtle: var(--prism-soft);
+  --color-surface: var(--prism-panel);
+  --color-surface-soft: var(--prism-soft);
+  --color-surface-raised: var(--prism-panel);
+  --color-surface-overlay: var(--prism-panel);
+  --color-primary: var(--prism-primary);
+  --color-primary-hover: var(--prism-link);
+  --color-primary-active: var(--prism-link);
+  --color-primary-soft: #e9f4eb;
+  --color-primary-border: #b7d5c1;
+  --color-primary-ring: rgba(39, 139, 85, 0.2);
+  --color-action: var(--prism-action);
+  --color-action-hover: var(--prism-primary-hover);
+  --color-action-active: #13261b;
+  --color-on-action: var(--prism-on-primary);
+  --color-accent: #287e8e;
+  --color-accent-soft: #e8f3f0;
+  --color-text-primary: var(--prism-text);
+  --color-text-secondary: var(--prism-body);
+  --color-text-muted: var(--prism-muted);
+  --color-text-disabled: #869489;
+  --color-border: var(--prism-border);
+  --color-border-subtle: #e9eee7;
+  --color-border-strong: #bacdbf;
+  --color-success: #247c4d;
+  --color-warning: #966019;
+  --color-danger: #bc3345;
+  --color-danger-emphasis: #b42318;
+  --color-on-danger-emphasis: #ffffff;
+  --color-info: #287e8e;
+  --color-success-soft: #edf7ef;
+  --color-success-border: #b8dac4;
+  --color-warning-soft: #fbf3e5;
+  --color-warning-border: #ddc7a5;
+  --color-danger-soft: #fdf0f1;
+  --color-danger-border: #e5bcc3;
+  --color-info-soft: #ecf5f5;
+  --color-info-border: #bed8d9;
+  /* User-selected catalog colors are data values, separate from brand actions. */
+  --color-swatch-indigo: #6366f1;
+  --color-swatch-emerald: #059669;
+  --color-swatch-amber: #d97706;
+  --color-swatch-rose: #e11d48;
+  --color-swatch-slate: #64748b;
+  --chart-text: var(--prism-body);
+  --chart-grid: var(--prism-border);
+  --chart-series-1: #278b55;
+  --chart-series-2: #378b89;
+  --chart-series-3: #5e7440;
+  --chart-series-4: #a36c18;
+  --chart-series-5: #386e91;
+  --chart-series-6: #82655a;
+  --chart-series-7: #9e584b;
+  --chart-series-8: #536f64;
+  --chart-series-9: #975f78;
+  --chart-series-10: #637168;
+  --shadow-xs: 0 1px 2px rgba(31, 58, 41, 0.04);
+  --shadow-sm: 0 2px 6px -2px rgba(31, 58, 41, 0.1);
+  --shadow-md: 0 12px 30px -12px rgba(31, 58, 41, 0.15);
+  --shadow-lg: 0 22px 52px -18px rgba(31, 58, 41, 0.18);
+  --shadow-overlay: 0 24px 64px -18px rgba(31, 58, 41, 0.24);
+  --glass-bg: var(--prism-glass);
+  --glass-bg-strong: rgba(250, 251, 249, 0.94);
+  --glass-border: var(--prism-border);
+  --glass-highlight: var(--prism-highlight);
+  --glass-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-md);
+  --glass-blur: 14px;
+  --glass-blur-strong: 18px;
+  --glass-saturate: 115%;
+  --glass-fallback: var(--prism-panel);
+  --glass-fallback-strong: var(--prism-panel);
+  --control-bg: rgba(255, 255, 255, 0.88);
+  --control-highlight: rgba(255, 255, 255, 0.92);
+  --control-inset: rgba(31, 58, 41, 0.035);
+  --motion-fast: 140ms;
+  --motion-base: 200ms;
+  --motion-slow: 280ms;
+  background-color: var(--color-bg);
+  accent-color: var(--color-primary);
+
+  /* Variable-backed Tailwind compatibility; authored surfaces retain the
+     literal fallback scales in tailwind.config.js when this scope is absent. */
+  --ui-primary-50: 242 249 243;
+  --ui-primary-100: 225 241 228;
+  --ui-primary-200: 188 226 199;
+  --ui-primary-300: 138 229 176;
+  --ui-primary-400: 101 220 152;
+  /* Some legacy buttons pair this utility with white text; keep that pair
+     above 4.5:1 while the exact homepage emphasis remains --color-primary. */
+  --ui-primary-500: 37 131 79;
+  --ui-primary-600: 36 124 77;
+  --ui-primary-700: 27 96 59;
+  --ui-primary-800: 33 70 47;
+  --ui-primary-900: 27 48 37;
+  --ui-primary-950: 16 33 23;
+  --ui-secondary-50: 240 249 246;
+  --ui-secondary-100: 220 241 234;
+  --ui-secondary-200: 184 225 213;
+  --ui-secondary-300: 145 215 196;
+  --ui-secondary-400: 120 199 188;
+  --ui-secondary-500: 55 139 137;
+  --ui-secondary-600: 40 126 142;
+  --ui-secondary-700: 37 98 110;
+  --ui-secondary-800: 37 74 81;
+  --ui-secondary-900: 28 53 57;
+  --ui-secondary-950: 17 34 37;
+  --ui-gray-50: 250 251 249;
+  --ui-gray-100: 239 243 238;
+  --ui-gray-200: 223 230 222;
+  --ui-gray-300: 186 205 191;
+  --ui-gray-400: 141 157 147;
+  --ui-gray-500: 106 119 111;
+  --ui-gray-600: 82 97 89;
+  --ui-gray-700: 53 76 62;
+  --ui-gray-800: 38 55 45;
+  --ui-gray-900: 24 36 30;
+  --ui-gray-950: 13 18 16;
+  --ui-dark-50: 250 251 249;
+  --ui-dark-100: 234 240 235;
+  --ui-dark-200: 207 220 211;
+  --ui-dark-300: 174 187 178;
+  --ui-dark-400: 141 157 147;
+  --ui-dark-500: 105 126 114;
+  --ui-dark-600: 65 86 72;
+  --ui-dark-700: 42 55 46;
+  --ui-dark-800: 27 38 32;
+  --ui-dark-900: 21 29 24;
+  --ui-dark-950: 13 18 16;
+}
+
+html.dark.mr-console-theme {
+  --color-swatch-indigo: #a5b4fc;
+  --color-swatch-emerald: #6ee7b7;
+  --color-swatch-amber: #fcd34d;
+  --color-swatch-rose: #fda4af;
+  --color-swatch-slate: #cbd5e1;
+  --color-success-soft: #183322;
+  --color-success-border: #315940;
+  --color-warning-soft: #342c1e;
+  --color-warning-border: #66522f;
+  --color-danger-soft: #352126;
+  --color-danger-border: #67404a;
+  --color-info-soft: #1a3031;
+  --color-info-border: #355556;
+  --color-primary-soft: #1c3526;
+  --color-primary-border: #365d43;
+  --color-primary-ring: rgba(101, 220, 152, 0.18);
+  --color-action-active: #bbd9c5;
+  --color-accent: #78c7bc;
+  --color-accent-soft: #19352f;
+  --color-text-disabled: #728178;
+  --color-border-subtle: #223027;
+  --color-border-strong: #415648;
+  --color-success: #82dfa8;
+  --color-warning: #e2b86b;
+  --color-danger: #ee8792;
+  --color-danger-emphasis: #c62828;
+  --color-on-danger-emphasis: #ffffff;
+  --color-info: #78c7bc;
+  --chart-series-1: #65dc98;
+  --chart-series-2: #78c7bc;
+  --chart-series-3: #b4cd86;
+  --chart-series-4: #e2b86b;
+  --chart-series-5: #8db8d5;
+  --chart-series-6: #c4ab9b;
+  --chart-series-7: #e4a28e;
+  --chart-series-8: #a5c6b6;
+  --chart-series-9: #cf9bb6;
+  --chart-series-10: #8d9d93;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.18);
+  --shadow-sm: 0 2px 6px -2px rgba(0, 0, 0, 0.26);
+  --shadow-md: 0 12px 30px -12px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 22px 52px -18px rgba(0, 0, 0, 0.5);
+  --shadow-overlay: 0 24px 64px -18px rgba(0, 0, 0, 0.65);
+  --glass-bg-strong: rgba(24, 35, 28, 0.94);
+  --control-bg: rgba(24, 35, 28, 0.9);
+  --control-highlight: rgba(223, 255, 235, 0.09);
+  --control-inset: rgba(0, 0, 0, 0.14);
+}
+
+html.mr-console-theme {
+  --mr-canvas: var(--color-bg);
+  --mr-surface: var(--color-surface);
+  --mr-surface-raised: var(--color-surface-raised);
+  --mr-surface-subtle: var(--color-surface-soft);
+  --mr-border: var(--color-border);
+  --mr-border-strong: var(--color-border-strong);
+  --mr-text: var(--color-text-primary);
+  --mr-text-muted: var(--color-text-secondary);
+  --mr-text-subtle: var(--color-text-muted);
+  --mr-primary: var(--color-primary);
+  --mr-primary-strong: var(--color-primary-hover);
+  --mr-secondary: var(--color-accent);
+  --mr-success: var(--color-success);
+  --mr-warning: var(--color-warning);
+  --mr-danger: var(--color-danger);
+}
+
+html.mr-console-theme ::selection {
+  color: var(--color-text-primary);
+  background: var(--color-primary-border);
+}
+
+/* A static specular wash gives controls a curved material without a live
+   filter or per-control animation loop. Text remains outside the effect. */
+.mr-console-theme .btn {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  min-height: 36px;
+  background-image: linear-gradient(165deg, var(--control-highlight), transparent 52%);
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 1px 0 var(--control-highlight), var(--shadow-xs);
+  transition: color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard);
+}
+
+.mr-console-theme .btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+  --tw-ring-color: transparent;
+  --tw-ring-offset-width: 0px;
+}
+
+.mr-console-theme .btn-primary {
+  color: var(--color-on-action);
+  background-color: var(--color-action);
+  border-color: var(--color-action);
+  box-shadow: inset 0 1px 0 var(--control-highlight), var(--shadow-sm);
+}
+
+.mr-console-theme .btn-primary:not(:disabled):not(.btn-loading):hover {
+  background-color: var(--color-action-hover);
+  border-color: var(--color-action-hover);
+}
+
+.mr-console-theme .btn-primary:not(:disabled):not(.btn-loading):active {
+  background-color: var(--color-action-active);
+}
+
+.mr-console-theme .btn-primary.btn-loading::after {
+  color: var(--color-on-action);
+  border-color: currentColor;
+  border-right-color: transparent;
+}
+
+.mr-console-theme .btn-secondary {
+  color: var(--color-text-primary);
+  background-color: var(--control-bg);
+  border-color: var(--color-border);
+}
+
+.mr-console-theme .btn-secondary:not(:disabled):hover {
+  background-color: var(--color-surface-soft);
+  border-color: var(--color-border-strong);
+  box-shadow: inset 0 1px 0 var(--control-highlight), var(--shadow-sm);
+}
+
+.mr-console-theme .btn-ghost {
+  background-image: none;
+  box-shadow: none;
+}
+
+.mr-console-theme .btn-ghost:not(:disabled):hover {
+  color: var(--color-primary-hover);
+  background-color: var(--color-primary-soft);
+}
+
+.mr-console-theme :is(.input, .form-input) {
+  color: var(--color-text-primary);
+  background-color: var(--control-bg);
+  border-color: var(--color-border);
+  box-shadow: inset 0 1px 0 var(--control-highlight), inset 0 1px 3px var(--control-inset);
+  caret-color: var(--color-primary);
+}
+
+.mr-console-theme :is(.input, .form-input):not(:disabled):not(.input-error):hover {
+  border-color: var(--color-border-strong);
+}
+
+.mr-console-theme :is(.input, .form-input):focus-visible {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-ring), inset 0 1px 0 var(--control-highlight);
+}
+
+.mr-console-theme :is(.input, .form-input):disabled {
+  color: var(--color-text-disabled);
+  background-color: var(--color-bg-subtle);
+}
+
+.mr-console-theme :is(.input, .form-input).input-error {
+  border-color: var(--color-danger);
+}
+
+.mr-console-theme :is(.input, .form-input).input-error:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-danger);
+}
+
+.mr-console-theme input:autofill {
+  color: var(--color-text-primary);
+  background-color: var(--color-surface-soft);
+}
+
+.mr-console-theme input:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-text-primary);
+  caret-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1000px var(--color-surface-soft);
+}
+
+/* Compatibility variants are shared by existing HTML controls and overlays. */
+.mr-console-theme :is(.dropdown, .glass-popover, .glass-panel) {
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-overlay);
+}
+
+.mr-console-theme .scrollable-popover {
+  background-color: var(--color-surface-overlay);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.mr-console-theme :is(.card, .table-container) {
+  border-color: var(--color-border);
+}
+
+/* Long model/workspace titles must not move a dialog's close action outside
+   its panel. Keep wrapping local to official dialogs and their action rows. */
+html.mr-console-theme .modal-content {
+  min-width: 0;
+  max-height: min(95vh, calc(100vh - 16px));
+  max-height: min(95dvh, calc(100dvh - 16px));
+}
+
+html.mr-console-theme .modal-header {
+  min-width: 0;
+  gap: 12px;
+}
+
+html.mr-console-theme .modal-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+html.mr-console-theme .modal-header > button {
+  flex-shrink: 0;
+}
+
+html.mr-console-theme .modal-footer {
+  flex-wrap: wrap;
+}
+
+html.mr-console-theme .modal-footer > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  html.mr-console-theme .modal-content {
+    max-height: min(90vh, calc(100vh - 32px));
+    max-height: min(90dvh, calc(100dvh - 32px));
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .mr-console-theme .btn {
+    min-height: 44px;
+  }
+  .mr-console-theme .btn:not(:disabled):not(.btn-loading):hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mr-console-theme {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-slow: 0ms;
+    scroll-behavior: auto;
+  }
+  .mr-console-theme .btn:not(:disabled):not(.btn-loading):is(:hover, :active) {
+    transform: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mr-console-theme :is(.glass, .glass-panel, .glass-popover, .glass-card-accent, .card-glass) {
+    background-color: var(--glass-fallback-strong);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html.mr-console-theme {
+    --glass-bg: var(--color-surface);
+    --glass-bg-strong: var(--color-surface);
+    --control-bg: var(--color-surface);
+    --glass-blur: 0px;
+    --glass-blur-strong: 0px;
+  }
+}
+
+@media (forced-colors: active) {
+  .mr-console-theme :is(.btn, .input, .form-input, .glass, .glass-panel, .glass-popover) {
+    background-image: none;
+    border-color: ButtonText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .mr-console-theme .btn:focus-visible {
+    outline-color: Highlight;
+  }
+}

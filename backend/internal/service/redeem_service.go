@@ -11,7 +11,6 @@ import (
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
-	"github.com/Wei-Shaw/sub2api/internal/payment"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
@@ -502,6 +501,20 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 	switch redeemCode.Type {
 	case RedeemTypeBalance:
 		amount := redeemCode.Value
+		// Match winning draws' lock order: activities, draw accounts, then users.
+		// Qualification and balance still commit together; a failed balance write
+		// rolls back both the code use and the provisional qualification.
+		if amount > 0 && s.activityQualifier != nil && ctx.Value(ctxKeySkipRedeemActivityQualification{}) == nil {
+			if _, err := s.activityQualifier.GrantBalanceRedeemQualificationTx(txCtx, tx.Client(), BalanceRedeemQualificationInput{
+				RedeemCodeID:   redeemCode.ID,
+				UserID:         userID,
+				RechargeAmount: strconv.FormatFloat(amount, 'f', -1, 64),
+				Currency:       ActivityCurrency,
+				RedeemedAt:     time.Now().UTC(),
+			}); err != nil {
+				return nil, fmt.Errorf("grant lottery qualification: %w", err)
+			}
+		}
 		if amount < 0 {
 			if s.redeemUserRepo == nil {
 				return nil, errors.New("user repository does not support atomic redeem balance adjustments")
@@ -511,17 +524,6 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 			}
 		} else if err := s.userRepo.UpdateBalance(txCtx, userID, amount); err != nil {
 			return nil, fmt.Errorf("update user balance: %w", err)
-		}
-		if amount > 0 && s.activityQualifier != nil && ctx.Value(ctxKeySkipRedeemActivityQualification{}) == nil {
-			if _, err := s.activityQualifier.GrantBalanceRedeemQualificationTx(txCtx, tx.Client(), BalanceRedeemQualificationInput{
-				RedeemCodeID:   redeemCode.ID,
-				UserID:         userID,
-				RechargeAmount: strconv.FormatFloat(amount, 'f', -1, 64),
-				Currency:       payment.DefaultPaymentCurrency,
-				RedeemedAt:     time.Now().UTC(),
-			}); err != nil {
-				return nil, fmt.Errorf("grant lottery qualification: %w", err)
-			}
 		}
 
 	case RedeemTypeConcurrency:

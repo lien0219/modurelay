@@ -1,0 +1,78 @@
+/* The accepted official homepage palette is the single brand source.
+   Only opt-in official surfaces receive these tokens; authored pages do not. */
+.prism-home.prism-surface,
+.gateway-public.prism-surface,
+.prism-surface.service-responsibility-dialog-theme,
+.arcade-page[data-theme],
+html.mr-console-theme {
+  --prism-bg: #fafbf9;
+  --prism-panel: #ffffff;
+  --prism-soft: #eff3ee;
+  --prism-primary: #278b55;
+  --prism-action: #1b3025;
+  --prism-link: #247c4d;
+  --prism-primary-hover: #2b4938;
+  --prism-on-primary: #ffffff;
+  --prism-mint: #38b873;
+  --prism-mint-ink: #247c4d;
+  --prism-text: #18241e;
+  --prism-body: #526159;
+  --prism-muted: #6a776f;
+  --prism-border: #dfe6de;
+  --prism-glass: rgba(250, 251, 249, 0.84);
+  --prism-glass-edge: rgba(255, 255, 255, 0.9);
+  --prism-highlight: rgba(255, 255, 255, 0.94);
+  --prism-shadow-color: rgba(31, 58, 41, 0.16);
+}
+
+.dark .prism-home.prism-surface,
+.dark .gateway-public.prism-surface,
+.dark .prism-surface.service-responsibility-dialog-theme,
+.arcade-page[data-theme='dark'],
+html.dark.mr-console-theme {
+  --prism-bg: #0d1210;
+  --prism-panel: #151d18;
+  --prism-soft: #1b2620;
+  --prism-primary: #65dc98;
+  --prism-action: #edf4ee;
+  --prism-link: #82dfa8;
+  --prism-primary-hover: #cde8d6;
+  --prism-on-primary: #14231a;
+  --prism-mint: #65dc98;
+  --prism-mint-ink: #82dfa8;
+  --prism-text: #eaf0eb;
+  --prism-body: #aebbb2;
+  --prism-muted: #8d9d93;
+  --prism-border: #2a372e;
+  --prism-glass: rgba(17, 24, 19, 0.85);
+  --prism-glass-edge: rgba(222, 246, 227, 0.14);
+  --prism-highlight: rgba(222, 246, 227, 0.07);
+  --prism-shadow-color: rgba(0, 0, 0, 0.5);
+}
+
+/* Shared offer accents for the embedded console and the standalone catalog. */
+html.mr-console-theme,
+.plaza-catalog {
+  --mr-promo-surface: #fff8f0;
+  --mr-promo-soft: #ffecd9;
+  --mr-promo-ink: #7d3a1d;
+  --mr-promo-number: #b9381d;
+  --mr-promo-border: #efc6a5;
+  --mr-promo-badge: #ad351c;
+  --mr-promo-on-badge: #ffffff;
+  --mr-promo-sheen: rgba(233, 139, 57, 0.2);
+  --mr-promo-highlight: rgba(255, 255, 255, 0.8);
+}
+
+html.dark.mr-console-theme,
+.dark .plaza-catalog {
+  --mr-promo-surface: #261b17;
+  --mr-promo-soft: #35251b;
+  --mr-promo-ink: #f2c6a1;
+  --mr-promo-number: #ffaf87;
+  --mr-promo-border: #684630;
+  --mr-promo-badge: #f2b16f;
+  --mr-promo-on-badge: #342013;
+  --mr-promo-sheen: rgba(255, 173, 98, 0.17);
+  --mr-promo-highlight: rgba(255, 219, 173, 0.13);
+}

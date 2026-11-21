@@ -277,9 +277,9 @@ const getIconBg = (item: BalanceHistoryItem) => {
       ? 'bg-emerald-100 dark:bg-emerald-900/30'
       : 'bg-red-100 dark:bg-red-900/30'
   }
-  if (isSubscriptionType(item.type)) return 'bg-purple-100 dark:bg-purple-900/30'
+  if (isSubscriptionType(item.type)) return 'bg-primary-100 dark:bg-primary-900/30'
   return item.value >= 0
-    ? 'bg-blue-100 dark:bg-blue-900/30'
+    ? 'bg-secondary-100 dark:bg-secondary-900/30'
     : 'bg-orange-100 dark:bg-orange-900/30'
 }
 
@@ -290,9 +290,9 @@ const getIconColor = (item: BalanceHistoryItem) => {
       ? 'text-emerald-600 dark:text-emerald-400'
       : 'text-red-600 dark:text-red-400'
   }
-  if (isSubscriptionType(item.type)) return 'text-purple-600 dark:text-purple-400'
+  if (isSubscriptionType(item.type)) return 'text-primary-600 dark:text-primary-400'
   return item.value >= 0
-    ? 'text-blue-600 dark:text-blue-400'
+    ? 'text-secondary-600 dark:text-secondary-400'
     : 'text-orange-600 dark:text-orange-400'
 }
 
@@ -303,9 +303,9 @@ const getValueColor = (item: BalanceHistoryItem) => {
       ? 'text-emerald-600 dark:text-emerald-400'
       : 'text-red-600 dark:text-red-400'
   }
-  if (isSubscriptionType(item.type)) return 'text-purple-600 dark:text-purple-400'
+  if (isSubscriptionType(item.type)) return 'text-primary-600 dark:text-primary-400'
   return item.value >= 0
-    ? 'text-blue-600 dark:text-blue-400'
+    ? 'text-secondary-600 dark:text-secondary-400'
     : 'text-orange-600 dark:text-orange-400'
 }
 

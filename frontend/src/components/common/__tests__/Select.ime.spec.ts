@@ -8,7 +8,10 @@ enableAutoUnmount(afterEach)
 afterEach(() => { document.body.innerHTML = '' })
 
 describe('Select IME keyboard input', () => {
-  it.each(['Enter', 'Escape', 'ArrowDown', 'ArrowUp'])('leaves composing %s to the input method', async (key) => {
+  it.each(['Enter', 'Escape', 'ArrowDown', 'ArrowUp', 'Tab'].flatMap(key => [
+    { key, isComposing: true, keyCode: 0 },
+    { key, isComposing: false, keyCode: 229 }
+  ]))('leaves IME $key to the input method (composition=$isComposing, keyCode=$keyCode)', async ({ key, isComposing, keyCode }) => {
     const wrapper = mount(Select, {
       attachTo: document.body,
       props: { modelValue: null, searchable: true, options: [
@@ -19,7 +22,7 @@ describe('Select IME keyboard input', () => {
     await nextTick()
     const input = document.querySelector<HTMLInputElement>('.select-search-input')!
     expect(document.activeElement).toBe(input)
-    const composing = new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true })
+    const composing = new KeyboardEvent('keydown', { key, isComposing, keyCode, bubbles: true, cancelable: true })
     input.dispatchEvent(composing)
     await nextTick()
     expect(composing.defaultPrevented).toBe(false)

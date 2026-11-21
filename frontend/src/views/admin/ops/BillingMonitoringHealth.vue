@@ -1,5 +1,5 @@
 <template>
-  <section class="space-y-4" aria-label="Billing monitoring health">
+  <section class="space-y-4" :aria-label="t('billingCenter.health')">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
         <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-medium" :class="status?.state === 'Available' && status?.operational_state === 'Available' ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300'">
@@ -82,7 +82,7 @@ import BillingReconciliationProgress from './components/BillingReconciliationPro
 import { billingHealthAPI, opsAPI, type BillingCenterPage, type BillingHealthStatus, type BillingLedgerFinding, type BillingRecordingGap, type OpsBillingUnknownReason } from '@/api/admin/ops'
 
 const props = defineProps<{ refreshToken?: number }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const knownReasons: readonly OpsBillingUnknownReason[] = ['not_started', 'stale', 'clock_skew', 'incomplete_scan', 'query_failed', 'runtime_unavailable', 'recording_gap', 'coverage_incomplete']
 function knownReason(reason?: string) {
   return knownReasons.includes(reason as OpsBillingUnknownReason) ? reason : undefined
@@ -101,7 +101,7 @@ const pending = ref<string | null>(null)
 const notes = reactive<Record<string, string>>({})
 let controller: AbortController | null = null
 let requestSerial = 0
-const formatTime = (at?: string | null) => at ? new Date(at).toLocaleString() : '—'
+const formatTime = (at?: string | null) => at ? new Date(at).toLocaleString(locale.value) : '—'
 const showValue = (value?: number | null) => value == null ? '—' : value
 const counters = computed(() => [
   { label: t('billingCenter.missingLog'), value: status.value?.state==='Available' ? showValue(status.value.missing_usage_logs) : '—' },

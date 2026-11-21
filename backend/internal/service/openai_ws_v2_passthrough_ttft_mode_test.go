@@ -71,19 +71,12 @@ func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string) {
 
 	const reasoningDelay = 600 * time.Millisecond
 	const tolerance = 250 * time.Millisecond
-	// The second turn's events wait so its response.create is accepted first.
 	turns := [][]openAIWSTTFTModeTestEvent{
 		openAIWSTTFTModeTestTurn("resp_ttft_1", 0, reasoningDelay),
 		openAIWSTTFTModeTestTurn("resp_ttft_2", 200*time.Millisecond, reasoningDelay),
 	}
 
-	upstreamConn := &openAIWSCaptureConn{}
-	for _, turn := range turns {
-		for _, event := range turn {
-			upstreamConn.events = append(upstreamConn.events, []byte(event.payload))
-			upstreamConn.readDelays = append(upstreamConn.readDelays, event.delay)
-		}
-	}
+	upstreamConn := newStagedPassthroughConn()
 
 	cfg := &config.Config{}
 	cfg.Security.URLAllowlist.Enabled = false
@@ -102,7 +95,7 @@ func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string) {
 		cache:                     &stubGatewayCache{},
 		openaiWSResolver:          NewOpenAIWSProtocolResolver(cfg),
 		toolCorrector:             NewCodexToolCorrector(),
-		openaiWSPassthroughDialer: &openAIWSCaptureDialer{conn: upstreamConn},
+		openaiWSPassthroughDialer: &stagedPassthroughDialer{conn: upstreamConn},
 	}
 	account := &Account{
 		ID: 454, Name: "openai-ws-ttft-mode", Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
@@ -112,13 +105,6 @@ func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string) {
 	}
 
 	resultCh := make(chan *OpenAIForwardResult, len(turns))
-	hooks := &OpenAIWSIngressHooks{
-		AfterTurn: func(_ int, result *OpenAIForwardResult, turnErr error) {
-			if turnErr == nil && result != nil {
-				resultCh <- result
-			}
-		},
-	}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := coderws.Accept(w, r, nil)
 		if err != nil {
@@ -132,6 +118,14 @@ func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string) {
 		cancel()
 		if readErr != nil {
 			return
+		}
+		hooks := &OpenAIWSIngressHooks{
+			InitialTurnStartedAt: time.Now(),
+			AfterTurn: func(_ int, result *OpenAIForwardResult, turnErr error) {
+				if turnErr == nil && result != nil {
+					resultCh <- result
+				}
+			},
 		}
 		_ = svc.ProxyResponsesWebSocketFromClient(r.Context(), ginCtx, conn, account, "sk-test", firstMessage, hooks)
 	}))
@@ -148,6 +142,13 @@ func runOpenAIWSPassthroughTTFTModeCase(t *testing.T, mode string) {
 		writeCtx, cancelWrite := context.WithTimeout(context.Background(), 3*time.Second)
 		require.NoError(t, clientConn.Write(writeCtx, coderws.MessageText, request))
 		cancelWrite()
+		// Start the simulated upstream delays once this turn's request arrives.
+		upstreamWrite := requirePassthroughUpstreamWrite(t, upstreamConn, 3*time.Second)
+		require.Equal(t, "response.create", gjson.GetBytes(upstreamWrite, "type").String())
+		for _, event := range turn {
+			time.Sleep(event.delay)
+			upstreamConn.Send(event.payload)
+		}
 		for {
 			readCtx, cancelRead := context.WithTimeout(context.Background(), 5*time.Second)
 			_, message, readErr := clientConn.Read(readCtx)

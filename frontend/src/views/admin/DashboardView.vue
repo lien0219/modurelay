@@ -1,6 +1,12 @@
 <template>
   <AppLayout>
-    <div class="relative min-h-[12rem] space-y-6">
+    <div class="console-data-page console-admin-page console-admin-dashboard relative min-h-[12rem] space-y-6">
+      <header class="console-data-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('admin.dashboard.title') }}</h1>
+          <p class="console-data-description">{{ t('admin.dashboard.description') }}</p>
+        </div>
+      </header>
       <AnimatePresence mode="wait">
         <motion.div
           v-if="loading && !stats"
@@ -31,10 +37,10 @@
         <!-- Row 1: Core Stats -->
         <div data-reveal class="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <!-- Total API Keys -->
-          <div class="card glass-card-accent p-4">
+          <div class="card console-admin-kpi p-4">
             <div class="relative z-[1] flex items-center gap-3">
-              <div class="rounded-lg bg-blue-100 p-2 dark:bg-blue-900/30">
-                <Icon name="key" size="md" class="text-blue-600 dark:text-blue-400" :stroke-width="2" />
+              <div class="rounded-lg bg-primary-100 p-2 dark:bg-primary-900/30">
+                <Icon name="key" size="md" class="text-primary-600 dark:text-primary-400" :stroke-width="2" />
               </div>
               <div>
                 <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -51,10 +57,10 @@
           </div>
 
           <!-- Service Accounts -->
-          <div class="card glass-card-accent p-4">
+          <div class="card console-admin-kpi p-4">
             <div class="relative z-[1] flex items-center gap-3">
-              <div class="rounded-lg bg-purple-100 p-2 dark:bg-purple-900/30">
-                <Icon name="server" size="md" class="text-purple-600 dark:text-purple-400" :stroke-width="2" />
+              <div class="rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
+                <Icon name="server" size="md" class="text-secondary-600 dark:text-secondary-400" :stroke-width="2" />
               </div>
               <div>
                 <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -76,7 +82,7 @@
           </div>
 
           <!-- Today Requests -->
-          <div class="card glass-card-accent p-4">
+          <div class="card console-admin-kpi p-4">
             <div class="relative z-[1] flex items-center gap-3">
               <div class="rounded-lg bg-green-100 p-2 dark:bg-green-900/30">
                 <Icon name="chart" size="md" class="text-green-600 dark:text-green-400" :stroke-width="2" />
@@ -96,7 +102,7 @@
           </div>
 
           <!-- New Users Today -->
-          <div class="card glass-card-accent p-4">
+          <div class="card console-admin-kpi p-4">
             <div class="relative z-[1] flex items-center gap-3">
               <div class="rounded-lg bg-emerald-100 p-2 dark:bg-emerald-900/30">
                 <Icon name="userPlus" size="md" class="text-emerald-600 dark:text-emerald-400" :stroke-width="2" />
@@ -157,8 +163,8 @@
           <!-- Total Tokens -->
           <div class="card p-4">
             <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-indigo-100 p-2 dark:bg-indigo-900/30">
-                <Icon name="database" size="md" class="text-indigo-600 dark:text-indigo-400" :stroke-width="2" />
+              <div class="rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
+                <Icon name="database" size="md" class="text-secondary-600 dark:text-secondary-400" :stroke-width="2" />
               </div>
               <div>
                 <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -193,8 +199,8 @@
           <!-- Performance (RPM/TPM) -->
           <div class="card p-4">
             <div class="flex items-center gap-3">
-              <div class="rounded-lg bg-violet-100 p-2 dark:bg-violet-900/30">
-                <Icon name="bolt" size="md" class="text-violet-600 dark:text-violet-400" :stroke-width="2" />
+              <div class="rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
+                <Icon name="bolt" size="md" class="text-secondary-600 dark:text-secondary-400" :stroke-width="2" />
               </div>
               <div class="flex-1">
                 <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -207,7 +213,7 @@
                   <span class="text-xs text-gray-500 dark:text-gray-400">RPM</span>
                 </div>
                 <div class="flex items-baseline gap-2">
-                  <p class="text-sm font-semibold text-violet-600 dark:text-violet-400">
+                  <p class="text-sm font-semibold text-secondary-600 dark:text-secondary-400">
                     <AnimatedNumber :value="stats.tpm" :format="formatTokensValue" fallback="0" />
                   </p>
                   <span class="text-xs text-gray-500 dark:text-gray-400">TPM</span>
@@ -361,7 +367,7 @@
               <div v-if="userTrendLoading" class="flex h-full items-center justify-center">
                 <LoadingSpinner size="md" />
               </div>
-              <Line v-else-if="userTrendChartData" :data="userTrendChartData" :options="lineOptions" />
+              <Line v-else-if="userTrendChartData" :data="userTrendChartData" :options="lineOptions" :plugins="glassPlugins" />
               <div
                 v-else
                 class="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400"
@@ -381,11 +387,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useGlassChart } from '@/composables/useGlassChart'
 import { useRouter } from 'vue-router'
 import { AnimatePresence, motion } from 'motion-v'
 import { useAppStore } from '@/stores/app'
 
 const { t } = useI18n()
+const { glassPlugins } = useGlassChart()
 import { adminAPI } from '@/api/admin'
 import type {
   DashboardStats,

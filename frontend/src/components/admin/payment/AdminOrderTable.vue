@@ -149,7 +149,7 @@ import CopyableIdentifier from '@/components/common/CopyableIdentifier.vue'
 import { statusBadgeClass, canRefund, formatOrderDateTime } from '@/components/payment/orderUtils'
 import { currencySymbol } from '@/components/payment/currency'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 defineProps<{
   orders: PaymentOrder[]
@@ -237,6 +237,6 @@ function canRefundRow(order: PaymentOrder): boolean {
 }
 
 function formatDateTime(dateStr: string): string {
-  return formatOrderDateTime(dateStr)
+  return formatOrderDateTime(dateStr, locale.value)
 }
 </script>

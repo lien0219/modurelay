@@ -47,13 +47,13 @@ npm install -g pnpm
 
 | Workflow | 触发条件 | 检查内容 |
 |----------|----------|----------|
-| **backend-ci.yml** | push, pull_request | 单元测试 + 集成测试 + golangci-lint v2.13 |
+| **backend-ci.yml** | push, pull_request | 单元测试 + 集成测试 + golangci-lint v2.14 |
 | **security-scan.yml** | push, pull_request, 每周一 | govulncheck + gosec + pnpm audit |
 | **release.yml** | tag `v*` | 构建发布（PR 不触发） |
 
 ### CI 要求
 
-- Go 版本必须是 **1.27.4**：三个 workflow 都用 `go-version-file: backend/go.mod` 取版本；`backend-ci.yml`（两处）和 `security-scan.yml` 另有硬断言 `go version | grep -q 'go1.27.4'`，`release.yml` 则直接跟随模块版本。升级 Go 时要同时改 `backend/go.mod` 和这三处断言，**以及三个 Dockerfile 里的 Go 构建镜像**（`Dockerfile` / `deploy/Dockerfile` 的 `ARG GOLANG_IMAGE`、`backend/Dockerfile` 的 `FROM golang:`），并同步 README 中的版本要求。断言未同步会导致 CI 版本校验失败；构建镜像未同步可能导致 Docker 构建失败（`go.mod requires go >= X (running Y; GOTOOLCHAIN=local)`）或自动下载新版工具链。
+- Go 版本必须是 **1.27.4**：三个 workflow 都用 `go-version-file: backend/go.mod` 取版本；`backend-ci.yml`（两处）、`security-scan.yml` 和 `release.yml` 都有硬断言 `go version | grep -q 'go1.27.4'`。升级 Go 时要同时改 `backend/go.mod` 和这些断言，**以及三个 Dockerfile 里的 Go 构建镜像**（`Dockerfile` / `deploy/Dockerfile` 的 `ARG GOLANG_IMAGE`、`backend/Dockerfile` 的 `FROM golang:`），并同步 README 中的版本要求。断言未同步会导致 CI 版本校验失败；构建镜像未同步可能导致 Docker 构建失败（`go.mod requires go >= X (running Y; GOTOOLCHAIN=local)`）或自动下载新版工具链。
 - 前端使用 `pnpm install --frozen-lockfile`，必须提交 `pnpm-lock.yaml`
 
 ### 本地测试命令

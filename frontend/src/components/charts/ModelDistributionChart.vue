@@ -1,6 +1,6 @@
 <template>
   <div class="card p-4">
-    <div class="mb-4 flex items-center justify-between gap-3">
+    <div class="chart-panel-header mb-4 flex items-center justify-between gap-3">
       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
         {{ !enableRankingView || activeView === 'model_distribution'
           ? t('admin.dashboard.modelDistribution')
@@ -104,7 +104,7 @@
       class="flex flex-col items-center gap-4 sm:flex-row sm:gap-6"
     >
       <div class="h-48 w-48 shrink-0">
-        <Doughnut :data="chartData" :options="doughnutOptions" />
+        <Doughnut :data="chartData" :options="doughnutOptions" :plugins="glassPlugins" />
       </div>
       <div class="max-h-48 w-full min-w-0 flex-1 overflow-auto">
         <table class="w-full text-xs">
@@ -119,11 +119,19 @@
             </tr>
           </thead>
           <tbody>
-            <template v-for="model in displayModelStats" :key="model.model">
+            <template v-for="(model, index) in displayModelStats" :key="model.model">
               <tr
-                class="border-t border-gray-100 transition-colors dark:border-dark-700"
+                class="glass-chart-linked-row border-t border-gray-100 transition-colors dark:border-dark-700"
+                :data-chart-active="activeIndex === index || undefined"
+                tabindex="0"
                 :class="enableBreakdown ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
+                @mouseenter="setActiveIndex(index)"
+                @mouseleave="setActiveIndex(null)"
+                @focusin="setActiveIndex(index)"
+                @focusout="setActiveIndex(null)"
                 @click="enableBreakdown && toggleBreakdown('model', model.model)"
+                @keydown.enter.prevent="enableBreakdown && toggleBreakdown('model', model.model)"
+                @keydown.space.prevent="enableBreakdown && toggleBreakdown('model', model.model)"
               >
                 <td
                   class="max-w-[100px] truncate py-1.5 font-medium"
@@ -131,6 +139,7 @@
                   :title="model.model"
                 >
                   <span class="inline-flex items-center gap-1">
+                    <span class="h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: chartColors[index % chartColors.length] }" aria-hidden="true"></span>
                     <svg v-if="enableBreakdown && expandedKey === `model-${model.model}`" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     <svg v-else-if="enableBreakdown" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     {{ model.model }}
@@ -184,7 +193,7 @@
     </div>
     <div v-else-if="rankingDisplayItems.length > 0 && rankingChartData" class="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
       <div class="h-48 w-48 shrink-0">
-        <Doughnut :data="rankingChartData" :options="rankingDoughnutOptions" />
+        <Doughnut :data="rankingChartData" :options="rankingDoughnutOptions" :plugins="rankingGlassPlugins" />
       </div>
       <div class="max-h-48 w-full min-w-0 flex-1 overflow-auto">
         <table class="w-full text-xs">
@@ -200,14 +209,23 @@
             <tr
               v-for="(item, index) in rankingDisplayItems"
               :key="item.isOther ? 'others' : `${item.user_id}-${index}`"
-              class="border-t border-gray-100 transition-colors dark:border-dark-700"
+              class="glass-chart-linked-row border-t border-gray-100 transition-colors dark:border-dark-700"
+              :data-chart-active="rankingActiveIndex === index || undefined"
+              tabindex="0"
               :class="item.isOther
                 ? 'bg-gray-50/70 dark:bg-dark-700/20'
                 : 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40'"
               @click="item.isOther ? undefined : emit('ranking-click', item)"
+              @mouseenter="setRankingActiveIndex(index)"
+              @mouseleave="setRankingActiveIndex(null)"
+              @focusin="setRankingActiveIndex(index)"
+              @focusout="setRankingActiveIndex(null)"
+              @keydown.enter.prevent="item.isOther ? undefined : emit('ranking-click', item)"
+              @keydown.space.prevent="item.isOther ? undefined : emit('ranking-click', item)"
             >
               <td class="py-1.5">
                 <div class="flex min-w-0 items-center gap-2">
+                  <span class="h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: item.isOther ? chartTheme.neutral : chartColors[index % chartColors.length] }" aria-hidden="true"></span>
                   <span class="shrink-0 text-[11px] font-semibold text-gray-500 dark:text-gray-400">
                     {{ item.isOther ? 'Σ' : `#${index + 1}` }}
                   </span>
@@ -245,6 +263,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useGlassChart } from '@/composables/useGlassChart'
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js'
 import { Doughnut } from 'vue-chartjs'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -252,6 +271,7 @@ import UserBreakdownSubTable from './UserBreakdownSubTable.vue'
 import type { ModelStat, UserSpendingRankingItem, UserBreakdownItem } from '@/types'
 import { getUserBreakdown } from '@/api/admin/dashboard'
 import { getChartJsAnimation } from '@/utils/chartAnimation'
+import { doughnutDatasetOptions, doughnutLayoutOptions } from '@/utils/doughnutChartOptions'
 import {
   expandChartPalette,
   useChartPalette,
@@ -261,6 +281,8 @@ import {
 ChartJS.register(ArcElement, Tooltip, Legend)
 
 const { t } = useI18n()
+const { glassPlugins, activeIndex, setActiveIndex } = useGlassChart()
+const { glassPlugins: rankingGlassPlugins, activeIndex: rankingActiveIndex, setActiveIndex: setRankingActiveIndex } = useGlassChart()
 
 type DistributionMetric = 'tokens' | 'actual_cost'
 type ModelSource = 'requested' | 'upstream' | 'mapping'
@@ -362,16 +384,15 @@ const displayModelStats = computed(() => {
 
 const chartData = computed(() => {
   if (!displayModelStats.value.length) return null
+  const data = displayModelStats.value.map((m) => toFiniteNumber(props.metric === 'actual_cost' ? m.actual_cost : m.total_tokens))
 
   return {
     labels: displayModelStats.value.map((m) => m.model),
     datasets: [
       {
-        data: displayModelStats.value.map((m) => toFiniteNumber(props.metric === 'actual_cost' ? m.actual_cost : m.total_tokens)),
+        data,
         backgroundColor: expandChartPalette(chartColors.value, displayModelStats.value.length),
-        borderColor: chartTheme.value.surface,
-        borderWidth: 2,
-        spacing: 1
+        ...doughnutDatasetOptions(data)
       }
     ]
   }
@@ -396,9 +417,7 @@ const rankingChartData = computed(() => {
       {
         data,
         backgroundColor,
-        borderColor: chartTheme.value.surface,
-        borderWidth: 2,
-        spacing: 1
+        ...doughnutDatasetOptions(data)
       }
     ]
   }
@@ -438,6 +457,7 @@ const rankingDisplayItems = computed<RankingDisplayItem[]>(() => {
 const doughnutOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  ...doughnutLayoutOptions(),
   animation: getChartJsAnimation(),
   plugins: {
     legend: {
@@ -462,6 +482,7 @@ const doughnutOptions = computed(() => ({
 const rankingDoughnutOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  ...doughnutLayoutOptions(),
   animation: getChartJsAnimation(),
   plugins: {
     legend: {

@@ -1,6 +1,18 @@
 <template>
   <AppLayout>
-    <div class="relative min-h-[12rem] space-y-5">
+    <div class="user-dashboard relative min-h-[12rem]">
+      <header class="dashboard-intro">
+        <div class="dashboard-intro__copy">
+          <h1>{{ t('dashboard.title') }}</h1>
+          <p>{{ t('dashboard.welcomeMessage') }}</p>
+        </div>
+        <span class="dashboard-intro__mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <path d="M7 25V17M18 25V10M29 25V6" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
+            <path d="M4 31H32" stroke="currentColor" stroke-opacity=".25" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </span>
+      </header>
       <AnimatePresence mode="wait">
         <motion.div
           v-if="loading && !stats"
@@ -17,7 +29,7 @@
         <motion.div
           v-else-if="stats"
           :key="'dashboard-content'"
-          class="space-y-5"
+          class="dashboard-content"
           :initial="contentInitial"
           :animate="fadeAnimate"
           :exit="fadeExit"
@@ -25,7 +37,7 @@
         >
           <div
             ref="contentRoot"
-            class="space-y-5"
+            class="dashboard-content"
             :class="{ 'dashboard-reveal-pending': revealPending }"
           >
             <UserDashboardStats
@@ -34,7 +46,10 @@
               :is-simple="authStore.isSimpleMode"
               :platform-quotas="platformQuotas"
             />
-            <div data-reveal>
+            <div data-reveal class="dashboard-actions">
+              <UserDashboardQuickActions />
+            </div>
+            <div data-reveal class="dashboard-analytics">
               <UserDashboardCharts
                 v-model:startDate="startDate"
                 v-model:endDate="endDate"
@@ -47,13 +62,8 @@
                 @refresh="refreshAll"
               />
             </div>
-            <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
-              <div data-reveal class="lg:col-span-2">
-                <UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" />
-              </div>
-              <div data-reveal class="lg:col-span-1">
-                <UserDashboardQuickActions />
-              </div>
+            <div data-reveal class="dashboard-activity">
+              <UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" />
             </div>
           </div>
         </motion.div>
@@ -64,6 +74,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { AnimatePresence, motion } from 'motion-v'
 import { useAuthStore } from '@/stores/auth'
 import { usageAPI, type UserDashboardStats as UserStatsType } from '@/api/usage'
@@ -80,6 +91,7 @@ import { getMyPlatformQuotas } from '@/api/user'
 import { formatDateLocalInput } from '@/utils/format'
 
 const authStore = useAuthStore()
+const { t } = useI18n()
 const user = computed(() => authStore.user)
 const stats = ref<UserStatsType | null>(null)
 const loading = ref(false)
@@ -173,3 +185,90 @@ onMounted(() => {
   refreshAll()
 })
 </script>
+
+<style scoped>
+.user-dashboard {
+  width: 100%;
+  min-width: 0;
+  color: var(--color-text-primary);
+}
+
+.dashboard-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.dashboard-intro__copy {
+  min-width: 0;
+}
+
+.dashboard-intro h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+.dashboard-intro p {
+  margin-top: 7px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.dashboard-intro__mark {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 16px;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.dashboard-intro__mark svg {
+  width: 30px;
+  height: 30px;
+}
+
+.dashboard-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dashboard-analytics,
+.dashboard-activity,
+.dashboard-actions {
+  min-width: 0;
+}
+
+@media (max-width: 599px) {
+  .dashboard-intro {
+    gap: 16px;
+    margin-bottom: 22px;
+  }
+
+  .dashboard-intro h1 {
+    font-size: 24px;
+  }
+
+  .dashboard-intro__mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+  }
+
+  .dashboard-content {
+    gap: 16px;
+  }
+}
+</style>

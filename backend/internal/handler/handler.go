@@ -80,6 +80,7 @@ type Handlers struct {
 	SMS                 *SMSHandler
 	Email               *EmailHandler
 	VerificationRecords *VerificationRecordHandler
+	SupportTickets      *SupportTicketHandler
 }
 
 // BuildInfo contains build-time information

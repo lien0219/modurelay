@@ -17,6 +17,13 @@ export default {
     day: '按天',
     hour: '按小时',
     modelDistribution: '模型分布',
+    modelDistributionHint: '按所选时间范围统计模型用量',
+    modelCount: '{count} 个模型',
+    tokenShare: 'Token 用量占比',
+    otherModels: '其他 {count} 个模型',
+    noTokenUsage: '暂无 Token 用量，调用与消费明细如下',
+    modelDetailsScrollHint: '左右滑动查看完整明细',
+    chartEmptyHint: '所选时间范围内暂无用量，可调整时间范围查看',
     groupDistribution: '分组使用分布',
     platformBreakdown: '按平台拆分',
     platformBreakdownEmpty: '暂无平台用量',
@@ -583,15 +590,27 @@ export default {
     detailLoadError: '加载渠道详情失败',
     detailTitle: '渠道详情',
     closeDetail: '关闭',
+    overview: '运行概览',
+    timeRange: '可用率周期',
+    monitoredChannels: '监控渠道',
+    viewDetails: '查看详情',
+    openDetail: '查看 {name} 的监控详情',
+    summary: {
+      total: '监控总数',
+      operational: '正常',
+      attention: '需关注',
+      pending: '待检测'
+    },
     windowTab: {
       '7d': '7 天',
       '15d': '15 天',
       '30d': '30 天'
     },
     overall: {
-      operational: 'OPERATIONAL',
-      degraded: 'DEGRADED',
-      unavailable: 'UNAVAILABLE'
+      operational: '全部渠道运行正常',
+      degraded: '部分渠道需关注',
+      unavailable: '暂无运行状态',
+      pending: '等待渠道检测结果'
     },
     columns: {
       name: '名称',
@@ -668,7 +687,17 @@ export default {
     loadFailed: '加载模型广场失败',
     noSearchResult: '没有匹配的模型',
     anonymousHint: '登录后可查看你的专属分组与专属倍率',
+    catalog: {
+      title: '模型目录',
+      summary: '{groups} 个分组 · {models} 款模型',
+      groupModels: '{count} 款模型',
+      sortHint: '按生效倍率升序排列',
+      scrollHint: '横向滑动查看完整价格'
+    },
     filters: {
+      title: '筛选模型',
+      reset: '重置筛选',
+      clearSearch: '清除模型搜索',
       platformLabel: '平台',
       groupLabel: '分组',
       rateLabel: '倍率',
@@ -688,6 +717,7 @@ export default {
     },
     table: {
       model: '模型',
+      copyModelId: '复制模型 ID {model}',
       input: '输入',
       output: '输出',
       cache: '缓存',
@@ -706,14 +736,24 @@ export default {
       timePricingRowHintPeak: '；本行价格未含高峰倍率，与高峰时段 {window} 重叠的部分实付再乘 ×{multiplier}',
       timePricingWeekdays: '工作日',
       timePricingRateHint: '生效倍率 {rate} × 时段倍率 {multiplier}',
-      paidPrice: '实付价格(折后)',
-      officialPrice: '官方价格',
+      paidPrice: '本平台实付价',
+      officialPrice: '官方参考价',
       rate: '折扣倍率',
       unitPerMillion: '$ / 1M token',
       perUnitRequest: '/ 次',
       perUnitImage: '/ 张',
       perRequest: '按次计费',
       perImage: '按图片计费'
+    },
+    promotion: {
+      title: '本平台优惠价',
+      scope: '标准时段优惠',
+      official: '官方',
+      startingAt: '官方低至',
+      discountUnit: '折',
+      save: '省 {percent}%',
+      saveUpTo: '最高省 {percent}%',
+      comparisonHint: '充值按1:1，官方价格按$1=¥7比较'
     },
     nav: {
       login: '登录',
@@ -1040,6 +1080,11 @@ export default {
   errors: {
     somethingWentWrong: '出错了',
     pageNotFound: '页面未找到',
+    pageNotFoundDescription: '你访问的页面不存在或已被移动，可以返回上一页，或前往仪表盘继续使用',
+    notFoundGoBack: '返回上一页',
+    notFoundDashboard: '前往仪表盘',
+    notFoundNeedHelp: '需要帮助',
+    notFoundSupportFallback: '如需帮助，请联系站点管理员，并提供你访问的页面地址',
     unauthorized: '未授权',
     forbidden: '禁止访问',
     serverError: '服务器错误',

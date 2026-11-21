@@ -1,68 +1,42 @@
 <template>
   <AppLayout>
-    <main class="plan-store-page">
+    <main class="plan-store-page" :aria-busy="loading">
       <div class="plan-store-shell">
-        <section class="plan-store-hero">
+        <section class="plan-store-hero" aria-labelledby="plan-store-title">
           <div class="plan-store-hero__copy">
-            <p class="plan-store-eyebrow">MODURELAY / PLAN STORE</p>
-            <h1 class="plan-store-title">
+            <p class="plan-store-eyebrow"><Icon name="grid" size="sm" aria-hidden="true" /> MODURELAY / PLAN STORE</p>
+            <h1 id="plan-store-title" class="plan-store-title">
               {{ t('planCatalog.storeHeroTitleLead') }}
               <span>{{ t('planCatalog.storeHeroTitleAccent') }}</span>
             </h1>
             <p class="plan-store-description">{{ t('planCatalog.storeHeroDescription') }}</p>
-
-            <div class="plan-store-highlights" aria-label="plan store highlights">
-              <div class="plan-store-highlight">
-                <span class="plan-store-highlight__icon"><Icon name="grid" size="md" aria-hidden="true" /></span>
-                <span><strong>{{ t('planCatalog.highlightPlans') }}</strong><small>{{ t('planCatalog.highlightPlansDesc') }}</small></span>
-              </div>
-              <div class="plan-store-highlight">
-                <span class="plan-store-highlight__icon plan-store-highlight__icon--accent"><Icon name="clock" size="md" aria-hidden="true" /></span>
-                <span><strong>{{ t('planCatalog.highlightPeriods') }}</strong><small>{{ t('planCatalog.highlightPeriodsDesc') }}</small></span>
-              </div>
-              <div class="plan-store-highlight">
-                <span class="plan-store-highlight__icon"><Icon name="chart" size="md" aria-hidden="true" /></span>
-                <span><strong>{{ t('planCatalog.highlightQuota') }}</strong><small>{{ t('planCatalog.highlightQuotaDesc') }}</small></span>
-              </div>
-              <div class="plan-store-highlight">
-                <span class="plan-store-highlight__icon plan-store-highlight__icon--accent"><Icon name="externalLink" size="md" aria-hidden="true" /></span>
-                <span><strong>{{ t('planCatalog.highlightPayment') }}</strong><small>{{ t('planCatalog.highlightPaymentDesc') }}</small></span>
-              </div>
-            </div>
           </div>
-
-          <div class="plan-store-hero__visual" aria-hidden="true">
-            <div class="plan-store-visual-orbit plan-store-visual-orbit--one"></div>
-            <div class="plan-store-visual-orbit plan-store-visual-orbit--two"></div>
-            <div class="plan-store-stack">
-              <span class="plan-store-stack__layer plan-store-stack__layer--back"></span>
-              <span class="plan-store-stack__layer plan-store-stack__layer--mid"></span>
-              <span class="plan-store-stack__layer plan-store-stack__layer--front">
-                <span class="plan-store-stack__mark">AI</span>
-              </span>
+          <div class="plan-store-overview">
+            <div class="plan-store-overview__heading">
+              <Icon name="sparkles" size="md" aria-hidden="true" />
+              <strong>{{ t('planCatalog.storeOverview') }}</strong>
             </div>
-            <span
-              v-for="(provider, index) in heroProviders"
-              :key="provider"
-              class="plan-store-provider"
-              :class="'plan-store-provider--' + (index + 1)"
-            >
-              <span class="plan-store-provider__dot"></span>
-              {{ provider }}
-            </span>
-            <div class="plan-store-visual-caption">
-              <strong>{{ t('planCatalog.heroVisualTitle') }}</strong>
-              <span>{{ t('planCatalog.heroVisualSubtitle') }}</span>
+            <dl class="plan-store-overview__values">
+              <div><dt>{{ t('planCatalog.availablePlans') }}</dt><dd>{{ loading ? '—' : items.length }}</dd></div>
+              <div><dt>{{ t('planCatalog.availableProviders') }}</dt><dd>{{ loading ? '—' : providerCount }}</dd></div>
+              <div><dt>{{ t('planCatalog.availablePeriods') }}</dt><dd>{{ loading ? '—' : periodCount }}</dd></div>
+            </dl>
+          </div>
+          <div class="plan-store-highlights">
+            <div v-for="highlight in highlights" :key="highlight.title" class="plan-store-highlight">
+              <span class="plan-store-highlight__icon"><Icon :name="highlight.icon" size="md" aria-hidden="true" /></span>
+              <span><strong>{{ t(highlight.title) }}</strong><small>{{ t(highlight.description) }}</small></span>
             </div>
           </div>
         </section>
 
         <template v-if="loading">
+          <p class="sr-only" role="status">{{ t('common.loading') }}</p>
           <section class="plan-store-toolbar plan-store-toolbar--loading" aria-hidden="true">
             <span v-for="i in 4" :key="i" class="plan-store-skeleton-chip"></span>
           </section>
-          <div class="plan-store-grid">
-            <article v-for="i in 3" :key="i" class="plan-card plan-card--skeleton" aria-hidden="true">
+          <div class="plan-store-grid" aria-hidden="true">
+            <article v-for="i in 3" :key="i" class="plan-card plan-card--skeleton">
               <span class="plan-card-skeleton plan-card-skeleton--short"></span>
               <span class="plan-card-skeleton plan-card-skeleton--title"></span>
               <span class="plan-card-skeleton plan-card-skeleton--price"></span>
@@ -74,170 +48,127 @@
 
         <section v-else-if="error" class="plan-store-state" role="alert">
           <span class="plan-store-state__icon plan-store-state__icon--error"><Icon name="exclamationCircle" size="lg" aria-hidden="true" /></span>
-          <strong>{{ t('planCatalog.loadErrorTitle') }}</strong>
+          <h2>{{ t('planCatalog.loadErrorTitle') }}</h2>
           <p>{{ error }}</p>
           <button type="button" class="plan-store-state__button" @click="loadPlans">
-            <Icon name="refresh" size="sm" aria-hidden="true" />
-            {{ t('common.retry') }}
+            <Icon name="refresh" size="sm" aria-hidden="true" />{{ t('common.retry') }}
           </button>
         </section>
 
         <section v-else-if="!items.length" class="plan-store-state" role="status">
           <span class="plan-store-state__icon"><Icon name="cube" size="lg" aria-hidden="true" /></span>
-          <strong>{{ t('planCatalog.emptyTitle') }}</strong>
+          <h2>{{ t('planCatalog.emptyTitle') }}</h2>
           <p>{{ t('planCatalog.empty') }}</p>
         </section>
 
         <template v-else>
           <section class="plan-store-toolbar">
-            <div class="plan-store-filters" role="tablist" :aria-label="t('planCatalog.filterLabel')">
+            <div class="plan-store-filters" role="group" :aria-label="t('planCatalog.filterLabel')">
               <button
                 v-for="filter in availableFilters"
                 :key="filter"
                 type="button"
                 class="plan-store-filter"
                 :class="{ 'is-active': activeFilter === filter }"
-                role="tab"
-                :aria-selected="activeFilter === filter"
+                :aria-pressed="activeFilter === filter"
+                aria-controls="plan-store-results"
                 @click="activeFilter = filter"
               >
-                {{ filterLabel(filter) }}
-                <span>{{ filterCount(filter) }}</span>
+                {{ filterLabel(filter) }}<span>{{ filterCount(filter) }}</span>
               </button>
             </div>
-
-            <div class="plan-store-summary">
-              <span class="plan-store-summary__icon"><Icon name="globe" size="sm" aria-hidden="true" /></span>
+            <div class="plan-store-summary" role="status" aria-live="polite" aria-atomic="true">
+              <Icon name="globe" size="sm" aria-hidden="true" />
               <span>{{ currencySummary }}</span>
               <span class="plan-store-summary__divider" aria-hidden="true"></span>
               <span>{{ t('planCatalog.visiblePlans', { count: filteredItems.length }) }}</span>
             </div>
           </section>
 
-          <div class="plan-store-grid" :class="{ 'plan-store-grid--compact': filteredItems.length <= 2 }">
+          <div id="plan-store-results" class="plan-store-grid" :class="{ 'plan-store-grid--single': filteredItems.length === 1, 'plan-store-grid--pair': filteredItems.length === 2 }">
             <article
               v-for="item in filteredItems"
               :key="item.id"
               class="plan-card"
-              :class="[
-                'plan-card--' + item.accent,
-                { 'plan-card--featured': item.is_featured },
-              ]"
+              :class="['plan-card--' + item.accent, { 'plan-card--featured': item.is_featured }]"
+              :aria-labelledby="'plan-name-' + item.id"
             >
-              <div class="plan-card__accent" aria-hidden="true"></div>
-
               <div class="plan-card__header">
                 <div class="plan-card__identity">
                   <div class="plan-card__badges">
+                    <span class="plan-card__mark" aria-hidden="true"><Icon name="grid" size="md" /></span>
                     <span v-if="item.is_featured" class="plan-badge plan-badge--featured">
-                      <Icon name="sparkles" size="xs" aria-hidden="true" />
-                      {{ t('planCatalog.featured') }}
+                      <Icon name="sparkles" size="xs" aria-hidden="true" />{{ t('planCatalog.featured') }}
                     </span>
                     <span v-if="item.badge" class="plan-badge">{{ item.badge }}</span>
                   </div>
-                  <h2 :title="item.name">{{ item.name }}</h2>
+                  <h2 :id="'plan-name-' + item.id">{{ item.name }}</h2>
                   <p v-if="item.subtitle">{{ item.subtitle }}</p>
                 </div>
-
                 <div class="plan-card__price">
+                  <span class="plan-card__price-label">{{ t('planCatalog.planPrice') }}</span>
                   <div class="plan-card__price-main">
                     <span class="plan-card__currency">{{ currency(item.currency) }}</span>
-                    <strong>{{ item.price }}</strong>
+                    <strong>{{ formatAmount(item.price) }}</strong>
                     <span>{{ item.currency }}</span>
-                  </div>
-                  <div class="plan-card__price-meta">
                     <span class="plan-period">{{ period(item.billing_period) }}</span>
-                    <template v-if="item.original_price">
-                      <span class="plan-original">{{ currency(item.currency) }}{{ item.original_price }}</span>
-                      <span v-if="discountText(item)" class="plan-discount">{{ discountText(item) }}</span>
-                    </template>
+                  </div>
+                  <div v-if="item.original_price != null" class="plan-card__price-meta">
+                    <span class="plan-original"><span class="sr-only">{{ t('planCatalog.fields.originalPrice') }} </span>{{ currency(item.currency) }}{{ formatAmount(item.original_price) }}</span>
+                    <span v-if="discountText(item)" class="plan-discount">
+                      <Icon name="sparkles" size="xs" aria-hidden="true" />{{ discountText(item) }}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              <div v-if="item.description" class="plan-card__description">
-                {{ item.description }}
+              <div class="plan-card__details">
+                <p v-if="item.description" class="plan-card__description">{{ item.description }}</p>
+                <dl class="plan-card__facts">
+                  <div v-if="item.group_name" class="plan-fact">
+                    <dt>{{ t('planCatalog.group') }}</dt><dd>{{ item.group_name }}</dd>
+                  </div>
+                  <div v-if="item.provider" class="plan-fact">
+                    <dt>{{ t('planCatalog.provider') }}</dt><dd>{{ providerLabel(item.provider) }}</dd>
+                  </div>
+                  <div class="plan-fact">
+                    <dt>{{ t('planCatalog.rate') }}</dt><dd>×{{ formatAmount(item.rate_multiplier || '1') }}</dd>
+                  </div>
+                  <div v-for="quota in quotaEntries(item)" :key="quota.label" class="plan-fact">
+                    <dt>{{ quota.label }}</dt><dd>{{ quota.value }}</dd>
+                  </div>
+                  <div v-if="!quotaEntries(item).length" class="plan-fact">
+                    <dt>{{ t('planCatalog.quota') }}</dt><dd>{{ t('planCatalog.unlimited') }}</dd>
+                  </div>
+                </dl>
+                <h3 class="plan-card__benefits-title">{{ t('planCatalog.includedBenefits') }}</h3>
+                <ul class="plan-card__benefits">
+                  <li v-for="(benefit, index) in item.benefits" :key="index">
+                    <Icon class="plan-card__benefit-icon" name="checkCircle" size="sm" aria-hidden="true" /><span>{{ benefit }}</span>
+                  </li>
+                  <li v-if="!item.benefits.length">
+                    <Icon class="plan-card__benefit-icon" name="checkCircle" size="sm" aria-hidden="true" /><span>{{ t('planCatalog.defaultBenefit') }}</span>
+                  </li>
+                </ul>
               </div>
 
-              <div class="plan-card__facts">
-                <div v-if="item.group_name" class="plan-fact">
-                  <span>{{ t('planCatalog.group') }}</span>
-                  <strong :title="item.group_name">{{ item.group_name }}</strong>
-                </div>
-                <div v-if="item.provider" class="plan-fact">
-                  <span>{{ t('planCatalog.provider') }}</span>
-                  <strong :title="item.provider">{{ item.provider }}</strong>
-                </div>
-                <div class="plan-fact">
-                  <span>{{ t('planCatalog.rate') }}</span>
-                  <strong>×{{ item.rate_multiplier || '1' }}</strong>
-                </div>
-                <div v-if="quotaPrimary(item)" class="plan-fact">
-                  <span>{{ quotaPrimary(item)?.label }}</span>
-                  <strong>{{ quotaPrimary(item)?.value }}</strong>
-                </div>
-                <div v-if="quotaSecondary(item)" class="plan-fact">
-                  <span>{{ quotaSecondary(item)?.label }}</span>
-                  <strong>{{ quotaSecondary(item)?.value }}</strong>
-                </div>
-                <div
-                  v-if="item.daily_limit_usd == null && item.weekly_limit_usd == null && item.monthly_limit_usd == null"
-                  class="plan-fact"
-                >
-                  <span>{{ t('planCatalog.quota') }}</span>
-                  <strong>{{ t('planCatalog.unlimited') }}</strong>
-                </div>
-              </div>
-
-              <ul class="plan-card__benefits">
-                <li v-for="benefit in item.benefits" :key="benefit">
-                  <span class="plan-card__benefit-icon"><Icon name="checkCircle" size="sm" aria-hidden="true" /></span>
-                  <span>{{ benefit }}</span>
-                </li>
-                <li v-if="!item.benefits.length" class="plan-card__benefits-empty">
-                  <span class="plan-card__benefit-icon"><Icon name="checkCircle" size="sm" aria-hidden="true" /></span>
-                  <span>{{ t('planCatalog.defaultBenefit') }}</span>
-                </li>
-              </ul>
-
-              <a
-                :href="item.payment_url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="plan-card__cta"
-              >
+              <a :href="item.payment_url" target="_blank" rel="noopener noreferrer" class="plan-card__cta">
+                {{ t('planCatalog.cta') }}<span class="sr-only"> · {{ item.name }}</span>
                 <Icon name="externalLink" size="sm" aria-hidden="true" />
-                {{ t('planCatalog.cta') }}
               </a>
             </article>
           </div>
 
           <section class="plan-store-benefits" aria-labelledby="plan-store-benefits-title">
             <h2 id="plan-store-benefits-title" class="sr-only">{{ t('planCatalog.storeBenefitsTitle') }}</h2>
-            <article>
-              <span class="plan-store-benefit__icon"><Icon name="document" size="md" aria-hidden="true" /></span>
-              <span><strong>{{ t('planCatalog.storeBenefitTransparent') }}</strong><small>{{ t('planCatalog.storeBenefitTransparentDesc') }}</small></span>
-            </article>
-            <article>
-              <span class="plan-store-benefit__icon"><Icon name="refresh" size="md" aria-hidden="true" /></span>
-              <span><strong>{{ t('planCatalog.storeBenefitFlexible') }}</strong><small>{{ t('planCatalog.storeBenefitFlexibleDesc') }}</small></span>
-            </article>
-            <article>
-              <span class="plan-store-benefit__icon"><Icon name="shield" size="md" aria-hidden="true" /></span>
-              <span><strong>{{ t('planCatalog.storeBenefitQuota') }}</strong><small>{{ t('planCatalog.storeBenefitQuotaDesc') }}</small></span>
-            </article>
-            <article>
-              <span class="plan-store-benefit__icon"><Icon name="link" size="md" aria-hidden="true" /></span>
-              <span><strong>{{ t('planCatalog.storeBenefitPayment') }}</strong><small>{{ t('planCatalog.storeBenefitPaymentDesc') }}</small></span>
+            <article v-for="benefit in storeBenefits" :key="benefit.title">
+              <span class="plan-store-benefit__icon"><Icon :name="benefit.icon" size="md" aria-hidden="true" /></span>
+              <span><strong>{{ t(benefit.title) }}</strong><small>{{ t(benefit.description) }}</small></span>
             </article>
           </section>
-
           <section class="plan-store-footer">
-            <span class="plan-store-footer__icon"><Icon name="lightbulb" size="md" aria-hidden="true" /></span>
-            <div>
-              <strong>{{ t('planCatalog.storeFooterTitle') }}</strong>
-              <p>{{ t('planCatalog.storeFooterDescription') }}</p>
-            </div>
+            <Icon name="lightbulb" size="md" aria-hidden="true" />
+            <div><strong>{{ t('planCatalog.storeFooterTitle') }}</strong><p>{{ t('planCatalog.storeFooterDescription') }}</p></div>
           </section>
         </template>
       </div>
@@ -252,10 +183,12 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { planCatalogAPI } from '@/api/planCatalog'
 import { currencySymbol } from '@/components/payment/currency'
+import { platformDisplayName } from '@/constants/platformCatalog'
 import type { PlanCatalogCurrency, PlanCatalogItem, PlanCatalogPeriod } from '@/types/planCatalog'
 
 type CatalogFilter = 'all' | 'featured' | PlanCatalogPeriod
 type QuotaDisplay = { label: string; value: string }
+type StoreFeature = { icon: InstanceType<typeof Icon>['$props']['name']; title: string; description: string }
 
 const { t } = useI18n()
 const items = ref<PlanCatalogItem[]>([])
@@ -265,69 +198,84 @@ const activeFilter = ref<CatalogFilter>('all')
 
 const currency = (value: PlanCatalogCurrency) => currencySymbol(value)
 const period = (value: PlanCatalogPeriod) => t('planCatalog.period.' + value)
-
 const periodOrder: readonly PlanCatalogPeriod[] = ['monthly', 'quarterly', 'yearly', 'one_time', 'custom']
+const highlights: StoreFeature[] = [
+  { icon: 'grid', title: 'planCatalog.highlightPlans', description: 'planCatalog.highlightPlansDesc' },
+  { icon: 'clock', title: 'planCatalog.highlightPeriods', description: 'planCatalog.highlightPeriodsDesc' },
+  { icon: 'chart', title: 'planCatalog.highlightQuota', description: 'planCatalog.highlightQuotaDesc' },
+  { icon: 'externalLink', title: 'planCatalog.highlightPayment', description: 'planCatalog.highlightPaymentDesc' },
+]
+const storeBenefits: StoreFeature[] = [
+  { icon: 'document', title: 'planCatalog.storeBenefitTransparent', description: 'planCatalog.storeBenefitTransparentDesc' },
+  { icon: 'refresh', title: 'planCatalog.storeBenefitFlexible', description: 'planCatalog.storeBenefitFlexibleDesc' },
+  { icon: 'shield', title: 'planCatalog.storeBenefitQuota', description: 'planCatalog.storeBenefitQuotaDesc' },
+  { icon: 'link', title: 'planCatalog.storeBenefitPayment', description: 'planCatalog.storeBenefitPaymentDesc' },
+]
 
+const providerCount = computed(() => new Set(items.value.map(item => item.provider.trim()).filter(Boolean)).size)
+const periodCount = computed(() => new Set(items.value.map(item => item.billing_period)).size)
 const availableFilters = computed<CatalogFilter[]>(() => {
   const filters: CatalogFilter[] = ['all']
-  if (items.value.some((item) => item.is_featured)) filters.push('featured')
+  if (items.value.some(item => item.is_featured)) filters.push('featured')
   for (const value of periodOrder) {
-    if (items.value.some((item) => item.billing_period === value)) filters.push(value)
+    if (items.value.some(item => item.billing_period === value)) filters.push(value)
   }
   return filters
 })
-
 const filteredItems = computed(() => {
   if (activeFilter.value === 'all') return items.value
-  if (activeFilter.value === 'featured') return items.value.filter((item) => item.is_featured)
-  return items.value.filter((item) => item.billing_period === activeFilter.value)
+  if (activeFilter.value === 'featured') return items.value.filter(item => item.is_featured)
+  return items.value.filter(item => item.billing_period === activeFilter.value)
 })
-
-const heroProviders = computed(() => {
-  const names = Array.from(new Set(items.value.map((item) => item.provider.trim()).filter(Boolean))).slice(0, 4)
-  return names.length ? names : [t('planCatalog.genericProvider')]
-})
-
 const currencySummary = computed(() => {
-  const currencies = Array.from(new Set(items.value.map((item) => item.currency)))
+  const currencies = Array.from(new Set(items.value.map(item => item.currency)))
   return currencies.length === 1 ? currencies[0] : t('planCatalog.multiCurrency')
 })
 
 function filterLabel(filter: CatalogFilter): string {
-  if (filter === 'all') return t('planCatalog.filters.all')
-  if (filter === 'featured') return t('planCatalog.filters.featured')
   return t('planCatalog.filters.' + filter)
 }
-
 function filterCount(filter: CatalogFilter): number {
   if (filter === 'all') return items.value.length
-  if (filter === 'featured') return items.value.filter((item) => item.is_featured).length
-  return items.value.filter((item) => item.billing_period === filter).length
+  if (filter === 'featured') return items.value.filter(item => item.is_featured).length
+  return items.value.filter(item => item.billing_period === filter).length
 }
 
+// Preserve configured decimal precision; formatting must never round a non-zero price to zero.
+function formatAmount(raw: string): string {
+  const value = raw.trim()
+  return /^\d+(\.\d+)?$/.test(value) ? value.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : value
+}
+function providerLabel(value: string): string {
+  return platformDisplayName(value)
+}
 function discountText(item: PlanCatalogItem): string {
-  const price = Number(item.price)
-  const original = Number(item.original_price)
-  if (!Number.isFinite(price) || !Number.isFinite(original) || original <= 0 || price >= original) return ''
-  return '-' + Math.round((1 - price / original) * 100) + '%'
+  const price = item.price.trim()
+  const original = item.original_price?.trim() ?? ''
+  if (![price, original].every(value => /^\d+(\.\d+)?$/.test(value))) return ''
+  // Keep database decimals exact, including values beyond Number's safe precision.
+  const decimals = Math.max(price.split('.')[1]?.length ?? 0, original.split('.')[1]?.length ?? 0)
+  const scaled = (value: string) => {
+    const [whole, fraction = ''] = value.split('.')
+    return BigInt(whole + fraction.padEnd(decimals, '0'))
+  }
+  const current = scaled(price)
+  const previous = scaled(original)
+  if (previous === 0n || current >= previous) return ''
+  // Truncate percentage hundredths so a non-zero price can never imply 100% off.
+  const hundredths = (previous - current) * 10000n / previous
+  const percent = hundredths === 0n ? '<0.01' : formatAmount((hundredths / 100n) + '.' + (hundredths % 100n).toString().padStart(2, '0'))
+  return t('planCatalog.savePercent', { percent })
 }
-
 function quotaEntries(item: PlanCatalogItem): QuotaDisplay[] {
-  const entries: QuotaDisplay[] = []
-  if (item.daily_limit_usd != null) entries.push({ label: t('planCatalog.daily'), value: '$' + item.daily_limit_usd })
-  if (item.weekly_limit_usd != null) entries.push({ label: t('planCatalog.weekly'), value: '$' + item.weekly_limit_usd })
-  if (item.monthly_limit_usd != null) entries.push({ label: t('planCatalog.monthly'), value: '$' + item.monthly_limit_usd })
-  return entries
+  const fields = [
+    ['daily', item.daily_limit_usd],
+    ['weekly', item.weekly_limit_usd],
+    ['monthly', item.monthly_limit_usd],
+  ] as const
+  return fields.filter((entry): entry is readonly [typeof entry[0], string] => entry[1] != null && entry[1] !== '')
+    .map(([key, value]) => ({ label: t('planCatalog.' + key), value: '$' + formatAmount(value) }))
 }
-
-function quotaPrimary(item: PlanCatalogItem): QuotaDisplay | undefined {
-  return quotaEntries(item)[0]
-}
-
-function quotaSecondary(item: PlanCatalogItem): QuotaDisplay | undefined {
-  return quotaEntries(item)[1]
-}
-
 async function loadPlans(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -340,1019 +288,162 @@ async function loadPlans(): Promise<void> {
     loading.value = false
   }
 }
-
 onMounted(loadPlans)
 </script>
 
 <style scoped>
-.plan-store-page {
-  min-height: calc(100dvh - 4rem);
-  color: var(--color-text-primary);
-}
-
-.plan-store-shell {
-  width: min(1480px, calc(100% - 40px));
-  margin-inline: auto;
-  padding: 26px 0 48px;
-}
-
-.plan-store-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(420px, .88fr);
-  min-height: 320px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 18px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.plan-store-hero__copy {
-  position: relative;
-  z-index: 2;
-  min-width: 0;
-  padding: 34px 38px;
-}
-
-.plan-store-eyebrow {
-  margin: 0;
-  color: var(--color-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .72rem;
-  font-weight: 750;
-  letter-spacing: .1em;
-}
-
-.plan-store-title {
-  max-width: 720px;
-  margin: .85rem 0 0;
-  font-size: clamp(2rem, 3.2vw, 3rem);
-  font-weight: 720;
-  line-height: 1.13;
-  letter-spacing: -.045em;
-}
-
-.plan-store-title span {
-  color: var(--color-primary);
-}
-
-.plan-store-description {
-  max-width: 670px;
-  margin: .8rem 0 0;
-  color: var(--color-text-secondary);
-  font-size: .9rem;
-  line-height: 1.72;
-}
-
-.plan-store-highlights {
-  display: grid;
-  max-width: 760px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 1.5rem;
-}
-
-.plan-store-highlight {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 9px;
-}
-
-.plan-store-highlight__icon {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  place-items: center;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 10px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.plan-store-highlight__icon--accent {
-  border-color: color-mix(in srgb, var(--color-accent) 28%, var(--color-border));
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-}
-
-.plan-store-highlight > span:last-child {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.plan-store-highlight strong {
-  font-size: .76rem;
-  font-weight: 680;
-  white-space: nowrap;
-}
-
-.plan-store-highlight small {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: .66rem;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plan-store-hero__visual {
-  position: relative;
-  overflow: hidden;
-  border-left: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-soft);
-}
-
-.plan-store-hero__visual::before,
-.plan-store-hero__visual::after {
-  position: absolute;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 50%;
-  content: '';
-  opacity: .5;
-}
-
-.plan-store-hero__visual::before {
-  width: 360px;
-  height: 360px;
-  top: -80px;
-  right: -40px;
-}
-
-.plan-store-hero__visual::after {
-  width: 220px;
-  height: 220px;
-  right: 130px;
-  bottom: -110px;
-  border-color: color-mix(in srgb, var(--color-accent) 28%, var(--color-border));
-}
-
-.plan-store-visual-orbit {
-  position: absolute;
-  top: 50%;
-  left: 48%;
-  border: 1px dashed var(--color-primary-border);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.plan-store-visual-orbit--one {
-  width: 260px;
-  height: 150px;
-}
-
-.plan-store-visual-orbit--two {
-  width: 390px;
-  height: 235px;
-  border-color: color-mix(in srgb, var(--color-accent) 26%, var(--color-border));
-}
-
-.plan-store-stack {
-  position: absolute;
-  top: 49%;
-  left: 48%;
-  width: 170px;
-  height: 154px;
-  transform: translate(-50%, -50%);
-}
-
-.plan-store-stack__layer {
-  position: absolute;
-  left: 50%;
-  display: grid;
-  width: 132px;
-  height: 94px;
-  place-items: center;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 20px;
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-md);
-  transform: translateX(-50%) rotate(45deg) skew(-7deg, -7deg);
-}
-
-.plan-store-stack__layer--back {
-  top: 46px;
-  opacity: .5;
-}
-
-.plan-store-stack__layer--mid {
-  top: 24px;
-  opacity: .75;
-}
-
-.plan-store-stack__layer--front {
-  top: 2px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.plan-store-stack__mark {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 1.6rem;
-  font-weight: 800;
-  transform: skew(7deg, 7deg) rotate(-45deg);
-}
-
-.plan-store-provider {
-  position: absolute;
-  z-index: 2;
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  gap: 7px;
-  max-width: 150px;
-  padding: 0 10px;
-  overflow: hidden;
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  background: var(--color-surface);
-  background: var(--glass-bg);
-  box-shadow: var(--shadow-xs);
-  color: var(--color-text-secondary);
-  font-size: .7rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-}
-
-.plan-store-provider__dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
-  border-radius: 50%;
-  background: var(--color-primary);
-}
-
-.plan-store-provider--1 { top: 23%; left: 8%; }
-.plan-store-provider--2 { top: 21%; right: 7%; }
-.plan-store-provider--3 { bottom: 20%; left: 12%; }
-.plan-store-provider--4 { right: 8%; bottom: 23%; }
-
-.plan-store-provider--2 .plan-store-provider__dot,
-.plan-store-provider--3 .plan-store-provider__dot {
-  background: var(--color-accent);
-}
-
-.plan-store-visual-caption {
-  position: absolute;
-  right: 18px;
-  bottom: 14px;
-  display: grid;
-  justify-items: end;
-  gap: 2px;
-}
-
-.plan-store-visual-caption strong {
-  color: var(--color-text-secondary);
-  font-size: .7rem;
-  font-weight: 700;
-}
-
-.plan-store-visual-caption span {
-  color: var(--color-text-disabled);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .62rem;
-  letter-spacing: .04em;
-}
-
-.plan-store-toolbar {
-  display: flex;
-  min-height: 60px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 18px;
-  padding: 10px 12px;
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  background: var(--color-surface);
-  background: var(--glass-bg);
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-}
-
-.plan-store-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.plan-store-filter {
-  display: inline-flex;
-  min-height: 36px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 13px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: .78rem;
-  font-weight: 600;
-  transition:
-    border-color var(--motion-fast) var(--ease-standard),
-    background-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard);
-}
-
-.plan-store-filter span {
-  min-width: 18px;
-  padding: 2px 5px;
-  border-radius: 999px;
-  background: var(--color-surface-soft);
-  color: var(--color-text-muted);
-  font-size: .66rem;
-  text-align: center;
-}
-
-.plan-store-filter:hover {
-  border-color: var(--color-primary-border);
-  color: var(--color-text-primary);
-}
-
-.plan-store-filter.is-active {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: var(--color-surface);
-}
-
-.plan-store-filter.is-active span {
-  background: color-mix(in srgb, var(--color-surface) 18%, transparent);
-  color: var(--color-surface);
-}
-
-.plan-store-filter:focus-visible,
-.plan-card__cta:focus-visible,
-.plan-store-state__button:focus-visible {
-  outline: 2px solid var(--color-primary-ring);
-  outline-offset: 2px;
-}
-
-.plan-store-summary {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-text-muted);
-  font-size: .72rem;
-}
-
-.plan-store-summary__icon {
-  display: inline-flex;
-  color: var(--color-accent);
-}
-
-.plan-store-summary__divider {
-  width: 1px;
-  height: 18px;
-  background: var(--color-border);
-}
-
-.plan-store-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 14px;
-  margin-top: 14px;
-}
-
-.plan-store-grid--compact {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.plan-card {
-  --plan-accent: var(--color-primary);
-  --plan-soft: var(--color-primary-soft);
-  --plan-border: var(--color-primary-border);
-  position: relative;
-  display: flex;
-  min-width: 0;
-  min-height: 470px;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 20px;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-xs);
-  transition:
-    border-color var(--motion-base) var(--ease-standard),
-    box-shadow var(--motion-base) var(--ease-standard),
-    transform var(--motion-base) var(--ease-standard);
-}
-
-.plan-card--emerald {
-  --plan-accent: var(--color-accent);
-  --plan-soft: var(--color-accent-soft);
-  --plan-border: color-mix(in srgb, var(--color-accent) 28%, var(--color-border));
-}
-
-.plan-card--amber {
-  --plan-accent: var(--color-warning);
-  --plan-soft: color-mix(in srgb, var(--color-warning) 9%, var(--color-surface));
-  --plan-border: color-mix(in srgb, var(--color-warning) 28%, var(--color-border));
-}
-
-.plan-card--rose {
-  --plan-accent: var(--color-danger);
-  --plan-soft: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
-  --plan-border: color-mix(in srgb, var(--color-danger) 25%, var(--color-border));
-}
-
-.plan-card--slate {
-  --plan-accent: var(--color-text-secondary);
-  --plan-soft: var(--color-surface-soft);
-  --plan-border: var(--color-border-strong);
-}
-
-.plan-card:hover {
-  border-color: var(--plan-border);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-2px);
-}
-
-.plan-card--featured {
-  border-color: var(--plan-border);
-}
-
-.plan-card__accent {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 3px;
-  background: var(--plan-accent);
-}
-
-.plan-card__header {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.plan-card__identity {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.plan-card__badges {
-  display: flex;
-  min-height: 24px;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.plan-badge {
-  display: inline-flex;
-  min-height: 24px;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  padding: 0 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--plan-soft);
-  color: var(--plan-accent);
-  font-size: .68rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plan-badge--featured {
-  background: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
-  color: var(--color-warning);
-}
-
-.plan-card__identity h2 {
-  margin: 10px 0 0;
-  overflow-wrap: anywhere;
-  color: var(--color-text-primary);
-  font-size: 1.08rem;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.plan-card__identity p {
-  margin: 4px 0 0;
-  color: var(--color-text-muted);
-  font-size: .76rem;
-  line-height: 1.45;
-}
-
-.plan-card__price {
-  flex: 0 0 auto;
-  text-align: right;
-}
-
-.plan-card__price-main {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 4px;
-  color: var(--plan-accent);
-}
-
-.plan-card__price-main strong {
-  font-size: 1.75rem;
-  font-weight: 760;
-  letter-spacing: -.035em;
-}
-
-.plan-card__price-main > span:last-child {
-  color: var(--color-text-muted);
-  font-size: .68rem;
-  font-weight: 600;
-}
-
-.plan-card__currency {
-  font-size: .72rem;
-}
-
-.plan-card__price-meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 5px;
-  margin-top: 4px;
-}
-
-.plan-period,
-.plan-discount {
-  display: inline-flex;
-  min-height: 22px;
-  align-items: center;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--plan-soft);
-  color: var(--plan-accent);
-  font-size: .64rem;
-  font-weight: 650;
-}
-
-.plan-original {
-  align-self: center;
-  color: var(--color-text-disabled);
-  font-size: .65rem;
-  text-decoration: line-through;
-}
-
-.plan-discount {
-  background: color-mix(in srgb, var(--color-success) 10%, var(--color-surface));
-  color: var(--color-success);
-}
-
-.plan-card__description {
-  margin-top: 14px;
-  padding: 10px 11px;
-  border: 1px solid var(--plan-border);
-  border-radius: 10px;
-  background: var(--plan-soft);
-  color: var(--color-text-secondary);
-  font-size: .75rem;
-  line-height: 1.55;
-}
-
-.plan-card__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 14px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 11px;
-  background: var(--color-bg-subtle);
-}
-
-.plan-fact {
-  display: flex;
-  min-width: 0;
-  min-height: 43px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  border-right: 1px solid var(--color-border-subtle);
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.plan-fact:nth-child(2n) {
-  border-right: 0;
-}
-
-.plan-fact:nth-last-child(-n + 2) {
-  border-bottom: 0;
-}
-
-.plan-fact span {
-  color: var(--color-text-muted);
-  font-size: .68rem;
-}
-
-.plan-fact strong {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: .71rem;
-  font-weight: 650;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plan-card__benefits {
-  display: grid;
-  gap: 7px;
-  margin: 14px 0 18px;
-  padding: 0;
-  list-style: none;
-}
-
-.plan-card__benefits li {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  color: var(--color-text-secondary);
-  font-size: .73rem;
-  line-height: 1.45;
-}
-
-.plan-card__benefit-icon {
-  display: inline-flex;
-  flex: 0 0 auto;
-  margin-top: 1px;
-  color: var(--plan-accent);
-}
-
-.plan-card__benefits-empty {
-  color: var(--color-text-muted) !important;
-}
-
-.plan-card__cta {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin-top: auto;
-  border: 1px solid var(--plan-accent);
-  border-radius: 10px;
-  background: var(--plan-accent);
-  color: var(--color-surface);
-  font-size: .82rem;
-  font-weight: 680;
-  text-decoration: none;
-  transition:
-    filter var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-standard);
-}
-
-.plan-card__cta:hover {
-  filter: brightness(.96);
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
-}
-
-.plan-store-benefits {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: 18px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  background: var(--color-surface);
-}
-
-.plan-store-benefits article {
-  display: flex;
-  min-width: 0;
-  min-height: 88px;
-  align-items: center;
-  gap: 11px;
-  padding: 16px 18px;
-  border-right: 1px solid var(--color-border-subtle);
-}
-
-.plan-store-benefits article:last-child {
-  border-right: 0;
-}
-
-.plan-store-benefit__icon {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  flex: 0 0 38px;
-  place-items: center;
-  border-radius: 11px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.plan-store-benefits article:nth-child(2n) .plan-store-benefit__icon {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-}
-
-.plan-store-benefits article > span:last-child {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.plan-store-benefits strong {
-  font-size: .78rem;
-  font-weight: 680;
-}
-
-.plan-store-benefits small {
-  color: var(--color-text-muted);
-  font-size: .68rem;
-  line-height: 1.4;
-}
-
-.plan-store-footer {
-  display: flex;
-  min-height: 84px;
-  align-items: center;
-  gap: 12px;
-  margin-top: 14px;
-  padding: 16px 20px;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 14px;
-  background: var(--color-primary-soft);
-}
-
-.plan-store-footer__icon {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  place-items: center;
-  border-radius: 11px;
-  background: var(--color-surface);
-  color: var(--color-primary);
-}
-
-.plan-store-footer strong {
-  color: var(--color-text-primary);
-  font-size: .88rem;
-  font-weight: 680;
-}
-
-.plan-store-footer p {
-  margin: 4px 0 0;
-  color: var(--color-text-secondary);
-  font-size: .74rem;
-  line-height: 1.5;
-}
-
-.plan-store-state {
-  display: grid;
-  width: min(560px, 100%);
-  min-height: 330px;
-  justify-items: center;
-  align-content: center;
-  gap: 9px;
-  margin: 24px auto 0;
-  padding: 32px;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-  text-align: center;
-}
-
-.plan-store-state__icon {
-  display: grid;
-  width: 52px;
-  height: 52px;
-  place-items: center;
-  border-radius: 14px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.plan-store-state__icon--error {
-  background: color-mix(in srgb, var(--color-danger) 9%, var(--color-surface));
-  color: var(--color-danger);
-}
-
-.plan-store-state strong {
-  font-size: .95rem;
-  font-weight: 700;
-}
-
-.plan-store-state p {
-  max-width: 420px;
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: .78rem;
-  line-height: 1.55;
-}
-
-.plan-store-state__button {
-  display: inline-flex;
-  min-height: 38px;
-  align-items: center;
-  gap: 7px;
-  margin-top: 8px;
-  padding: 0 14px;
-  border: 1px solid var(--color-primary);
-  border-radius: 9px;
-  background: var(--color-primary);
-  color: var(--color-surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: .78rem;
-  font-weight: 650;
-}
-
-.plan-store-toolbar--loading {
-  justify-content: flex-start;
-}
-
-.plan-store-skeleton-chip,
-.plan-card-skeleton {
-  display: block;
-  border-radius: 8px;
-  background: var(--color-surface-soft);
-  animation: plan-store-pulse 1.5s ease-in-out infinite;
-}
-
-.plan-store-skeleton-chip {
-  width: 100px;
-  height: 34px;
-}
-
-.plan-card--skeleton {
-  gap: 14px;
-}
-
-.plan-card-skeleton--short { width: 84px; height: 24px; }
-.plan-card-skeleton--title { width: 58%; height: 24px; }
-.plan-card-skeleton--price { width: 42%; height: 38px; }
-.plan-card-skeleton--block { width: 100%; height: 170px; margin-top: 10px; }
-.plan-card-skeleton--button { width: 100%; height: 42px; margin-top: auto; }
-
-@keyframes plan-store-pulse {
-  0%, 100% { opacity: .55; }
-  50% { opacity: 1; }
-}
-
-@media (max-width: 1240px) {
-  .plan-store-hero {
-    grid-template-columns: minmax(0, 1fr) minmax(350px, .7fr);
-  }
-
-  .plan-store-highlights {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .plan-store-grid,
-  .plan-store-grid--compact {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 900px) {
-  .plan-store-shell {
-    width: min(100% - 28px, 820px);
-  }
-
-  .plan-store-hero {
-    grid-template-columns: 1fr;
-  }
-
-  .plan-store-hero__visual {
-    min-height: 260px;
-    border-top: 1px solid var(--color-border-subtle);
-    border-left: 0;
-  }
-
-  .plan-store-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .plan-store-summary {
-    width: 100%;
-  }
-
-  .plan-store-benefits {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .plan-store-benefits article:nth-child(2) {
-    border-right: 0;
-  }
-
-  .plan-store-benefits article:nth-child(-n + 2) {
-    border-bottom: 1px solid var(--color-border-subtle);
-  }
-}
-
-@media (max-width: 640px) {
-  .plan-store-shell {
-    width: min(100% - 20px, 560px);
-    padding-top: 18px;
-  }
-
-  .plan-store-hero {
-    border-radius: 14px;
-  }
-
-  .plan-store-hero__copy {
-    padding: 24px 20px;
-  }
-
-  .plan-store-title {
-    font-size: 2rem;
-  }
-
-  .plan-store-highlights {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .plan-store-highlight small {
-    white-space: normal;
-  }
-
-  .plan-store-hero__visual {
-    display: none;
-  }
-
-  .plan-store-filter {
-    min-height: 40px;
-  }
-
-  .plan-store-summary__divider,
-  .plan-store-summary span:last-child {
-    display: none;
-  }
-
-  .plan-store-grid,
-  .plan-store-grid--compact {
-    grid-template-columns: 1fr;
-  }
-
-  .plan-card {
-    min-height: 0;
-    padding: 18px;
-  }
-
-  .plan-card__header {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .plan-card__price {
-    text-align: left;
-  }
-
-  .plan-card__price-main,
-  .plan-card__price-meta {
-    justify-content: flex-start;
-  }
-
-  .plan-store-benefits {
-    grid-template-columns: 1fr;
-  }
-
-  .plan-store-benefits article,
-  .plan-store-benefits article:nth-child(2) {
-    border-right: 0;
-    border-bottom: 1px solid var(--color-border-subtle);
-  }
-
-  .plan-store-benefits article:last-child {
-    border-bottom: 0;
-  }
-}
-
+.plan-store-page { min-width: 0; padding-bottom: 20px; }
+.plan-store-shell { display: grid; min-width: 0; gap: 24px; }
+.plan-store-hero { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(240px, .48fr); gap: 24px 36px; padding: 24px; border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-surface); }
+.plan-store-hero__copy { min-width: 0; }
+.plan-store-eyebrow { display: flex; align-items: center; gap: 7px; margin: 0 0 10px; color: var(--color-primary); font-size: 12px; font-weight: 600; }
+.plan-store-title { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.plan-store-title > span { color: var(--color-primary); }
+.plan-store-description { max-width: 42rem; margin: 10px 0 0; color: var(--color-text-secondary); font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+.plan-store-overview { display: grid; align-content: center; gap: 20px; min-width: 0; padding-left: 28px; border-left: 1px solid var(--color-border-subtle); }
+.plan-store-overview__heading { display: flex; align-items: center; gap: 8px; color: var(--color-primary); font-size: 13px; }
+.plan-store-overview__values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.plan-store-overview__values > div { display: flex; min-width: 0; flex-direction: column-reverse; gap: 6px; }
+.plan-store-overview dt { color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.plan-store-overview dd { margin: 0; font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.plan-store-highlights { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; padding-top: 20px; border-top: 1px solid var(--color-border-subtle); }
+.plan-store-highlight { display: flex; min-width: 0; gap: 10px; align-items: center; }
+.plan-store-highlight__icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 10px; color: var(--color-primary); background: var(--color-primary-soft); }
+.plan-store-highlight > span:last-child { display: grid; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
+.plan-store-highlight strong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+.plan-store-highlight small { font-size: 12px; color: var(--color-text-secondary); line-height: 1.5; }
+.plan-store-toolbar { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 12px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--color-surface); }
+.plan-store-filters { display: flex; min-width: 0; flex-wrap: wrap; gap: 6px; }
+.plan-store-filter { display: inline-flex; min-height: 36px; min-width: 0; align-items: center; justify-content: center; gap: 8px; padding: 7px 12px; border: 1px solid transparent; border-radius: 9px; color: var(--color-text-secondary); font-size: 13px; font-weight: 550; line-height: 1.5; overflow-wrap: anywhere; transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease; }
+.plan-store-filter > span { min-width: 18px; padding: 0 4px; border-radius: 5px; background: var(--color-surface-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.plan-store-filter:hover { color: var(--color-text-primary); background: var(--color-surface-soft); }
+.plan-store-filter.is-active { color: var(--color-on-action); background: var(--color-action); }
+.plan-store-filter.is-active > span { background: transparent; }
+.plan-store-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-inline: 4px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.plan-store-summary > :first-child { color: var(--color-primary); }
+.plan-store-summary__divider { width: 1px; height: 12px; background: var(--color-border-strong); }
+.plan-store-grid { display: grid; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.plan-card { --plan-accent: var(--color-swatch-emerald); --plan-soft: var(--color-surface-soft); display: grid; position: relative; min-width: 0; grid-template-rows: auto 1fr auto; gap: 20px; padding: 22px; border: 1px solid var(--plan-accent); border-radius: 18px; background: var(--color-surface); box-shadow: var(--shadow-xs); transition: box-shadow var(--motion-fast) ease, transform var(--motion-fast) ease; animation: plan-store-enter 360ms var(--ease-enter, ease-out) backwards; }
+.plan-card--indigo { --plan-accent: var(--color-swatch-indigo); }
+.plan-card--emerald { --plan-accent: var(--color-swatch-emerald); }
+.plan-card--amber { --plan-accent: var(--color-swatch-amber); }
+.plan-card--rose { --plan-accent: var(--color-swatch-rose); }
+.plan-card--slate { --plan-accent: var(--color-swatch-slate); }
+.plan-card__header { display: grid; min-width: 0; align-content: start; gap: 20px; }
+.plan-card__identity { min-width: 0; min-height: 108px; }
+.plan-card__badges { display: flex; min-height: 36px; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
+.plan-card__mark { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; margin-right: auto; border-radius: 11px; color: var(--color-text-primary); background: var(--plan-soft); }
+.plan-badge { display: inline-flex; max-width: 100%; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; color: var(--color-text-primary); background: var(--plan-soft); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.plan-badge--featured { color: var(--mr-promo-ink); background: var(--mr-promo-soft); font-weight: 600; }
+.plan-card__identity h2 { margin: 0; font-size: 20px; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.plan-card__identity p { margin: 6px 0 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.plan-card__price { position: relative; min-width: 0; min-height: 136px; overflow: hidden; padding: 16px; border-radius: 12px; color: var(--color-text-primary); background: var(--plan-soft); font-variant-numeric: tabular-nums; }
+.plan-card__price-label { display: block; margin-bottom: 7px; color: var(--color-text-secondary); font-size: 12px; }
+.plan-card__price-main { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 5px; }
+.plan-card__price-main strong { font-size: 36px; font-weight: 700; line-height: 1.25; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.plan-card__price-main > span { color: var(--color-text-secondary); font-size: 12px; }
+.plan-card__price-main > .plan-card__currency { color: var(--color-text-primary); font-size: 18px; }
+.plan-card__price-main > .plan-period { margin-left: auto; }
+.plan-card__price-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; line-height: 1.5; }
+.plan-original { color: var(--color-text-secondary); text-decoration: line-through; overflow-wrap: anywhere; }
+.plan-discount { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; color: var(--mr-promo-on-badge); background: var(--mr-promo-badge); font-weight: 650; }
+.plan-card__details { min-width: 0; }
+.plan-card__description { margin: 0 0 16px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; white-space: pre-line; }
+.plan-card__facts { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin: 0; padding: 16px 0; border-block: 1px solid var(--color-border-subtle); }
+.plan-fact { display: grid; min-width: 0; align-content: start; gap: 5px; }
+.plan-fact dt { color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.plan-fact dd { min-width: 0; margin: 0; color: var(--color-text-primary); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.6; overflow-wrap: anywhere; }
+.plan-card__benefits-title { margin: 18px 0 12px; font-size: 13px; font-weight: 600; }
+.plan-card__benefits { display: grid; min-width: 0; align-content: start; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.plan-card__benefits li { display: flex; min-width: 0; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.7; color: var(--color-text-secondary); }
+.plan-card__benefit-icon { flex: 0 0 auto; margin-top: 3px; color: var(--plan-accent); }
+.plan-card__benefits li > span { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.plan-card__cta, .plan-store-state__button { display: inline-flex; min-width: 0; min-height: 42px; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border: 1px solid transparent; border-radius: 10px; color: var(--color-on-action); background: var(--color-action); font-size: 14px; font-weight: 600; line-height: 1.5; text-align: center; overflow-wrap: anywhere; transition: background-color var(--motion-fast) ease; }
+.plan-card__cta:hover, .plan-store-state__button:hover { background: var(--color-action-hover); }
+.plan-store-grid--single { grid-template-columns: minmax(0, 1fr); }
+.plan-store-grid--single .plan-card { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); grid-template-rows: 1fr auto; gap: 20px 32px; }
+.plan-store-grid--single .plan-card__details { grid-column: 2; grid-row: 1 / 3; padding-left: 32px; border-left: 1px solid var(--color-border-subtle); }
+.plan-store-grid--single .plan-card__facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.plan-store-grid--single .plan-card__cta { grid-column: 1; }
+.plan-store-benefits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; padding: 20px 0; border-block: 1px solid var(--color-border-subtle); }
+.plan-store-benefits article { display: flex; min-width: 0; align-items: flex-start; gap: 10px; }
+.plan-store-benefit__icon { display: inline-flex; flex: 0 0 auto; color: var(--color-primary); }
+.plan-store-benefits article > span:last-child { display: grid; min-width: 0; gap: 5px; }
+.plan-store-benefits strong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+.plan-store-benefits small { color: var(--color-text-secondary); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.plan-store-footer { display: flex; min-width: 0; align-items: flex-start; gap: 12px; padding: 16px 18px; border-radius: 12px; background: var(--color-surface-soft); }
+.plan-store-footer > :first-child { flex: 0 0 auto; color: var(--color-primary); }
+.plan-store-footer > div { min-width: 0; }
+.plan-store-footer strong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+.plan-store-footer p { max-width: 44rem; margin: 5px 0 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.plan-store-state { display: grid; min-height: 230px; justify-items: center; align-content: center; gap: 12px; padding: 28px 20px; border: 1px solid var(--color-border); border-radius: 18px; text-align: center; background: var(--color-surface); }
+.plan-store-state__icon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 14px; color: var(--color-primary); background: var(--color-primary-soft); }
+.plan-store-state__icon--error { color: var(--color-danger); background: var(--color-danger-soft); }
+.plan-store-state h2 { margin: 0; font-size: 18px; line-height: 1.5; }
+.plan-store-state > p { max-width: 40rem; margin: 0; color: var(--color-text-secondary); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.plan-store-toolbar--loading { justify-content: flex-start; }
+.plan-store-skeleton-chip, .plan-card-skeleton { display: block; border-radius: 7px; background: var(--color-surface-soft); animation: plan-store-pulse 1.8s ease-in-out infinite; }
+.plan-store-skeleton-chip { width: 85px; height: 36px; }
+.plan-card--skeleton { border-color: var(--color-border); min-height: 430px; grid-template-rows: none; }
+.plan-card-skeleton--short { width: 32%; height: 24px; }
+.plan-card-skeleton--title { width: 65%; height: 26px; }
+.plan-card-skeleton--price { width: 70%; height: 72px; }
+.plan-card-skeleton--block { height: 120px; }
+.plan-card-skeleton--button { height: 42px; align-self: end; }
+.plan-store-page :is(button, a):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+@keyframes plan-store-pulse { 50% { opacity: .45; } }
+@keyframes plan-store-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@supports (color: color-mix(in srgb, red, blue)) {
+  .plan-card { --plan-soft: color-mix(in srgb, var(--plan-accent) 10%, var(--color-surface)); border-color: color-mix(in srgb, var(--plan-accent) 42%, var(--color-border)); }
+  .plan-card--featured { border-color: var(--plan-accent); }
+  .plan-card__mark { background: color-mix(in srgb, var(--plan-accent) 22%, var(--color-surface)); }
+  .plan-card__price { background: linear-gradient(120deg, var(--plan-soft), var(--color-surface-soft)); }
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .plan-store-toolbar { background: var(--glass-bg-strong); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+}
+@media (hover: hover) and (pointer: fine) { .plan-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm); } }
+@media (min-width: 1101px) { .plan-store-grid--pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) {
+  .plan-store-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plan-store-grid--single { grid-template-columns: minmax(0, 1fr); }
+  .plan-store-hero { gap: 20px; grid-template-columns: minmax(0, 1fr) minmax(210px, .55fr); }
+  .plan-store-highlights, .plan-store-benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plan-store-overview { padding-left: 20px; }
+  .plan-store-grid--single .plan-card__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .plan-store-hero { grid-template-columns: minmax(0, 1fr); }
+  .plan-store-overview { border-left: 0; border-top: 1px solid var(--color-border-subtle); padding: 20px 0 0; gap: 14px; }
+  .plan-store-overview__values { max-width: 32rem; }
+  .plan-store-grid, .plan-store-grid--single { grid-template-columns: minmax(0, 1fr); }
+  .plan-store-grid--single .plan-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 20px; }
+  .plan-store-grid--single .plan-card__details { grid-column: auto; grid-row: auto; padding-left: 0; border-left: 0; }
+  .plan-store-grid--single .plan-card__cta { grid-column: auto; }
+}
+@media (max-width: 480px) {
+  .plan-store-shell { gap: 16px; }
+  .plan-store-hero, .plan-card { padding: 18px; }
+  .plan-store-title { font-size: 24px; }
+  .plan-store-highlights { gap: 16px 12px; }
+  .plan-store-highlight { align-items: flex-start; gap: 8px; }
+  .plan-store-highlight__icon { width: 28px; height: 28px; border-radius: 8px; }
+  .plan-store-toolbar { padding: 10px; }
+  .plan-store-filter { padding-inline: 9px; }
+  .plan-card__price { padding: 14px; }
+  .plan-card__price-main strong { font-size: 32px; }
+  .plan-store-benefits { gap: 20px 16px; }
+  .plan-store-benefits article { flex-direction: column; gap: 8px; }
+}
+@media (pointer: coarse) { .plan-store-filter, .plan-card__cta, .plan-store-state__button { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
-  .plan-card,
-  .plan-card__cta,
-  .plan-store-filter {
-    transition-duration: .01ms;
-  }
-
-  .plan-card:hover,
-  .plan-card__cta:hover {
-    transform: none;
-  }
-
-  .plan-store-skeleton-chip,
-  .plan-card-skeleton {
-    animation: none;
-  }
+  .plan-card, .plan-store-filter, .plan-card__cta, .plan-store-state__button { transition: none; animation: none; transform: none; }
+  .plan-store-skeleton-chip, .plan-card-skeleton { animation: none; }
+}
+@media (forced-colors: active) {
+  .plan-store-toolbar, .plan-store-hero, .plan-card, .plan-store-state, .plan-store-footer { border: 1px solid CanvasText; }
+  .plan-store-filter.is-active { outline: 2px solid Highlight; outline-offset: -3px; }
+  .plan-card__cta, .plan-store-state__button { border-color: ButtonText; }
+  .plan-discount, .plan-badge { border: 1px solid CanvasText; }
 }
 </style>

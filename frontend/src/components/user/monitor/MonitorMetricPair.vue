@@ -1,32 +1,24 @@
 <template>
-  <div class="mt-5 grid grid-cols-2 gap-2">
-    <div
-      class="rounded-xl p-3 bg-gray-50/80 dark:bg-dark-900/40 border border-gray-100 dark:border-dark-700/50"
-    >
-      <div
-        class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400"
-      >
+  <dl class="monitor-metrics">
+    <div class="monitor-metrics__item">
+      <dt class="monitor-metrics__label">
         <Icon :name="primaryIcon" size="xs" />
         <span>{{ primaryLabel }}</span>
-      </div>
-      <div class="mt-1.5 text-lg font-bold font-mono tabular-nums text-gray-900 dark:text-gray-100">
-        {{ primaryValue }}<span class="text-xs font-normal text-gray-400 ml-0.5">{{ primaryUnit }}</span>
-      </div>
+      </dt>
+      <dd class="monitor-metrics__value">
+        {{ primaryValue }}<span>{{ primaryUnit }}</span>
+      </dd>
     </div>
-    <div
-      class="rounded-xl p-3 bg-gray-50/80 dark:bg-dark-900/40 border border-gray-100 dark:border-dark-700/50"
-    >
-      <div
-        class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400"
-      >
+    <div class="monitor-metrics__item">
+      <dt class="monitor-metrics__label">
         <Icon :name="secondaryIcon" size="xs" />
         <span>{{ secondaryLabel }}</span>
-      </div>
-      <div class="mt-1.5 text-lg font-bold font-mono tabular-nums text-gray-900 dark:text-gray-100">
-        {{ secondaryValue }}<span class="text-xs font-normal text-gray-400 ml-0.5">{{ secondaryUnit }}</span>
-      </div>
+      </dt>
+      <dd class="monitor-metrics__value">
+        {{ secondaryValue }}<span>{{ secondaryUnit }}</span>
+      </dd>
     </div>
-  </div>
+  </dl>
 </template>
 
 <script setup lang="ts">
@@ -43,3 +35,12 @@ defineProps<{
   secondaryIcon: 'bolt' | 'globe' | 'clock' | 'link'
 }>()
 </script>
+
+<style scoped>
+.monitor-metrics { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 18px; padding: 14px 0; border-block: 1px solid var(--color-border-subtle); }
+.monitor-metrics__item { min-width: 0; }
+.monitor-metrics__label { display: flex; align-items: center; gap: 6px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.monitor-metrics__label :deep(svg) { flex: none; color: var(--color-text-muted); }
+.monitor-metrics__value { margin: 6px 0 0; color: var(--color-text-primary); font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.3; overflow-wrap: anywhere; }
+.monitor-metrics__value > span { margin-left: 4px; color: var(--color-text-muted); font-size: 12px; font-weight: 400; }
+</style>

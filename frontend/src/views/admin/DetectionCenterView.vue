@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <div class="detection-center">
+    <div class="console-data-page console-admin-page console-admin-detection detection-center">
       <header class="page-hero">
         <span class="page-icon">
           <Icon name="beaker" size="lg" :stroke-width="2" />
@@ -79,17 +79,24 @@
             <span>{{ t('admin.detectionCenter.protocol') }} <em>*</em></span>
             <div class="control-shell">
               <Icon name="database" size="sm" />
-              <select v-model="form.protocol" :disabled="busy" @change="clearDiscovery">
-                <option value="auto">{{ t('admin.detectionCenter.protocols.auto') }}</option>
-                <option value="openai">{{ t('admin.detectionCenter.protocols.openai') }}</option>
-                <option value="anthropic">{{ t('admin.detectionCenter.protocols.anthropic') }}</option>
-                <option value="gemini">{{ t('admin.detectionCenter.protocols.gemini') }}</option>
-                <option value="azure_openai">{{ t('admin.detectionCenter.protocols.azure') }}</option>
-                <option value="bedrock_runtime">{{ t('admin.detectionCenter.protocols.bedrockRuntime') }}</option>
-                <option value="bedrock_mantle">{{ t('admin.detectionCenter.protocols.bedrockMantle') }}</option>
-                <option value="anthropic_compatible">{{ t('admin.detectionCenter.protocols.anthropicCompatible') }}</option>
-                <option value="openai_compatible">{{ t('admin.detectionCenter.protocols.openaiCompatible') }}</option>
-              </select>
+              <Select
+                v-model="form.protocol"
+                :disabled="busy"
+                @change="clearDiscovery"
+                class="min-w-0 flex-1"
+                :aria-label="t('admin.detectionCenter.protocol')"
+                :options="[
+                  { value: 'auto', label: (t('admin.detectionCenter.protocols.auto')) },
+                  { value: 'openai', label: (t('admin.detectionCenter.protocols.openai')) },
+                  { value: 'anthropic', label: (t('admin.detectionCenter.protocols.anthropic')) },
+                  { value: 'gemini', label: (t('admin.detectionCenter.protocols.gemini')) },
+                  { value: 'azure_openai', label: (t('admin.detectionCenter.protocols.azure')) },
+                  { value: 'bedrock_runtime', label: (t('admin.detectionCenter.protocols.bedrockRuntime')) },
+                  { value: 'bedrock_mantle', label: (t('admin.detectionCenter.protocols.bedrockMantle')) },
+                  { value: 'anthropic_compatible', label: (t('admin.detectionCenter.protocols.anthropicCompatible')) },
+                  { value: 'openai_compatible', label: (t('admin.detectionCenter.protocols.openaiCompatible')) }
+                ]"
+              />
             </div>
           </label>
 
@@ -107,12 +114,17 @@
                 :placeholder="t('admin.detectionCenter.bedrockModelId')"
                 :disabled="running"
               />
-              <select v-else v-model="form.model" :disabled="running || !discovery?.models.length">
-                <option value="" disabled>{{ t('admin.detectionCenter.modelPlaceholder') }}</option>
-                <option v-for="model in filteredModels" :key="modelKey(model)" :value="model.id">
-                  {{ model.id }}{{ model.provider ? ' · ' + model.provider : '' }}
-                </option>
-              </select>
+              <Select
+                v-else
+                v-model="form.model"
+                :disabled="running || !discovery?.models.length"
+                class="min-w-0 flex-1"
+                :aria-label="t('admin.detectionCenter.model')"
+                :options="[
+                  { value: '', label: (t('admin.detectionCenter.modelPlaceholder')), disabled: true },
+                  ...filteredModels.map((model) => ({ value: model.id, label: (model.id) + (model.provider ? ' · ' + model.provider : '') }))
+                ]"
+              />
               <button
                 v-if="discovery?.models.length && !isBedrockProtocol"
                 class="icon-action"
@@ -131,11 +143,17 @@
             <span>{{ t('admin.detectionCenter.mode') }} <em>*</em></span>
             <div class="control-shell">
               <Icon name="cpu" size="sm" />
-              <select v-model="form.mode" :disabled="running">
-                <option value="standard">{{ t('admin.detectionCenter.modes.standard') }}</option>
-                <option value="deep">{{ t('admin.detectionCenter.modes.deep') }}</option>
-                <option value="source">{{ t('admin.detectionCenter.modes.source') }}</option>
-              </select>
+              <Select
+                v-model="form.mode"
+                :disabled="running"
+                class="min-w-0 flex-1"
+                :aria-label="t('admin.detectionCenter.mode')"
+                :options="[
+                  { value: 'standard', label: (t('admin.detectionCenter.modes.standard')) },
+                  { value: 'deep', label: (t('admin.detectionCenter.modes.deep')) },
+                  { value: 'source', label: (t('admin.detectionCenter.modes.source')) }
+                ]"
+              />
             </div>
           </label>
 
@@ -143,14 +161,20 @@
             <span>{{ t('admin.detectionCenter.authType') }}</span>
             <div class="control-shell">
               <Icon name="lock" size="sm" />
-              <select v-model="form.auth_type" :disabled="busy">
-                <option value="api_key">{{ t('admin.detectionCenter.authTypes.apiKey') }}</option>
-                <option value="bearer">{{ t('admin.detectionCenter.authTypes.bearer') }}</option>
-                <option value="azure_api_key">{{ t('admin.detectionCenter.authTypes.azureKey') }}</option>
-                <option value="azure_bearer">{{ t('admin.detectionCenter.authTypes.azureBearer') }}</option>
-                <option value="bedrock_api_key">{{ t('admin.detectionCenter.authTypes.bedrockKey') }}</option>
-                <option value="aws_sigv4">{{ t('admin.detectionCenter.authTypes.awsSigV4') }}</option>
-              </select>
+              <Select
+                v-model="form.auth_type"
+                :disabled="busy"
+                class="min-w-0 flex-1"
+                :aria-label="t('admin.detectionCenter.authType')"
+                :options="[
+                  { value: 'api_key', label: (t('admin.detectionCenter.authTypes.apiKey')) },
+                  { value: 'bearer', label: (t('admin.detectionCenter.authTypes.bearer')) },
+                  { value: 'azure_api_key', label: (t('admin.detectionCenter.authTypes.azureKey')) },
+                  { value: 'azure_bearer', label: (t('admin.detectionCenter.authTypes.azureBearer')) },
+                  { value: 'bedrock_api_key', label: (t('admin.detectionCenter.authTypes.bedrockKey')) },
+                  { value: 'aws_sigv4', label: (t('admin.detectionCenter.authTypes.awsSigV4')) }
+                ]"
+              />
             </div>
           </label>
 
@@ -235,10 +259,15 @@
         <form class="history-filters" @submit.prevent="applyHistoryFilters">
           <label class="history-filter-field">
             <span>{{ t('admin.detectionCenter.historyFilterProtocol') }}</span>
-            <select v-model="historyProtocolDraft" :disabled="historyLoading">
-              <option value="">{{ t('admin.detectionCenter.historyAllProtocols') }}</option>
-              <option v-for="item in historyProtocolOptions" :key="item.value" :value="item.value">{{ t(item.label) }}</option>
-            </select>
+            <Select
+              v-model="historyProtocolDraft"
+              :disabled="historyLoading"
+              :aria-label="t('admin.detectionCenter.protocol')"
+              :options="[
+                { value: '', label: (t('admin.detectionCenter.historyAllProtocols')) },
+                ...historyProtocolOptions.map((item) => ({ value: item.value, label: (t(item.label)) }))
+              ]"
+            />
           </label>
           <label class="history-filter-field history-model-filter">
             <span>{{ t('admin.detectionCenter.historyFilterModel') }}</span>
@@ -246,9 +275,15 @@
           </label>
           <label class="history-filter-field">
             <span>{{ t('admin.detectionCenter.historyPageSize') }}</span>
-            <select v-model.number="historyPageSize" :disabled="historyLoading" @change="changeHistoryPageSize">
-              <option v-for="size in [10, 20, 50, 100]" :key="size" :value="size">{{ size }}</option>
-            </select>
+            <Select
+              :disabled="historyLoading"
+              @change="changeHistoryPageSize"
+              v-model="historyPageSize"
+              :aria-label="t('admin.detectionCenter.historyPageSize')"
+              :options="[
+                ...[10, 20, 50, 100].map((size) => ({ value: size, label: String(size) }))
+              ]"
+            />
           </label>
           <button type="submit" class="btn btn-secondary compact-btn" :disabled="historyLoading">{{ t('admin.detectionCenter.historySearch') }}</button>
         </form>
@@ -378,9 +413,17 @@
               <button class="mini-action" type="button" :title="t('admin.detectionCenter.downloadReport')" @click="downloadReport">
                 <Icon name="download" size="xs" />
               </button>
-              <select v-model="exportFormat" class="export-format" :aria-label="t('admin.detectionCenter.exportFormat')">
-                <option value="json">JSON</option><option value="csv">CSV</option><option value="md">Markdown</option><option value="pdf">PDF</option>
-              </select>
+              <Select
+                v-model="exportFormat"
+                class="export-format min-w-28"
+                :aria-label="t('admin.detectionCenter.exportFormat')"
+                :options="[
+                  { value: 'json', label: 'JSON' },
+                  { value: 'csv', label: 'CSV' },
+                  { value: 'md', label: 'Markdown' },
+                  { value: 'pdf', label: 'PDF' }
+                ]"
+              />
             </div>
             <span v-else class="empty-status">{{ t('admin.detectionCenter.noResult') }}</span>
           </div>
@@ -509,12 +552,12 @@
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import detectionCenterAPI, {
-  type DetectedModel,
   type DetectionAuthType,
   type DetectionComparison,
   type DetectionDiscoveryResponse,
@@ -534,7 +577,7 @@ type CapabilityRow = {
   status: DetectionProbeResult['status'] | 'pending'
 }
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const form = reactive<{
   base_url: string
@@ -663,10 +706,6 @@ const summaryStats = computed(() => {
   }
 })
 
-function modelKey(model: DetectedModel) {
-  return model.id + ':' + model.protocols.join(',')
-}
-
 function clearDiscovery() {
   discovery.value = null
   report.value = null
@@ -676,7 +715,7 @@ function clearDiscovery() {
 }
 
 function formatDate(value: string) {
-  try { return new Date(value).toLocaleString() } catch { return value }
+  try { return new Date(value).toLocaleString(locale.value) } catch { return value }
 }
 
 function sourceText(level?: string) {
@@ -1214,7 +1253,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 }
 
 .control-shell input,
-.control-shell select {
+.control-shell :deep(.select-trigger) {
   min-width: 0;
   flex: 1;
   border: 0;
@@ -1224,6 +1263,12 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   min-height: 36px;
   font-size: 14px;
   outline: none;
+}
+
+.control-shell :deep(.select-trigger) {
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .control-shell > svg {
@@ -1237,13 +1282,8 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   font-size: 13px;
 }
 
-.control-shell select option {
-  background: var(--color-surface);
-  color: var(--color-text-primary);
-}
-
 .control-shell input:disabled,
-.control-shell select:disabled {
+.control-shell :deep(.select-trigger:disabled) {
   color: var(--color-text-muted);
   cursor: not-allowed;
   opacity: 1;
@@ -1512,7 +1552,7 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
 }
 .history-model-filter { flex: 1; min-width: 170px; }
 .history-filter-field input,
-.history-filter-field select {
+.history-filter-field :deep(.select-trigger) {
   height: 38px;
   min-width: 0;
   width: 100%;
@@ -1523,7 +1563,8 @@ async function exportHistory(reportId: string, format: 'json' | 'csv' | 'md' | '
   color: var(--color-text-primary);
   font-size: 13px;
 }
-.history-filter-field :is(input, select):focus-visible {
+.history-filter-field input:focus-visible,
+.history-filter-field :deep(.select-trigger:focus-visible) {
   outline: 2px solid var(--color-primary);
   outline-offset: 1px;
 }
@@ -2139,11 +2180,6 @@ input[type='checkbox']:focus-visible {
 }
 
 @media (min-width: 721px) and (max-width: 1024px) {
-  .detection-center {
-    padding-right: 2px;
-    padding-left: 2px;
-  }
-
   .config-footer {
     align-items: flex-start;
   }
@@ -2222,7 +2258,7 @@ input[type='checkbox']:focus-visible {
 
   .control-shell,
   .control-shell input,
-  .control-shell select {
+  .control-shell :deep(.select-trigger) {
     min-height: 44px;
   }
 

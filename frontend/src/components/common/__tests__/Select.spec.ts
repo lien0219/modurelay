@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
@@ -13,6 +13,7 @@ vi.mock('vue-i18n', async () => {
 })
 
 const originalInnerWidth = window.innerWidth
+const originalInnerHeight = window.innerHeight
 let unmountWrapper: (() => void) | undefined
 
 const setViewportWidth = (width: number) => {
@@ -22,13 +23,13 @@ const setViewportWidth = (width: number) => {
   })
 }
 
-const mockTriggerRect = (left: number, width: number) => {
+const mockTriggerRect = (left: number, width: number, top = 20) => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
     x: left,
-    y: 20,
-    top: 20,
+    y: top,
+    top,
     right: left + width,
-    bottom: 60,
+    bottom: top + 40,
     left,
     width,
     height: 40,
@@ -61,11 +62,42 @@ afterEach(() => {
   unmountWrapper = undefined
   document.body.innerHTML = ''
   setViewportWidth(originalInnerWidth)
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight })
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('Select dropdown viewport constraints', () => {
+  it('keeps labels associated with unique triggers when multiple selects share a page', async () => {
+    const wrapper = mount({
+      components: { Select },
+      template: '<div><Select label="First" :model-value="null" :options="[]" /><Select label="Second" :model-value="null" :options="[]" /><Select id="explicit-select" label="Explicit" :model-value="null" :options="[]" /></div>',
+    })
+    unmountWrapper = () => wrapper.unmount()
+
+    const buttons = wrapper.findAll('.select-trigger')
+    const labels = wrapper.findAll('label')
+    const ids = buttons.map(button => button.attributes('id'))
+    expect(new Set(ids).size).toBe(3)
+    expect(labels.map(label => label.attributes('for'))).toEqual(ids)
+    expect(ids[2]).toBe('explicit-select')
+
+    await buttons[1].trigger('click')
+    await nextTick()
+    const menu = document.body.querySelector('[role="listbox"]')
+    expect(buttons[1].attributes('aria-controls')).toBe(menu?.id)
+  })
+
+  it('allows an enclosing field label to name the trigger without a generic aria override', () => {
+    const wrapper = mount({
+      components: { Select },
+      template: '<label>Workspace language<Select :model-value="null" :options="[]" /></label>',
+    })
+    unmountWrapper = () => wrapper.unmount()
+    expect(wrapper.get('.select-trigger').attributes('aria-label')).toBeUndefined()
+  })
+
   it('preserves the existing 200px minimum width when space is available', async () => {
     setViewportWidth(1024)
     mockTriggerRect(20, 80)
@@ -113,6 +145,192 @@ describe('Select dropdown viewport constraints', () => {
     expect(dropdown?.style.minWidth).toBe('0px')
     expect(dropdown?.style.maxWidth).toBe('0px')
   })
+
+  it('uses the larger space above and bounds a long menu when neither side can fit it', async () => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 300 })
+    mockTriggerRect(20, 200, 140)
+    const dropdown = await openSelect()
+    await flushPromises()
+
+    expect(dropdown?.style.top).toBe('')
+    expect(dropdown?.style.bottom).toBe('164px')
+    expect(dropdown?.style.maxHeight).toBe('128px')
+  })
+
+  it('keeps the safe bottom inset and recalculates available height after resize', async () => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 300 })
+    mockTriggerRect(20, 200, 60)
+    const dropdown = await openSelect()
+    await flushPromises()
+
+    expect(dropdown?.style.top).toBe('104px')
+    expect(dropdown?.style.maxHeight).toBe('188px')
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 200 })
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(dropdown?.style.top).toBe('104px')
+    expect(dropdown?.style.maxHeight).toBe('88px')
+  })
+
+  it('repositions above the soft keyboard when only the visual viewport resizes', async () => {
+    const viewport = Object.assign(new EventTarget(), { offsetLeft: 0, offsetTop: 0, width: 390, height: 800 })
+    vi.stubGlobal('visualViewport', viewport)
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
+    mockTriggerRect(20, 200, 260)
+    const dropdown = await openSelect()
+    await flushPromises()
+    expect(dropdown?.style.top).toBe('304px')
+
+    viewport.height = 360
+    viewport.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(dropdown?.style.top).toBe('')
+    expect(dropdown?.style.bottom).toBe('544px')
+    expect(dropdown?.style.maxHeight).toBe('248px')
+  })
+
+  it('bounds the menu to the panned visual viewport and removes viewport listeners on close', async () => {
+    const viewport = Object.assign(new EventTarget(), { offsetLeft: 80, offsetTop: 120, width: 250, height: 300 })
+    const remove = vi.spyOn(viewport, 'removeEventListener')
+    vi.stubGlobal('visualViewport', viewport)
+    mockTriggerRect(20, 200, 150)
+    const dropdown = await openSelect()
+    await flushPromises()
+    expect(dropdown?.style.left).toBe('88px')
+    expect(dropdown?.style.maxWidth).toBe('234px')
+    expect(dropdown?.style.top).toBe('194px')
+    expect(dropdown?.style.maxHeight).toBe('218px')
+    unmountWrapper?.()
+    unmountWrapper = undefined
+    expect(remove.mock.calls.map(call => call[0])).toEqual(expect.arrayContaining(['resize', 'scroll']))
+  })
+
+  it('batches scroll measurements per frame and cancels pending work on unmount', async () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => { frames.push(callback); return frames.length }))
+    const cancel = vi.fn()
+    vi.stubGlobal('cancelAnimationFrame', cancel)
+    mockTriggerRect(20, 200)
+    await openSelect()
+    await flushPromises()
+    const initialFrameCount = frames.length
+    const measure = vi.mocked(HTMLElement.prototype.getBoundingClientRect)
+    measure.mockClear()
+    window.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('scroll'))
+    expect(frames).toHaveLength(initialFrameCount + 1)
+    expect(measure).not.toHaveBeenCalled()
+    frames[initialFrameCount](0)
+    await flushPromises()
+    expect(measure.mock.contexts.filter(element => (element as HTMLElement).classList.contains('select-trigger'))).toHaveLength(1)
+    window.dispatchEvent(new Event('scroll'))
+    const pendingFrameId = frames.length
+    unmountWrapper?.()
+    unmountWrapper = undefined
+    expect(cancel).toHaveBeenCalledWith(pendingFrameId)
+  })
+})
+
+describe('Select opening and keyboard continuation', () => {
+  it('notifies consumers when the portal opens and closes after a selection', async () => {
+    const wrapper = mount(Select, {
+      props: { modelValue: null, options: [{ value: 'alpha', label: 'Alpha' }] },
+      attachTo: document.body,
+    })
+    unmountWrapper = () => wrapper.unmount()
+    expect(wrapper.emitted('openChange')).toBeUndefined()
+
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('openChange')).toEqual([[true]])
+
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click()
+    await flushPromises()
+    expect(wrapper.emitted('openChange')).toEqual([[true], [false]])
+    expect(wrapper.emitted('update:modelValue')).toEqual([['alpha']])
+  })
+
+  it('notifies consumers when a disabled field closes its open portal', async () => {
+    const wrapper = mount(Select, {
+      props: { modelValue: null, options: [] },
+    })
+    unmountWrapper = () => wrapper.unmount()
+
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('openChange')).toEqual([[true]])
+
+    await wrapper.setProps({ disabled: true })
+    expect(wrapper.emitted('openChange')).toEqual([[true], [false]])
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it.each([false, true])('shows the current selection when a long list opens (searchable=%s)', async searchable => {
+    let listHeight = 120
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const list = this.closest('.select-options') as HTMLElement | null
+      const optionIndex = this.getAttribute('role') === 'option'
+        ? Array.from(this.parentElement!.children).indexOf(this)
+        : -1
+      const top = optionIndex >= 0 ? 84 + optionIndex * 40 - (list?.scrollTop ?? 0) : 84
+      const height = this.classList.contains('select-options') ? listHeight : 40
+      return { x: 20, y: top, top, left: 20, right: 220, bottom: top + height, width: 200, height, toJSON: () => ({}) }
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('select-options') ? listHeight : 40
+    })
+    // A search header offsets the list inside its positioned menu. Scrolling
+    // must use the list's viewport, rather than the option's menu-relative top.
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      const index = this.getAttribute('role') === 'option' ? Array.from(this.parentElement!.children).indexOf(this) : 0
+      return 24 + index * 40
+    })
+    const wrapper = mount(Select, {
+      props: {
+        modelValue: 'choice-19',
+        searchable,
+        options: Array.from({ length: 20 }, (_, index) => ({ value: `choice-${index}`, label: `Choice ${index}` })),
+      },
+      attachTo: document.body,
+    })
+    unmountWrapper = () => wrapper.unmount()
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const list = document.querySelector<HTMLElement>('.select-options')!
+    expect(list.scrollTop).toBe(680)
+    listHeight = 80
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(list.scrollTop).toBe(720)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it.each([false, true].flatMap(searchable => [false, true].map(shiftKey => ({ searchable, shiftKey }))))(
+    'returns Tab to its trigger before native focus traversal (searchable=$searchable, reverse=$shiftKey)',
+    async ({ searchable, shiftKey }) => {
+      const wrapper = mount(Select, {
+        props: { modelValue: 'alpha', searchable, options: [{ value: 'alpha', label: 'Alpha' }] },
+        attachTo: document.body,
+      })
+      unmountWrapper = () => wrapper.unmount()
+      const trigger = wrapper.get('button').element
+      await wrapper.get('button').trigger('click')
+      await flushPromises()
+      expect(document.activeElement).toBe(document.querySelector(searchable ? '.select-search-input' : '[role="listbox"]'))
+
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
+      document.activeElement!.dispatchEvent(event)
+
+      // jsdom does not perform native Tab traversal. Returning to the original
+      // trigger synchronously lets the browser choose the adjacent page field.
+      expect(document.activeElement).toBe(trigger)
+      expect(event.defaultPrevented).toBe(false)
+      await flushPromises()
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    },
+  )
 })
 
 describe('Select remote search', () => {

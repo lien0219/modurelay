@@ -1,6 +1,14 @@
 <template>
   <AppLayout>
-    <TablePageLayout>
+    <TablePageLayout class="console-data-page console-admin-page console-admin-users">
+      <template #heading>
+        <div class="console-data-heading">
+          <div>
+            <h1 class="console-data-title">{{ t('admin.users.title') }}</h1>
+            <p class="console-data-description">{{ t('admin.users.description') }}</p>
+          </div>
+        </div>
+      </template>
       <!-- Single Row: Search, Filters, and Actions -->
       <template #filters>
         <div class="flex flex-wrap items-center gap-3">
@@ -362,8 +370,8 @@
                 @keydown.enter.prevent.stop="toggleExpandedGroup(row.id, $event)"
                 @keydown.space.prevent.stop="toggleExpandedGroup(row.id, $event)"
               >
-                <Icon name="shield" size="xs" class="h-3.5 w-3.5 text-purple-500 dark:text-purple-400" />
-                <span class="font-medium text-purple-600 dark:text-purple-400">{{ getUserGroups(row).exclusive.length }}</span>
+                <Icon name="shield" size="xs" class="h-3.5 w-3.5 text-secondary-500 dark:text-secondary-400" />
+                <span class="font-medium text-secondary-600 dark:text-secondary-400">{{ getUserGroups(row).exclusive.length }}</span>
                 <span class="text-gray-500 dark:text-dark-400">{{ t('admin.users.exclusiveLabel') }}</span>
                 <!-- Hover tooltip（操作菜单未打开时显示） -->
                 <div

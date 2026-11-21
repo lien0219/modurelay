@@ -1,6 +1,14 @@
 <template>
   <AppLayout>
-    <TablePageLayout>
+    <TablePageLayout class="console-data-page console-admin-page console-admin-proxies">
+      <template #heading>
+        <div class="console-data-heading">
+          <div>
+            <h1 class="console-data-title">{{ t('admin.proxies.title') }}</h1>
+            <p class="console-data-description">{{ t('admin.proxies.description') }}</p>
+          </div>
+        </div>
+      </template>
       <template #filters>
         <div class="flex flex-wrap items-center gap-3">
           <!-- Left: Search + Filters -->
@@ -883,7 +891,7 @@
               {{ t('admin.proxies.qualityBaseLatency') }}:
               {{ typeof qualityReport.base_latency_ms === 'number' ? `${qualityReport.base_latency_ms}ms` : '-' }}
             </div>
-            <div>{{ t('admin.proxies.qualityCheckedAt') }}: {{ new Date(qualityReport.checked_at * 1000).toLocaleString() }}</div>
+            <div>{{ t('admin.proxies.qualityCheckedAt') }}: {{ new Date(qualityReport.checked_at * 1000).toLocaleString(locale) }}</div>
           </div>
         </div>
 
@@ -1000,7 +1008,7 @@ import { formatDateTime } from '@/utils/format'
 import { getFloatingPanelPosition, type FloatingPanelPosition } from '@/utils/floatingPanel'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 const { copyToClipboard } = useClipboard()
 

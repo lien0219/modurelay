@@ -1,0 +1,98 @@
+.arcade-game {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(12px, 2.5vw, 20px);
+  border: 1px solid var(--arcade-border, var(--color-border));
+  border-radius: 16px;
+  background: var(--arcade-panel, var(--color-surface));
+  color: var(--arcade-text, var(--color-text-primary));
+  box-shadow: var(--arcade-shadow, var(--shadow-sm));
+}
+
+.arcade-game-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.arcade-game-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.arcade-game-stat {
+  display: grid;
+  min-width: 90px;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--arcade-panel-soft, var(--color-surface-soft));
+  color: var(--arcade-muted, var(--color-text-secondary));
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.arcade-game-stat strong {
+  color: var(--arcade-text, var(--color-text-primary));
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.arcade-game-action {
+  display: inline-flex;
+  min-height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--arcade-action, var(--color-action));
+  color: var(--arcade-on-action, var(--color-on-action));
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.arcade-game-action:hover {
+  background: var(--arcade-action-hover, var(--color-action-hover));
+}
+
+.arcade-game:focus-visible,
+.arcade-game-action:focus-visible {
+  outline: 2px solid var(--arcade-focus, var(--color-primary));
+  outline-offset: 3px;
+}
+
+@media (max-width: 680px) {
+  .arcade-game-toolbar {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .arcade-game-stats {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 92px), 1fr));
+  }
+
+  .arcade-game-stat {
+    min-width: 0;
+    padding-inline: 8px;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcade-game-action {
+    transition: none;
+  }
+}

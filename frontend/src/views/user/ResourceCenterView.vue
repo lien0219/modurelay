@@ -1,47 +1,22 @@
 <template>
   <AppLayout>
-    <main class="forum-page">
+    <main class="forum-page forum-directory-page console-content-page console-resource-page">
       <div class="forum-shell">
-        <section class="forum-hero">
+        <section class="forum-hero" aria-labelledby="forum-title">
           <div class="forum-hero__copy">
-            <div class="forum-hero__topline">
-              <span class="forum-kicker">{{ t('resourceCenter.heroEyebrow') }}</span>
-              <button type="button" class="forum-hero__publish" @click="composerOpen = true">
-                <Icon name="plus" size="sm" aria-hidden="true" />
-                {{ t('resourceCenter.newPost') }}
-              </button>
-            </div>
-            <h1>{{ t('resourceCenter.heroTitle') }}</h1>
+            <span class="forum-kicker">{{ t('resourceCenter.heroEyebrow') }}</span>
+            <h1 id="forum-title">{{ t('resourceCenter.heroTitle') }}</h1>
             <p>{{ t('resourceCenter.heroDescription') }}</p>
-
-            <div class="forum-hero__stats">
-              <div>
-                <strong>{{ postsPage.total }}</strong>
-                <span>{{ t('resourceCenter.statsPosts') }}</span>
-              </div>
-              <div>
-                <strong>{{ categories.length }}</strong>
-                <span>{{ t('resourceCenter.statsCategories') }}</span>
-              </div>
-              <div>
-                <strong>{{ unreadCount }}</strong>
-                <span>{{ t('resourceCenter.statsUnread') }}</span>
-              </div>
-            </div>
           </div>
-
-          <div class="forum-hero__visual" aria-hidden="true">
-            <span class="forum-bubble forum-bubble--one"><Icon name="chatBubble" size="lg" /></span>
-            <span class="forum-bubble forum-bubble--two"><Icon name="user" size="md" /></span>
-            <span class="forum-bubble forum-bubble--three"><Icon name="check" size="md" /></span>
-            <div class="forum-core">
-              <span class="forum-core__mark">M</span>
-            </div>
-            <span class="forum-visual-copy">
-              <strong>Share</strong>
-              <strong>Learn</strong>
-              <strong>Build Together</strong>
-            </span>
+          <div class="forum-hero__actions">
+            <button type="button" class="forum-side-activity" :aria-expanded="notificationOpen" aria-controls="forum-notifications" @click="notificationOpen = !notificationOpen">
+              <Icon name="bell" size="sm" aria-hidden="true" />
+              <span>{{ t('resourceCenter.notifications') }}</span>
+              <span v-if="unreadCount" class="forum-unread-badge">{{ unreadCount }}</span>
+            </button>
+            <button type="button" class="forum-hero__publish" @click="openComposer">
+              <Icon name="plus" size="sm" aria-hidden="true" />{{ t('resourceCenter.newPost') }}
+            </button>
           </div>
         </section>
 
@@ -50,304 +25,133 @@
           <p>{{ t('resourceCenter.disclaimer') }}</p>
         </section>
 
-        <section v-if="notificationOpen" class="forum-notifications">
+        <section v-if="notificationOpen" id="forum-notifications" class="forum-notifications" aria-labelledby="forum-notifications-title">
           <header>
-            <div>
-              <span class="forum-section-kicker">{{ t('resourceCenter.activityEyebrow') }}</span>
-              <h2>{{ t('resourceCenter.notifications') }}</h2>
-            </div>
+            <h2 id="forum-notifications-title">{{ t('resourceCenter.notifications') }}<span v-if="unreadCount">{{ unreadCount }}</span></h2>
             <div class="forum-notifications__actions">
-              <button type="button" :disabled="!unreadCount" @click="markAllRead">
-                {{ t('resourceCenter.markAllRead') }}
-              </button>
-              <button type="button" :aria-label="t('resourceCenter.close')" @click="notificationOpen = false">
-                <Icon name="x" size="sm" />
-              </button>
+              <button type="button" :disabled="!unreadCount" @click="markAllRead">{{ t('resourceCenter.markAllRead') }}</button>
+              <button type="button" :aria-label="t('resourceCenter.close')" @click="notificationOpen = false"><Icon name="x" size="sm" aria-hidden="true" /></button>
             </div>
           </header>
-
           <div v-if="notifications.length" class="forum-notifications__list">
-            <button
-              v-for="item in notifications"
-              :key="item.id"
-              type="button"
-              class="forum-notification"
-              :class="{ 'is-read': item.read }"
-              @click="openNotification(item)"
-            >
-              <span class="forum-notification__dot"></span>
+            <button v-for="item in notifications" :key="item.id" type="button" class="forum-notification" :class="{ 'is-read': item.read }" @click="openNotification(item)">
+              <span class="forum-notification__dot" aria-hidden="true"></span>
               <span>
-                <strong>
-                  {{
-                    item.kind === 'reply'
-                      ? t('resourceCenter.notificationReply', { actor: item.actor.username })
-                      : t('resourceCenter.notificationComment', { actor: item.actor.username })
-                  }}
-                </strong>
-                <time>{{ formatDate(item.created_at) }}</time>
+                <strong>{{ item.kind === 'reply' ? t('resourceCenter.notificationReply', { actor: item.actor.username }) : t('resourceCenter.notificationComment', { actor: item.actor.username }) }}</strong>
+                <time :datetime="item.created_at">{{ formatDate(item.created_at) }}</time>
               </span>
               <Icon name="chevronRight" size="sm" aria-hidden="true" />
             </button>
           </div>
-          <div v-else class="forum-notifications__empty">
-            <Icon name="bell" size="md" aria-hidden="true" />
-            <span>{{ t('resourceCenter.noNotifications') }}</span>
-          </div>
+          <div v-else class="forum-notifications__empty"><Icon name="bell" size="md" aria-hidden="true" /><span>{{ t('resourceCenter.noNotifications') }}</span></div>
         </section>
 
         <div class="forum-layout">
-          <section class="forum-feed">
+          <section class="forum-feed" aria-labelledby="forum-feed-title">
             <div class="forum-controls">
-              <div class="forum-categories" role="tablist" :aria-label="t('resourceCenter.categories')">
-                <button
-                  type="button"
-                  class="forum-category"
-                  :class="{ 'is-active': selectedCategory === 0 }"
-                  role="tab"
-                  :aria-selected="selectedCategory === 0"
-                  @click="selectCategory(0)"
-                >
-                  {{ t('resourceCenter.allCategories') }}
-                  <span>{{ postsPage.total }}</span>
-                </button>
-                <button
-                  v-for="category in categories"
-                  :key="category.id"
-                  type="button"
-                  class="forum-category"
-                  :class="{ 'is-active': selectedCategory === category.id }"
-                  role="tab"
-                  :aria-selected="selectedCategory === category.id"
-                  @click="selectCategory(category.id)"
-                >
-                  {{ category.name }}
-                </button>
-              </div>
-
+              <nav class="forum-categories" :aria-label="t('resourceCenter.categories')">
+                <button type="button" class="forum-category" :class="{ 'is-active': selectedCategory === 0 }" :aria-pressed="selectedCategory === 0" @click="selectCategory(0)">{{ t('resourceCenter.allCategories') }}</button>
+                <button v-for="category in categories" :key="category.id" type="button" class="forum-category" :class="{ 'is-active': selectedCategory === category.id }" :aria-pressed="selectedCategory === category.id" @click="selectCategory(category.id)">{{ category.name }}</button>
+              </nav>
               <div class="forum-search-row">
                 <label class="forum-search">
+                  <span class="sr-only">{{ t('resourceCenter.searchPlaceholder') }}</span>
                   <Icon name="search" size="sm" aria-hidden="true" />
-                  <input
-                    v-model="query"
-                    type="search"
-                    :placeholder="t('resourceCenter.searchPlaceholder')"
-                    @keyup.enter="searchPosts"
-                  />
+                  <input v-model="query" type="search" :placeholder="t('resourceCenter.searchPlaceholder')" @keyup.enter="searchPosts" />
                 </label>
-                <select v-model="sortBy" class="forum-sort" :aria-label="t('resourceCenter.sortLabel')" @change="searchPosts">
-                  <option value="latest">{{ t('resourceCenter.latest') }}</option>
-                  <option value="popular">{{ t('resourceCenter.popular') }}</option>
-                </select>
-                <button type="button" class="forum-search-button" :aria-label="t('resourceCenter.search')" @click="searchPosts">
-                  <Icon name="search" size="sm" />
-                  <span>{{ t('resourceCenter.search') }}</span>
-                </button>
+                <Select v-model="sortBy" class="forum-sort-control" :aria-label="t('resourceCenter.sortLabel')" @change="searchPosts"
+                  :options="[{ value: 'latest', label: t('resourceCenter.latest') }, { value: 'popular', label: t('resourceCenter.popular') }]" />
+                <button type="button" class="forum-search-button" @click="searchPosts"><Icon name="search" size="sm" aria-hidden="true" /><span>{{ t('resourceCenter.search') }}</span></button>
               </div>
             </div>
 
-            <div v-if="loading" class="forum-loading" aria-live="polite">
-              <span v-for="i in 4" :key="i" class="forum-post forum-post--skeleton">
-                <span class="forum-skeleton forum-skeleton--tag"></span>
-                <span class="forum-skeleton forum-skeleton--title"></span>
-                <span class="forum-skeleton forum-skeleton--body"></span>
-                <span class="forum-skeleton forum-skeleton--meta"></span>
-              </span>
+            <div class="forum-feed__heading">
+              <h2 id="forum-feed-title">{{ categories.find(category => category.id === selectedCategory)?.name || t('resourceCenter.allCategories') }}</h2>
+              <span aria-live="polite">{{ t('resourceCenter.resultCount', { count: postsPage.total }) }}</span>
             </div>
 
+            <div v-if="loading" class="forum-loading" aria-busy="true" :aria-label="t('common.loading')">
+              <span v-for="i in 3" :key="i" class="forum-post forum-post--skeleton">
+                <span class="forum-skeleton forum-skeleton--tag"></span><span class="forum-skeleton forum-skeleton--title"></span>
+                <span class="forum-skeleton forum-skeleton--body"></span><span class="forum-skeleton forum-skeleton--meta"></span>
+              </span>
+            </div>
             <section v-else-if="!posts.length" class="forum-empty">
               <span class="forum-empty__icon"><Icon name="chatBubble" size="lg" aria-hidden="true" /></span>
-              <h2>{{ t('resourceCenter.emptyTitle') }}</h2>
-              <p>{{ t('resourceCenter.noPosts') }}</p>
-              <button type="button" @click="composerOpen = true">
-                <Icon name="plus" size="sm" />
-                {{ t('resourceCenter.newPost') }}
-              </button>
+              <h2>{{ query.trim() || selectedCategory ? t('resourceCenter.noResultsTitle') : t('resourceCenter.emptyTitle') }}</h2>
+              <p>{{ query.trim() || selectedCategory ? t('resourceCenter.noResultsHint') : t('resourceCenter.noPosts') }}</p>
+              <div class="forum-empty__actions">
+                <button v-if="query.trim() || selectedCategory" type="button" class="forum-reset-button" @click="query = ''; selectCategory(0)">{{ t('resourceCenter.clearFilters') }}</button>
+                <button type="button" @click="openComposer"><Icon name="plus" size="sm" aria-hidden="true" />{{ t('resourceCenter.newPost') }}</button>
+              </div>
             </section>
-
             <div v-else class="forum-posts">
               <article v-for="post in posts" :key="post.id" class="forum-post">
                 <div class="forum-post__main">
                   <RouterLink :to="'/resource-center/posts/' + post.id" class="forum-post__content">
                     <div class="forum-post__topline">
                       <span class="forum-post__category">{{ post.category.name }}</span>
-                      <span v-if="post.author.role === 'admin'" class="forum-post__official">
-                        <Icon name="badge" size="xs" aria-hidden="true" />
-                        {{ t('resourceCenter.official') }}
-                      </span>
-                      <time>{{ formatDate(post.created_at) }}</time>
+                      <span v-if="post.author.role === 'admin'" class="forum-post__official"><Icon name="badge" size="xs" aria-hidden="true" />{{ t('resourceCenter.official') }}</span>
                     </div>
                     <h2>{{ post.title }}</h2>
-                    <ResourceRichContent class="forum-post__excerpt" :content="post.content" />
+                    <ResourceRichContent class="forum-post__excerpt" :content="post.content" preview />
                   </RouterLink>
-
-                  <div class="forum-post__actions">
-                    <button
-                      type="button"
-                      :class="{ 'is-active': post.liked }"
-                      :aria-label="post.liked ? t('resourceCenter.liked') : t('resourceCenter.like')"
-                      @click="togglePostLike(post)"
-                    >
-                      <Icon name="check" size="sm" />
-                    </button>
-                    <button
-                      v-if="canDeletePost(post)"
-                      type="button"
-                      class="is-danger"
-                      :title="t('admin.resourceCenter.deletePost')"
-                      @click="removePost(post)"
-                    >
-                      <Icon name="trash" size="sm" />
-                    </button>
-                  </div>
                 </div>
-
                 <footer class="forum-post__footer">
-                  <span class="forum-author">
-                    <span class="forum-author__avatar">{{ avatarInitial(post.author.username) }}</span>
-                    <span>{{ post.author.username }}</span>
-                  </span>
-                  <span class="forum-post__metric">
-                    <Icon name="chatBubble" size="xs" aria-hidden="true" />
-                    {{ post.comment_count }} {{ t('resourceCenter.comments') }}
-                  </span>
-                  <span class="forum-post__metric">
-                    <Icon name="check" size="xs" aria-hidden="true" />
-                    {{ post.like_count }} {{ t('resourceCenter.likes') }}
-                  </span>
-                  <span class="forum-post__metric">{{ post.view_count }} {{ t('resourceCenter.views') }}</span>
+                  <span class="forum-author"><span class="forum-author__avatar" aria-hidden="true">{{ avatarInitial(post.author.username) }}</span><span>{{ post.author.username }}</span></span>
+                  <time :datetime="post.created_at">{{ formatDate(post.created_at) }}</time>
+                  <div class="forum-post__actions">
+                    <button type="button" class="forum-like-action" :class="{ 'is-active': post.liked }" :aria-pressed="post.liked"
+                      :aria-label="post.liked ? t('resourceCenter.liked') : t('resourceCenter.like')" :title="post.liked ? t('resourceCenter.liked') : t('resourceCenter.like')" @click="togglePostLike(post)"><Icon name="thumbsUp" size="sm" aria-hidden="true" /><span class="forum-like-action__count">{{ post.like_count }}</span></button>
+                    <span class="forum-post__metrics">
+                      <span class="forum-post__metric"><Icon name="chatBubble" size="xs" aria-hidden="true" />{{ post.comment_count }} {{ t('resourceCenter.comments') }}</span>
+                      <span class="forum-post__metric">{{ post.view_count }} {{ t('resourceCenter.views') }}</span>
+                    </span>
+                    <button v-if="canDeletePost(post)" type="button" class="is-danger" :title="t('admin.resourceCenter.deletePost')" :aria-label="t('admin.resourceCenter.deletePost')" @click="removePost(post)"><Icon name="trash" size="sm" aria-hidden="true" /><span>{{ t('common.delete') }}</span></button>
+                  </div>
                 </footer>
               </article>
             </div>
-
             <div v-if="postsPage.total" class="forum-pagination">
-              <Pagination
-                :page="postsPage.page"
-                :total="postsPage.total"
-                :page-size="postsPage.page_size"
-                :show-page-size-selector="false"
-                @update:page="changePage"
-              />
+              <Pagination :page="postsPage.page" :total="postsPage.total" :page-size="postsPage.page_size" :show-page-size-selector="false" @update:page="changePage" />
             </div>
           </section>
 
-          <aside class="forum-sidebar">
+          <aside class="forum-sidebar" :aria-label="t('resourceCenter.guideEyebrow')">
             <section class="forum-side-card">
               <div class="forum-side-card__heading">
-                <span class="forum-side-card__icon"><Icon name="chatBubble" size="sm" /></span>
-                <div>
-                  <span class="forum-section-kicker">{{ t('resourceCenter.guideEyebrow') }}</span>
-                  <h2>{{ t('resourceCenter.guideTitle') }}</h2>
-                </div>
+                <span class="forum-side-card__icon"><Icon name="chatBubble" size="md" aria-hidden="true" /></span>
+                <div><span class="forum-section-kicker">{{ t('resourceCenter.guideEyebrow') }}</span><h2>{{ t('resourceCenter.guideTitle') }}</h2></div>
               </div>
               <ul class="forum-guide-list">
-                <li>
-                  <span><Icon name="user" size="sm" /></span>
-                  <div><strong>{{ t('resourceCenter.guideRespectTitle') }}</strong><p>{{ t('resourceCenter.guideRespectDescription') }}</p></div>
-                </li>
-                <li>
-                  <span><Icon name="check" size="sm" /></span>
-                  <div><strong>{{ t('resourceCenter.guideVerifyTitle') }}</strong><p>{{ t('resourceCenter.guideVerifyDescription') }}</p></div>
-                </li>
-                <li>
-                  <span><Icon name="exclamationTriangle" size="sm" /></span>
-                  <div><strong>{{ t('resourceCenter.guideSafetyTitle') }}</strong><p>{{ t('resourceCenter.guideSafetyDescription') }}</p></div>
-                </li>
+                <li><Icon name="user" size="sm" aria-hidden="true" /><div><strong>{{ t('resourceCenter.guideRespectTitle') }}</strong><p>{{ t('resourceCenter.guideRespectDescription') }}</p></div></li>
+                <li><Icon name="check" size="sm" aria-hidden="true" /><div><strong>{{ t('resourceCenter.guideVerifyTitle') }}</strong><p>{{ t('resourceCenter.guideVerifyDescription') }}</p></div></li>
+                <li><Icon name="exclamationTriangle" size="sm" aria-hidden="true" /><div><strong>{{ t('resourceCenter.guideSafetyTitle') }}</strong><p>{{ t('resourceCenter.guideSafetyDescription') }}</p></div></li>
               </ul>
+              <button type="button" class="forum-side-publish" @click="openComposer"><Icon name="plus" size="sm" aria-hidden="true" />{{ t('resourceCenter.newPost') }}</button>
             </section>
-
-            <button type="button" class="forum-side-publish" @click="composerOpen = true">
-              <Icon name="plus" size="sm" aria-hidden="true" />
-              {{ t('resourceCenter.newPost') }}
-            </button>
-
-            <section class="forum-side-card">
-              <div class="forum-side-card__heading">
-                <span class="forum-side-card__icon"><Icon name="search" size="sm" /></span>
-                <div>
-                  <span class="forum-section-kicker">{{ t('resourceCenter.categoryEyebrow') }}</span>
-                  <h2>{{ t('resourceCenter.categories') }}</h2>
-                </div>
-              </div>
-              <div class="forum-tags">
-                <button
-                  v-for="category in categories"
-                  :key="category.id"
-                  type="button"
-                  :class="{ 'is-active': selectedCategory === category.id }"
-                  @click="selectCategory(category.id)"
-                >
-                  # {{ category.name }}
-                </button>
-              </div>
-            </section>
-
-            <section class="forum-side-card forum-side-card--stats">
-              <div>
-                <strong>{{ postsPage.total }}</strong>
-                <span>{{ t('resourceCenter.statsPosts') }}</span>
-              </div>
-              <div>
-                <strong>{{ posts.length }}</strong>
-                <span>{{ t('resourceCenter.statsVisible') }}</span>
-              </div>
-              <div>
-                <strong>{{ unreadCount }}</strong>
-                <span>{{ t('resourceCenter.statsUnread') }}</span>
-              </div>
-            </section>
-
-            <button type="button" class="forum-side-activity" @click="notificationOpen = !notificationOpen">
-              <span>
-                <Icon name="bell" size="sm" />
-                {{ t('resourceCenter.notifications') }}
-              </span>
-              <span v-if="unreadCount" class="forum-unread-badge">{{ unreadCount }}</span>
-              <Icon v-else name="chevronRight" size="sm" />
-            </button>
           </aside>
         </div>
       </div>
     </main>
 
-    <div v-if="composerOpen" class="forum-modal" role="presentation" @click.self="composerOpen = false">
-      <form class="forum-composer" @submit.prevent="publishPost">
+    <div v-if="composerOpen" class="forum-modal forum-directory-page console-content-page console-resource-page" role="dialog" aria-modal="true" :aria-labelledby="composerTitleId" @click.self="composerOpen = false" @keydown="handleComposerKeydown">
+      <form ref="composerPanel" class="forum-composer" tabindex="-1" @submit.prevent="publishPost">
         <header class="forum-composer__header">
-          <div>
-            <span class="forum-section-kicker">{{ t('resourceCenter.composerEyebrow') }}</span>
-            <h2>{{ t('resourceCenter.newPost') }}</h2>
-            <p>{{ t('resourceCenter.composerDescription') }}</p>
-          </div>
-          <button type="button" :aria-label="t('resourceCenter.close')" @click="composerOpen = false">
-            <Icon name="x" size="md" />
-          </button>
+          <div><span class="forum-section-kicker">{{ t('resourceCenter.composerEyebrow') }}</span><h2 :id="composerTitleId">{{ t('resourceCenter.newPost') }}</h2><p>{{ t('resourceCenter.composerDescription') }}</p></div>
+          <button type="button" :aria-label="t('resourceCenter.close')" @click="composerOpen = false"><Icon name="x" size="md" aria-hidden="true" /></button>
         </header>
-
         <div class="forum-composer__body">
-          <label>
-            <span>{{ t('resourceCenter.postTitle') }}</span>
-            <input v-model="postForm.title" required maxlength="120" class="forum-field" :placeholder="t('resourceCenter.postTitlePlaceholder')" />
+          <label><span>{{ t('resourceCenter.postTitle') }}</span><input v-model="postForm.title" required maxlength="120" class="forum-field" :placeholder="t('resourceCenter.postTitlePlaceholder')" /></label>
+          <label><span>{{ t('resourceCenter.categories') }}</span>
+            <Select required class="w-full" v-model="postForm.category_id" :aria-label="t('resourceCenter.categories')"
+              :options="[{ value: 0, label: t('resourceCenter.chooseCategory'), disabled: true }, ...categories.map(category => ({ value: category.id, label: category.name }))]" />
           </label>
-          <label>
-            <span>{{ t('resourceCenter.categories') }}</span>
-            <select v-model.number="postForm.category_id" required class="forum-field">
-              <option :value="0" disabled>{{ t('resourceCenter.chooseCategory') }}</option>
-              <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
-            </select>
-          </label>
-          <div>
-            <span class="forum-composer__label">{{ t('resourceCenter.postContent') }}</span>
-            <ResourceRichTextEditor v-model="postForm.content" :placeholder="t('resourceCenter.postContent')" :max-length="10000" />
-          </div>
+          <div><span class="forum-composer__label">{{ t('resourceCenter.postContent') }}</span><ResourceRichTextEditor v-model="postForm.content" :placeholder="t('resourceCenter.postContent')" :max-length="10000" /></div>
         </div>
-
         <footer class="forum-composer__footer">
-          <span><Icon name="exclamationTriangle" size="sm" />{{ t('resourceCenter.composerSafetyHint') }}</span>
-          <div>
-            <button type="button" class="forum-composer__cancel" @click="composerOpen = false">{{ t('common.cancel') }}</button>
-            <button type="submit" class="forum-composer__submit" :disabled="postSubmitting || !richTextHasText(postForm.content)">
-              {{ postSubmitting ? t('common.submitting') : t('resourceCenter.publish') }}
-            </button>
-          </div>
+          <span><Icon name="exclamationTriangle" size="sm" aria-hidden="true" />{{ t('resourceCenter.composerSafetyHint') }}</span>
+          <div><button type="button" class="forum-composer__cancel" @click="composerOpen = false">{{ t('common.cancel') }}</button><button type="submit" class="forum-composer__submit" :disabled="postSubmitting || !richTextHasText(postForm.content)" :aria-busy="postSubmitting">{{ postSubmitting ? t('common.submitting') : t('resourceCenter.publish') }}</button></div>
         </footer>
       </form>
     </div>
@@ -355,7 +159,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import Select from '@/components/common/Select.vue'
+import '@/styles/console-user-content.css'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -367,9 +173,10 @@ import resourceAPI from '@/api/resourceCenter'
 import adminResourceAPI from '@/api/admin/resourceCenter'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { setModalScrollLock } from '@/composables/modalScrollLock'
 import type { ResourceCategory, ResourceNotification, ResourcePageInfo, ResourcePost } from '@/types'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
@@ -386,6 +193,100 @@ const notificationOpen = ref(false)
 const composerOpen = ref(false)
 const postSubmitting = ref(false)
 const postForm = reactive({ category_id: 0, title: '', content: '' })
+const composerPanel = ref<HTMLFormElement | null>(null)
+const composerTitleId = useId()
+const composerScrollOwner = Symbol('ResourceComposer')
+let composerTrigger: HTMLElement | null = null
+let composerFocusVersion = 0
+let composerDisposed = false
+
+function focusComposerElement(element: HTMLElement): void {
+  try { element.focus({ preventScroll: true }) } catch { element.focus() }
+}
+
+function openComposer(event: MouseEvent): void {
+  composerTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  composerOpen.value = true
+}
+
+function restoreComposerFocus(): void {
+  const trigger = composerTrigger
+  composerTrigger = null
+  const active = document.activeElement
+  // Navigation or another overlay may already own focus by the time we close.
+  if (trigger?.isConnected && (!active || active === document.body || active === document.documentElement || composerPanel.value?.contains(active))) {
+    focusComposerElement(trigger)
+  }
+}
+
+function composerControls(): HTMLElement[] {
+  return Array.from(composerPanel.value?.querySelectorAll<HTMLElement>(
+    'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
+  ) ?? []).filter(control => {
+    if (control.closest('[hidden], [inert], [aria-hidden="true"]') || control.matches(':disabled')) return false
+    if (control.tabIndex < 0 && !control.matches('[contenteditable="true"]')) return false
+    for (let item: HTMLElement | null = control; item && item !== composerPanel.value; item = item.parentElement) {
+      const style = window.getComputedStyle(item)
+      if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false
+    }
+    return true
+  })
+}
+
+function composerIsTopmost(): boolean {
+  const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+  return !!composerPanel.value && dialogs[dialogs.length - 1] === composerPanel.value.parentElement
+}
+
+function handleComposerKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+  const panel = composerPanel.value
+  if (!panel || !composerIsTopmost()) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    composerOpen.value = false
+    return
+  }
+  if (event.key !== 'Tab') return
+  const controls = composerControls()
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (!first || !panel.contains(document.activeElement) || document.activeElement === panel || (event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
+    event.preventDefault()
+    focusComposerElement((event.shiftKey ? last : first) ?? panel)
+  }
+}
+
+function handleComposerOutsideKeydown(event: KeyboardEvent): void {
+  // The rich editor intentionally blurs on Ctrl+Enter. Keep modal keyboard
+  // handling available when that leaves focus on body or a background control.
+  // Listen during bubbling so a teleported Select can handle Escape or restore
+  // its trigger before the composer handles the remaining keyboard event.
+  if (composerOpen.value && event.target instanceof Node && !composerPanel.value?.contains(event.target)) {
+    handleComposerKeydown(event)
+  }
+}
+
+watch(composerOpen, async isOpen => {
+  const version = ++composerFocusVersion
+  setModalScrollLock(composerScrollOwner, isOpen)
+  await nextTick()
+  if (composerDisposed || version !== composerFocusVersion || composerOpen.value !== isOpen) return
+  if (isOpen) {
+    const panel = composerPanel.value
+    if (panel && composerIsTopmost()) focusComposerElement(panel.querySelector<HTMLInputElement>('input') ?? panel)
+  } else {
+    restoreComposerFocus()
+  }
+})
+
+onUnmounted(() => {
+  composerDisposed = true
+  document.removeEventListener('keydown', handleComposerOutsideKeydown)
+  setModalScrollLock(composerScrollOwner, false)
+  restoreComposerFocus()
+})
 
 const unreadCount = computed(() => notifications.value.filter(item => !item.read).length)
 
@@ -394,7 +295,7 @@ function avatarInitial(value: string): string {
 }
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
 function errorMessage(error: unknown): string {
@@ -523,1156 +424,1187 @@ async function openNotification(item: ResourceNotification): Promise<void> {
 }
 
 onMounted(() => {
+  document.addEventListener('keydown', handleComposerOutsideKeydown)
   void load()
 })
 </script>
 
 <style scoped>
-.forum-page {
-  min-height: calc(100dvh - 4rem);
+.forum-directory-page.console-resource-page {
+  min-width: 0;
   color: var(--color-text-primary);
+  overflow-wrap: anywhere;
 }
 
-.forum-shell {
-  width: min(1480px, calc(100% - 40px));
-  margin-inline: auto;
-  padding: 26px 0 48px;
-}
-
-.forum-hero {
+.forum-directory-page.console-resource-page .forum-shell {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(360px, .75fr);
-  min-height: 300px;
+  width: 100%;
+  max-width: none;
+  gap: 16px;
+  margin: 0;
+  padding: 0 0 20px;
+}
+
+.forum-directory-page.console-resource-page :is(h1, h2, p, ul) {
+  margin: 0;
+}
+
+.forum-directory-page.console-resource-page svg {
+  flex-shrink: 0;
+}
+
+.forum-directory-page.console-resource-page :is(button, input) {
+  font: inherit;
+}
+
+.forum-directory-page.console-resource-page button {
+  cursor: pointer;
+}
+
+.forum-directory-page.console-resource-page button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.forum-directory-page.console-resource-page :is(button, a, input):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+.forum-directory-page.console-resource-page .forum-hero {
+  display: flex;
+  grid-template-columns: none;
+  min-height: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 4px 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.forum-directory-page.console-resource-page .forum-hero__copy {
+  min-width: 0;
+  padding: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-kicker, .forum-directory-page.console-resource-page .forum-section-kicker {
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.forum-directory-page.console-resource-page .forum-hero h1 {
+  margin-top: 6px;
+  color: var(--color-text-primary);
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+.forum-directory-page.console-resource-page .forum-hero__copy > p {
+  max-width: 74ch;
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.forum-directory-page.console-resource-page .forum-hero__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.forum-directory-page.console-resource-page :is(.forum-hero__publish, .forum-side-publish, .forum-search-button, .forum-composer__submit, .forum-empty__actions > button:not(.forum-reset-button)) {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-action);
+  border-radius: 10px;
+  background: var(--color-action);
+  color: var(--color-on-action);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.forum-directory-page.console-resource-page .forum-side-activity {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.forum-directory-page.console-resource-page .forum-unread-badge {
+  display: inline-flex;
+  min-width: 20px;
+  min-height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.forum-directory-page.console-resource-page .forum-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-soft);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.forum-directory-page.console-resource-page .forum-disclaimer > svg {
+  margin-top: 2px;
+  color: var(--color-warning);
+}
+
+.forum-directory-page.console-resource-page .forum-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: 20px;
+  margin: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-feed, .forum-directory-page.console-resource-page .forum-sidebar {
+  min-width: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-controls {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--color-surface-soft);
+  box-shadow: none;
+}
+
+.forum-directory-page.console-resource-page .forum-categories {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow: visible;
+}
+
+.forum-directory-page.console-resource-page .forum-category {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.forum-directory-page.console-resource-page .forum-category.is-active {
+  border-color: var(--color-primary-border);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-weight: 650;
+}
+
+.forum-directory-page.console-resource-page .forum-search-row {
+  --forum-filter-control-height: 40px;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 144px auto;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.forum-directory-page.console-resource-page .forum-search {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: var(--forum-filter-control-height);
+  background: transparent;
+}
+
+.forum-directory-page.console-resource-page .forum-search > svg {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 12px;
+  color: var(--color-text-muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.forum-directory-page.console-resource-page .forum-search input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--forum-filter-control-height);
+  padding: 7px 12px 7px 36px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  transition: border-color 160ms ease;
+}
+
+.forum-directory-page.console-resource-page .forum-search input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.forum-directory-page.console-resource-page .forum-search input:focus {
+  border-color: var(--color-primary);
+}
+
+.forum-directory-page.console-resource-page .forum-sort-control {
+  display: flex;
+  min-width: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-sort-control :deep(.select-trigger) {
+  height: auto;
+  min-height: var(--forum-filter-control-height);
+  font-size: 14px;
+}
+
+.forum-directory-page.console-resource-page .forum-search-button {
+  grid-column: auto;
+  min-height: var(--forum-filter-control-height);
+}
+
+.forum-directory-page.console-resource-page .forum-feed__heading {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 12px;
+}
+
+.forum-directory-page.console-resource-page .forum-feed__heading h2 {
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.forum-directory-page.console-resource-page .forum-feed__heading > span {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.forum-directory-page.console-resource-page .forum-posts, .forum-directory-page.console-resource-page .forum-loading {
+  display: grid;
+  gap: 0;
   overflow: hidden;
   border: 1px solid var(--color-border);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
 }
 
-.forum-hero__copy {
-  padding: 32px 36px;
+.forum-directory-page.console-resource-page .forum-post {
+  min-width: 0;
+  padding: 20px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: background-color 160ms ease;
 }
 
-.forum-hero__topline {
+.forum-directory-page.console-resource-page .forum-post:last-child {
+  border-bottom: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-post__main {
   display: flex;
-  align-items: center;
+  min-width: 0;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
 }
 
-.forum-kicker,
-.forum-section-kicker {
-  color: var(--color-primary);
-  font-size: .7rem;
-  font-weight: 750;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-
-.forum-hero__publish {
-  display: inline-flex;
-  min-height: 38px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 14px;
-  border: 1px solid var(--color-primary);
-  border-radius: 10px;
-  background: var(--color-primary);
-  color: var(--color-surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: .78rem;
-  font-weight: 650;
-}
-
-.forum-hero h1 {
-  max-width: 760px;
-  margin: 22px 0 0;
-  font-size: clamp(2rem, 3.3vw, 3.05rem);
-  font-weight: 720;
-  line-height: 1.13;
-  letter-spacing: -.045em;
-}
-
-.forum-hero__copy > p {
-  max-width: 720px;
-  margin: 12px 0 0;
-  color: var(--color-text-secondary);
-  font-size: .9rem;
-  line-height: 1.7;
-}
-
-.forum-hero__stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 28px;
-  margin-top: 26px;
-}
-
-.forum-hero__stats div {
-  display: grid;
-  gap: 2px;
-}
-
-.forum-hero__stats strong {
-  color: var(--color-primary);
-  font-size: 1.05rem;
-  font-weight: 720;
-}
-
-.forum-hero__stats span {
-  color: var(--color-text-muted);
-  font-size: .68rem;
-}
-
-.forum-hero__visual {
-  position: relative;
-  overflow: hidden;
-  border-left: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-soft);
-}
-
-.forum-hero__visual::before,
-.forum-hero__visual::after {
-  position: absolute;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 50%;
-  content: '';
-}
-
-.forum-hero__visual::before {
-  width: 330px;
-  height: 330px;
-  top: -100px;
-  right: -55px;
-  opacity: .5;
-}
-
-.forum-hero__visual::after {
-  width: 210px;
-  height: 210px;
-  left: 40px;
-  bottom: -95px;
-  border-color: color-mix(in srgb, var(--color-accent) 25%, var(--color-border));
-}
-
-.forum-core {
-  position: absolute;
-  z-index: 3;
-  top: 49%;
-  left: 55%;
-  display: grid;
-  width: 88px;
-  height: 88px;
-  place-items: center;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 24px;
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-lg);
-  transform: translate(-50%, -50%) rotate(5deg);
-}
-
-.forum-core__mark {
-  display: grid;
-  width: 56px;
-  height: 56px;
-  place-items: center;
-  border-radius: 15px;
-  background: var(--color-accent);
-  color: white;
-  font-size: 1.5rem;
-  font-weight: 800;
-}
-
-.forum-bubble {
-  position: absolute;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  background: var(--color-surface);
-  color: var(--color-primary);
-  box-shadow: var(--shadow-sm);
-}
-
-.forum-bubble--one {
-  top: 62px;
-  left: 80px;
-  width: 66px;
-  height: 48px;
-}
-
-.forum-bubble--two {
-  top: 90px;
-  right: 64px;
-  width: 52px;
-  height: 52px;
-  color: var(--color-accent);
-}
-
-.forum-bubble--three {
-  left: 112px;
-  bottom: 60px;
-  width: 52px;
-  height: 52px;
-}
-
-.forum-visual-copy {
-  position: absolute;
-  right: 28px;
-  bottom: 28px;
-  display: grid;
-  color: var(--color-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .7rem;
-  line-height: 1.35;
-}
-
-.forum-disclaimer {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-warning) 24%, var(--color-border));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--color-warning) 6%, var(--color-surface));
-  color: var(--color-text-secondary);
-  font-size: .72rem;
-  line-height: 1.5;
-}
-
-.forum-disclaimer svg {
-  flex: 0 0 auto;
-  margin-top: 1px;
-  color: var(--color-warning);
-}
-
-.forum-notifications {
-  margin-top: 14px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-xs);
-}
-
-.forum-notifications > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.forum-notifications h2 {
-  margin: 3px 0 0;
-  font-size: .9rem;
-  font-weight: 680;
-}
-
-.forum-notifications__actions {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.forum-notifications__actions button {
-  min-height: 32px;
-  padding: 0 9px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: .7rem;
-}
-
-.forum-notifications__actions button:disabled {
-  cursor: not-allowed;
-  opacity: .45;
-}
-
-.forum-notifications__list {
-  display: grid;
-}
-
-.forum-notification {
-  display: grid;
-  grid-template-columns: 9px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border: 0;
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: transparent;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  text-align: left;
-}
-
-.forum-notification:last-child {
-  border-bottom: 0;
-}
-
-.forum-notification:hover {
-  background: var(--color-surface-soft);
-}
-
-.forum-notification.is-read {
-  opacity: .6;
-}
-
-.forum-notification__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-primary);
-}
-
-.forum-notification.is-read .forum-notification__dot {
-  background: var(--color-text-disabled);
-}
-
-.forum-notification strong {
+.forum-directory-page.console-resource-page .forum-post__content {
   display: block;
-  font-size: .76rem;
-  font-weight: 620;
-}
-
-.forum-notification time {
-  display: block;
-  margin-top: 3px;
-  color: var(--color-text-muted);
-  font-size: .65rem;
-}
-
-.forum-notifications__empty {
-  display: flex;
-  min-height: 110px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--color-text-muted);
-  font-size: .76rem;
-}
-
-.forum-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 270px;
-  gap: 14px;
-  margin-top: 16px;
-}
-
-.forum-feed,
-.forum-sidebar {
   min-width: 0;
-}
-
-.forum-controls {
-  display: grid;
-  gap: 10px;
-}
-
-.forum-categories {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.forum-category {
-  display: inline-flex;
-  min-height: 36px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: .76rem;
-  font-weight: 600;
-}
-
-.forum-category span {
-  min-width: 18px;
-  padding: 2px 5px;
-  border-radius: 999px;
-  background: var(--color-surface-soft);
-  color: var(--color-text-muted);
-  font-size: .63rem;
-  text-align: center;
-}
-
-.forum-category:hover {
-  border-color: var(--color-primary-border);
-  color: var(--color-primary);
-}
-
-.forum-category.is-active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.forum-search-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px auto;
-  gap: 8px;
-}
-
-.forum-search {
-  position: relative;
-  min-width: 0;
-}
-
-.forum-search svg {
-  position: absolute;
-  z-index: 2;
-  top: 50%;
-  left: 12px;
-  color: var(--color-text-muted);
-  transform: translateY(-50%);
-}
-
-.forum-search input,
-.forum-sort {
-  width: 100%;
-  min-height: 40px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 10px;
-  outline: none;
-  background: var(--color-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: .78rem;
-}
-
-.forum-search input {
-  padding: 0 12px 0 36px;
-}
-
-.forum-sort {
-  padding: 0 10px;
-}
-
-.forum-search input:focus,
-.forum-sort:focus,
-.forum-field:focus {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--color-primary-ring);
-}
-
-.forum-search-button {
-  display: inline-flex;
-  min-width: 84px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 1px solid var(--color-primary);
-  border-radius: 10px;
-  background: var(--color-primary);
-  color: var(--color-surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: .76rem;
-  font-weight: 650;
-}
-
-.forum-posts,
-.forum-loading {
-  display: grid;
-  gap: 9px;
-  margin-top: 12px;
-}
-
-.forum-pagination {
-  margin-top: 20px;
-}
-
-.forum-post {
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-xs);
-  transition:
-    border-color var(--motion-base) var(--ease-standard),
-    box-shadow var(--motion-base) var(--ease-standard),
-    transform var(--motion-base) var(--ease-standard);
-}
-
-.forum-post:hover {
-  border-color: var(--color-primary-border);
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
-}
-
-.forum-post__main {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.forum-post__content {
-  min-width: 0;
-  flex: 1 1 auto;
+  flex: 1;
   color: inherit;
   text-decoration: none;
 }
 
-.forum-post__topline {
+.forum-directory-page.console-resource-page .forum-post__topline {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
-  color: var(--color-text-muted);
-  font-size: .66rem;
+  gap: 8px;
 }
 
-.forum-post__category,
-.forum-post__official {
+.forum-directory-page.console-resource-page .forum-post__category, .forum-directory-page.console-resource-page .forum-post__official {
   display: inline-flex;
-  min-height: 22px;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 4px;
-  padding: 0 7px;
-  border-radius: 999px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--color-surface-soft);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.forum-directory-page.console-resource-page .forum-post__official {
   background: var(--color-primary-soft);
   color: var(--color-primary);
-  font-weight: 650;
 }
 
-.forum-post__official {
-  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-surface));
-  color: var(--color-warning);
-}
-
-.forum-post h2 {
-  margin: 9px 0 0;
-  overflow-wrap: anywhere;
+.forum-directory-page.console-resource-page .forum-post h2 {
+  margin-top: 9px;
   color: var(--color-text-primary);
-  font-size: .96rem;
-  font-weight: 680;
-  line-height: 1.4;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.5;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
 }
 
-.forum-post__content:hover h2 {
-  color: var(--color-primary);
-}
-
-.forum-post__excerpt {
+.forum-directory-page.console-resource-page .forum-post__excerpt {
   display: -webkit-box;
-  max-height: 2.9rem;
-  margin-top: 5px;
+  max-height: 3.3em;
+  margin-top: 6px;
   overflow: hidden;
-  color: var(--color-text-secondary);
-  font-size: .75rem;
-  line-height: 1.48;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
 }
 
-.forum-post__actions {
+.forum-directory-page.console-resource-page .forum-post__actions {
   display: flex;
-  flex: 0 0 auto;
-  gap: 4px;
+  min-width: 0;
+  width: 100%;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 8px;
 }
 
-.forum-post__actions button {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
+.forum-directory-page.console-resource-page .forum-post__actions button {
+  display: inline-flex;
+  min-width: 40px;
+  min-height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 9px;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
+  box-shadow: none;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: color var(--motion-fast) var(--ease-standard);
 }
 
-.forum-post__actions button:hover,
-.forum-post__actions button.is-active {
-  background: var(--color-primary-soft);
+.forum-directory-page.console-resource-page .forum-post__actions button:is(:hover, :active, .is-active) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.forum-directory-page.console-resource-page .forum-like-action.is-active {
   color: var(--color-primary);
 }
 
-.forum-post__actions button.is-danger:hover {
-  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
-  color: var(--color-danger);
+.forum-directory-page.console-resource-page .forum-like-action.is-active svg {
+  fill: currentColor;
+  fill-opacity: .12;
 }
 
-.forum-post__footer {
+.forum-directory-page.console-resource-page .forum-post__actions svg {
+  flex: 0 0 auto;
+}
+
+.forum-directory-page.console-resource-page .forum-post__actions button.is-danger {
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+}
+
+.forum-directory-page.console-resource-page .forum-post__footer {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-top: 13px;
-  padding-top: 11px;
-  border-top: 1px solid var(--color-border-subtle);
+  gap: 8px 16px;
+  padding: 0;
+  margin-top: 14px;
+  border: 0;
   color: var(--color-text-muted);
-  font-size: .66rem;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
-.forum-author,
-.forum-post__metric {
+.forum-directory-page.console-resource-page .forum-author {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
-  gap: 5px;
-}
-
-.forum-author {
+  gap: 7px;
   color: var(--color-text-secondary);
-  font-weight: 600;
 }
 
-.forum-author__avatar {
+.forum-directory-page.console-resource-page .forum-author > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.forum-directory-page.console-resource-page .forum-author__avatar {
   display: grid;
   width: 24px;
   height: 24px;
+  flex: 0 0 auto;
   place-items: center;
-  border-radius: 50%;
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-size: .65rem;
-  font-weight: 700;
+  border: 0;
+  border-radius: 7px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.forum-empty {
+.forum-directory-page.console-resource-page .forum-post__metrics {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-inline-start: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-post__metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.forum-directory-page.console-resource-page .forum-empty {
   display: grid;
-  min-height: 380px;
-  place-items: center;
+  min-height: 0;
   align-content: center;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 32px;
-  border: 1px dashed var(--color-border-strong);
+  justify-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  border: 1px solid var(--color-border);
   border-radius: 16px;
   background: var(--color-surface);
   text-align: center;
 }
 
-.forum-empty__icon {
+.forum-directory-page.console-resource-page .forum-empty__icon {
   display: grid;
-  width: 58px;
-  height: 58px;
+  width: 44px;
+  height: 44px;
   place-items: center;
-  margin-bottom: 4px;
-  border-radius: 18px;
+  margin: 0 0 2px;
+  border-radius: 12px;
   background: var(--color-primary-soft);
   color: var(--color-primary);
 }
 
-.forum-empty h2 {
-  margin: 0;
-  font-size: .98rem;
-  font-weight: 680;
-}
-
-.forum-empty p {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: .76rem;
-}
-
-.forum-empty button {
-  display: inline-flex;
-  min-height: 38px;
-  align-items: center;
-  gap: 7px;
-  margin-top: 8px;
-  padding: 0 14px;
-  border: 1px solid var(--color-primary);
-  border-radius: 9px;
-  background: var(--color-primary);
-  color: var(--color-surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: .76rem;
+.forum-directory-page.console-resource-page .forum-empty h2 {
+  font-size: 16px;
   font-weight: 650;
-}
-
-.forum-post--skeleton {
-  display: grid;
-  gap: 10px;
-}
-
-.forum-skeleton {
-  display: block;
-  border-radius: 7px;
-  background: var(--color-surface-soft);
-  animation: forum-pulse 1.5s ease-in-out infinite;
-}
-
-.forum-skeleton--tag { width: 80px; height: 20px; }
-.forum-skeleton--title { width: 52%; height: 18px; }
-.forum-skeleton--body { width: 90%; height: 36px; }
-.forum-skeleton--meta { width: 36%; height: 18px; }
-
-.forum-sidebar {
-  display: grid;
-  align-content: start;
-  gap: 10px;
-}
-
-.forum-side-card,
-.forum-side-activity {
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-xs);
-}
-
-.forum-side-card {
-  padding: 14px;
-}
-
-.forum-side-card__heading {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-}
-
-.forum-side-card__icon {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.forum-side-card h2 {
-  margin: 3px 0 0;
-  font-size: .84rem;
-  font-weight: 670;
-}
-
-.forum-guide-list {
-  display: grid;
-  gap: 12px;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.forum-guide-list li {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 9px;
-  align-items: start;
-}
-
-.forum-guide-list li > span {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--color-surface-soft);
-  color: var(--color-primary);
-}
-
-.forum-guide-list strong {
-  display: block;
-  font-size: .73rem;
-  font-weight: 650;
-}
-
-.forum-guide-list p {
-  margin: 3px 0 0;
-  color: var(--color-text-muted);
-  font-size: .67rem;
   line-height: 1.5;
 }
 
-.forum-side-publish {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: 1px solid var(--color-primary);
-  border-radius: 11px;
-  background: var(--color-primary);
-  color: var(--color-surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: .78rem;
-  font-weight: 650;
+.forum-directory-page.console-resource-page .forum-empty p {
+  max-width: 44ch;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.65;
 }
 
-.forum-tags {
+.forum-directory-page.console-resource-page .forum-empty__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 12px;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
 }
 
-.forum-tags button {
-  min-height: 28px;
-  padding: 0 8px;
+.forum-directory-page.console-resource-page .forum-reset-button {
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.forum-directory-page.console-resource-page .forum-pagination {
+  padding: 12px 0 0;
+  margin: 0;
   border: 0;
-  border-radius: 999px;
-  background: var(--color-surface-soft);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: .65rem;
+  background: transparent;
 }
 
-.forum-tags button:hover,
-.forum-tags button.is-active {
+.forum-directory-page.console-resource-page .forum-pagination :deep(.pagination-panel) {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+}
+
+.forum-directory-page.console-resource-page .forum-sidebar {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.forum-directory-page.console-resource-page .forum-side-card {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: none;
+}
+
+.forum-directory-page.console-resource-page .forum-side-card__heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.forum-directory-page.console-resource-page .forum-side-card__heading > div {
+  min-width: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-side-card__icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
   background: var(--color-primary-soft);
   color: var(--color-primary);
 }
 
-.forum-side-card--stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.forum-side-card--stats div {
-  display: grid;
-  min-width: 0;
-  justify-items: center;
-  gap: 2px;
-  padding: 4px;
-}
-
-.forum-side-card--stats strong {
-  color: var(--color-primary);
-  font-size: .88rem;
-  font-weight: 700;
-}
-
-.forum-side-card--stats span {
-  color: var(--color-text-muted);
-  font-size: .6rem;
-  text-align: center;
-}
-
-.forum-side-activity {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 12px;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: .74rem;
+.forum-directory-page.console-resource-page .forum-side-card h2 {
+  margin-top: 4px;
+  color: var(--color-text-primary);
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.6;
 }
 
-.forum-side-activity > span:first-child {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.forum-unread-badge {
+.forum-directory-page.console-resource-page .forum-guide-list {
   display: grid;
-  min-width: 22px;
-  height: 22px;
-  place-items: center;
-  border-radius: 999px;
-  background: var(--color-danger);
-  color: white;
-  font-size: .62rem;
-  font-weight: 700;
+  gap: 20px;
+  padding: 0;
+  margin-top: 24px;
+  list-style: none;
 }
 
-.forum-modal {
-  position: fixed;
-  z-index: 70;
-  inset: 0;
+.forum-directory-page.console-resource-page .forum-guide-list li {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(15, 23, 42, .42);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
-}
-
-.forum-composer {
-  width: min(720px, 100%);
-  max-height: min(820px, calc(100dvh - 40px));
-  overflow-y: auto;
-  border: 1px solid var(--color-border);
-  border-radius: 18px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-xl);
-}
-
-.forum-composer__header {
-  display: flex;
+  min-width: 0;
   align-items: flex-start;
+  gap: 10px;
+}
+
+.forum-directory-page.console-resource-page .forum-guide-list li > svg {
+  margin-top: 3px;
+  color: var(--color-text-muted);
+}
+
+.forum-directory-page.console-resource-page .forum-guide-list li > div {
+  min-width: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-guide-list strong {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.forum-directory-page.console-resource-page .forum-guide-list p {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.forum-directory-page.console-resource-page .forum-side-publish {
+  width: 100%;
+  margin-top: 24px;
+}
+
+.forum-directory-page.console-resource-page .forum-notifications {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  box-shadow: none;
+}
+
+.forum-directory-page.console-resource-page .forum-notifications > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 20px 22px;
+  gap: 10px;
+  padding: 16px;
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
-.forum-composer__header h2 {
-  margin: 4px 0 0;
-  font-size: 1.15rem;
-  font-weight: 700;
-}
-
-.forum-composer__header p {
-  margin: 5px 0 0;
-  color: var(--color-text-muted);
-  font-size: .72rem;
-}
-
-.forum-composer__header > button {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 0;
-  border-radius: 9px;
-  background: var(--color-surface-soft);
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.forum-composer__body {
-  display: grid;
-  gap: 14px;
-  padding: 20px 22px;
-}
-
-.forum-composer__body label {
-  display: grid;
-  gap: 7px;
-  color: var(--color-text-secondary);
-  font-size: .74rem;
-  font-weight: 650;
-}
-
-.forum-composer__label {
-  display: block;
-  margin-bottom: 7px;
-  color: var(--color-text-secondary);
-  font-size: .74rem;
-  font-weight: 650;
-}
-
-.forum-field {
-  width: 100%;
-  min-height: 42px;
-  padding: 0 11px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 10px;
-  outline: none;
-  background: var(--color-bg-subtle);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: .78rem;
-}
-
-.forum-composer__footer {
+.forum-directory-page.console-resource-page .forum-notifications h2 {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 14px 22px 20px;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.5;
 }
 
-.forum-composer__footer > span {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--color-text-muted);
-  font-size: .66rem;
-  line-height: 1.45;
+.forum-directory-page.console-resource-page .forum-notifications h2 > span {
+  color: var(--color-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.forum-composer__footer > div {
+.forum-directory-page.console-resource-page .forum-notifications__actions {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.forum-composer__cancel,
-.forum-composer__submit {
-  min-height: 38px;
-  padding: 0 14px;
+.forum-directory-page.console-resource-page .forum-notifications__actions button {
+  display: inline-flex;
+  min-width: 36px;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
   border-radius: 9px;
-  cursor: pointer;
-  font: inherit;
-  font-size: .75rem;
-  font-weight: 650;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
-.forum-composer__cancel {
+.forum-directory-page.console-resource-page .forum-notifications__list {
+  display: grid;
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.forum-directory-page.console-resource-page .forum-notification {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: start;
+}
+
+.forum-directory-page.console-resource-page .forum-notification:last-child {
+  border-bottom: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-notification__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+.forum-directory-page.console-resource-page .forum-notification.is-read .forum-notification__dot {
+  background: var(--color-text-muted);
+}
+
+.forum-directory-page.console-resource-page .forum-notification > span:nth-child(2) {
+  min-width: 0;
+}
+
+.forum-directory-page.console-resource-page .forum-notification strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.forum-directory-page.console-resource-page .forum-notification time {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.forum-directory-page.console-resource-page .forum-notifications__empty {
+  display: flex;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 16px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.forum-directory-page.console-resource-page .forum-post--skeleton {
+  display: grid;
+  gap: 10px;
+}
+
+.forum-directory-page.console-resource-page .forum-skeleton {
+  display: block;
+  height: 14px;
+  border-radius: 5px;
+  background: var(--color-surface-soft);
+}
+
+.forum-directory-page.console-resource-page .forum-skeleton--tag {
+  width: 70px;
+  height: 22px;
+}
+
+.forum-directory-page.console-resource-page .forum-skeleton--title {
+  width: 65%;
+  height: 20px;
+}
+
+.forum-directory-page.console-resource-page .forum-skeleton--body {
+  width: 90%;
+}
+
+.forum-directory-page.console-resource-page .forum-skeleton--meta {
+  width: 40%;
+}
+
+.forum-directory-page.console-resource-page.forum-modal {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  width: auto;
+  max-width: none;
+  place-items: center;
+  padding: 20px;
+  overflow-y: auto;
+  background: var(--mr-overlay-backdrop, rgb(0 0 0 / .48));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.forum-directory-page.console-resource-page .forum-composer {
+  display: flex;
+  width: min(100%, 720px);
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  flex-direction: column;
+  overflow: hidden;
   border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  border-radius: 18px;
+  outline: none;
+  background: var(--color-surface-overlay);
+  box-shadow: var(--shadow-overlay);
+}
+
+.forum-directory-page.console-resource-page .forum-composer__header {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.forum-directory-page.console-resource-page .forum-composer__header h2 {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.forum-directory-page.console-resource-page .forum-composer__header p {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.forum-directory-page.console-resource-page .forum-composer__header > button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
   color: var(--color-text-secondary);
 }
 
-.forum-composer__submit {
-  border: 1px solid var(--color-primary);
-  background: var(--color-primary);
-  color: var(--color-surface);
+.forum-directory-page.console-resource-page .forum-composer__body {
+  display: grid;
+  min-height: 0;
+  gap: 20px;
+  padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.forum-composer__submit:disabled {
-  cursor: not-allowed;
-  opacity: .5;
+.forum-directory-page.console-resource-page .forum-composer__body > label {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
-.forum-hero__publish:focus-visible,
-.forum-category:focus-visible,
-.forum-search-button:focus-visible,
-.forum-side-publish:focus-visible,
-.forum-side-activity:focus-visible,
-.forum-tags button:focus-visible,
-.forum-composer button:focus-visible,
-.forum-notification:focus-visible {
-  outline: 2px solid var(--color-primary-ring);
-  outline-offset: 2px;
+.forum-directory-page.console-resource-page .forum-composer__label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
-@keyframes forum-pulse {
-  0%, 100% { opacity: .5; }
-  50% { opacity: 1; }
+.forum-directory-page.console-resource-page .forum-field {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  outline: none;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
-@media (max-width: 1160px) {
-  .forum-hero {
-    grid-template-columns: minmax(0, 1fr) 320px;
-  }
-
-  .forum-layout {
-    grid-template-columns: minmax(0, 1fr) 240px;
-  }
+.forum-directory-page.console-resource-page .forum-field:focus {
+  border-color: var(--color-primary);
 }
 
-@media (max-width: 900px) {
-  .forum-shell {
-    width: min(100% - 28px, 820px);
-  }
+.forum-directory-page.console-resource-page .forum-composer__footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+}
 
-  .forum-hero {
-    grid-template-columns: 1fr;
-  }
+.forum-directory-page.console-resource-page .forum-composer__footer > span {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
 
-  .forum-hero__visual {
-    min-height: 230px;
-    border-top: 1px solid var(--color-border-subtle);
-    border-left: 0;
-  }
+.forum-directory-page.console-resource-page .forum-composer__footer > span > svg {
+  margin-top: 2px;
+}
 
-  .forum-layout {
-    grid-template-columns: 1fr;
-  }
+.forum-directory-page.console-resource-page .forum-composer__footer > div {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
 
-  .forum-sidebar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.forum-directory-page.console-resource-page .forum-composer__cancel {
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: 14px;
+  line-height: 1.4;
+}
 
-  .forum-side-publish,
-  .forum-side-activity {
-    min-height: auto;
-  }
+@supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+.forum-directory-page.console-resource-page .forum-controls {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+}
+
+@media (max-width: 1180px) {
+.forum-directory-page.console-resource-page .forum-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.forum-directory-page.console-resource-page .forum-guide-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.forum-directory-page.console-resource-page .forum-side-publish {
+  width: auto;
+  margin-top: 20px;
+}
 }
 
 @media (max-width: 640px) {
-  .forum-shell {
-    width: min(100% - 20px, 560px);
-    padding-top: 18px;
-  }
+.forum-directory-page.console-resource-page .forum-shell {
+  gap: 14px;
+}
 
-  .forum-hero {
-    min-height: auto;
-    border-radius: 14px;
-  }
+.forum-directory-page.console-resource-page .forum-hero {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
 
-  .forum-hero__copy {
-    padding: 22px 20px;
-  }
+.forum-directory-page.console-resource-page .forum-hero h1 {
+  font-size: 22px;
+}
 
-  .forum-hero__topline {
-    align-items: flex-start;
-  }
+.forum-directory-page.console-resource-page .forum-hero__actions {
+  justify-content: flex-start;
+}
 
-  .forum-hero__publish {
-    flex: 0 0 auto;
-    min-height: 36px;
-    padding-inline: 11px;
-  }
+.forum-directory-page.console-resource-page .forum-controls {
+  padding: 12px;
+  gap: 12px;
+}
 
-  .forum-hero h1 {
-    font-size: 1.9rem;
-  }
+.forum-directory-page.console-resource-page .forum-search-row {
+  --forum-filter-control-height: 44px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
 
-  .forum-hero__stats {
-    gap: 20px;
-  }
+.forum-directory-page.console-resource-page .forum-search {
+  grid-column: 1 / -1;
+}
 
-  .forum-hero__visual {
-    display: none;
-  }
+.forum-directory-page.console-resource-page .forum-search input {
+  font-size: 16px;
+}
 
-  .forum-search-row {
-    grid-template-columns: minmax(0, 1fr) 115px;
-  }
+.forum-directory-page.console-resource-page .forum-category {
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
 
-  .forum-search-button {
-    grid-column: 1 / -1;
-    min-height: 40px;
-  }
+.forum-directory-page.console-resource-page .forum-post {
+  padding: 16px;
+}
 
-  .forum-sidebar {
-    grid-template-columns: 1fr;
-  }
+.forum-directory-page.console-resource-page .forum-post__main {
+  gap: 8px;
+}
 
-  .forum-post {
-    padding: 14px;
-  }
+.forum-directory-page.console-resource-page .forum-post__actions button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px;
+}
 
-  .forum-pagination {
-    margin-top: 14px;
-  }
+.forum-directory-page.console-resource-page .forum-post__footer {
+  gap: 8px 12px;
+}
 
-  .forum-post__footer {
-    gap: 9px;
-  }
+.forum-directory-page.console-resource-page .forum-empty {
+  padding: 28px 16px;
+}
 
-  .forum-composer__footer {
-    align-items: stretch;
-    flex-direction: column;
-  }
+.forum-directory-page.console-resource-page .forum-guide-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 20px;
+}
 
-  .forum-composer__footer > div {
-    justify-content: flex-end;
-  }
+.forum-directory-page.console-resource-page .forum-side-card {
+  padding: 16px;
+}
+
+.forum-directory-page.console-resource-page.forum-modal {
+  padding: 12px;
+}
+
+.forum-directory-page.console-resource-page .forum-composer {
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  border-radius: 16px;
+}
+
+.forum-directory-page.console-resource-page .forum-composer__header, .forum-directory-page.console-resource-page .forum-composer__body {
+  padding: 16px;
+}
+
+.forum-directory-page.console-resource-page .forum-composer__header h2 {
+  font-size: 18px;
+}
+
+.forum-directory-page.console-resource-page .forum-field {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.forum-directory-page.console-resource-page .forum-composer__footer {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.forum-directory-page.console-resource-page .forum-composer__footer > div {
+  justify-content: flex-end;
+}
+}
+
+@media (pointer: coarse) {
+.forum-directory-page.console-resource-page .forum-search-row {
+  --forum-filter-control-height: 44px;
+}
+
+.forum-directory-page.console-resource-page :is(.forum-category, .forum-post__actions button, .forum-hero__publish, .forum-side-activity, .forum-side-publish, .forum-search-button, .forum-reset-button, .forum-empty__actions > button, .forum-notifications__actions button, .forum-composer__header > button, .forum-composer__cancel, .forum-composer__submit) {
+  min-height: 44px;
+  min-width: 44px;
+}
+}
+
+@media (hover: hover) and (pointer: fine) {
+.forum-directory-page.console-resource-page .forum-post:hover {
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-soft);
+  box-shadow: none;
+  transform: none;
+}
+
+.forum-directory-page.console-resource-page .forum-post__content:hover h2 {
+  color: var(--color-primary);
+}
+
+.forum-directory-page.console-resource-page .forum-category:hover, .forum-directory-page.console-resource-page .forum-notification:hover, .forum-directory-page.console-resource-page .forum-side-activity:hover {
+  background: var(--color-surface-soft);
+  color: var(--color-primary);
+}
+
+.forum-directory-page.console-resource-page .forum-post__actions button.is-danger:hover {
+  color: var(--color-danger);
+}
+
+.forum-directory-page.console-resource-page .forum-like-action:hover {
+  color: var(--color-primary);
+}
+
+.forum-directory-page.console-resource-page :is(.forum-hero__publish, .forum-side-publish, .forum-search-button, .forum-composer__submit, .forum-empty__actions > button:not(.forum-reset-button)):hover:not(:disabled) {
+  border-color: var(--color-action-hover);
+  background: var(--color-action-hover);
+}
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .forum-post,
-  .forum-skeleton {
-    transition: none;
-    animation: none;
-  }
+.forum-directory-page.console-resource-page *, .forum-directory-page.console-resource-page *::before, .forum-directory-page.console-resource-page *::after {
+  transition: none !important;
+  animation: none !important;
+}
+}
 
-  .forum-post:hover {
-    transform: none;
-  }
+@media (forced-colors: active) {
+.forum-directory-page.console-resource-page .forum-category.is-active, .forum-directory-page.console-resource-page .forum-post__actions button.is-active {
+  outline: 1px solid Highlight;
+  outline-offset: -2px;
+}
+
+.forum-directory-page.console-resource-page .forum-controls {
+  background: Canvas;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 }
 </style>

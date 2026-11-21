@@ -9,9 +9,13 @@ import { updateFavicon } from '@/utils/branding'
 import { isIOSDevice } from '@/utils/device'
 import { installHomeRouteGuard } from '@/utils/homeRouteGuard'
 import { syncThemeMode } from '@/composables/useThemeMode'
+import { preloadInitialPublicRoute } from '@/router/publicRouteComponents'
 import '@fontsource-variable/noto-sans-sc/wght.css'
 import 'flag-icons/css/flag-icons.min.css'
 import './style.css'
+import './styles/brand-theme.css'
+import './styles/console-theme.css'
+import './styles/console-admin-pages.css'
 import './styles/home-route-guard.css'
 import './styles/home.css'
 
@@ -30,10 +34,12 @@ function initIOSViewportZoomFix() {
 }
 
 function initThemeClass() {
-  const savedTheme = localStorage.getItem('theme')
-  const shouldUseDark =
-    savedTheme === 'dark' ||
-    (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  let shouldUseDark = true
+  try {
+    shouldUseDark = localStorage.getItem('theme') !== 'light'
+  } catch {
+    // Restricted storage must not interrupt application startup.
+  }
   document.documentElement.classList.toggle('dark', shouldUseDark)
   syncThemeMode(shouldUseDark)
 }
@@ -58,7 +64,9 @@ async function bootstrap() {
   }
   updateFavicon(appStore.siteLogo)
 
-  await initI18n()
+  const localeReady = initI18n()
+  preloadInitialPublicRoute(window.location.pathname)
+  await localeReady
 
   app.use(router)
   app.use(i18n)
@@ -67,6 +75,10 @@ async function bootstrap() {
   await router.isReady()
   installHomeRouteGuard(router)
   app.mount('#app')
+  window.dispatchEvent(new Event('modurelay:ready'))
 }
 
-bootstrap()
+bootstrap().catch((error: unknown) => {
+  console.error('Application startup failed:', error)
+  window.dispatchEvent(new Event('modurelay:startup-error'))
+})

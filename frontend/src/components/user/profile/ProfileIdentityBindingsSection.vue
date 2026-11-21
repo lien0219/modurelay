@@ -1,8 +1,8 @@
 <template>
-  <div :class="props.embedded ? 'space-y-4' : 'card overflow-hidden'">
+  <div class="profile-bindings" :class="props.embedded ? 'profile-bindings-embedded' : 'card profile-card'">
     <div
       v-if="!props.embedded"
-      class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
+      class="profile-card-header border-b border-gray-100 px-6 py-4 dark:border-dark-700"
     >
       <h2 class="text-lg font-medium text-gray-900 dark:text-white">
         {{ t('profile.authBindings.title') }}
@@ -12,8 +12,8 @@
       </p>
     </div>
 
-    <div :class="props.embedded ? 'space-y-4' : 'divide-y divide-gray-100 dark:divide-dark-700'">
-      <div v-if="props.embedded">
+    <div class="profile-binding-list">
+      <div v-if="props.embedded" class="profile-card-header">
         <p class="text-sm font-semibold text-gray-900 dark:text-white">
           {{ t('profile.authBindings.title') }}
         </p>
@@ -26,8 +26,9 @@
         v-for="item in providerItems"
         :key="item.provider"
         :class="rowClass"
+        class="profile-binding-row"
       >
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div class="profile-binding-content">
           <div class="flex min-w-0 flex-1 items-start gap-4">
             <div
               :class="providerIconClass(item.provider)"
@@ -90,7 +91,7 @@
               <div
                 v-if="item.provider === 'email' && showEmailForm"
                 data-testid="profile-binding-email-form"
-                class="grid gap-2 sm:grid-cols-[minmax(0,1.4fr)_auto]"
+                class="profile-binding-email-form grid gap-2 sm:grid-cols-[minmax(0,1.4fr)_auto]"
               >
                 <input
                   v-model.trim="emailBindingForm.email"
@@ -151,7 +152,7 @@
             </div>
           </div>
 
-          <div class="flex shrink-0 flex-wrap items-center gap-3">
+          <div class="profile-binding-actions flex shrink-0 flex-wrap items-center gap-2">
             <button
               v-if="item.provider === 'email' && compact"
               data-testid="profile-binding-email-toggle"
@@ -669,3 +670,32 @@ async function bindEmail(): Promise<void> {
   }
 }
 </script>
+
+<style scoped>
+.profile-bindings, .profile-binding-list { min-width: 0; }
+.profile-binding-row { border: 0; border-top: 1px solid var(--color-border); border-radius: 0; padding: 15px 20px; background: transparent; box-shadow: none; }
+.profile-binding-list > .profile-binding-row:first-child { border-top: 0; }
+.profile-bindings-embedded .profile-card-header { margin: 0; }
+.profile-binding-content { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.profile-binding-content > div:first-child { min-width: 0; }
+.profile-binding-row :is(p, h3, span) { overflow-wrap: anywhere; }
+.profile-binding-row h3 { font-size: 14px; font-weight: 600; }
+.profile-binding-row :deep(.badge) { line-height: 1.5; }
+.profile-binding-actions { max-width: none; flex: 0 0 auto; justify-content: flex-end; }
+.profile-binding-email-form { margin-top: 12px; max-width: 560px; }
+.profile-binding-email-form .input { min-width: 0; }
+.profile-binding-email-form > :last-child { justify-self: start; }
+@media (max-width: 767px) {
+  .profile-binding-content { flex-direction: column; gap: 14px; }
+  .profile-binding-actions { max-width: 100%; align-self: stretch; padding-left: 60px; justify-content: flex-start; }
+}
+@media (max-width: 639px) {
+  .profile-binding-row { padding: 14px 16px; }
+  .profile-binding-actions { padding-left: 0; }
+  .profile-binding-actions .btn-sm { min-height: 40px; }
+  .profile-binding-email-form { grid-template-columns: minmax(0, 1fr); }
+  .profile-binding-email-form > :last-child { grid-column: 1; }
+}
+@media (pointer: coarse) { .profile-binding-actions .btn-sm { min-height: 44px; } }
+@media (forced-colors: active) { .profile-binding-row { border-color: CanvasText; } }
+</style>

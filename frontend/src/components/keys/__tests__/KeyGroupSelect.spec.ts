@@ -160,6 +160,21 @@ describe('KeyGroupSelect', () => {
     }
   })
 
+  it('matches popup width to a wider trigger', async () => {
+    wrapper = mount(KeyGroupSelect, { attachTo: document.body, props: { modelValue: null, options: options() } })
+    vi.spyOn(wrapper.get('button').element, 'getBoundingClientRect').mockReturnValue({
+      left: 120, right: 920, top: 180, bottom: 220, width: 800, height: 40, x: 120, y: 180, toJSON: () => ({})
+    })
+    vi.stubGlobal('innerWidth', 1280)
+    vi.stubGlobal('innerHeight', 768)
+
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    expect(popup().style.width).toBe('800px')
+    expect(popup().style.left).toBe('120px')
+  })
+
   it('bounds a long-list popup at the lower-right viewport edge and follows resize', async () => {
     wrapper = mount(KeyGroupSelect, { attachTo: document.body, props: {
       modelValue: null,

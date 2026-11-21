@@ -67,7 +67,7 @@ func TestActivityServiceSetEnabledDoesNotNotifyWhenPersistenceFails(t *testing.T
 
 func validLotteryConfigInput() LotteryConfigInput {
 	return LotteryConfigInput{
-		Currency:           "CNY",
+		Currency:           "USD",
 		RechargeThreshold:  "100.00000000",
 		DrawsPerThreshold:  1,
 		MaxChancesPerOrder: 10,
@@ -122,7 +122,7 @@ func TestValidateLotteryConfigRejectsInvalidFinancialRules(t *testing.T) {
 
 func TestValidateBenefitConfigAcceptsFixedAndRandomRewards(t *testing.T) {
 	input := BenefitConfigInput{
-		Currency:     "CNY",
+		Currency:     "USD",
 		RewardAmount: "0.00000001",
 		TotalStock:   100,
 		PerUserLimit: 1,
@@ -137,7 +137,7 @@ func TestValidateBenefitConfigAcceptsFixedAndRandomRewards(t *testing.T) {
 
 func TestValidateBenefitConfigRejectsInvalidRewardModes(t *testing.T) {
 	valid := BenefitConfigInput{
-		Currency:     "CNY",
+		Currency:     "USD",
 		RewardAmount: "1",
 		TotalStock:   100,
 		PerUserLimit: 1,
@@ -191,4 +191,21 @@ func TestActivityProbabilityVisibilityDiffersForUserAndAdminPayloads(t *testing.
 	adminPayload, err := json.Marshal(adminView)
 	require.NoError(t, err)
 	require.Contains(t, string(adminPayload), `"probability_ppm":250000`)
+}
+
+func TestActivityConfigurationOnlyAcceptsUSD(t *testing.T) {
+	for _, currency := range []string{"USD", "usd", " USD ", "CNY", "EUR", ""} {
+		t.Run(currency, func(t *testing.T) {
+			lottery := validLotteryConfigInput()
+			lottery.Currency = currency
+			benefit := BenefitConfigInput{Currency: currency, RewardAmount: "1", TotalStock: 10, PerUserLimit: 1}
+			if currency == "USD" || currency == "usd" || currency == " USD " {
+				require.NoError(t, validateLotteryConfig(lottery))
+				require.NoError(t, validateBenefitConfig(benefit))
+			} else {
+				require.ErrorIs(t, validateLotteryConfig(lottery), ErrActivityConfigInvalid)
+				require.ErrorIs(t, validateBenefitConfig(benefit), ErrActivityConfigInvalid)
+			}
+		})
+	}
 }

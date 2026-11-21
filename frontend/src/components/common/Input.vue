@@ -233,6 +233,38 @@ defineExpose({
   transform: scale(0.92);
 }
 
+html.mr-console-theme .input[readonly]:not(:disabled) {
+  color: var(--color-text-secondary);
+  background-color: var(--color-surface-soft);
+}
+
+html.mr-console-theme .input:disabled {
+  color: var(--color-text-disabled);
+  box-shadow: none;
+}
+
+html.mr-console-theme .input-error {
+  border-color: var(--color-danger);
+}
+
+html.mr-console-theme .input-error:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-danger);
+}
+
+html.mr-console-theme .input-success {
+  border-color: var(--color-success);
+}
+
+html.mr-console-theme .password-toggle {
+  border: 1px solid transparent;
+}
+
+html.mr-console-theme .password-toggle:hover:not(:disabled) {
+  border-color: var(--color-border);
+  background-color: var(--color-surface-raised);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .password-toggle,
   .password-toggle--pressed:not(:disabled) {

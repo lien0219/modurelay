@@ -135,6 +135,21 @@ describe('AppSidebar website navigation', () => {
   })
 })
 
+describe('AppSidebar Telegram support navigation', () => {
+  it('opens the configured Telegram username in a separate safe tab', () => {
+    expect(componentSource).toContain('appStore.cachedPublicSettings?.telegram_support_username')
+    expect(componentSource).toContain('buildTelegramSupportUrl')
+    expect(componentSource).toContain('target="_blank"')
+    expect(componentSource).toContain('rel="noopener noreferrer"')
+    expect(componentSource).toContain("t('nav.telegramSupport')")
+  })
+
+  it('omits the external navigation when the configured handle is invalid', () => {
+    expect(componentSource).toContain('...(telegramSupportUrl.value')
+    expect(componentSource).toContain('externalUrl: telegramSupportUrl.value')
+  })
+})
+
 describe('AppSidebar personal navigation order', () => {
   it('groups workbench, verification, guidance, and billing entries in task order', () => {
     const navBlock = componentSource.slice(

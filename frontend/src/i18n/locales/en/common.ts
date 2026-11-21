@@ -1,5 +1,14 @@
 export default {
-  planCatalog: { eyebrow: 'Enterprise plans', title: 'Plans built for your team', description: 'Choose the plan that fits your needs, review pricing, resources, and quotas, then complete activation.', storeHeroTitleLead: 'Flexible plans,', storeHeroTitleAccent: 'clearer AI resource choices', storeHeroDescription: 'Choose a plan by billing period, resource group, rate multiplier, and quota, review the full benefits, then continue to payment and activate it.', highlightPlans: 'Transparent setup', highlightPlansDesc: 'Pricing and resources at a glance', highlightPeriods: 'Flexible periods', highlightPeriodsDesc: 'Filter by configured billing cycle', highlightQuota: 'Clear quotas', highlightQuotaDesc: 'See daily, weekly and monthly limits', highlightPayment: 'Easy activation', highlightPaymentDesc: 'Confirm your plan and complete activation quickly', heroVisualTitle: 'Plan Catalog', heroVisualSubtitle: 'FLEXIBLE AI PLANS', genericProvider: 'AI API', multiCurrency: 'Multi-currency', visiblePlans: '{count} plans shown', filterLabel: 'Plan filters', filters: { all: 'All plans', featured: 'Featured', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly', one_time: 'One-time', custom: 'Custom' }, defaultBenefit: 'Plan configuration is shown on this page', storeBenefitsTitle: 'Plan store details', storeBenefitTransparent: 'Transparent', storeBenefitTransparentDesc: 'Review price, period and resources directly', storeBenefitFlexible: 'Choose as needed', storeBenefitFlexibleDesc: 'Filter by billing period and featured status', storeBenefitQuota: 'Clear quotas', storeBenefitQuotaDesc: 'Daily, weekly and monthly limits in one place', storeBenefitPayment: 'Quick activation', storeBenefitPaymentDesc: 'Confirm your plan and continue to the payment page to activate it', storeFooterTitle: 'Need a different plan?', storeFooterDescription: 'If none of the current plans fit your needs, check back for new options or contact the platform for more choices.', emptyTitle: 'No purchasable plans right now', loadErrorTitle: 'Unable to load plans', cta: 'Get started', empty: 'No plan packages yet.', loadError: 'Unable to load plans.', adminTitle: 'Plan management', adminDescription: 'Configure plan cards, model resources, and external payment destinations.', newPlan: 'New plan', duplicate: 'Duplicate', duplicatePlan: 'Duplicate plan', copySuffix: 'copy', published: 'Published', draft: 'Draft', featured: 'Featured', deleteConfirm: 'Delete this plan?', selectedCount: '{count} selected', batchPublish: 'Publish selected', batchUnpublish: 'Unpublish selected', batchDelete: 'Delete selected', search: 'Search plans, groups, or providers', columns: 'Columns', allStatus: 'All statuses', noResults: 'No matching plans', group: 'Group', provider: 'Model provider', rate: 'Rate', quota: 'Quota', daily: 'Daily limit', weekly: 'Weekly limit', monthly: 'Monthly limit', unlimited: 'Unlimited', fields: { name: 'Name', subtitle: 'Subtitle', description: 'Description', price: 'Price', originalPrice: 'Original price', currency: 'Currency', period: 'Billing period', badge: 'Badge', accent: 'Accent', sortOrder: 'Sort order', paymentUrl: 'Payment URL', benefits: 'Benefits', benefitsHint: 'Enter one benefit per line', status: 'Status', group: 'Available group', provider: 'Model provider', rate: 'Rate multiplier', daily: 'Daily limit (USD)', weekly: 'Weekly limit (USD)', monthly: 'Monthly limit (USD)' }, period: { monthly: '/ month', quarterly: '/ quarter', yearly: '/ year', one_time: 'one-time', custom: 'custom' } },
+  planCatalog: {
+    storeOverview: "Find your AI plan",
+    availablePlans: "Available plans",
+    availableProviders: "Model providers",
+    availablePeriods: "Billing periods",
+    planPrice: "Plan price",
+    includedBenefits: "Included benefits",
+    savePercent: "Save {percent}%",
+    editor: {"providerPlaceholder":"Select a model provider","groupPlaceholder":"Select an available group","selectProviderFirst":"Select a model provider to view available groups","noAvailableGroups":"No available groups for this provider","groupsLoadError":"Unable to load groups; existing values are preserved","savedValue":"{value} (saved value)"},
+    eyebrow: 'Enterprise plans', title: 'Plans built for your team', description: 'Choose the plan that fits your needs, review pricing, resources, and quotas, then complete activation.', storeHeroTitleLead: 'Flexible plans,', storeHeroTitleAccent: 'clearer AI resource choices', storeHeroDescription: 'Choose a plan by billing period, resource group, rate multiplier, and quota, review the full benefits, then continue to payment and activate it.', highlightPlans: 'Transparent setup', highlightPlansDesc: 'Pricing and resources at a glance', highlightPeriods: 'Flexible periods', highlightPeriodsDesc: 'Filter by configured billing cycle', highlightQuota: 'Clear quotas', highlightQuotaDesc: 'See daily, weekly and monthly limits', highlightPayment: 'Easy activation', highlightPaymentDesc: 'Confirm your plan and complete activation quickly', heroVisualTitle: 'Plan Catalog', heroVisualSubtitle: 'FLEXIBLE AI PLANS', genericProvider: 'AI API', multiCurrency: 'Multi-currency', visiblePlans: '{count} plans shown', filterLabel: 'Plan filters', filters: { all: 'All plans', featured: 'Featured', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly', one_time: 'One-time', custom: 'Custom' }, defaultBenefit: 'Plan configuration is shown on this page', storeBenefitsTitle: 'Plan store details', storeBenefitTransparent: 'Transparent', storeBenefitTransparentDesc: 'Review price, period and resources directly', storeBenefitFlexible: 'Choose as needed', storeBenefitFlexibleDesc: 'Filter by billing period and featured status', storeBenefitQuota: 'Clear quotas', storeBenefitQuotaDesc: 'Daily, weekly and monthly limits in one place', storeBenefitPayment: 'Quick activation', storeBenefitPaymentDesc: 'Confirm your plan and continue to the payment page to activate it', storeFooterTitle: 'Need a different plan?', storeFooterDescription: 'If none of the current plans fit your needs, check back for new options or contact the platform for more choices.', emptyTitle: 'No purchasable plans right now', loadErrorTitle: 'Unable to load plans', cta: 'Get started', empty: 'No plan packages yet.', loadError: 'Unable to load plans.', adminTitle: 'Plan management', adminDescription: 'Configure plan cards, model resources, and external payment destinations.', newPlan: 'New plan', duplicate: 'Duplicate', duplicatePlan: 'Duplicate plan', copySuffix: 'copy', published: 'Published', draft: 'Draft', featured: 'Featured', deleteConfirm: 'Delete this plan?', selectedCount: '{count} selected', batchPublish: 'Publish selected', batchUnpublish: 'Unpublish selected', batchDelete: 'Delete selected', search: 'Search plans, groups, or providers', columns: 'Columns', allStatus: 'All statuses', noResults: 'No matching plans', group: 'Group', provider: 'Model provider', rate: 'Rate', quota: 'Quota', daily: 'Daily limit', weekly: 'Weekly limit', monthly: 'Monthly limit', unlimited: 'Unlimited', accentColors: { indigo: 'Indigo', emerald: 'Emerald', amber: 'Amber', rose: 'Rose', slate: 'Slate' }, fields: { name: 'Name', subtitle: 'Subtitle', description: 'Description', price: 'Price', originalPrice: 'Original price', currency: 'Currency', period: 'Billing period', badge: 'Badge', accent: 'Accent', sortOrder: 'Sort order', paymentUrl: 'Payment URL', benefits: 'Benefits', benefitsHint: 'Enter one benefit per line', status: 'Status', group: 'Available group', provider: 'Model provider', rate: 'Rate multiplier', daily: 'Daily limit (USD)', weekly: 'Weekly limit (USD)', monthly: 'Monthly limit (USD)' }, period: { monthly: '/ month', quarterly: '/ quarter', yearly: '/ year', one_time: 'one-time', custom: 'custom' } },
   common: {
     loading: 'Loading...',
     submitting: 'Submitting...',
@@ -17,6 +26,9 @@ export default {
     create: 'Create',
     apply: 'Apply',
     clear: 'Clear',
+    clearUserFilter: 'Clear user filter',
+    clearApiKeyFilter: 'Clear API key filter',
+    clearAccountFilter: 'Clear account filter',
     creating: 'Creating...',
     required: 'Required',
     sending: 'Sending...',
@@ -179,6 +191,7 @@ export default {
     website: 'Website',
     home: 'Home',
     aboutUs: 'About us',
+    arcade: 'Arcade',
     dashboard: 'Dashboard',
     announcements: 'Announcements',
     apiKeys: 'API Keys',
@@ -213,6 +226,12 @@ export default {
     myAccount: 'My Account',
     lightMode: 'Light Mode',
     darkMode: 'Dark Mode',
+    navigationPlacement: 'Navigation position',
+    navigationPlacementLeft: 'Left',
+    navigationPlacementRight: 'Right',
+    navigationPlacementBottom: 'Bottom',
+    scrollPrevious: 'Scroll navigation backward',
+    scrollNext: 'Scroll navigation forward',
     collapse: 'Collapse',
     expand: 'Expand',
     logout: 'Logout',
@@ -247,6 +266,62 @@ export default {
     auditLogs: 'Audit Logs',
     smsService: 'Phone verification',
     smsManagement: 'Phone verification management',
+  },
+
+  arcade: {
+    title: 'Arcade',
+    catalogTitle: 'Game collection',
+    gameCount: '{count} games',
+    play: 'Play',
+    backToGames: 'All games',
+    themeDark: 'Dark',
+    themeLight: 'Light',
+    switchToLight: 'Switch to light theme',
+    switchToDark: 'Switch to dark theme',
+    bestScore: 'Best score',
+    bestTime: 'Best time',
+    bestMoves: 'Fewest moves',
+    noRecord: 'No record yet',
+    recordScore: 'Best {score}',
+    recordTime: 'Best {time}',
+    cards: {
+      tile: { title: '2048' },
+      snake: { title: 'Snake' },
+      minesweeper: { title: 'Minesweeper' },
+      memory: { title: 'Memory' }
+    },
+    score: 'Score',
+    bestScoreLabel: 'Best score',
+    bestTimeLabel: 'Best time',
+    bestMovesLabel: 'Fewest moves',
+    newGame: 'New game',
+    youWin: 'You win!',
+    gameOver: 'Game over',
+    difficulty: { label: 'Difficulty', easy: 'Easy', medium: 'Medium', hard: 'Hard' },
+    game2048: {
+      score: 'Score', bestScore: 'Best score', newGame: 'New game', gameOver: 'No more moves',
+      youWin: '2048 reached!', board: '2048 game board', tileLabel: 'Tile {value}', touchInstructions: 'Swipe to move tiles.'
+    },
+    snake: {
+      score: 'Score', bestScore: 'Best score', elapsed: 'Elapsed', bestTime: 'Best time', newGame: 'New game', start: 'Start',
+      ready: 'Press Start or choose a direction.', instructions: 'Use the arrow keys, WASD, or the direction buttons.',
+      pause: 'Pause', paused: 'Game paused', resume: 'Resume', gameOver: 'Game over', youWin: 'Board cleared!', board: 'Snake game board',
+      boardSummary: 'Snake game board. Score {score}. Snake length {length}. Use the arrow keys or direction controls.',
+      controls: { label: 'Snake direction controls', up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right' },
+      head: 'Snake head', body: 'Snake body', food: 'Food', emptyCell: 'Empty cell'
+    },
+    minesweeper: {
+      minesRemaining: '{count} mines remaining', elapsed: 'Elapsed', mode: 'Input mode', reveal: 'Reveal', flag: 'Flag',
+      boardLabel: 'Minesweeper board',
+      cellHidden: 'Row {row}, column {column}, hidden',
+      cellFlagged: 'Row {row}, column {column}, flagged',
+      cellRevealed: 'Row {row}, column {column}, revealed, {adjacent} adjacent mines',
+      cellMine: 'Row {row}, column {column}, revealed mine'
+    },
+    memory: {
+      moves: 'Moves', matched: 'Matched', elapsed: 'Elapsed', boardLabel: 'Memory cards', hidden: 'Hidden',
+      cardLabel: 'Card {number}, {state}, pair {pair}'
+    }
   },
 
   sms: {
@@ -791,9 +866,8 @@ export default {
     contactEyebrow: 'Let’s build',
     contactTitle: 'Start a conversation about your next enterprise AI initiative',
     contactDescription: 'Whether it is an AI product, enterprise software, or cross-system automation, we start with a clear business outcome.',
-    phoneLabel: 'Phone',
-    wechatLabel: 'WeChat (same number)',
-    phoneAria: 'Call 13017739011',
+    ticketAction: 'Open a support ticket',
+    ticketHint: 'Have a question, feedback, or follow-up request? Open a ticket to keep the conversation and status in one place.',
   },
 
   // Dashboard

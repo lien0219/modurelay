@@ -1,28 +1,32 @@
 <template>
-  <header class="app-header sticky top-0 z-30 border-b border-[color:var(--mr-border)]">
-    <div class="flex h-16 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
+  <header class="app-header console-toolbar sticky top-0 z-30 border-b border-[color:var(--mr-border)]">
+    <AnnouncementBroadcast v-if="user" />
+    <div class="console-toolbar-row flex h-16 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
       <!-- Left: Mobile Menu Toggle + Page Title -->
-      <div class="flex shrink-0 items-center gap-2 sm:gap-4">
+      <div class="console-toolbar-leading flex shrink-0 items-center gap-2 sm:gap-4">
         <button
+          v-if="!consoleTheme || appStore.navigationPlacement !== 'bottom'"
           @click="toggleMobileSidebar"
-          class="btn-ghost btn-icon lg:hidden"
+          class="console-mobile-toggle btn-ghost btn-icon lg:hidden"
           :aria-label="t('common.toggleMenu')"
+          :aria-expanded="appStore.mobileOpen"
+          aria-controls="app-sidebar"
         >
           <Icon name="menu" size="md" />
         </button>
 
         <div class="app-page-heading hidden sm:block">
-          <h1 class="max-w-[34vw] text-base font-semibold text-[color:var(--color-text-primary)] lg:max-w-none lg:text-lg">
+          <h1 :title="pageTitle" class="max-w-[34vw] text-base font-semibold text-[color:var(--color-text-primary)] lg:max-w-none lg:text-lg">
             {{ pageTitle }}
           </h1>
-          <p v-if="pageDescription" class="hidden text-xs text-[color:var(--color-text-muted)] lg:block">
+          <p v-if="pageDescription" :title="pageDescription" class="hidden text-xs text-[color:var(--color-text-muted)] lg:block">
             {{ pageDescription }}
           </p>
         </div>
       </div>
 
       <!-- Right: Announcements + Docs + Language + Subscriptions + Balance + User Dropdown -->
-      <div class="flex min-w-0 items-center gap-1 sm:gap-3">
+      <div class="console-toolbar-actions flex min-w-0 items-center gap-1 sm:gap-3">
         <!-- Announcement Bell -->
         <AnnouncementBell v-if="user" />
         <ResourceNotificationBell v-if="user && resourceCenterEnabled" />
@@ -34,6 +38,7 @@
           target="_blank"
           rel="noopener noreferrer"
           class="app-header-action hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium sm:flex"
+          :aria-label="t('nav.docs')"
         >
           <Icon name="book" size="sm" />
           <span class="hidden sm:inline">{{ t('nav.docs') }}</span>
@@ -54,14 +59,37 @@
         <!-- Language Switcher -->
         <LocaleSwitcher />
 
+        <NavigationPlacementControl v-if="consoleTheme" />
+
+        <button
+          v-if="consoleTheme"
+          type="button"
+          class="console-theme-toggle app-header-action"
+          :aria-label="isDark ? t('nav.lightMode') : t('nav.darkMode')"
+          :title="isDark ? t('nav.lightMode') : t('nav.darkMode')"
+          @click="toggleTheme"
+        >
+          <Icon :name="isDark ? 'sun' : 'moon'" size="sm" />
+        </button>
+
         <!-- Subscription Progress (for users with active subscriptions; not mounted at all when the feature is off) -->
         <SubscriptionProgressMini v-if="user && subscriptionFeatureEnabled" />
 
         <!-- Balance Display -->
         <div
           v-if="user"
+          ref="balanceRef"
           class="app-header-balance group relative hidden items-center gap-2 rounded-xl px-3 py-1.5 sm:flex"
         >
+          <button
+            type="button"
+            class="app-balance-trigger flex items-center gap-2 border-0 bg-transparent p-0 text-left"
+            :aria-label="`${balanceAvailableText} ${formatHeaderMoney(availableBalance)}`"
+            :aria-expanded="balanceOpen"
+            aria-controls="app-balance-details"
+            @click="balanceOpen = !balanceOpen"
+            @keydown.esc.stop.prevent="balanceOpen = false"
+          >
           <svg
             class="h-4 w-4 text-primary-600 dark:text-primary-400"
             fill="none"
@@ -84,8 +112,12 @@
           >
             {{ balanceFrozenLabel }}
           </span>
+          </button>
           <div
-            class="glass-popover pointer-events-none absolute right-0 top-full z-40 mt-2 hidden w-56 p-3 text-xs group-hover:block"
+            id="app-balance-details"
+            class="app-balance-details glass-popover pointer-events-none absolute right-0 top-full z-40 mt-2 hidden w-56 p-3 text-xs group-hover:block"
+            :class="{ 'app-balance-details-open': balanceOpen }"
+            :style="consoleTheme ? { display: balanceOpen ? 'block' : 'none' } : undefined"
           >
             <div class="flex items-center justify-between">
               <span class="app-menu-meta">{{ balanceAvailableText }}</span>
@@ -107,9 +139,14 @@
         <!-- User Dropdown -->
         <div v-if="user" class="relative" ref="dropdownRef">
           <button
+            ref="userTriggerRef"
+            type="button"
             @click="toggleDropdown"
+            @keydown.down.prevent="openDropdownWithFocus"
             class="app-user-trigger flex items-center gap-2 rounded-xl p-1.5"
             :aria-label="t('common.userMenu')"
+            :aria-expanded="dropdownOpen"
+            aria-controls="app-user-menu"
           >
             <div class="app-header-avatar flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl text-sm font-medium text-white">
               <img
@@ -136,7 +173,10 @@
             <motion.div
               v-if="dropdownOpen"
               key="user-menu"
-              class="dropdown glass-popover right-0 mt-2 w-56"
+              id="app-user-menu"
+              ref="userMenuRef"
+              class="console-user-menu dropdown glass-popover right-0 mt-2 w-56"
+              @keydown="handleMenuKeydown"
               :initial="menuInitial"
               :animate="menuAnimate"
               :exit="menuExit"
@@ -151,7 +191,7 @@
               </div>
 
               <!-- Balance (mobile only) -->
-              <div class="app-menu-divider border-b px-4 py-2 sm:hidden">
+              <div class="console-menu-balance app-menu-divider border-b px-4 py-2 sm:hidden">
                 <div class="app-menu-meta text-xs">
                   {{ t('common.balance') }}
                 </div>
@@ -160,6 +200,9 @@
                 </div>
                 <div v-if="frozenBalance > 0" class="mt-1 text-xs text-amber-600 dark:text-amber-300">
                   {{ balanceFrozenText }} {{ formatHeaderMoney(frozenBalance) }}
+                </div>
+                <div v-if="consoleTheme" class="console-menu-balance-total app-menu-meta mt-1 text-xs">
+                  {{ balanceTotalText }} {{ formatHeaderMoney(totalBalance) }}
                 </div>
               </div>
 
@@ -261,7 +304,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { AnimatePresence, motion } from 'motion-v'
@@ -269,8 +312,10 @@ import { brand } from '@/config/brand'
 import { useAppStore, useAuthStore, useOnboardingStore } from '@/stores'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
+import NavigationPlacementControl from './NavigationPlacementControl.vue'
 import SubscriptionProgressMini from '@/components/common/SubscriptionProgressMini.vue'
 import AnnouncementBell from '@/components/common/AnnouncementBell.vue'
+import AnnouncementBroadcast from '@/components/common/AnnouncementBroadcast.vue'
 import ResourceNotificationBell from '@/components/common/ResourceNotificationBell.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeUrl } from '@/utils/url'
@@ -278,6 +323,9 @@ import { usePrefersReducedMotion } from '@/composables/usePrefersReducedMotion'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveRouteMetaKeys } from '@/router/title'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
+import { isConsoleThemeRoute } from '@/composables/useConsoleThemeScope'
+import { useThemeMode } from '@/composables/useThemeMode'
+import { toggleThemeWithTransition } from '@/utils/themeTransition'
 
 const router = useRouter()
 const route = useRoute()
@@ -290,6 +338,12 @@ const onboardingStore = useOnboardingStore()
 const user = computed(() => authStore.user)
 const dropdownOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)
+const userTriggerRef = ref<HTMLButtonElement | null>(null)
+const userMenuRef = ref<HTMLElement | { $el: HTMLElement } | null>(null)
+const balanceRef = ref<HTMLElement | null>(null)
+const balanceOpen = ref(false)
+const consoleTheme = computed(() => isConsoleThemeRoute(route))
+const isDark = useThemeMode()
 const prefersReducedMotion = usePrefersReducedMotion()
 
 const menuInitial = computed(() =>
@@ -379,7 +433,43 @@ function toggleMobileSidebar() {
 }
 
 function toggleDropdown() {
+  balanceOpen.value = false
   dropdownOpen.value = !dropdownOpen.value
+}
+
+function toggleTheme(event: MouseEvent) {
+  toggleThemeWithTransition(isDark.value, event)
+}
+
+async function openDropdownWithFocus() {
+  dropdownOpen.value = true
+  balanceOpen.value = false
+  await nextTick()
+  getMenuItems()[0]?.focus()
+}
+
+function getMenuItems(): HTMLElement[] {
+  const menu = userMenuRef.value
+  const element = menu instanceof HTMLElement ? menu : menu?.$el
+  return element ? [...element.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)')] : []
+}
+
+function handleMenuKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeDropdown()
+    userTriggerRef.value?.focus()
+    return
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  const items = getMenuItems()
+  if (!items.length) return
+  event.preventDefault()
+  const current = items.indexOf(document.activeElement as HTMLElement)
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+    : (current + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length
+  items[next]?.focus()
 }
 
 function closeDropdown() {
@@ -411,11 +501,15 @@ function handleClickOutside(event: MouseEvent) {
   if (dropdownRef.value && !dropdownRef.value.contains(event.target as Node)) {
     closeDropdown()
   }
+  if (balanceRef.value && !balanceRef.value.contains(event.target as Node)) {
+    balanceOpen.value = false
+  }
 }
 
 function handleEscape(event: KeyboardEvent) {
   if (event.key === 'Escape' && dropdownOpen.value) {
     closeDropdown()
+    userTriggerRef.value?.focus()
   }
 }
 

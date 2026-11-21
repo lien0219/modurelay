@@ -1,4 +1,6 @@
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { describe, expect, it, vi } from 'vitest'
 import ProfileInfoCard from '@/components/user/profile/ProfileInfoCard.vue'
 import type { User } from '@/types'
@@ -24,9 +26,12 @@ vi.mock('@/stores/app', () => ({
 
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
+  const { ref } = await import('vue')
+  const locale = ref('en')
   return {
     ...actual,
     useI18n: () => ({
+      locale,
       t: (key: string, params?: Record<string, string>) => {
         if (key === 'profile.accountBalance') return 'Account Balance'
         if (key === 'profile.concurrencyLimit') return 'Concurrency Limit'
@@ -71,6 +76,22 @@ function createUser(overrides: Partial<User> = {}): User {
 }
 
 describe('ProfileInfoCard', () => {
+  it('updates the membership date when the interface language changes', async () => {
+    const { locale } = useI18n()
+    locale.value = 'zh'
+    const wrapper = mount(ProfileInfoCard, {
+      props: { user: createUser() },
+      global: { stubs: { Icon: true } },
+    })
+    const date = new Date('2026-04-20T00:00:00Z')
+    const expected = (language: string) => new Intl.DateTimeFormat(language, { year: 'numeric', month: 'short' }).format(date)
+    expect(wrapper.get('[data-testid="profile-overview-metric-member-since"]').text()).toContain(expected('zh'))
+    locale.value = 'en'
+    await nextTick()
+    expect(wrapper.get('[data-testid="profile-overview-metric-member-since"]').text()).toContain(expected('en'))
+    wrapper.unmount()
+  })
+
   it.each([
     { avatar_source: 'dingtalk', username_source: 'dingtalk' },
     { profile_sources: { avatar: { provider: 'dingtalk' }, username: { provider: 'dingtalk' } } },

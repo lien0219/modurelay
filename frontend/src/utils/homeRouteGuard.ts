@@ -12,6 +12,12 @@ function isHomePath(path: string): boolean {
   return HOME_PATHS.has(normalizePath(path))
 }
 
+export function hasOpenHomeResponsibilityDialog(): boolean {
+  return document.body?.querySelector(
+    '.home-responsibility-dialog-overlay[role="dialog"][aria-modal="true"]'
+  ) !== null
+}
+
 function forceScrollTop(): void {
   if (window.location.hash) return
 
@@ -41,9 +47,11 @@ function syncHomeRouteState(path: string): void {
 
   if (!isHomeRoute) return
 
-  // Public homepage must never inherit a stale modal scroll lock.
-  document.body.classList.remove('modal-open')
-  document.body.style.removeProperty('overflow')
+  // The responsibility dialog is the only home-owned modal allowed to lock scroll.
+  if (!hasOpenHomeResponsibilityDialog()) {
+    document.body.classList.remove('modal-open')
+    document.body.style.removeProperty('overflow')
+  }
 }
 
 export function installHomeRouteGuard(router: Router): void {

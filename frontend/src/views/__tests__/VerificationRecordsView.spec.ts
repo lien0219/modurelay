@@ -125,16 +125,16 @@ describe('VerificationRecordsView', () => {
     expect(wrapper.text()).toContain('verificationRecords.columns.country')
   })
 
-  it('keeps filter actions readable before the six-column desktop breakpoint', async () => {
+  it('keeps the complete filter controls and actions in their responsive groups', async () => {
     const wrapper = mountView()
     await flushPromises()
 
     const filterGrid = wrapper.get('form > div')
-    expect(filterGrid.classes()).toContain('grid-cols-1')
+    expect(filterGrid.classes()).toContain('verification-filter-grid')
     expect(filterGrid.classes()).toContain('items-end')
-    expect(filterGrid.classes()).toContain('xl:grid-cols-4')
-    expect(filterGrid.classes().some(className => className.startsWith('2xl:grid-cols-'))).toBe(false)
-    expect(filterGrid.classes()).toContain('min-[2000px]:grid-cols-[150px_170px_minmax(190px,1fr)_minmax(190px,1fr)_minmax(230px,1.2fr)_160px_160px_auto]')
+    expect(wrapper.findAllComponents(Select)).toHaveLength(4)
+    expect(wrapper.findAll('.verification-filter-date input[type="date"]')).toHaveLength(2)
+    expect(wrapper.get('.verification-filter-keyword input').attributes('placeholder')).toBe('verificationRecords.filters.keywordPlaceholder')
     for (const button of wrapper.findAll('form .self-end button')) {
       expect(button.classes()).toContain('whitespace-nowrap')
       expect(button.classes()).toContain('shrink-0')
@@ -144,6 +144,46 @@ describe('VerificationRecordsView', () => {
     for (const input of wrapper.findAll('form input.input')) {
       expect(input.classes()).toContain('h-[42px]')
     }
+
+    await wrapper.get('.verification-filter-keyword input').setValue('EML-1')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: 'EML-1', page: 1 }), false)
+
+    await wrapper.get('.verification-filter-actions button[type="button"]').trigger('click')
+    await flushPromises()
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '', page: 1 }), false)
+  })
+
+  it('retains all six status metrics and three admin financial metrics with every currency', async () => {
+    route.meta.requiresAdmin = true
+    list.mockResolvedValue({
+      ...response,
+      analytics: {
+        by_platform: [], by_country: [], by_type: [],
+        financial: [
+          { currency: 'CNY', net_revenue: 12, provider_cost: 4, estimated_profit: 8 },
+          { currency: 'USD', net_revenue: 5, provider_cost: 7, estimated_profit: -2 },
+        ],
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const summary = wrapper.get('[aria-label="verificationRecords.summary.title"]')
+    expect(summary.findAll('.verification-summary-item')).toHaveLength(9)
+    expect(summary.findAll('.verification-summary-item--financial')).toHaveLength(3)
+    expect(summary.findAll('.verification-summary-label').map(item => item.text())).toEqual([
+      'verificationRecords.summary.total', 'verificationRecords.summary.processing',
+      'verificationRecords.summary.success', 'verificationRecords.summary.failed',
+      'verificationRecords.summary.refunded', 'verificationRecords.summary.free',
+      'verificationRecords.summary.netRevenue', 'verificationRecords.summary.netProviderCost',
+      'verificationRecords.summary.netProfit',
+    ])
+    const financial = summary.findAll('.verification-summary-value--financial')
+    expect(financial[0].text()).toMatch(/12\.00.*\/.*5\.00/)
+    expect(financial[1].text()).toMatch(/4\.00.*\/.*7\.00/)
+    expect(financial[2].text()).toMatch(/8\.00.*\/.*-.*2\.00/)
   })
 
   it('localizes country names outside the current catalog page', async () => {

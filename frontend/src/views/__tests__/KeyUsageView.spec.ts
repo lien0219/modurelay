@@ -116,7 +116,8 @@ describe('KeyUsageView daily detail', () => {
       configurable: true,
       value: vi.fn().mockReturnValue({ matches: false }),
     })
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => window.setTimeout(() => cb(0), 0))
+    vi.stubGlobal('requestAnimationFrame', vi.fn((cb: FrameRequestCallback) => window.setTimeout(() => cb(performance.now()), 0)))
+    vi.stubGlobal('cancelAnimationFrame', vi.fn((handle: number) => window.clearTimeout(handle)))
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -178,7 +179,7 @@ describe('KeyUsageView daily detail', () => {
       global: {
         stubs: {
           RouterLink: { template: '<a><slot /></a>' },
-          LocaleSwitcher: true,
+          PublicGatewayHeader: true,
           Icon: true,
         },
       },
@@ -222,7 +223,7 @@ describe('KeyUsageView daily detail', () => {
       global: {
         stubs: {
           RouterLink: { template: '<a><slot /></a>' },
-          LocaleSwitcher: true,
+          PublicGatewayHeader: true,
           Icon: true,
         },
       },
@@ -238,6 +239,40 @@ describe('KeyUsageView daily detail', () => {
 
     wrapper.unmount()
   })
+
+  it('shows the final quota immediately when reduced motion is requested', async () => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: true } as MediaQueryList)
+    const wrapper = mount(KeyUsageView, {
+      global: { stubs: { PublicGatewayHeader: true, Icon: true } },
+    })
+
+    await wrapper.get('#usage-api-key').setValue('sk-test-key')
+    await wrapper.get('#usage-api-key').trigger('keydown.enter')
+    await flushPromises()
+    await nextTick()
+
+    expect(wrapper.get('.usage-ring-percent').text()).toBe('10%')
+    expect(requestAnimationFrame).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('stops quota animation work and its timer when the page is unmounted', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(KeyUsageView, {
+      global: { stubs: { PublicGatewayHeader: true, Icon: true } },
+    })
+
+    await wrapper.get('#usage-api-key').setValue('sk-test-key')
+    await wrapper.get('#usage-api-key').trigger('keydown.enter')
+    await flushPromises()
+    await nextTick()
+    vi.advanceTimersByTime(80)
+
+    wrapper.unmount()
+
+    expect(cancelAnimationFrame).toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })
 
 describe('KeyUsageView subscription feature flag', () => {
@@ -247,7 +282,8 @@ describe('KeyUsageView subscription feature flag', () => {
       configurable: true,
       value: vi.fn().mockReturnValue({ matches: false }),
     })
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => window.setTimeout(() => cb(0), 0))
+    vi.stubGlobal('requestAnimationFrame', vi.fn((cb: FrameRequestCallback) => window.setTimeout(() => cb(performance.now()), 0)))
+    vi.stubGlobal('cancelAnimationFrame', vi.fn((handle: number) => window.clearTimeout(handle)))
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -276,7 +312,7 @@ describe('KeyUsageView subscription feature flag', () => {
       global: {
         stubs: {
           RouterLink: { template: '<a><slot /></a>' },
-          LocaleSwitcher: true,
+          PublicGatewayHeader: true,
           Icon: true,
         },
       },

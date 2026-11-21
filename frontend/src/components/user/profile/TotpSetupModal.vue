@@ -1,12 +1,12 @@
 <template>
-  <div class="fixed inset-0 z-50 overflow-y-auto" @click.self="$emit('close')">
-    <div class="flex min-h-full items-center justify-center p-4">
-      <div class="fixed inset-0 bg-black/50 transition-opacity" @click="$emit('close')"></div>
+  <ProfileSecurityDialog @close="$emit('close')">
+    <div class="profile-security-modal-center flex min-h-full items-center justify-center p-4">
+      <div class="profile-security-modal-backdrop fixed inset-0 bg-black/50 transition-opacity" @click="$emit('close')"></div>
 
-      <div class="relative w-full max-w-md transform rounded-xl bg-white p-6 shadow-xl transition-ui dark:bg-dark-800">
+      <div class="profile-security-modal-panel relative w-full max-w-md p-6" role="dialog" aria-modal="true" aria-labelledby="profile-totp-setup-title">
         <!-- Header -->
         <div class="mb-6 text-center">
-          <h3 class="text-xl font-semibold text-gray-900 dark:text-white">
+          <h3 id="profile-totp-setup-title" class="text-xl font-semibold text-gray-900 dark:text-white">
             {{ t('profile.totp.setupTitle') }}
           </h3>
           <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
@@ -26,7 +26,7 @@
             <div v-if="verificationMethod === 'email'" class="space-y-4">
               <div>
                 <label class="input-label">{{ t('profile.totp.emailCode') }}</label>
-                <div class="flex gap-2">
+                <div class="profile-security-code-row flex gap-2">
                   <input
                     v-model="verifyForm.emailCode"
                     type="text"
@@ -61,7 +61,7 @@
               </div>
             </div>
 
-            <div class="flex justify-end gap-3 pt-4">
+            <div class="profile-security-modal-actions flex justify-end gap-3 pt-4">
               <button type="button" class="btn btn-secondary" @click="$emit('close')">
                 {{ t('common.cancel') }}
               </button>
@@ -91,13 +91,14 @@
               <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">
                 {{ t('profile.totp.manualEntry') }}
               </p>
-              <div class="flex items-center justify-center gap-2">
+              <div class="profile-security-secret flex items-center justify-center gap-2">
                 <code class="rounded bg-gray-100 px-3 py-2 font-mono text-sm dark:bg-dark-700">
                   {{ setupData.secret }}
                 </code>
                 <button
                   type="button"
-                  class="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-dark-700"
+                  class="profile-security-copy rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-dark-700"
+                  :aria-label="t('common.copy')"
                   @click="copySecret"
                 >
                   <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
@@ -108,7 +109,7 @@
             </div>
           </template>
 
-          <div class="flex justify-end gap-3 pt-4">
+          <div class="profile-security-modal-actions flex justify-end gap-3 pt-4">
             <button type="button" class="btn btn-secondary" @click="$emit('close')">
               {{ t('common.cancel') }}
             </button>
@@ -140,7 +141,7 @@
                   maxlength="1"
                   inputmode="numeric"
                   pattern="[0-9]"
-                  class="h-12 w-10 rounded-lg border border-gray-300 text-center text-lg font-semibold focus:border-primary-500 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700"
+                  class="profile-security-digit input h-12 w-10 text-center text-lg font-semibold"
                   @input="handleCodeInput($event, index)"
                   @keydown="handleKeydown($event, index)"
                   @paste="handlePaste"
@@ -148,7 +149,7 @@
               </div>
             </div>
 
-            <div class="flex justify-end gap-3">
+            <div class="profile-security-modal-actions flex justify-end gap-3">
               <button type="button" class="btn btn-secondary" @click="step = 1">
                 {{ t('common.back') }}
               </button>
@@ -164,7 +165,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </ProfileSecurityDialog>
 </template>
 
 <script setup lang="ts">
@@ -175,6 +176,7 @@ import { totpAPI } from '@/api'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import type { TotpSetupResponse } from '@/types'
 import QRCode from 'qrcode'
+import ProfileSecurityDialog from './ProfileSecurityDialog.vue'
 
 const emit = defineEmits<{
   close: []
@@ -406,3 +408,21 @@ onUnmounted(() => {
   }
 })
 </script>
+
+<style scoped>
+.profile-security-modal { overscroll-behavior: contain; }
+.profile-security-modal-center { min-height: 100vh; min-height: 100dvh; }
+.profile-security-modal-panel { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--color-border); border-radius: 20px; color: var(--color-text-primary); background: var(--color-surface-overlay); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-overlay); }
+.profile-security-modal-panel h3 { font-size: 20px; font-weight: 650; letter-spacing: -.02em; }
+.profile-security-modal-panel p { line-height: 1.65; overflow-wrap: anywhere; }
+.profile-security-modal-panel :is(button, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.profile-security-modal-actions { flex-wrap: wrap; }
+.profile-security-code-row .input { min-width: 0; width: 0; }
+.profile-security-secret { min-width: 0; flex-wrap: wrap; }
+.profile-security-secret code { min-width: 0; max-width: 100%; color: var(--color-text-primary); background: var(--color-surface-soft); overflow-wrap: anywhere; }
+.profile-security-digit.input { min-width: 0; width: 40px; height: 48px; padding: 0; flex-shrink: 1; }
+.profile-security-copy { display: grid; min-width: 36px; min-height: 36px; place-items: center; }
+@media (max-width: 639px) { .profile-security-modal-panel { padding: 24px 20px; } }
+@media (pointer: coarse) { .profile-security-copy { min-width: 44px; min-height: 44px; } }
+@media (forced-colors: active) { .profile-security-modal-panel { border-color: CanvasText; box-shadow: none; } }
+</style>

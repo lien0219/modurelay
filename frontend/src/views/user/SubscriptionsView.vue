@@ -1,6 +1,12 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
+    <div class="console-data-page subscriptions-workspace">
+      <header class="console-data-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('userSubscriptions.title') }}</h1>
+          <p class="console-data-description">{{ t('userSubscriptions.description') }}</p>
+        </div>
+      </header>
       <!-- Loading State -->
       <div v-if="loading" class="flex justify-center py-12">
         <div
@@ -24,21 +30,21 @@
       </div>
 
       <!-- Subscriptions Grid -->
-      <div v-else class="grid gap-6 lg:grid-cols-2">
+      <div v-else class="subscriptions-grid">
         <div
           v-for="subscription in subscriptions"
           :key="subscription.id"
-          class="overflow-hidden rounded-2xl border bg-white dark:bg-dark-800"
+          class="subscription-record overflow-hidden rounded-2xl border bg-white dark:bg-dark-800"
           :class="platformBorderClass(subscription.group?.platform || '')"
         >
           <!-- Header -->
           <div
-            class="flex items-center justify-between border-b border-gray-100 p-4 dark:border-dark-700"
+            class="subscription-record__header flex items-center justify-between border-b border-gray-100 p-4 dark:border-dark-700"
           >
-            <div class="flex items-center gap-3">
+            <div class="subscription-record__identity flex items-center gap-3">
               <div :class="['h-1.5 w-1.5 shrink-0 rounded-full', platformAccentDotClass(subscription.group?.platform || '')]" />
               <div>
-                <div class="flex items-center gap-2">
+                <div class="subscription-record__name flex items-center gap-2">
                   <h3 class="font-semibold text-gray-900 dark:text-white">
                     {{ subscription.group?.name || `Group #${subscription.group_id}` }}
                   </h3>
@@ -57,7 +63,7 @@
                 </div>
               </div>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="subscription-record__actions flex items-center gap-2">
               <span
                 :class="[
                   'rounded-full px-2 py-0.5 text-xs font-medium',
@@ -81,7 +87,7 @@
           </div>
 
           <!-- Usage Progress -->
-          <div class="space-y-4 p-4">
+          <div class="subscription-record__body space-y-4 p-4">
             <!-- Expiration Info -->
             <div v-if="subscription.expires_at" class="flex items-center justify-between text-sm">
               <span class="text-gray-500 dark:text-dark-400">{{
@@ -226,7 +232,7 @@
                 !subscription.group?.weekly_limit_usd &&
                 !subscription.group?.monthly_limit_usd
               "
-              class="flex items-center justify-center rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 py-6 dark:from-emerald-900/20 dark:to-teal-900/20"
+              class="subscription-record__unlimited flex items-center justify-center rounded-xl py-6"
             >
               <div class="flex items-center gap-3">
                 <span class="text-4xl text-emerald-600 dark:text-emerald-400">∞</span>
@@ -248,6 +254,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-data-pages.css'
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -392,3 +399,33 @@ onMounted(() => {
   loadSubscriptions()
 })
 </script>
+
+<style scoped>
+
+.subscriptions-workspace { display: grid; gap: 20px; }
+.subscriptions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.subscription-record { min-width: 0; background: var(--color-surface); box-shadow: var(--shadow-xs); }
+.subscription-record__header { align-items: flex-start; flex-wrap: wrap; gap: 16px; padding: 20px; border-bottom-color: var(--color-border-subtle); }
+.subscription-record__identity { min-width: 0; flex: 1 1 240px; align-items: flex-start; }
+.subscription-record__identity > div:last-child { min-width: 0; }
+.subscription-record__identity > div:first-child { margin-top: 9px; }
+.subscription-record__name { flex-wrap: wrap; align-items: center; gap: 7px; }
+.subscription-record__name h3 { font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.subscription-record__name > span { flex-shrink: 0; font-size: 12px; }
+.subscription-record__identity p { margin-top: 7px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.subscription-record__identity .text-\[11px\] { margin-top: 8px; font-size: 12px; }
+.subscription-record__actions { flex-wrap: wrap; gap: 8px; }
+.subscription-record__actions > span { white-space: nowrap; }
+.subscription-record__actions > button { min-height: 36px; padding: 8px 12px; font-size: 13px; }
+.subscription-record__body { padding: 20px; }
+.subscription-record__body .justify-between { min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.subscription-record__body .justify-between > span:last-child { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.subscription-record__unlimited { padding: 22px 16px; border: 1px solid var(--color-primary-border); background: var(--color-primary-soft); }
+.subscription-record__unlimited > div { min-width: 0; }
+.subscription-record__unlimited p { overflow-wrap: anywhere; }
+@media (max-width: 1023px) { .subscriptions-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (pointer: coarse) { .subscription-record__actions > button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .subscription-record :is(button, .transition-\[width\]) { transition: none; } }
+@media (forced-colors: active) { .subscription-record, .subscription-record__unlimited { border: 1px solid CanvasText; } }
+
+</style>

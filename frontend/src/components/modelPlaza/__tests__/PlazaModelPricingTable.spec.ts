@@ -3,11 +3,20 @@ import { mount } from '@vue/test-utils'
 import PlazaModelPricingTable from '../PlazaModelPricingTable.vue'
 import type { PlazaModel } from '@/api/modelPlaza'
 
+const { copyToClipboard } = vi.hoisted(() => ({
+  copyToClipboard: vi.fn().mockResolvedValue(true)
+}))
+
+vi.mock('@/composables/useClipboard', () => ({
+  useClipboard: () => ({ copyToClipboard })
+}))
+
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
   return {
     ...actual,
     useI18n: () => ({
+      locale: { value: 'zh' },
       t: (key: string) => key
     })
   }
@@ -58,6 +67,53 @@ function mountTable(
 }
 
 describe('PlazaModelPricingTable', () => {
+  it.each([
+    { rate: 0.1, paidInput: '$0.30', discount: '0.15' },
+    { rate: 0.4, paidInput: '$1.20', discount: '0.58' }
+  ])('changes only marketing comparison at the 1:1 recharge rate $rate', ({ rate, paidInput, discount }) => {
+    const model = tokenModel()
+    const before = JSON.stringify(model)
+    const wrapper = mountTable([model], rate)
+    try {
+      const cells = wrapper.findAll('tbody td')
+      expect(cells[1].text()).toContain(paidInput)
+      expect(cells[4].text()).toContain('$3.00')
+      expect(cells[5].text()).toContain('$15.00')
+      expect(cells[7].text()).toBe(`${rate}x`)
+      const badges = wrapper.findAll('[data-discount-ratio]')
+      expect(badges).toHaveLength(2)
+      expect(badges.every(badge => Math.abs(Number(badge.attributes('data-discount-ratio')) - rate / 7) < 1e-12)).toBe(true)
+      expect(wrapper.get('.plaza-discount__number').text()).toBe(discount)
+      expect(JSON.stringify(model)).toBe(before)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('copies the exact model ID from the clicked pricing row', async () => {
+    const model = tokenModel({
+      name: 'provider/Model-v2',
+      time_pricing: {
+        timezone: 'Asia/Shanghai',
+        periods: [{ start_time: '09:00', end_time: '12:00', multiplier: 0.5 }]
+      }
+    })
+    const wrapper = mountTable([tokenModel(), model], 1)
+    try {
+      const rows = wrapper.findAll('tbody tr').filter(row => row.text().includes(model.name))
+      expect(rows).toHaveLength(2)
+
+      for (const row of rows) {
+        const button = row.get('button[aria-label="modelPlaza.table.copyModelId"]')
+        await button.trigger('click')
+      }
+
+      expect(copyToClipboard.mock.calls).toEqual([[model.name], [model.name]])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it.each([false, true])('shows independent 12h prices without a 1h label (intervals=%s)', (intervals) => {
     const model = tokenModel({ name: 'gpt-6-luna', platform: 'openai' })
     model.pricing!.cache_write_price = null
@@ -205,7 +261,7 @@ describe('PlazaModelPricingTable', () => {
     const noOfficial = tokenModel({ name: 'model-no-official', official_pricing: null })
 
     const wrapper = mountTable([cheap, noOfficial, expensive], 1)
-    const names = wrapper.findAll('tbody tr').map((tr) => tr.find('td').text())
+    const names = wrapper.findAll('tbody tr').map((tr) => tr.find('.pz-model-name').text())
     expect(names).toEqual(['model-expensive', 'model-cheap', 'model-no-official'])
   })
 
@@ -214,7 +270,7 @@ describe('PlazaModelPricingTable', () => {
     const newer = tokenModel({ name: 'gpt-5.6-sol' })
 
     const wrapper = mountTable([older, newer], 1)
-    const names = wrapper.findAll('tbody tr').map((tr) => tr.find('td').text())
+    const names = wrapper.findAll('tbody tr').map((tr) => tr.find('.pz-model-name').text())
     expect(names).toEqual(['gpt-5.6-sol', 'gpt-5.5'])
   })
 
@@ -547,10 +603,9 @@ describe('PlazaModelPricingTable', () => {
 
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(2)
-    expect(rows.map((row) => row.find('td').text())).toEqual([
-      'shared-modelAnthropic',
-      'shared-modelOpenAI'
-    ])
+    expect(rows.map(row => row.find('.pz-model-name').text())).toEqual(['shared-model', 'shared-model'])
+    expect(rows[0].find('td').text()).toContain('Anthropic')
+    expect(rows[1].find('td').text()).toContain('OpenAI')
     expect(wrapper.text()).toContain('Anthropic')
     expect(wrapper.text()).toContain('OpenAI')
   })
@@ -706,7 +761,7 @@ describe('PlazaModelPricingTable 分时计价', () => {
 
     // 标准行:输入 3 × 0.8
     const baseCells = trs[0].findAll('td')
-    expect(baseCells[0].text()).toBe('deepseek-chat')
+    expect(baseCells[0].find('.pz-model-name').text()).toBe('deepseek-chat')
     expect(baseCells[1].text()).toContain('$2.40')
     expect(baseCells[7].text()).toContain('0.8x')
 

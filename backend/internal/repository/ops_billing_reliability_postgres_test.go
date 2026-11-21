@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -30,6 +31,54 @@ func TestBillingObserverSuccessUsesDurableSettlementProofPostgres(t *testing.T) 
 	var balance string
 	require.NoError(t, db.QueryRow(`SELECT balance::text FROM users WHERE id=1`).Scan(&balance))
 	require.Equal(t, "8.00000000", balance)
+}
+
+func TestBillingBatchPreservesDurableSettlementProofPostgres(t *testing.T) {
+	db := monitoringFinancialTestDB(t)
+	ctx := context.Background()
+	billing := NewUsageBillingRepository(nil, db)
+	expected := 2.0
+	cmds := []*service.UsageBillingCommand{
+		{RequestID: "batch-cost", APIKeyID: 1, UserID: 1, BalanceCost: 2, ExpectedUsageCost: &expected},
+		{RequestID: "batch-no-cost-evidence", APIKeyID: 1, UserID: 1, BalanceCost: 1},
+	}
+	outcomes, err := billing.ApplyBatch(ctx, cmds)
+	require.NoError(t, err)
+	require.Len(t, outcomes, 2)
+	var instance string
+	for i, cmd := range cmds {
+		require.NoError(t, outcomes[i].Err)
+		require.True(t, outcomes[i].Result.Applied)
+		var cost sql.NullFloat64
+		var instanceID string
+		require.NoError(t, db.QueryRow(`
+			SELECT expected_usage_cost, observation_instance_id FROM usage_billing_dedup
+			WHERE request_id=$1 AND observation_operation='usage' AND observation_user_id=1
+		`, cmd.RequestID).Scan(&cost, &instanceID))
+		require.NotEmpty(t, instanceID)
+		if i == 0 {
+			require.Equal(t, sql.NullFloat64{Float64: expected, Valid: true}, cost)
+			instance = instanceID
+		} else {
+			require.False(t, cost.Valid)
+			require.Equal(t, instance, instanceID)
+		}
+	}
+
+	require.NoError(t, (&opsRepository{db: db}).ReconcileBillingUsage(ctx, time.Now().Add(3*time.Minute)))
+	var committed int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM ops_billing_intents WHERE state='committed'`).Scan(&committed))
+	require.Equal(t, 2, committed)
+	replay, err := billing.ApplyBatch(ctx, cmds)
+	require.NoError(t, err)
+	require.Len(t, replay, 2)
+	for _, outcome := range replay {
+		require.NoError(t, outcome.Err)
+		require.False(t, outcome.Result.Applied)
+	}
+	var balance float64
+	require.NoError(t, db.QueryRow(`SELECT balance FROM users WHERE id=1`).Scan(&balance))
+	require.Equal(t, 7.0, balance)
 }
 
 func TestBillingCrashCoverageRequiresAuditedReviewPostgres(t *testing.T) {

@@ -408,6 +408,119 @@ export function minifyJson(input: string): string {
   return JSON.stringify(JSON.parse(input) as unknown)
 }
 
+type JsonPathStep =
+  | { readonly type: 'property'; readonly key: string }
+  | { readonly type: 'index'; readonly index: number }
+  | { readonly type: 'wildcard' }
+
+function parseJsonPath(expression: string): JsonPathStep[] {
+  if (!expression.startsWith('$')) throw new Error('JSONPath must start with $')
+  if (expression.length > 512) throw new Error('JSONPath expression exceeds 512 characters')
+  const steps: JsonPathStep[] = []
+  let index = 1
+
+  while (index < expression.length) {
+    if (expression[index] === '.') {
+      index += 1
+      const match = expression.slice(index).match(/^[A-Za-z_$][A-Za-z0-9_$]*/)
+      if (!match) throw new Error('JSONPath dot access requires a property name; recursive descent is not supported')
+      steps.push({ type: 'property', key: match[0] })
+      index += match[0].length
+      continue
+    }
+
+    if (expression[index] !== '[') throw new Error(`Unexpected character at position ${index}`)
+    let cursor = index + 1
+    let quoted = false
+    let escaped = false
+    for (; cursor < expression.length; cursor += 1) {
+      const character = expression[cursor]
+      if (quoted) {
+        if (escaped) escaped = false
+        else if (character === '\\') escaped = true
+        else if (character === '"') quoted = false
+      } else if (character === '"') quoted = true
+      else if (character === ']') break
+    }
+    if (cursor >= expression.length || quoted) throw new Error('Unclosed JSONPath bracket')
+
+    const selector = expression.slice(index + 1, cursor).trim()
+    if (selector === '*') {
+      steps.push({ type: 'wildcard' })
+    } else if (/^\d+$/.test(selector)) {
+      const arrayIndex = Number(selector)
+      if (!Number.isSafeInteger(arrayIndex)) throw new Error('JSONPath array index is too large')
+      steps.push({ type: 'index', index: arrayIndex })
+    } else if (selector.startsWith('"') && selector.endsWith('"')) {
+      const key: unknown = JSON.parse(selector)
+      if (typeof key !== 'string') throw new Error('JSONPath bracket property must be a string')
+      steps.push({ type: 'property', key })
+    } else {
+      throw new Error('JSONPath brackets support numeric indexes, quoted properties, and wildcards')
+    }
+    index = cursor + 1
+    if (steps.length > 64) throw new Error('JSONPath supports at most 64 selectors')
+  }
+
+  return steps
+}
+
+/** Evaluates the safe JSONPath subset: $, .property, ["property"], [index], and [*]. */
+export function queryJsonPath(input: string, expression: string): unknown[] {
+  if (input.length > MAX_TEXT_INPUT) throw new Error(`JSON input exceeds the ${MAX_TEXT_INPUT.toLocaleString()} character limit`)
+  const value: unknown = JSON.parse(input)
+  const steps = parseJsonPath(expression)
+  let matches: unknown[] = [value]
+
+  for (const step of steps) {
+    const next: unknown[] = []
+    for (const match of matches) {
+      if (step.type === 'property') {
+        const record = asRecord(match)
+        if (record && Object.prototype.hasOwnProperty.call(record, step.key)) next.push(record[step.key])
+      } else if (step.type === 'index') {
+        if (Array.isArray(match) && step.index < match.length) next.push(match[step.index])
+      } else if (Array.isArray(match)) {
+        next.push(...match)
+      } else {
+        const record = asRecord(match)
+        if (record) next.push(...Object.values(record))
+      }
+      if (next.length > 20_000) throw new Error('JSONPath returned more than 20,000 results')
+    }
+    matches = next
+    if (matches.length === 0) break
+  }
+
+  return matches
+}
+
+function csvCell(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  const raw = typeof value === 'object' ? JSON.stringify(value) : String(value)
+  const trimmed = raw.trimStart()
+  const hasFormulaPrefix = ['=', '+', '-', '@'].some((prefix) => trimmed.startsWith(prefix))
+  const text = typeof value === 'string' && hasFormulaPrefix ? `'${raw}` : raw
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/** Converts an object or an array of objects to RFC 4180-style CSV. */
+export function jsonToCsv(input: string): string {
+  if (input.length > MAX_TEXT_INPUT) throw new Error(`JSON input exceeds the ${MAX_TEXT_INPUT.toLocaleString()} character limit`)
+  const value: unknown = JSON.parse(input)
+  const values = Array.isArray(value) ? value : [value]
+  if (values.length === 0) return ''
+  const records = values.map((item) => {
+    const record = asRecord(item)
+    if (!record) throw new Error('JSON to CSV requires an object or an array of objects')
+    return record
+  })
+  const headers = [...new Set(records.flatMap((record) => Object.keys(record)))]
+  if (headers.length === 0) throw new Error('JSON records must contain at least one field')
+  const rows = [headers, ...records.map((record) => headers.map((header) => record[header]))]
+  return rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
+}
+
 export function encodeBase64Utf8(input: string, urlSafe = false): string {
   const encoded = bytesToBase64(textEncoder.encode(input))
   return urlSafe ? encoded.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '') : encoded

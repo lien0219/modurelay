@@ -39,7 +39,7 @@ describe('activity APIs', () => {
 
   it('preserves admin configuration payloads', async () => {
     const lottery = {
-      currency: 'CNY' as const,
+      currency: 'USD' as const,
       recharge_threshold: '100',
       draws_per_threshold: 1,
       max_chances_per_order: 10,
@@ -57,7 +57,7 @@ describe('activity APIs', () => {
     await activityAdminAPI.updateActivity('recharge lottery', { enabled: true })
     await activityAdminAPI.publishLotteryConfig('recharge lottery', lottery)
     const benefit = {
-      currency: 'CNY' as const,
+      currency: 'USD' as const,
       reward_amount: '0',
       random_min_amount: '0.25',
       random_max_amount: '3.75',
@@ -72,5 +72,22 @@ describe('activity APIs', () => {
     expect(patch).toHaveBeenCalledWith('/admin/activities/recharge%20lottery', { enabled: true })
     expect(post).toHaveBeenCalledWith('/admin/activities/recharge%20lottery/lottery-config', lottery)
     expect(post).toHaveBeenCalledWith('/admin/activities/limited%20benefit/benefit-config', benefit)
+  })
+
+  it('uses admin record endpoints with server pagination and filter parameters', async () => {
+    const params = { kind: 'lottery' as const, page: 2, page_size: 20, search: 'user@example.com', min_amount: '1.25', recharge_source: 'both' as const, user_status: 'active' as const, reward_result: 'won' as const, min_total_recharged: '0.12345678', max_total_recharged: '1000', sort_by: 'balance_before' as const, sort_order: 'asc' as const }
+    get.mockResolvedValueOnce({ data: { items: [], total: 25, page: 2, page_size: 20 } })
+    expect(await activityAdminAPI.listRecords(params)).toEqual({ items: [], total: 25, page: 2, page_size: 20 })
+    await activityAdminAPI.getRecord('benefit', 8)
+    expect(get).toHaveBeenNthCalledWith(1, '/admin/activities/records', { params })
+    expect(get).toHaveBeenNthCalledWith(2, '/admin/activities/records/benefit/8')
+  })
+
+  it('reads paginated per-source credited transactions without returning a redemption code', async () => {
+    const params = { source: 'redeem' as const, page: 3, page_size: 20 }
+    const result = { items: [{ id: 12, source: 'redeem', amount: '0.12345678', credited_at: null, payment_type: '', order_no: '' }], total: 42, page: 3, page_size: 20 }
+    get.mockResolvedValueOnce({ data: result })
+    expect(await activityAdminAPI.getRecordRecharges('lottery', 41, params)).toEqual(result)
+    expect(get).toHaveBeenCalledWith('/admin/activities/records/lottery/41/recharges', { params })
   })
 })

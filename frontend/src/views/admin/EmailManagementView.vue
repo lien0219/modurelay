@@ -1,11 +1,11 @@
 <template>
   <AppLayout>
-    <div class="mx-auto w-full min-w-0 max-w-[1800px] space-y-5">
-      <header class="flex flex-wrap items-end justify-between gap-3">
+    <div class="console-data-page console-admin-page console-admin-email w-full min-w-0 space-y-5">
+      <header class="console-data-heading console-admin-heading flex flex-wrap items-end justify-between gap-3">
         <div class="min-w-0">
           <p class="text-xs font-semibold uppercase tracking-[0.14em] text-cyan-600 dark:text-cyan-400">{{ t('email.admin.eyebrow') }}</p>
-          <h1 class="mt-1 text-2xl font-semibold text-gray-900 dark:text-white">{{ t('nav.emailManagement') }}</h1>
-          <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">{{ t('email.admin.description') }}</p>
+          <h1 class="console-data-title mt-1 text-2xl font-semibold text-gray-900 dark:text-white">{{ t('nav.emailManagement') }}</h1>
+          <p class="console-data-description mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">{{ t('email.admin.description') }}</p>
         </div>
         <button type="button" class="btn btn-secondary" :disabled="loading" :title="t('common.refresh')" :aria-label="t('common.refresh')" @click="load">
           <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" aria-hidden="true" />
@@ -24,7 +24,7 @@
           </div>
         </div>
 
-        <div class="mt-5 grid gap-4 md:grid-cols-3">
+        <div class="email-settings-fields mt-5 grid gap-4 md:grid-cols-3">
           <label class="block">
             <span class="input-label">{{ t('email.admin.freeDailyLimit') }}</span>
             <input v-model.number="freeDailyLimit" type="number" min="0" max="100000" class="input mt-1" />
@@ -49,29 +49,52 @@
         </div>
       </section>
 
-      <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div v-for="item in statItems" :key="item.key" class="card p-4"><div class="text-xs uppercase tracking-wide text-gray-500">{{ item.label }}</div><div class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ item.value }}</div></div>
+      <section class="card email-admin-stats" :class="{ 'email-admin-stats--complete': statItems.length === 7 }">
+        <div v-for="item in statItems" :key="item.key" class="email-admin-stat">
+          <div class="email-admin-stat-label">{{ item.label }}</div>
+          <div class="email-admin-stat-value tabular-nums">{{ item.value }}</div>
+        </div>
       </section>
 
-      <section class="card p-5">
+      <section class="card email-billing p-5">
         <div class="mb-4"><h2 class="font-semibold text-gray-900 dark:text-white">{{ t('email.admin.billingTitle') }}</h2><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('email.admin.billingDescription') }}</p></div>
-        <p class="mb-4 rounded-lg border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm leading-6 text-cyan-900 dark:border-cyan-900/70 dark:bg-cyan-950/30 dark:text-cyan-100">{{ t('email.admin.billingGuide') }}</p>
-        <div v-for="provider in providers" :key="provider.id" class="grid gap-3 border-t border-gray-100 py-4 first:border-t-0 dark:border-dark-700 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="sm:col-span-2 lg:col-span-4 text-sm font-medium text-gray-900 dark:text-white">{{ provider.name }}</div>
-          <label class="input-label">{{ t('email.admin.costMode') }}<select v-model="billingDrafts[provider.id].cost_mode" class="input mt-1"><option value="request_based_plus_amortized">{{ t('email.admin.costModes.request_based_plus_amortized') }}</option><option value="request_based">{{ t('email.admin.costModes.request_based') }}</option><option value="monthly_amortized">{{ t('email.admin.costModes.monthly_amortized') }}</option><option value="fixed_per_order">{{ t('email.admin.costModes.fixed_per_order') }}</option><option value="manual">{{ t('email.admin.costModes.manual') }}</option></select><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.costMode') }}</span></label>
-          <label class="input-label">{{ t('email.admin.monthlyFee') }}<input v-model.number="billingDrafts[provider.id].monthly_fee" type="number" min="0" step="0.01" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.monthlyFee') }}</span></label>
-          <label class="input-label">{{ t('email.admin.includedMonthly') }}<input v-model.number="billingDrafts[provider.id].included_requests_monthly" type="number" min="0" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.includedMonthly') }}</span></label>
-          <label class="input-label">{{ t('email.admin.includedDaily') }}<input v-model.number="billingDrafts[provider.id].included_requests_daily" type="number" min="0" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.includedDaily') }}</span></label>
-          <label class="input-label">{{ t('email.admin.overagePrice') }}<input v-model.number="billingDrafts[provider.id].overage_price_per_request" type="number" min="0" step="0.0001" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.overagePrice') }}</span></label>
-          <label class="input-label">{{ t('email.admin.warningPercent') }}<input v-model.number="billingDrafts[provider.id].quota_warning_percent" type="number" min="0" max="100" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.warningPercent') }}</span></label>
-          <label class="input-label">{{ t('email.admin.stopPercent') }}<input v-model.number="billingDrafts[provider.id].quota_stop_percent" type="number" min="0" max="100" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.stopPercent') }}</span></label>
-          <label class="input-label">{{ t('email.admin.reservePercent') }}<input v-model.number="billingDrafts[provider.id].quota_reserved_for_active_orders" type="number" min="0" max="100" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.reservePercent') }}</span></label>
-          <label class="input-label">{{ t('email.admin.ratePerMinute') }}<input v-model.number="billingDrafts[provider.id].rate_limit_per_minute" type="number" min="0" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.ratePerMinute') }}</span></label>
-          <label class="input-label">{{ t('email.admin.ratePerHour') }}<input v-model.number="billingDrafts[provider.id].rate_limit_per_hour" type="number" min="0" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.ratePerHour') }}</span></label>
-          <label class="input-label">{{ t('email.admin.fixedOrderCost') }}<input v-model.number="billingDrafts[provider.id].fixed_cost_per_order" type="number" min="0" step="0.0001" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.fixedOrderCost') }}</span></label>
-          <label class="input-label">{{ t('email.admin.estimatedRequests') }}<input v-model.number="billingDrafts[provider.id].estimated_requests_per_order" type="number" min="1" step="1" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.estimatedRequests') }}</span></label>
-          <label class="input-label">{{ t('email.admin.providerConcurrency') }}<input v-model.number="billingDrafts[provider.id].provider_concurrency" type="number" min="1" max="32" step="1" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.providerConcurrency') }}</span></label>
-          <div class="flex items-start pt-6"><button type="button" class="btn btn-secondary" :disabled="isProviderSaving(provider.id)" :aria-busy="isProviderSaving(provider.id)" @click="saveProvider(provider)">{{ isProviderSaving(provider.id) ? t('email.admin.saving') : t('email.admin.saveBilling') }}</button></div>
+        <p class="email-billing-guide text-sm leading-6">{{ t('email.admin.billingGuide') }}</p>
+        <div class="email-billing-providers">
+          <div v-for="provider in providers" :key="provider.id" class="email-billing-provider">
+            <h3 class="email-billing-provider-name">{{ provider.name }}</h3>
+            <div class="email-billing-fields email-billing-costs">
+              <label class="input-label email-billing-cost-mode">{{ t('email.admin.costMode') }}<Select
+                :model-value="billingDrafts[provider.id].cost_mode as string"
+                @update:model-value="billingDrafts[provider.id].cost_mode = $event"
+                class="mt-1"
+                :aria-label="t('email.admin.costMode')"
+                :options="[
+                  { value: 'request_based_plus_amortized', label: (t('email.admin.costModes.request_based_plus_amortized')) },
+                  { value: 'request_based', label: (t('email.admin.costModes.request_based')) },
+                  { value: 'monthly_amortized', label: (t('email.admin.costModes.monthly_amortized')) },
+                  { value: 'fixed_per_order', label: (t('email.admin.costModes.fixed_per_order')) },
+                  { value: 'manual', label: (t('email.admin.costModes.manual')) }
+                ]"
+              /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.costMode') }}</span></label>
+              <label class="input-label">{{ t('email.admin.monthlyFee') }}<input v-model.number="billingDrafts[provider.id].monthly_fee" type="number" min="0" step="0.01" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.monthlyFee') }}</span></label>
+              <label class="input-label">{{ t('email.admin.fixedOrderCost') }}<input v-model.number="billingDrafts[provider.id].fixed_cost_per_order" type="number" min="0" step="0.0001" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.fixedOrderCost') }}</span></label>
+              <label class="input-label">{{ t('email.admin.includedMonthly') }}<input v-model.number="billingDrafts[provider.id].included_requests_monthly" type="number" min="0" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.includedMonthly') }}</span></label>
+              <label class="input-label">{{ t('email.admin.includedDaily') }}<input v-model.number="billingDrafts[provider.id].included_requests_daily" type="number" min="0" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.includedDaily') }}</span></label>
+              <label class="input-label">{{ t('email.admin.overagePrice') }}<input v-model.number="billingDrafts[provider.id].overage_price_per_request" type="number" min="0" step="0.0001" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.overagePrice') }}</span></label>
+              <label class="input-label">{{ t('email.admin.estimatedRequests') }}<input v-model.number="billingDrafts[provider.id].estimated_requests_per_order" type="number" min="1" step="1" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.estimatedRequests') }}</span></label>
+            </div>
+            <div class="email-billing-fields email-billing-fields--limits">
+              <label class="input-label">{{ t('email.admin.warningPercent') }}<input v-model.number="billingDrafts[provider.id].quota_warning_percent" type="number" min="0" max="100" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.warningPercent') }}</span></label>
+              <label class="input-label">{{ t('email.admin.stopPercent') }}<input v-model.number="billingDrafts[provider.id].quota_stop_percent" type="number" min="0" max="100" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.stopPercent') }}</span></label>
+              <label class="input-label">{{ t('email.admin.reservePercent') }}<input v-model.number="billingDrafts[provider.id].quota_reserved_for_active_orders" type="number" min="0" max="100" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.reservePercent') }}</span></label>
+            </div>
+            <div class="email-billing-fields email-billing-fields--limits">
+              <label class="input-label">{{ t('email.admin.ratePerMinute') }}<input v-model.number="billingDrafts[provider.id].rate_limit_per_minute" type="number" min="0" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.ratePerMinute') }}</span></label>
+              <label class="input-label">{{ t('email.admin.ratePerHour') }}<input v-model.number="billingDrafts[provider.id].rate_limit_per_hour" type="number" min="0" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.ratePerHour') }}</span></label>
+              <label class="input-label">{{ t('email.admin.providerConcurrency') }}<input v-model.number="billingDrafts[provider.id].provider_concurrency" type="number" min="1" max="32" step="1" class="input mt-1" /><span class="mt-1 block text-xs font-normal leading-5 text-gray-500 dark:text-gray-400">{{ t('email.admin.billingHints.providerConcurrency') }}</span></label>
+            </div>
+            <div class="email-billing-actions flex justify-end"><button type="button" class="btn btn-secondary" :disabled="isProviderSaving(provider.id)" :aria-busy="isProviderSaving(provider.id)" @click="saveProvider(provider)">{{ isProviderSaving(provider.id) ? t('email.admin.saving') : t('email.admin.saveBilling') }}</button></div>
+          </div>
         </div>
       </section>
 
@@ -88,7 +111,24 @@
       <section class="card min-w-0 overflow-hidden">
         <div class="border-b border-gray-200 px-5 py-4 dark:border-dark-700"><h2 class="font-semibold text-gray-900 dark:text-white">{{ t('email.admin.channels') }}</h2></div>
         <div class="max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500" tabindex="0" :aria-label="t('email.admin.channels')"><table class="w-full min-w-[2800px] text-left text-sm"><thead class="whitespace-nowrap bg-gray-50 text-xs uppercase text-gray-500 dark:bg-dark-800"><tr><th class="px-5 py-3">{{ t('email.admin.channels') }}</th><th class="px-5 py-3">{{ t('email.admin.providers') }}</th><th class="px-5 py-3">{{ t('email.admin.salePrice') }}</th><th class="px-5 py-3">{{ t('email.admin.baseMarkup') }}</th><th class="px-5 py-3">{{ t('email.admin.fixedMarkup') }}</th><th class="px-5 py-3">{{ t('email.admin.minimumProfit') }}</th><th class="px-5 py-3">{{ t('email.admin.refundPolicy') }}</th><th class="px-5 py-3">{{ t('email.admin.capturePolicy') }}</th><th class="px-5 py-3">{{ t('email.admin.orderTtl') }}</th><th class="px-5 py-3">{{ t('email.admin.maxRequests') }}</th><th class="px-5 py-3">{{ t('email.admin.pollingBackoff') }}</th><th class="px-5 py-3">{{ t('email.admin.visible') }}</th><th class="px-5 py-3">{{ t('email.admin.health') }}</th><th class="px-5 py-3">{{ t('email.admin.enabled') }}</th><th class="px-5 py-3">{{ t('email.admin.action') }}</th></tr></thead><tbody>
-          <tr v-for="channel in channels" :key="channel.id" class="border-t border-gray-100 dark:border-dark-700"><td class="min-w-[240px] whitespace-nowrap px-5 py-3 font-medium text-gray-900 dark:text-white"><span>{{ channel.public_name }}</span> <span class="font-mono text-xs text-gray-500">{{ channel.code }}</span></td><td class="min-w-[140px] whitespace-nowrap px-5 py-3">{{ channel.provider_name }}</td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.sale_price" type="number" min="0" step="0.01" class="input w-28" :aria-label="`${t('email.admin.salePrice')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.base_markup" type="number" min="0" step="0.01" class="input w-24" :aria-label="`${t('email.admin.baseMarkup')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.fixed_markup" type="number" min="0" step="0.01" class="input w-24" :aria-label="`${t('email.admin.fixedMarkup')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.minimum_profit" type="number" min="0" step="0.01" class="input w-24" :aria-label="`${t('email.admin.minimumProfit')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><select v-model="channel.refund_policy" class="input min-w-56" :aria-label="`${t('email.admin.refundPolicy')} - ${channel.public_name}`"><option value="refund_if_no_message">{{ t('email.admin.refundPolicies.refund_if_no_message') }}</option><option value="no_refund_after_inbox_delivery">{{ t('email.admin.refundPolicies.no_refund_after_inbox_delivery') }}</option><option value="manual_review">{{ t('email.admin.refundPolicies.manual_review') }}</option></select></td><td class="whitespace-nowrap px-5 py-3"><select v-model="channel.capture_policy" class="input min-w-56" :aria-label="`${t('email.admin.capturePolicy')} - ${channel.public_name}`"><option value="on_target_email_received">{{ t('email.admin.capturePolicies.on_target_email_received') }}</option><option value="on_verification_extracted">{{ t('email.admin.capturePolicies.on_verification_extracted') }}</option></select></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.order_ttl_seconds" type="number" min="60" max="86400" class="input w-28" :aria-label="`${t('email.admin.orderTtl')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.max_provider_requests_per_order" type="number" min="1" max="10000" class="input w-24" :aria-label="`${t('email.admin.maxRequests')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model="channelBackoffDrafts[channel.id]" class="input min-w-52 font-mono text-xs" :placeholder="t('email.admin.backoffPlaceholder')" :aria-label="`${t('email.admin.pollingBackoff')} - ${channel.public_name}`" /></td><td class="w-24 whitespace-nowrap px-5 py-3 text-center"><Toggle v-model="channel.visible" :label="t('email.admin.channelVisible', { name: channel.public_name })" :disabled="isChannelSaving(channel.id)" @update:model-value="saveChannel(channel)" /></td><td class="w-24 whitespace-nowrap px-5 py-3 text-center"><Toggle v-model="channel.healthy" :label="t('email.admin.channelHealthy', { name: channel.public_name })" :disabled="isChannelSaving(channel.id)" @update:model-value="saveChannel(channel)" /></td><td class="min-w-[150px] whitespace-nowrap px-5 py-3"><div class="flex min-w-max flex-nowrap items-center gap-2 whitespace-nowrap"><Toggle v-model="channel.enabled" :label="t('email.admin.channelEnabled', { name: channel.public_name })" :disabled="isChannelSaving(channel.id)" @update:model-value="saveChannel(channel)" /><span class="text-xs font-medium text-gray-600 dark:text-gray-300">{{ channel.enabled ? t('common.enabled') : t('common.disabled') }}</span></div></td><td class="min-w-[100px] whitespace-nowrap px-5 py-3"><button type="button" class="btn btn-secondary btn-sm whitespace-nowrap" :disabled="isChannelSaving(channel.id)" :aria-busy="isChannelSaving(channel.id)" @click="saveChannel(channel)">{{ isChannelSaving(channel.id) ? t('email.admin.saving') : t('email.admin.save') }}</button></td></tr>
+          <tr v-for="channel in channels" :key="channel.id" class="border-t border-gray-100 dark:border-dark-700"><td class="min-w-[240px] whitespace-nowrap px-5 py-3 font-medium text-gray-900 dark:text-white"><span>{{ channel.public_name }}</span> <span class="font-mono text-xs text-gray-500">{{ channel.code }}</span></td><td class="min-w-[140px] whitespace-nowrap px-5 py-3">{{ channel.provider_name }}</td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.sale_price" type="number" min="0" step="0.01" class="input w-28" :aria-label="`${t('email.admin.salePrice')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.base_markup" type="number" min="0" step="0.01" class="input w-24" :aria-label="`${t('email.admin.baseMarkup')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.fixed_markup" type="number" min="0" step="0.01" class="input w-24" :aria-label="`${t('email.admin.fixedMarkup')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.minimum_profit" type="number" min="0" step="0.01" class="input w-24" :aria-label="`${t('email.admin.minimumProfit')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><Select
+            v-model="channel.refund_policy"
+            class="min-w-56"
+            :aria-label="`${t('email.admin.refundPolicy')} - ${channel.public_name}`"
+            :options="[
+              { value: 'refund_if_no_message', label: (t('email.admin.refundPolicies.refund_if_no_message')) },
+              { value: 'no_refund_after_inbox_delivery', label: (t('email.admin.refundPolicies.no_refund_after_inbox_delivery')) },
+              { value: 'manual_review', label: (t('email.admin.refundPolicies.manual_review')) }
+            ]"
+          /></td><td class="whitespace-nowrap px-5 py-3"><Select
+  v-model="channel.capture_policy"
+  class="min-w-56"
+  :aria-label="`${t('email.admin.capturePolicy')} - ${channel.public_name}`"
+  :options="[
+    { value: 'on_target_email_received', label: (t('email.admin.capturePolicies.on_target_email_received')) },
+    { value: 'on_verification_extracted', label: (t('email.admin.capturePolicies.on_verification_extracted')) }
+  ]"
+/></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.order_ttl_seconds" type="number" min="60" max="86400" class="input w-28" :aria-label="`${t('email.admin.orderTtl')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model.number="channel.max_provider_requests_per_order" type="number" min="1" max="10000" class="input w-24" :aria-label="`${t('email.admin.maxRequests')} - ${channel.public_name}`" /></td><td class="whitespace-nowrap px-5 py-3"><input v-model="channelBackoffDrafts[channel.id]" class="input min-w-52 font-mono text-xs" :placeholder="t('email.admin.backoffPlaceholder')" :aria-label="`${t('email.admin.pollingBackoff')} - ${channel.public_name}`" /></td><td class="w-24 whitespace-nowrap px-5 py-3 text-center"><Toggle v-model="channel.visible" :label="t('email.admin.channelVisible', { name: channel.public_name })" :disabled="isChannelSaving(channel.id)" @update:model-value="saveChannel(channel)" /></td><td class="w-24 whitespace-nowrap px-5 py-3 text-center"><Toggle v-model="channel.healthy" :label="t('email.admin.channelHealthy', { name: channel.public_name })" :disabled="isChannelSaving(channel.id)" @update:model-value="saveChannel(channel)" /></td><td class="min-w-[150px] whitespace-nowrap px-5 py-3"><div class="flex min-w-max flex-nowrap items-center gap-2 whitespace-nowrap"><Toggle v-model="channel.enabled" :label="t('email.admin.channelEnabled', { name: channel.public_name })" :disabled="isChannelSaving(channel.id)" @update:model-value="saveChannel(channel)" /><span class="text-xs font-medium text-gray-600 dark:text-gray-300">{{ channel.enabled ? t('common.enabled') : t('common.disabled') }}</span></div></td><td class="min-w-[100px] whitespace-nowrap px-5 py-3"><button type="button" class="btn btn-secondary btn-sm whitespace-nowrap" :disabled="isChannelSaving(channel.id)" :aria-busy="isChannelSaving(channel.id)" @click="saveChannel(channel)">{{ isChannelSaving(channel.id) ? t('email.admin.saving') : t('email.admin.save') }}</button></td></tr>
         </tbody></table></div>
       </section>
     </div>
@@ -96,6 +136,7 @@
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -211,3 +252,170 @@ async function saveChannel(channel: EmailChannelAdmin) {
 }
 onMounted(load)
 </script>
+
+<style scoped>
+.email-settings-fields > label {
+  min-width: 0;
+}
+
+.email-admin-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  background: var(--color-border-subtle);
+}
+
+.email-admin-stat {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px;
+  background: var(--color-surface);
+}
+
+.email-admin-stat:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.email-admin-stat-label {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.email-admin-stat-value {
+  margin-top: auto;
+  color: var(--color-text-primary);
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.email-billing-guide {
+  padding: 12px 16px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 10px;
+  background: var(--color-primary-soft);
+  color: var(--color-text-secondary);
+}
+
+.email-billing-providers,
+.email-billing-provider {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+}
+
+.email-billing-providers {
+  margin-top: 20px;
+  gap: 24px;
+}
+
+.email-billing-provider + .email-billing-provider {
+  padding-top: 24px;
+  border-top: 1px solid var(--color-border);
+}
+
+.email-billing-provider-name {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.email-billing-fields {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.email-billing-fields > .input-label {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.email-billing-fields--limits {
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.email-billing-actions {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+@media (min-width: 640px) {
+  .email-admin-stats {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+
+  .email-admin-stat:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+
+  .email-admin-stats--complete {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .email-admin-stats--complete .email-admin-stat {
+    grid-column: span 3;
+  }
+
+  .email-admin-stats--complete .email-admin-stat:nth-child(-n + 3) {
+    grid-column: span 4;
+  }
+
+  .email-admin-stats--complete .email-admin-stat:last-child {
+    grid-column: span 3;
+  }
+
+  .email-billing-costs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .email-billing-cost-mode {
+    grid-column: 1 / -1;
+  }
+
+  .email-billing-fields--limits {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .email-billing-costs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .email-billing-cost-mode {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 1440px) {
+  .email-admin-stats--complete {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .email-admin-stats--complete .email-admin-stat,
+  .email-admin-stats--complete .email-admin-stat:nth-child(-n + 3),
+  .email-admin-stats--complete .email-admin-stat:last-child {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .email-admin-stat {
+    padding: 16px;
+  }
+
+  .email-billing-actions .btn {
+    width: 100%;
+  }
+}
+</style>

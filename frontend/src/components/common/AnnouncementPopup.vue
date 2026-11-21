@@ -28,7 +28,7 @@
                   <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75"></span>
                   <span class="relative inline-flex h-2 w-2 rounded-full bg-white"></span>
                 </span>
-                {{ t('announcements.unread') }}
+                {{ displayedAnnouncement.read_at ? t('announcements.read') : t('announcements.unread') }}
               </span>
             </div>
 
@@ -69,13 +69,13 @@
               class="rounded-lg bg-amber-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-amber-700"
             >
               <span class="flex items-center gap-2">
-                <svg v-if="preview" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <svg v-if="preview || announcementStore.currentDetailAnnouncement" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
                 <svg v-else class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
-                {{ preview ? t('common.close') : t('announcements.markRead') }}
+                {{ preview || announcementStore.currentDetailAnnouncement ? t('common.close') : t('announcements.markRead') }}
               </span>
             </button>
           </div>
@@ -97,6 +97,7 @@ import '@/styles/announcement-markdown.css'
 
 type PreviewAnnouncement = Pick<Announcement | UserAnnouncement, 'title' | 'content' | 'created_at'> & {
   id?: number
+  read_at?: string
 }
 
 const props = withDefaults(defineProps<{
@@ -114,7 +115,9 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const announcementStore = useAnnouncementStore()
 const displayedAnnouncement = computed(() => (
-  props.preview ? props.announcement : announcementStore.currentPopup
+  props.preview
+    ? props.announcement
+    : announcementStore.currentDetailAnnouncement ?? announcementStore.currentPopup
 ))
 
 marked.setOptions({
@@ -138,8 +141,28 @@ function handleDismiss() {
     emit('close')
     return
   }
+  if (announcementStore.currentDetailAnnouncement) {
+    announcementStore.closeAnnouncementDetails()
+    return
+  }
   announcementStore.dismissPopup()
 }
+
+function handleDetailKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.defaultPrevented || !announcementStore.currentDetailAnnouncement) return
+  event.preventDefault()
+  handleDismiss()
+}
+
+watch(
+  () => announcementStore.currentDetailAnnouncement,
+  (detail, previousDetail) => {
+    if (typeof window === 'undefined') return
+    if (previousDetail) window.removeEventListener('keydown', handleDetailKeydown)
+    if (detail) window.addEventListener('keydown', handleDetailKeydown)
+  },
+  { immediate: true },
+)
 
 watch(
   displayedAnnouncement,
@@ -154,6 +177,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('keydown', handleDetailKeydown)
   unlockBodyScroll()
 })
 </script>

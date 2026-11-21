@@ -9,10 +9,62 @@ export default {
     description: '创建一个 API Key，保存当前实例 URL，然后按照下方教程完成客户端配置，即可开始使用。',
     openKeys: '创建 API Key',
     noticeTitle: 'API Key 只会完整显示一次',
-    noticeDescription: '创建 Key 后请同时保存 Key 和 API URL。下面的客户端示例都使用同一个 OpenAI 兼容的 /v1 地址。',
+    noticeDescription: '创建 Key 后请同时保存 Key 和 API URL。Codex 与请求示例使用 /v1 地址；CC Switch 按客户端类型填写，优先使用一键导入。',
     stepsTitle: '四步完成接入',
-    stepsDescription: '页面末尾可以用你自己的 URL 和 Key 查询模型列表。',
-    timeEstimate: '预计 3 分钟',
+    stepsDescription: '先准备密钥并检查连接，再选择 Codex 或 CC Switch 完成配置。',
+    timeEstimate: '按需选择客户端',
+    ui: {
+      connectionTitle: '连接信息',
+      connectionDescription: '复制当前实例地址，与 API Key 一起用于客户端配置',
+      copyAddress: '复制地址',
+      addressCopied: 'API 地址已复制',
+      apiProtocol: 'OpenAI 兼容 · Responses',
+      modelEmptyTitle: '先确认你能使用哪些模型',
+      modelEmptyDescription: '输入 URL 和 Key 查询可用模型，点击结果即可复制模型 ID',
+      snippetHints: {
+        curl: 'Bash / zsh：先 export MODURELAY_API_KEY，再执行 bash request.sh；Windows 可使用 Git Bash 或 WSL',
+        javascript: 'Node.js 18+：设置当前终端的 MODURELAY_API_KEY 后，执行 node request.mjs；请在本机或服务端运行',
+        python: '先执行 python -m pip install openai，设置当前终端的 MODURELAY_API_KEY 后执行 python request.py'
+      }
+    },
+    tutorial: {
+      chooseClient: '选择客户端',
+      codexTabDescription: '配置文件接入 · CLI / Desktop',
+      ccSwitchTabDescription: '可视化管理 · 一键导入',
+      stepsTitle: '操作步骤',
+      configTitle: 'Provider 配置',
+      environmentTitle: '设置密钥并启动',
+      environmentHint: '下面的命令只在当前终端会话生效。替换占位 Key 后，在同一终端启动 Codex。',
+      installTitle: '开始前先安装 Codex CLI',
+      installDescription: '已安装 Node.js / npm 时执行下面命令；已安装 Codex 可直接跳过。Desktop 请通过官方页面安装。',
+      windows: 'Windows PowerShell',
+      unix: 'macOS / Linux',
+      desktopTitle: 'Desktop 的环境变量',
+      desktopDescription: 'Desktop 进程也必须能读取 MODURELAY_API_KEY。Windows 可设置下面的用户环境变量后完全退出并重新启动应用；macOS 从 Dock 启动的应用未必继承终端变量，请确认启动方式或使用 CC Switch 管理配置。',
+      configHomeHint: 'Provider 放在用户级 config.toml；设置过 CODEX_HOME 时使用该目录。顶层 model 与 model_provider 放在任何 [表] 之前，已有配置请合并，不要重复定义同名表。',
+      installDocs: '官方安装指南',
+      configDocs: '官方配置说明',
+      ccSwitchDownload: '下载 CC Switch',
+      ccSwitchDocs: 'CC Switch 使用指南',
+      validateTitle: '配置完成后检查',
+      validateDescription: '启动 Codex 后确认 Provider 和模型，发送一条简单消息，再到「使用记录」核对请求。模型查询成功表示密钥可读取模型列表，不代表已完成模型调用验证。',
+      rootAddressHint: 'CC Switch 的 Codex、Claude、Gemini 使用实例根地址；Grok Build 使用 /v1，Antigravity 使用 /antigravity。保留导入生成的完整配置，不要统一追加 /v1。',
+      importTitle: '推荐：从密钥列表导入',
+      importFlowKey: 'API 密钥',
+      importFlowAction: '导入 CC Switch',
+      importFlowConfirm: '检查并保存 Provider',
+      screenshotTitle: 'CC Switch 界面参考',
+      screenshotAlt: 'CC Switch 官方界面截图，展示客户端切换、Provider 列表和添加入口',
+      screenshotCaption: '官方项目界面示例，具体入口与文案以安装版本为准',
+      screenshotSource: '查看图片来源',
+      screenshotExpand: '打开大图',
+      screenshotUnavailable: '图片暂时无法显示，仍可按左侧步骤完成配置',
+      manualHint: '选择与密钥分组匹配的客户端。下面的地址规则用于 CC Switch，与 Codex config.toml 中的 /v1 地址分开配置。',
+      manualCodex: 'Codex / Claude / Gemini',
+      manualGrok: 'Grok Build',
+      manualAntigravity: 'Antigravity',
+      transportHint: 'Codex 使用 Responses 协议；关闭 WebSocket 后通过 HTTP 接入。具体模型能力以分组配置为准。'
+    },
     steps: {
       apiKey: {
         title: '创建 API Key',
@@ -31,7 +83,7 @@ export default {
       },
       ccswitch: {
         title: '导入 CC Switch',
-        description: '在 Key 列表中点击“导入 CC Switch”，也可以手动创建 OpenAI 兼容 Provider。',
+        description: '在 Key 列表中点击“导入 CC Switch”，也可以按客户端类型手动添加 Provider。',
         action: '查看 CC Switch 教程'
       }
     },
@@ -51,10 +103,10 @@ export default {
         configExample: 'config.toml 示例（将 your-model-id 替换为查询到的模型 ID）',
         envExample: '设置 API Key 环境变量（当前终端会话）',
         steps: {
-          1: '在 API 密钥页面创建 Key，再用本页底部的模型查询确认 URL、Key 和可用模型 ID。',
+          1: '在 API 密钥页面创建 Key，再用本页的模型查询确认 URL、Key 和可用模型 ID。Codex 使用支持 Responses 的 OpenAI 分组密钥和模型。',
           2: '打开上方对应系统的 config.toml。文件不存在时先创建 .codex 目录和 config.toml；文件已存在时合并下面配置，不要覆盖原有设置。',
           3: '粘贴下面的 Provider 配置，把 your-model-id 换成查询结果。base_url 已使用当前实例地址，wire_api 必须保留为 "responses"。',
-          4: '在启动 Codex 的同一终端设置 MODURELAY_API_KEY；Codex Desktop 应在设置用户环境变量后完全退出并重新启动。不要把真实 Key 提交到仓库。'
+          4: '在启动 Codex 的同一终端设置 MODURELAY_API_KEY，再运行 codex。Desktop 请确认进程能读取该变量，并完全退出后重新启动。不要把真实 Key 提交到仓库。'
         }
       },
       ccswitch: {
@@ -81,14 +133,14 @@ export default {
           1: '安装并打开 CC Switch，然后在 ModuRelay 的 API 密钥页面创建 Key。',
           2: '点击该 Key 旁边的“导入 CC Switch”，浏览器出现 ccswitch:// 协议提示时确认打开 CC Switch。',
           3: '导入会按 Key 所属分组选择客户端类型，并填写 Provider 名称、API 地址、Key 和用量查询配置；确认内容后保存。',
-          4: '如果没有唤起 CC Switch，按下方字段手动添加 Provider，再用本页底部的模型查询结果填写模型 ID 并测试连接。'
+          4: '如果没有唤起 CC Switch，按下方字段手动添加 Provider，再用本页模型查询结果填写模型 ID。保存后启用该 Provider，重启对应客户端并测试连接。'
         }
       }
     },
     code: {
       eyebrow: '首次请求',
       title: '发送第一条请求',
-      description: '使用模型查询工具返回的模型 ID，请求会从客户端直接发送到当前 API 地址。',
+      description: '以下为 Responses 请求示例，使用支持该协议的分组密钥与查询返回的模型 ID。cURL 使用 Bash / zsh；JavaScript 使用 Node.js；Python 需先安装 openai。',
       endpoint: '当前实例 API 地址',
       copy: '复制代码',
       copied: '代码已复制',
@@ -97,7 +149,7 @@ export default {
     lookup: {
       eyebrow: '连接检查',
       title: '用你的 URL 和 Key 一键查询可用模型',
-      description: '填写将要配置到 Codex 或 CC Switch 中的同一个 URL 和 Key。浏览器会直接调用 /models，Key 不会被保存。',
+      description: '填写实例 API 地址和对应的 Key，查询会自动补上 /v1。浏览器直接调用 /models，Key 不会被保存；CC Switch 的客户端地址见对应教程。',
       urlLabel: 'API URL',
       urlHint: '缺少 /v1 后缀时会自动补上。',
       keyLabel: 'API Key',
@@ -129,7 +181,7 @@ export default {
       title: '常见问题',
       items: {
         key: { question: 'API Key 应该放在哪里？', answer: '建议通过本地环境变量或客户端的密钥存储注入，不要写入前端代码、日志、截图或公开仓库。' },
-        endpoint: { question: 'API 地址需要怎么填写？', answer: '使用本页显示的当前实例地址，并保留 /v1 路径即可。' },
+        endpoint: { question: 'API 地址需要怎么填写？', answer: 'Codex config.toml 与本页请求示例使用 /v1 地址。CC Switch 的地址按客户端类型配置，优先保留一键导入内容，避免重复添加 /v1。' },
         lookup: { question: '为什么浏览器查询模型失败？', answer: '网关需要允许当前站点发起浏览器 CORS 请求。如果网关禁止浏览器来源，命令行客户端仍可能正常工作；API Key 不会保存到 ModuRelay 前端。' }
       }
     }

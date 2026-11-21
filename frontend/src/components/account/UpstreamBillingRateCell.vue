@@ -109,7 +109,7 @@ defineEmits<{
   (event: 'probe'): void
 }>()
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000
 const eligible = computed(() => isUpstreamBillingProbeAccount(props.account))
 const snapshot = computed<UpstreamBillingProbeSnapshot | undefined>(() => props.account.extra?.upstream_billing_probe)
@@ -239,7 +239,7 @@ const failureDetail = computed(() => {
   return current.http_status ? `${message} (HTTP ${current.http_status})` : message
 })
 const formatDate = (value?: string) => value
-  ? new Date(value).toLocaleString(undefined, {
+  ? new Date(value).toLocaleString(locale.value, {
       month: '2-digit',
       day: '2-digit',
       hour: '2-digit',

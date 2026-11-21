@@ -116,6 +116,61 @@ defineExpose({
   @apply text-sm text-gray-700 dark:text-gray-300;
 }
 
+html.mr-console-theme .mr-checkbox {
+  min-width: 0;
+}
+
+html.mr-console-theme .mr-checkbox__box {
+  color: var(--color-text-secondary);
+  border-color: var(--glass-border);
+  border-radius: 5px;
+  background-color: var(--color-surface-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+}
+
+html.mr-console-theme .mr-checkbox:hover:not(.mr-checkbox--disabled) .mr-checkbox__box {
+  border-color: var(--color-primary-border);
+}
+
+html.mr-console-theme .mr-checkbox--checked .mr-checkbox__box {
+  color: var(--color-on-action);
+  border-color: var(--color-action);
+  background-color: var(--color-action);
+}
+
+html.mr-console-theme .mr-checkbox--checked:hover:not(.mr-checkbox--disabled) .mr-checkbox__box {
+  border-color: var(--color-action-hover);
+  background-color: var(--color-action-hover);
+}
+
+html.mr-console-theme .mr-checkbox__icon {
+  color: var(--color-on-action);
+}
+
+html.mr-console-theme .mr-checkbox__input:focus-visible + .mr-checkbox__box {
+  outline: 2px solid var(--color-action);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--color-primary-ring), inset 0 1px 0 var(--glass-highlight);
+}
+
+html.mr-console-theme .mr-checkbox__input[aria-invalid='true'] + .mr-checkbox__box {
+  border-color: var(--color-danger);
+}
+
+html.mr-console-theme .mr-checkbox__label {
+  min-width: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+html.mr-console-theme .mr-checkbox--disabled {
+  opacity: 0.65;
+}
+
+html.mr-console-theme .mr-checkbox--disabled .mr-checkbox__box {
+  box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mr-checkbox__box {
     transition: none;
@@ -123,6 +178,28 @@ defineExpose({
 
   .mr-checkbox--pressed:not(.mr-checkbox--disabled) .mr-checkbox__box {
     transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme .mr-checkbox__box {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background-color: Canvas;
+    box-shadow: none;
+  }
+
+  html.mr-console-theme .mr-checkbox--checked .mr-checkbox__box {
+    border-color: Highlight;
+    background-color: Highlight;
+  }
+
+  html.mr-console-theme .mr-checkbox__icon {
+    color: HighlightText;
+  }
+
+  html.mr-console-theme .mr-checkbox__input:focus-visible + .mr-checkbox__box {
+    outline-color: Highlight;
   }
 }
 </style>

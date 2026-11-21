@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <main class="sms-page">
+    <main class="sms-page console-data-page console-user-operations console-sms-page">
       <div class="sms-shell">
         <header class="sms-page-header">
           <div>
@@ -21,7 +21,7 @@
           </button>
         </header>
 
-        <section v-if="recentSuccessItems.length" class="sms-success-strip" aria-label="recent success">
+        <section v-if="recentSuccessItems.length" class="sms-success-strip" :aria-label="t('sms.user.recentSuccess')">
           <span class="sms-success-strip__label">
             <Icon name="checkCircle" size="sm" aria-hidden="true" />
             {{ t('sms.user.recentSuccess') }}
@@ -32,6 +32,7 @@
                 v-for="(item, index) in recentSuccessLoop"
                 :key="String(index) + '-' + item.username + '-' + item.phone"
                 class="sms-success-item"
+                :aria-hidden="index >= recentSuccessItems.length ? 'true' : undefined"
               >
                 <strong>{{ item.username }}</strong>
                 <span :class="flagClass(item.country_code)" class="fi fis" aria-hidden="true"></span>
@@ -42,7 +43,7 @@
           </div>
         </section>
 
-        <nav class="sms-tabs" role="tablist" :aria-label="t('nav.smsService')">
+        <nav class="sms-tabs console-operation-tabs" role="tablist" :aria-label="t('nav.smsService')">
           <button
             v-for="tab in tabs"
             :key="tab.value"
@@ -92,6 +93,7 @@
                       !isProviderSelectable(provider) ? 'is-disabled' : '',
                     ]"
                     :disabled="!isProviderSelectable(provider)"
+                    :aria-pressed="providerCode === provider.code"
                     :title="providerDisabledReason(provider)"
                     @click="switchProvider(provider.code)"
                   >
@@ -120,7 +122,7 @@
 
                 <label class="sms-search-field">
                   <Icon name="search" size="sm" aria-hidden="true" />
-                  <input v-model.trim="serviceKeyword" :placeholder="t('sms.user.serviceSearch')" />
+                  <input v-model.trim="serviceKeyword" :placeholder="t('sms.user.serviceSearch')" :aria-label="t('sms.user.serviceSearch')" />
                 </label>
 
                 <div class="sms-option-list sms-option-list--service">
@@ -130,6 +132,7 @@
                     type="button"
                     class="sms-option-card"
                     :class="{ 'is-selected': serviceCode === option.value }"
+                    :aria-pressed="serviceCode === option.value"
                     @click="selectService(String(option.value))"
                   >
                     <span class="sms-option-card__main">
@@ -163,86 +166,86 @@
                   </button>
                 </div>
               </section>
-            </div>
+              <section class="sms-step sms-step--country">
+                <header class="sms-step__header">
+                  <span class="sms-step__number">3</span>
+                  <div>
+                    <h2>{{ t('sms.user.stepCountryTitle') }}</h2>
+                    <p>{{ t('sms.user.stepCountryDescription') }}</p>
+                  </div>
+                </header>
 
-            <section class="sms-step sms-step--country">
-              <header class="sms-step__header">
-                <span class="sms-step__number">3</span>
-                <div>
-                  <h2>{{ t('sms.user.stepCountryTitle') }}</h2>
-                  <p>{{ t('sms.user.stepCountryDescription') }}</p>
+                <div class="sms-country-toolbar" :class="{ 'sms-country-toolbar--sortable': currentProvider?.capabilities.supports_conversion_stats }">
+                  <label class="sms-search-field">
+                    <Icon name="search" size="sm" aria-hidden="true" />
+                    <input v-model.trim="countryKeyword" :placeholder="t('sms.user.countrySearch')" :aria-label="t('sms.user.countrySearch')" :disabled="!serviceCode" />
+                  </label>
+                  <Select
+                    v-if="currentProvider?.capabilities.supports_conversion_stats"
+                    v-model="countrySortMode"
+                    class="sms-country-sort-control"
+                    :aria-label="t('sms.user.countrySearch')"
+                    :options="countrySortOptions"
+                  />
                 </div>
-              </header>
 
-              <div class="sms-country-toolbar">
-                <label class="sms-search-field">
-                  <Icon name="search" size="sm" aria-hidden="true" />
-                  <input v-model.trim="countryKeyword" :placeholder="t('sms.user.countrySearch')" :disabled="!serviceCode" />
-                </label>
-                <select
-                  v-if="currentProvider?.capabilities.supports_conversion_stats"
-                  v-model="countrySortMode"
-                  class="sms-native-select"
-                >
-                  <option v-for="item in countrySortOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-                </select>
-              </div>
-
-              <div class="sms-option-list sms-option-list--country">
-                <button
-                  v-for="option in filteredCountryOptions"
-                  :key="String(option.value)"
-                  type="button"
-                  class="sms-country-card"
-                  :class="{ 'is-selected': countryCode === option.value }"
-                  :disabled="option.available === false"
-                  @click="selectCountry(String(option.value))"
-                >
-                  <span class="sms-country-card__flag" :class="flagClass(String(option.value)) + ' fi fis'" aria-hidden="true"></span>
-                  <span class="sms-country-card__copy">
-                    <span class="sms-country-card__name">
-                      <strong>{{ option.label }}</strong>
-                      <small>{{ option.value }}</small>
+                <div class="sms-option-list sms-option-list--country">
+                  <button
+                    v-for="option in filteredCountryOptions"
+                    :key="String(option.value)"
+                    type="button"
+                    class="sms-country-card"
+                    :class="{ 'is-selected': countryCode === option.value }"
+                    :aria-pressed="countryCode === option.value"
+                    :disabled="option.available === false"
+                    @click="selectCountry(String(option.value))"
+                  >
+                    <span class="sms-country-card__flag" :class="flagClass(String(option.value)) + ' fi fis'" aria-hidden="true"></span>
+                    <span class="sms-country-card__copy">
+                      <span class="sms-country-card__name">
+                        <strong>{{ option.label }}</strong>
+                        <small>{{ option.value }}</small>
+                      </span>
+                      <span class="sms-country-card__sub">
+                        <template v-if="option.stock != null">{{ t('sms.user.stock') }} {{ option.stock.toLocaleString() }}</template>
+                        <template v-if="currentProvider?.capabilities.supports_conversion_stats && option.conversionRate != null && option.conversionRate > 0">
+                          · {{ t('sms.user.providerDeliveryRateValue', { rate: option.conversionRate.toFixed(2) }) }}
+                        </template>
+                      </span>
+                      <span v-if="option.platform30dSuccessRate != null" class="sms-country-card__rate">
+                        {{ t('sms.user.platform30dRateValue', { rate: option.platform30dSuccessRate.toFixed(2), count: option.platform30dSampleSize }) }}
+                      </span>
                     </span>
-                    <span class="sms-country-card__sub">
-                      <template v-if="option.stock != null">{{ t('sms.user.stock') }} {{ option.stock.toLocaleString() }}</template>
-                      <template v-if="currentProvider?.capabilities.supports_conversion_stats && option.conversionRate != null && option.conversionRate > 0">
-                        · {{ t('sms.user.providerDeliveryRateValue', { rate: option.conversionRate.toFixed(2) }) }}
-                      </template>
+                    <span class="sms-country-card__meta">
+                      <strong v-if="option.recommendedStartingPrice != null && option.recommendedStartingPrice > 0">
+                        {{ t('sms.user.startingAt', { price: formatPrice(option.recommendedStartingPrice) }) }}
+                      </strong>
+                      <strong v-else-if="option.startingPrice != null && option.startingPrice > 0">
+                        {{ t('sms.user.startingAt', { price: formatPrice(option.startingPrice) }) }}
+                      </strong>
+                      <small v-if="option.recommendedOperatorStock != null && option.recommendedOperatorStock > 0">
+                        {{ t('sms.user.recommendedStock', { count: option.recommendedOperatorStock.toLocaleString() }) }}
+                      </small>
                     </span>
-                    <span v-if="option.platform30dSuccessRate != null" class="sms-country-card__rate">
-                      {{ t('sms.user.platform30dRateValue', { rate: option.platform30dSuccessRate.toFixed(2), count: option.platform30dSampleSize }) }}
-                    </span>
-                  </span>
-                  <span class="sms-country-card__meta">
-                    <strong v-if="option.recommendedStartingPrice != null && option.recommendedStartingPrice > 0">
-                      {{ t('sms.user.startingAt', { price: formatPrice(option.recommendedStartingPrice) }) }}
-                    </strong>
-                    <strong v-else-if="option.startingPrice != null && option.startingPrice > 0">
-                      {{ t('sms.user.startingAt', { price: formatPrice(option.startingPrice) }) }}
-                    </strong>
-                    <small v-if="option.recommendedOperatorStock != null && option.recommendedOperatorStock > 0">
-                      {{ t('sms.user.recommendedStock', { count: option.recommendedOperatorStock.toLocaleString() }) }}
-                    </small>
-                  </span>
-                  <span v-if="countryCode === option.value" class="sms-selected-mark"><Icon name="check" size="xs" /></span>
-                </button>
+                    <span v-if="countryCode === option.value" class="sms-selected-mark"><Icon name="check" size="xs" /></span>
+                  </button>
 
-                <div v-if="countriesLoading && !countries.length" class="sms-list-state">{{ t('sms.user.loading') }}</div>
-                <div v-else-if="serviceCode && !filteredCountryOptions.length" class="sms-list-state">{{ t('sms.user.noCountryMatch') }}</div>
-                <button
-                  v-if="countryPagination.hasMore"
-                  type="button"
-                  class="sms-load-more"
-                  :disabled="countriesLoading"
-                  @click="loadCountryPage(false)"
-                >
-                  {{ countriesLoading ? t('sms.user.loading') : t('sms.user.loadMore') }}
-                </button>
-              </div>
+                  <div v-if="countriesLoading && !countries.length" class="sms-list-state">{{ t('sms.user.loading') }}</div>
+                  <div v-else-if="serviceCode && !filteredCountryOptions.length" class="sms-list-state">{{ t('sms.user.noCountryMatch') }}</div>
+                  <button
+                    v-if="countryPagination.hasMore"
+                    type="button"
+                    class="sms-load-more"
+                    :disabled="countriesLoading"
+                    @click="loadCountryPage(false)"
+                  >
+                    {{ countriesLoading ? t('sms.user.loading') : t('sms.user.loadMore') }}
+                  </button>
+                </div>
 
-              <p v-if="!serviceCode" class="sms-inline-hint">{{ t('sms.user.selectService') }}</p>
-            </section>
+                <p v-if="!serviceCode" class="sms-inline-hint sms-list-state">{{ t('sms.user.selectService') }}</p>
+              </section>
+            </div>
 
             <section class="sms-step sms-step--confirm">
               <header class="sms-step__header">
@@ -309,24 +312,27 @@
 
               <label v-if="currentProvider?.capabilities.supports_voice" class="sms-form-field">
                 <span class="sms-field-label">{{ t('sms.user.verificationType') }}</span>
-                <select v-model.number="voiceMode" class="sms-field" @change="changeVoiceMode">
-                  <option v-for="item in voiceModeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-                </select>
+                <Select
+                  class="min-w-0 w-full"
+                  @change="changeVoiceMode"
+                  v-model="voiceMode"
+                  :aria-label="t('sms.user.verificationType')"
+                  :options="voiceModeOptions"
+                />
               </label>
 
               <label v-if="currentProvider?.capabilities.supports_operator_selection" class="sms-form-field">
                 <span class="sms-field-label">{{ t('sms.user.operator') }}</span>
-                <select v-model="operatorCode" class="sms-field" @change="quotes = []; loadQuotes()">
-                  <option value="any">{{ t('sms.user.autoOperator') }}</option>
-                  <option
-                    v-for="item in operators.filter(op => op.code !== 'any')"
-                    :key="item.code"
-                    :value="item.code"
-                    :disabled="item.available === false"
-                  >
-                    {{ item.name }}{{ operatorStockLabel(item) }}
-                  </option>
-                </select>
+                <Select
+                  v-model="operatorCode"
+                  class="min-w-0 w-full"
+                  @change="quotes = []; loadQuotes()"
+                  :aria-label="t('sms.user.operator')"
+                  :options="[
+                    { value: 'any', label: (t('sms.user.autoOperator')) },
+                    ...operators.filter(op => op.code !== 'any').map((item) => ({ value: item.code, label: (item.name) + (operatorStockLabel(item)), disabled: item.available === false }))
+                  ]"
+                />
                 <small v-if="currentProvider?.capabilities.supports_conversion_stats && operatorCode !== 'any'" class="sms-field-help sms-field-help--success">
                   {{ t('sms.user.recommendedOperatorSelected') }}
                 </small>
@@ -335,7 +341,7 @@
               <label class="sms-form-field">
                 <span class="sms-field-label">{{ t('sms.user.quantity') }}</span>
                 <div class="sms-quantity">
-                  <button type="button" :disabled="purchaseQuantity <= 1" @click="purchaseQuantity = Math.max(1, Number(purchaseQuantity) - 1)">−</button>
+                  <button type="button" :aria-label="`${t('sms.user.quantity')} −`" :disabled="purchaseQuantity <= 1" @click="purchaseQuantity = Math.max(1, Number(purchaseQuantity) - 1)">−</button>
                   <input
                     v-model.number="purchaseQuantity"
                     type="number"
@@ -344,7 +350,7 @@
                     :aria-invalid="purchaseQuantityError ? 'true' : undefined"
                     :aria-describedby="purchaseQuantityError ? 'sms-quantity-error' : undefined"
                   />
-                  <button type="button" :disabled="purchaseQuantity >= batchPurchaseLimit" @click="purchaseQuantity = Math.min(batchPurchaseLimit, Number(purchaseQuantity) + 1)">+</button>
+                  <button type="button" :aria-label="`${t('sms.user.quantity')} +`" :disabled="purchaseQuantity >= batchPurchaseLimit" @click="purchaseQuantity = Math.min(batchPurchaseLimit, Number(purchaseQuantity) + 1)">+</button>
                 </div>
                 <small class="sms-field-help">{{ t('sms.user.batchPurchaseHint', { max: batchPurchaseLimit }) }}</small>
                 <small v-if="purchaseQuantityError" id="sms-quantity-error" class="sms-field-error">{{ purchaseQuantityError }}</small>
@@ -700,12 +706,16 @@
 
             <label>
               <span class="sms-field-label">{{ t('sms.user.service') }}</span>
-              <select v-model="rentalServiceState.selectedService" class="sms-field" :disabled="rentalServiceState.loading">
-                <option value="">{{ t('sms.user.selectService') }}</option>
-                <option v-for="item in rentalServiceState.options" :key="item.code" :value="item.code">
-                  {{ item.name }} · {{ formatPrice(item.sale_price) }} {{ t('sms.user.currency') }}
-                </option>
-              </select>
+              <Select
+                v-model="rentalServiceState.selectedService"
+                class="min-w-0 w-full"
+                :disabled="rentalServiceState.loading"
+                :aria-label="t('sms.user.service')"
+                :options="[
+                  { value: '', label: (t('sms.user.selectService')) },
+                  ...rentalServiceState.options.map((item) => ({ value: item.code, label: (item.name) + ' · ' + (formatPrice(item.sale_price)) + ' ' + (t('sms.user.currency')) }))
+                ]"
+              />
             </label>
 
             <div v-if="rentalServiceState.loading" class="sms-list-state">{{ t('sms.user.loading') }}</div>
@@ -742,6 +752,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-operations.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -1763,18 +1774,23 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .sms-page {
+  min-width: 0;
+  min-height: calc(100vh - 4rem);
   min-height: calc(100dvh - 4rem);
   color: var(--color-text-primary);
 }
 
 .sms-shell {
-  width: min(1480px, calc(100% - 40px));
+  width: 100%;
+  min-width: 0;
   margin-inline: auto;
-  padding: 22px 0 52px;
+  padding: 0 0 24px;
 }
 
 .sms-page-header {
   display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 18px;
@@ -1783,32 +1799,32 @@ onBeforeUnmount(() => {
 .sms-eyebrow,
 .sms-section-kicker {
   margin: 0;
-  color: var(--color-accent);
-  font-size: .7rem;
-  font-weight: 760;
-  letter-spacing: .11em;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: normal;
   text-transform: uppercase;
 }
 
 .sms-page-header h1 {
-  margin: .48rem 0 0;
-  font-size: 1.75rem;
-  font-weight: 730;
-  line-height: 1.2;
-  letter-spacing: -.035em;
+  margin: 6px 0 0;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .sms-page-header p:not(.sms-eyebrow) {
-  max-width: 760px;
-  margin: .42rem 0 0;
+  max-width: 44rem;
+  margin: 6px 0 0;
   color: var(--color-text-secondary);
-  font-size: .82rem;
+  font-size: 14px;
   line-height: 1.6;
 }
 
 .sms-refresh-button {
   display: inline-flex;
-  min-height: 38px;
+  min-height: 36px;
   align-items: center;
   gap: 7px;
   padding: 0 12px;
@@ -1818,8 +1834,8 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: .7rem;
-  font-weight: 630;
+  font-size: 14px;
+  font-weight: 600;
   box-shadow: var(--shadow-xs);
 }
 
@@ -1848,9 +1864,9 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 0 13px;
   border-right: 1px solid var(--color-border-subtle);
-  background: color-mix(in srgb, var(--color-success) 7%, var(--color-surface));
+  background: var(--color-success-soft);
   color: var(--color-success);
-  font-size: .67rem;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -1879,11 +1895,11 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 0 9px;
-  border: 1px solid var(--color-border-subtle);
+  border: 0;
   border-radius: 8px;
   background: var(--color-surface-soft);
   color: var(--color-text-muted);
-  font-size: .63rem;
+  font-size: 12px;
 }
 
 .sms-success-item strong {
@@ -1903,43 +1919,26 @@ onBeforeUnmount(() => {
 
 .sms-tabs {
   display: flex;
-  min-height: 52px;
-  align-items: flex-end;
-  gap: 3px;
-  margin-top: 8px;
-  border-bottom: 1px solid var(--color-border);
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 .sms-tabs button {
   position: relative;
-  min-height: 48px;
-  padding: 0 14px;
-  border: 0;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
   font: inherit;
-  font-size: .76rem;
-  font-weight: 630;
-}
-
-.sms-tabs button::after {
-  position: absolute;
-  right: 10px;
-  bottom: -1px;
-  left: 10px;
-  height: 2px;
-  border-radius: 999px;
-  background: transparent;
-  content: '';
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .sms-tabs button.is-active {
   color: var(--color-primary);
-}
-
-.sms-tabs button.is-active::after {
-  background: var(--color-primary);
 }
 
 .sms-tabs button:disabled {
@@ -1949,10 +1948,11 @@ onBeforeUnmount(() => {
 
 .sms-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, .9fr) minmax(330px, .78fr);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 340px;
   align-items: start;
-  gap: 12px;
-  margin-top: 14px;
+  gap: 20px;
+  margin-top: 0;
 }
 
 .sms-workspace__left,
@@ -1964,8 +1964,8 @@ onBeforeUnmount(() => {
 
 .sms-workspace__left {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  overflow: hidden;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   border: 1px solid var(--color-border);
   border-radius: 16px;
   background: var(--color-surface);
@@ -1973,14 +1973,27 @@ onBeforeUnmount(() => {
 }
 
 .sms-step {
-  padding: 16px;
+  min-width: 0;
+  padding: 20px;
 }
 
 .sms-step--channels {
+  grid-column: 1 / -1;
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
-.sms-step--country,
+.sms-step--service,
+.sms-step--country {
+  display: grid;
+  grid-template-rows: minmax(66px, auto) auto minmax(0, 1fr);
+  min-height: 290px;
+  align-content: start;
+}
+
+.sms-step--country {
+  border-left: 1px solid var(--color-border-subtle);
+}
+
 .sms-step--confirm {
   border: 1px solid var(--color-border);
   border-radius: 16px;
@@ -2004,7 +2017,7 @@ onBeforeUnmount(() => {
   background: var(--color-primary-soft);
   color: var(--color-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .72rem;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -2016,15 +2029,15 @@ onBeforeUnmount(() => {
 .sms-step__header h2 {
   margin: 1px 0 0;
   color: var(--color-text-primary);
-  font-size: .82rem;
-  font-weight: 680;
-  line-height: 1.35;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .sms-step__header p {
   margin: 3px 0 0;
-  color: var(--color-text-muted);
-  font-size: .63rem;
+  color: var(--color-text-secondary);
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -2037,13 +2050,13 @@ onBeforeUnmount(() => {
 
 .sms-step__title-line span {
   color: var(--color-text-muted);
-  font-size: .62rem;
+  font-size: 12px;
 }
 
 .sms-provider-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 12px;
   margin-top: 12px;
 }
 
@@ -2051,14 +2064,14 @@ onBeforeUnmount(() => {
   position: relative;
   display: grid;
   min-width: 0;
-  min-height: 66px;
+  min-height: 64px;
   grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
   padding: 9px 11px;
   border: 1px solid var(--color-border);
   border-radius: 11px;
-  background: var(--color-surface-raised);
+  background: var(--color-surface);
   color: var(--color-text-primary);
   cursor: pointer;
   text-align: left;
@@ -2074,14 +2087,13 @@ onBeforeUnmount(() => {
 
 .sms-provider-card.is-selected {
   border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary-soft) 52%, var(--color-surface));
-  box-shadow: 0 0 0 2px var(--color-primary-ring);
+  background: var(--color-primary-soft);
 }
 
 .sms-provider-card.is-disabled {
   cursor: not-allowed;
-  opacity: .48;
-  filter: grayscale(.4);
+  background: var(--color-surface-soft);
+  color: var(--color-text-secondary);
 }
 
 .sms-provider-card__icon {
@@ -2120,11 +2132,10 @@ onBeforeUnmount(() => {
 }
 
 .sms-provider-card__copy small {
-  overflow: hidden;
   color: var(--color-text-muted);
-  font-size: .61rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .sms-provider-card.is-selected .sms-provider-card__copy small {
@@ -2138,12 +2149,14 @@ onBeforeUnmount(() => {
   background: var(--color-success);
 }
 
+.sms-provider-card.is-disabled .sms-provider-card__state { background: var(--color-text-disabled); }
+
 .sms-provider-card__beta {
   padding: 2px 6px;
   border-radius: 999px;
   background: var(--color-surface-soft);
   color: var(--color-text-muted);
-  font-size: .55rem;
+  font-size: 12px;
   font-weight: 750;
   letter-spacing: .05em;
 }
@@ -2173,12 +2186,11 @@ onBeforeUnmount(() => {
   background: var(--color-surface);
   color: var(--color-text-primary);
   font: inherit;
-  font-size: .72rem;
+  font-size: 12px;
 }
 
 .sms-search-field input:focus,
 .sms-field:focus,
-.sms-native-select:focus,
 .sms-filter-input input:focus {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-ring);
@@ -2191,17 +2203,20 @@ onBeforeUnmount(() => {
 
 .sms-option-list {
   display: grid;
+  grid-auto-rows: minmax(min-content, max-content);
   min-height: 0;
-  gap: 6px;
+  align-content: start;
+  gap: 8px;
   margin-top: 10px;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 3px;
+  overscroll-behavior-y: contain;
   scrollbar-width: thin;
 }
 
 .sms-option-list--service,
 .sms-option-list--country {
-  max-height: 430px;
+  max-height: 440px;
 }
 
 .sms-option-card,
@@ -2209,9 +2224,10 @@ onBeforeUnmount(() => {
   position: relative;
   width: 100%;
   min-width: 0;
+  flex-shrink: 0;
   border: 1px solid var(--color-border);
   border-radius: 10px;
-  background: var(--color-surface-raised);
+  background: var(--color-surface);
   color: var(--color-text-primary);
   cursor: pointer;
   text-align: left;
@@ -2224,6 +2240,7 @@ onBeforeUnmount(() => {
 .sms-option-card {
   display: flex;
   min-height: 56px;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 9px;
@@ -2238,13 +2255,13 @@ onBeforeUnmount(() => {
 .sms-option-card.is-selected,
 .sms-country-card.is-selected {
   border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary-soft) 44%, var(--color-surface));
-  box-shadow: inset 3px 0 0 var(--color-primary);
+  background: var(--color-primary-soft);
 }
 
 .sms-option-card__main {
   display: flex;
   min-width: 0;
+  flex: 1 1 140px;
   align-items: center;
   gap: 9px;
 }
@@ -2254,7 +2271,7 @@ onBeforeUnmount(() => {
   height: 34px !important;
   flex: 0 0 34px;
   border-radius: 9px;
-  font-size: .74rem !important;
+  font-size: 12px !important;
 }
 
 .sms-service-logo--small {
@@ -2267,7 +2284,7 @@ onBeforeUnmount(() => {
   width: 24px !important;
   height: 24px !important;
   flex-basis: 24px;
-  font-size: .58rem !important;
+  font-size: 12px !important;
 }
 
 .sms-option-card__copy {
@@ -2277,34 +2294,37 @@ onBeforeUnmount(() => {
 }
 
 .sms-option-card__copy strong {
-  overflow: hidden;
-  font-size: .73rem;
+  font-size: 14px;
   font-weight: 660;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .sms-option-card__copy small {
   color: var(--color-success);
-  font-size: .6rem;
+  font-size: 12px;
 }
 
 .sms-option-card__meta {
   display: grid;
+  max-width: 100%;
+  min-width: 0;
   flex: 0 0 auto;
   gap: 2px;
+  margin-left: auto;
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .sms-option-card__meta strong {
   color: var(--color-text-primary);
-  font-size: .7rem;
+  font-size: 12px;
   font-weight: 680;
+  white-space: nowrap;
 }
 
 .sms-option-card__meta small {
   color: var(--color-text-muted);
-  font-size: .57rem;
+  font-size: 12px;
 }
 
 .sms-selected-mark {
@@ -2317,13 +2337,13 @@ onBeforeUnmount(() => {
   place-items: center;
   border-radius: 50%;
   background: var(--color-primary);
-  color: white;
+  color: var(--color-surface);
   transform: translateY(-50%);
 }
 
 .sms-country-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -2331,23 +2351,23 @@ onBeforeUnmount(() => {
   margin-top: 12px;
 }
 
-.sms-native-select {
-  min-height: 40px;
+.sms-country-sort-control {
+  min-width: 0;
   align-self: end;
   margin-top: 12px;
-  padding: 0 9px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 9px;
-  outline: none;
-  background: var(--color-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: .66rem;
+}
+
+.sms-country-toolbar--sortable { grid-template-columns: minmax(0, 1fr) 120px; }
+
+.sms-country-sort-control :deep(.select-trigger) {
+  height: 36px;
+  min-height: 36px;
+  padding-block: 6px;
 }
 
 .sms-country-card {
   display: grid;
-  min-height: 62px;
+  min-height: 72px;
   grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
@@ -2376,29 +2396,27 @@ onBeforeUnmount(() => {
   min-width: 0;
   align-items: baseline;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .sms-country-card__name strong {
-  overflow: hidden;
-  font-size: .72rem;
+  font-size: 14px;
   font-weight: 670;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .sms-country-card__name small {
   flex: 0 0 auto;
   color: var(--color-text-muted);
-  font-size: .58rem;
+  font-size: 12px;
 }
 
 .sms-country-card__sub,
 .sms-country-card__rate {
-  overflow: hidden;
   color: var(--color-text-muted);
-  font-size: .58rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .sms-country-card__rate {
@@ -2408,29 +2426,33 @@ onBeforeUnmount(() => {
 
 .sms-country-card__meta {
   display: grid;
-  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 110px;
   gap: 2px;
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .sms-country-card__meta strong {
   color: var(--color-text-primary);
-  font-size: .69rem;
+  font-size: 12px;
   font-weight: 680;
 }
 
 .sms-country-card__meta small {
   color: var(--color-text-muted);
-  font-size: .55rem;
+  font-size: 12px;
 }
 
 .sms-list-state {
   display: flex;
-  min-height: 86px;
+  min-height: 132px;
   align-items: center;
   justify-content: center;
-  color: var(--color-text-muted);
-  font-size: .68rem;
+  gap: 8px;
+  padding: 20px 12px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
   text-align: center;
 }
 
@@ -2442,25 +2464,25 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: .65rem;
+  font-size: 12px;
 }
 
 .sms-inline-hint {
-  margin: 9px 0 0;
+  margin: 10px 0 0;
   color: var(--color-text-muted);
-  font-size: .64rem;
+  font-size: 12px;
 }
 
 .sms-step--confirm {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--color-primary-soft) 28%, var(--color-surface)) 0%, var(--color-surface) 30%);
+  position: sticky;
+  top: 96px;
+  background: var(--color-surface);
 }
 
 .sms-selection-summary {
-  margin-top: 12px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 11px;
-  background: var(--color-surface-raised);
+  margin-top: 16px;
+  padding-block: 2px;
+  border-block: 1px solid var(--color-border-subtle);
 }
 
 .sms-selection-summary > div {
@@ -2469,8 +2491,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--color-border-subtle);
+  padding: 8px 0;
 }
 
 .sms-selection-summary > div:last-child {
@@ -2478,13 +2499,14 @@ onBeforeUnmount(() => {
 }
 
 .sms-selection-summary > div > span:first-child {
-  color: var(--color-text-muted);
-  font-size: .64rem;
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
 }
 
 .sms-selection-summary strong {
   color: var(--color-text-primary);
-  font-size: .71rem;
+  font-size: 12px;
   font-weight: 670;
   text-align: right;
 }
@@ -2499,9 +2521,7 @@ onBeforeUnmount(() => {
 
 .sms-selection-summary__entity > span:last-child {
   max-width: 190px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .sms-success-value {
@@ -2526,7 +2546,7 @@ onBeforeUnmount(() => {
   display: block;
   margin-bottom: 5px;
   color: var(--color-text-secondary);
-  font-size: .64rem;
+  font-size: 12px;
   font-weight: 620;
 }
 
@@ -2540,7 +2560,7 @@ onBeforeUnmount(() => {
   background: var(--color-surface);
   color: var(--color-text-primary);
   font: inherit;
-  font-size: .7rem;
+  font-size: 12px;
 }
 
 .sms-form-field {
@@ -2551,7 +2571,7 @@ onBeforeUnmount(() => {
   display: block;
   margin-top: 4px;
   color: var(--color-text-muted);
-  font-size: .59rem;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -2563,7 +2583,7 @@ onBeforeUnmount(() => {
   display: block;
   margin-top: 4px;
   color: var(--color-danger);
-  font-size: .59rem;
+  font-size: 12px;
 }
 
 .sms-extra-services {
@@ -2588,13 +2608,13 @@ onBeforeUnmount(() => {
 }
 
 .sms-extra-services__heading strong {
-  font-size: .68rem;
+  font-size: 12px;
   font-weight: 650;
 }
 
 .sms-extra-services__heading small {
   color: var(--color-text-muted);
-  font-size: .58rem;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -2604,7 +2624,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: var(--color-primary-soft);
   color: var(--color-primary);
-  font-size: .56rem;
+  font-size: 12px;
 }
 
 .sms-extra-services__list {
@@ -2623,7 +2643,7 @@ onBeforeUnmount(() => {
   padding: 4px 5px;
   border-radius: 7px;
   cursor: pointer;
-  font-size: .64rem;
+  font-size: 12px;
 }
 
 .sms-extra-services__list label:hover {
@@ -2665,7 +2685,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: .72rem;
+  font-size: 12px;
   font-weight: 650;
   text-align: center;
 }
@@ -2675,6 +2695,7 @@ onBeforeUnmount(() => {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
   margin-top: 12px;
   padding: 10px 11px;
   border-top: 1px solid var(--color-border-subtle);
@@ -2689,7 +2710,7 @@ onBeforeUnmount(() => {
 
 .sms-price-summary span {
   color: var(--color-text-muted);
-  font-size: .65rem;
+  font-size: 12px;
 }
 
 .sms-price-summary strong {
@@ -2701,7 +2722,7 @@ onBeforeUnmount(() => {
 
 .sms-price-summary small {
   color: var(--color-text-muted);
-  font-size: .58rem;
+  font-size: 12px;
 }
 
 .sms-primary-action {
@@ -2712,13 +2733,13 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 7px;
   margin-top: 11px;
-  border: 1px solid var(--color-primary);
+  border: 1px solid var(--color-action);
   border-radius: 9px;
-  background: linear-gradient(90deg, var(--color-primary), color-mix(in srgb, var(--color-primary) 76%, var(--color-accent)));
-  color: white;
+  background: var(--color-action);
+  color: var(--color-on-action);
   cursor: pointer;
   font: inherit;
-  font-size: .74rem;
+  font-size: 12px;
   font-weight: 680;
   box-shadow: var(--shadow-sm);
 }
@@ -2731,8 +2752,8 @@ onBeforeUnmount(() => {
 .sms-action-spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid color-mix(in srgb, white 42%, transparent);
-  border-top-color: white;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
   border-radius: 50%;
   animation: sms-spin .75s linear infinite;
 }
@@ -2740,7 +2761,7 @@ onBeforeUnmount(() => {
 .sms-refund-note {
   margin: 7px 0 0;
   color: var(--color-text-muted);
-  font-size: .59rem;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -2750,9 +2771,9 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-top: 12px;
   padding: 9px 10px;
-  border: 1px solid color-mix(in srgb, var(--color-warning) 30%, var(--color-border));
+  border: 0;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--color-warning) 6%, var(--color-surface));
+  background: var(--color-warning-soft);
   color: var(--color-warning);
 }
 
@@ -2764,14 +2785,14 @@ onBeforeUnmount(() => {
 .sms-delivery-tip strong {
   display: block;
   color: var(--color-text-primary);
-  font-size: .66rem;
+  font-size: 12px;
   font-weight: 670;
 }
 
 .sms-delivery-tip p {
   margin: 3px 0 0;
   color: var(--color-text-muted);
-  font-size: .59rem;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -2814,7 +2835,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: var(--color-primary-soft);
   color: var(--color-primary);
-  font-size: .6rem;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -2843,13 +2864,13 @@ onBeforeUnmount(() => {
 }
 
 .sms-quote-card strong {
-  font-size: .68rem;
+  font-size: 12px;
   font-weight: 670;
 }
 
 .sms-quote-card small {
   color: var(--color-text-muted);
-  font-size: .58rem;
+  font-size: 12px;
 }
 
 .sms-quote-card > div:nth-child(2) {
@@ -2865,7 +2886,7 @@ onBeforeUnmount(() => {
   color: white;
   cursor: pointer;
   font: inherit;
-  font-size: .62rem;
+  font-size: 12px;
   font-weight: 650;
 }
 
@@ -2903,21 +2924,22 @@ onBeforeUnmount(() => {
 .sms-live-orders__header p {
   margin: 2px 0 0;
   color: var(--color-text-muted);
-  font-size: .6rem;
+  font-size: 12px;
 }
 
 .sms-live-orders__list {
   display: grid;
+  min-width: 0;
 }
 
 .sms-live-order {
   position: relative;
   display: grid;
-  min-width: 980px;
-  grid-template-columns: minmax(180px, 1fr) 150px minmax(190px, 1fr) 135px 110px 170px auto;
+  min-width: 0;
+  grid-template-columns: minmax(140px, 1.1fr) minmax(100px, .8fr) minmax(160px, 1.1fr) minmax(90px, .7fr) 90px minmax(130px, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 16px;
+  padding: 18px 20px;
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
@@ -2943,18 +2965,16 @@ onBeforeUnmount(() => {
 }
 
 .sms-live-order strong {
-  overflow: hidden;
   color: var(--color-text-primary);
-  font-size: .7rem;
+  font-size: 14px;
   font-weight: 670;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .sms-live-order small {
   display: block;
   color: var(--color-text-muted);
-  font-size: .57rem;
+  font-size: 12px;
 }
 
 .sms-live-order__phone > small,
@@ -2968,8 +2988,9 @@ onBeforeUnmount(() => {
 .sms-live-order__code code {
   color: var(--color-text-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: .73rem;
+  font-size: 16px;
   font-weight: 680;
+  overflow-wrap: anywhere;
 }
 
 .sms-live-order__expiry strong {
@@ -2979,11 +3000,12 @@ onBeforeUnmount(() => {
 
 .sms-waiting-code {
   color: var(--color-text-muted);
-  font-size: .64rem;
+  font-size: 12px;
 }
 
 .sms-live-order__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
 }
@@ -2997,13 +3019,13 @@ onBeforeUnmount(() => {
   color: var(--color-primary);
   cursor: pointer;
   font: inherit;
-  font-size: .61rem;
+  font-size: 12px;
   font-weight: 640;
 }
 
 .sms-live-action--danger {
-  border-color: color-mix(in srgb, var(--color-danger) 30%, var(--color-border));
-  background: color-mix(in srgb, var(--color-danger) 6%, var(--color-surface));
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-soft);
   color: var(--color-danger);
 }
 
@@ -3019,7 +3041,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: var(--color-primary-soft);
   color: var(--color-primary);
-  font-size: .59rem;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -3031,7 +3053,7 @@ onBeforeUnmount(() => {
   gap: 7px;
   padding: 10px 14px;
   color: var(--color-text-muted);
-  font-size: .68rem;
+  font-size: 12px;
 }
 
 .sms-orders {
@@ -3040,10 +3062,10 @@ onBeforeUnmount(() => {
 
 .sms-order-filters {
   display: grid;
-  grid-template-columns: minmax(300px, 1fr) 210px auto;
+  grid-template-columns: minmax(0, 1fr) 220px auto;
   align-items: end;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 20px;
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
@@ -3051,7 +3073,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 5px;
   color: var(--color-text-secondary);
-  font-size: .64rem;
+  font-size: 12px;
   font-weight: 620;
 }
 
@@ -3077,7 +3099,7 @@ onBeforeUnmount(() => {
   background: var(--color-surface);
   color: var(--color-text-primary);
   font: inherit;
-  font-size: .7rem;
+  font-size: 12px;
 }
 
 .sms-order-filters__actions {
@@ -3096,7 +3118,7 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   cursor: pointer;
   font: inherit;
-  font-size: .68rem;
+  font-size: 12px;
   font-weight: 650;
 }
 
@@ -3118,13 +3140,15 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   color: var(--color-text-muted);
-  font-size: .7rem;
+  font-size: 12px;
 }
 
 .sms-orders-table-wrap {
+  min-width: 0;
   max-width: 100%;
   background: var(--color-surface);
   outline: none;
+  overscroll-behavior-x: contain;
 }
 
 .sms-orders-table {
@@ -3134,7 +3158,7 @@ onBeforeUnmount(() => {
 .sms-orders-table thead {
   background: var(--color-surface-soft);
   color: var(--color-text-muted);
-  font-size: .61rem;
+  font-size: 12px;
   font-weight: 650;
   text-transform: uppercase;
 }
@@ -3156,7 +3180,7 @@ onBeforeUnmount(() => {
 
 .sms-orders-table td {
   color: var(--color-text-secondary);
-  font-size: .67rem;
+  font-size: 12px;
 }
 
 .sms-order-id,
@@ -3194,14 +3218,14 @@ onBeforeUnmount(() => {
   gap: 4px 7px;
   margin-top: 3px;
   color: var(--color-text-muted);
-  font-size: .57rem;
+  font-size: 12px;
 }
 
 .sms-order-message-text {
   max-width: 300px;
   margin-top: 3px;
   color: var(--color-text-muted);
-  font-size: .61rem;
+  font-size: 12px;
 }
 
 .sms-row-button {
@@ -3213,7 +3237,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: .59rem;
+  font-size: 12px;
 }
 
 .sms-row-button--icon {
@@ -3229,7 +3253,7 @@ onBeforeUnmount(() => {
 }
 
 .sms-orders__pagination {
-  border-top: 1px solid var(--color-border-subtle);
+  padding-bottom: 8px;
 }
 
 .sms-modal {
@@ -3272,7 +3296,7 @@ onBeforeUnmount(() => {
 .sms-modal__dialog p {
   margin: 4px 0 0;
   color: var(--color-text-muted);
-  font-size: .66rem;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -3282,7 +3306,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
   cursor: pointer;
   font: inherit;
-  font-size: .66rem;
+  font-size: 12px;
 }
 
 .sms-modal__inline {
@@ -3310,67 +3334,51 @@ onBeforeUnmount(() => {
   to { transform: translateX(-50%); }
 }
 
-@media (max-width: 1180px) {
+/* Shared tracks align the two catalogs when translated headings wrap.
+   Browsers without subgrid retain the content-sized layout above. */
+@supports (grid-template-rows: subgrid) {
+  @media (min-width: 561px) {
+    .sms-workspace__left {
+      grid-template-rows: auto minmax(66px, auto) auto minmax(0, 1fr);
+    }
+
+    .sms-step--service,
+    .sms-step--country {
+      grid-row: 2 / span 3;
+      grid-template-rows: subgrid;
+      align-self: stretch;
+    }
+
+    .sms-step--service { grid-column: 1; }
+    .sms-step--country { grid-column: 2; }
+  }
+}
+
+@media (max-width: 1399px) {
   .sms-workspace {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sms-step--confirm {
+    position: static;
+  }
+
+  .sms-live-order {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sms-live-order__actions {
     grid-column: 1 / -1;
-  }
-
-  .sms-step--confirm {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, .8fr);
-    align-items: start;
-    gap: 0 16px;
-  }
-
-  .sms-step--confirm > .sms-step__header,
-  .sms-step--confirm > .sms-selection-summary {
-    grid-column: 1;
-  }
-
-  .sms-step--confirm > :not(.sms-step__header):not(.sms-selection-summary) {
-    grid-column: 2;
-  }
-
-  .sms-quote-grid {
-    grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 860px) {
-  .sms-shell {
-    width: min(100% - 28px, 760px);
-  }
-
-  .sms-refresh-button span {
-    display: none;
-  }
-
-  .sms-workspace {
-    grid-template-columns: 1fr;
-  }
-
-  .sms-step--confirm {
-    display: block;
-  }
-
-  .sms-country-toolbar {
-    grid-template-columns: minmax(0, 1fr) 120px;
-  }
-
   .sms-quote-grid {
     grid-template-columns: 1fr;
   }
 
-  .sms-live-orders {
-    overflow-x: auto;
-  }
-
   .sms-order-filters {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .sms-order-filters__actions {
@@ -3378,56 +3386,59 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (max-width: 767px) {
+  .sms-country-card { grid-template-columns: 28px minmax(0, 1fr); }
+  .sms-country-card__meta {
+    display: flex;
+    max-width: none;
+    grid-column: 2;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 10px;
+    text-align: left;
+  }
+}
+
 @media (max-width: 560px) {
-  .sms-shell {
-    width: min(100% - 20px, 520px);
-    padding-top: 16px;
-  }
-
-  .sms-page-header h1 {
-    font-size: 1.55rem;
-  }
-
-  .sms-page-header p:not(.sms-eyebrow) {
-    font-size: .75rem;
+  .sms-page-header {
+    gap: 12px;
   }
 
   .sms-success-strip__label {
     padding-inline: 9px;
   }
 
-  .sms-tabs {
-    overflow-x: auto;
-  }
-
-  .sms-tabs button {
-    min-width: max-content;
-  }
-
   .sms-workspace {
-    gap: 10px;
+    gap: 16px;
   }
 
-  .sms-workspace__left,
-  .sms-step--country,
-  .sms-step--confirm {
-    border-radius: 13px;
+  .sms-workspace__left {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sms-step {
-    padding: 13px;
+    padding: 16px;
+  }
+
+  .sms-step--service,
+  .sms-step--country {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .sms-step--country {
+    border-left: 0;
+    border-top: 1px solid var(--color-border-subtle);
   }
 
   .sms-provider-grid {
     grid-template-columns: 1fr;
   }
 
-  .sms-country-toolbar {
-    grid-template-columns: 1fr;
-  }
-
-  .sms-native-select {
-    margin-top: 0;
+  .sms-option-list--service,
+  .sms-option-list--country {
+    max-height: 360px;
   }
 
   .sms-form-grid {
@@ -3435,7 +3446,7 @@ onBeforeUnmount(() => {
   }
 
   .sms-selection-summary__entity > span:last-child {
-    max-width: 150px;
+    max-width: 180px;
   }
 
   .sms-price-summary {
@@ -3453,7 +3464,7 @@ onBeforeUnmount(() => {
   }
 
   .sms-order-filters {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sms-order-filters__actions {
@@ -3464,6 +3475,47 @@ onBeforeUnmount(() => {
   .sms-filter-secondary {
     flex: 1 1 0;
   }
+
+  .sms-live-order {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+    padding: 16px;
+  }
+
+  .sms-live-order__phone,
+  .sms-live-order__code { grid-column: 1 / -1; }
+
+  .sms-live-order__actions { justify-content: flex-start; }
+}
+
+@media (pointer: coarse) {
+  .sms-country-sort-control :deep(.select-trigger) { height: 40px; min-height: 40px; }
+  .sms-refresh-button,
+  .sms-load-more,
+  .sms-live-action,
+  .sms-row-button,
+  .sms-filter-primary,
+  .sms-filter-secondary,
+  .sms-tabs button,
+  .sms-search-field input,
+  .sms-field,
+  .sms-quantity { min-height: 40px; }
+  .sms-row-button--icon { width: 40px; }
+}
+
+@media (max-width: 639px) {
+  .sms-country-sort-control :deep(.select-trigger) { height: 40px; min-height: 40px; }
+}
+
+@media (max-height: 820px) { .sms-step--confirm { position: static; } }
+
+@media (hover: hover) and (pointer: fine) {
+  .sms-option-card:hover,
+  .sms-country-card:hover:not(:disabled),
+  .sms-provider-card:hover:not(:disabled) { background: var(--color-surface-soft); }
+  .sms-option-card.is-selected:hover,
+  .sms-country-card.is-selected:hover,
+  .sms-provider-card.is-selected:hover { background: var(--color-primary-soft); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3476,7 +3528,15 @@ onBeforeUnmount(() => {
   .sms-provider-card,
   .sms-option-card,
   .sms-country-card {
-    transition-duration: 1ms;
+    transition: none;
   }
+}
+
+@media (forced-colors: active) {
+  .sms-provider-card.is-selected,
+  .sms-option-card.is-selected,
+  .sms-country-card.is-selected { border-color: Highlight; }
+  .sms-step__number { color: CanvasText; }
+  .sms-selected-mark { background: Highlight; color: HighlightText; forced-color-adjust: none; }
 }
 </style>

@@ -22,11 +22,18 @@ vi.mock('@/components/icons/Icon.vue', () => ({
   },
 }))
 
+const routerLinkStub = {
+  props: ['to'],
+  template: '<a :href="to"><slot /></a>',
+}
+
+const mountAboutView = () => mount(AboutView, { global: { stubs: { RouterLink: routerLinkStub } } })
+
 enableAutoUnmount(afterEach)
 
 describe('AboutView', () => {
-  it('renders the enterprise service overview and contact details', () => {
-    const wrapper = mount(AboutView)
+  it('renders the enterprise overview and links support to the ticket center', () => {
+    const wrapper = mountAboutView()
 
     expect(wrapper.get('[data-testid="about-page"]')).toBeTruthy()
     expect(wrapper.text()).toContain('about.title')
@@ -34,14 +41,18 @@ describe('AboutView', () => {
     expect(wrapper.text()).toContain('about.services.knowledgeOrganization.title')
     expect(wrapper.text()).not.toContain('distilledResources')
     expect(wrapper.text()).toContain('about.industries.ecommerce')
-    expect(wrapper.text()).toContain('13017739011')
+    expect(wrapper.text()).toContain('about.ticketAction')
+    expect(wrapper.get('a[href="/tickets"]').text()).toContain('about.ticketAction')
   })
 
-  it('exposes a keyboard-accessible telephone link', () => {
-    const wrapper = mount(AboutView)
-    const link = wrapper.get('a[href="tel:13017739011"]')
+  it('shows the ticket center as the only contact method', () => {
+    const wrapper = mountAboutView()
+    const contact = wrapper.get('.about-contact')
 
-    expect(link.attributes('aria-label')).toBe('about.phoneAria')
-    expect(link.text()).toContain('13017739011')
+    expect(contact.get('a[href="/tickets"]').text()).toContain('about.ticketAction')
+    expect(contact.find('a[href^="tel:"]').exists()).toBe(false)
+    expect(contact.text()).not.toContain('about.phoneLabel')
+    expect(contact.text()).not.toContain('about.wechatLabel')
+    expect(contact.text()).not.toContain('13017739011')
   })
 })

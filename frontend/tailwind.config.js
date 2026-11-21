@@ -1,3 +1,13 @@
+// Keep legacy/authored surfaces unchanged; official console scopes opt into
+// RGB channels so existing utilities (including opacity modifiers) share tokens.
+function scopedScale(name, scale) {
+  return Object.fromEntries(Object.entries(scale).map(([step, hex]) => {
+    const value = hex.slice(1)
+    const rgb = [0, 2, 4].map(offset => parseInt(value.slice(offset, offset + 2), 16)).join(' ')
+    return [step, `rgb(var(--ui-${name}-${step}, ${rgb}) / <alpha-value>)`]
+  }))
+}
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{vue,js,ts,jsx,tsx}'],
@@ -5,8 +15,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Brand primary: Mist Indigo / Obsidian Indigo.
-        primary: {
+        // Official console uses forest/mint; legacy surfaces keep Indigo fallbacks.
+        primary: scopedScale('primary', {
           50: '#eef2ff',
           100: '#e0e7ff',
           200: '#c7d2fe',
@@ -18,9 +28,9 @@ export default {
           800: '#3730a3',
           900: '#312e81',
           950: '#1e1b4b'
-        },
+        }),
         // Secondary accent: transport and technical highlights.
-        secondary: {
+        secondary: scopedScale('secondary', {
           50: '#ecfeff',
           100: '#cffafe',
           200: '#a5f3fc',
@@ -32,9 +42,23 @@ export default {
           800: '#155e75',
           900: '#164e63',
           950: '#083344'
-        },
+        }),
+        // Neutral utilities opt into the same gray-green material hierarchy.
+        gray: scopedScale('gray', {
+          50: '#f9fafb',
+          100: '#f3f4f6',
+          200: '#e5e7eb',
+          300: '#d1d5db',
+          400: '#9ca3af',
+          500: '#6b7280',
+          600: '#4b5563',
+          700: '#374151',
+          800: '#1f2937',
+          900: '#111827',
+          950: '#030712'
+        }),
         // Compatibility slate scale. New code should use semantic tokens.
-        accent: {
+        accent: scopedScale('gray', {
           50: '#f8fafc',
           100: '#f1f5f9',
           200: '#e2e8f0',
@@ -46,9 +70,24 @@ export default {
           800: '#1e293b',
           900: '#0f172a',
           950: '#020617'
-        },
+        }),
+        slate: scopedScale('gray', {
+          50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1',
+          400: '#94a3b8', 500: '#64748b', 600: '#475569', 700: '#334155',
+          800: '#1e293b', 900: '#0f172a', 950: '#020617'
+        }),
+        zinc: scopedScale('gray', {
+          50: '#fafafa', 100: '#f4f4f5', 200: '#e4e4e7', 300: '#d4d4d8',
+          400: '#a1a1aa', 500: '#71717a', 600: '#52525b', 700: '#3f3f46',
+          800: '#27272a', 900: '#18181b', 950: '#09090b'
+        }),
+        neutral: scopedScale('gray', {
+          50: '#fafafa', 100: '#f5f5f5', 200: '#e5e5e5', 300: '#d4d4d4',
+          400: '#a3a3a3', 500: '#737373', 600: '#525252', 700: '#404040',
+          800: '#262626', 900: '#171717', 950: '#0a0a0a'
+        }),
         // 深色模式背景
-        dark: {
+        dark: scopedScale('dark', {
           50: '#f8fafc',
           100: '#e8ebf0',
           200: '#d6dbe3',
@@ -60,7 +99,7 @@ export default {
           800: '#1b202b',
           900: '#141821',
           950: '#090b10'
-        }
+        })
       },
       fontFamily: {
         sans: [

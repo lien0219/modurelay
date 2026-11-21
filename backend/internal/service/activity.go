@@ -18,6 +18,8 @@ import (
 
 const (
 	SettingKeyActivityCenterEnabled = "activity_center_enabled"
+	// Activity amounts use the platform balance unit, independent of gateway settlement currency.
+	ActivityCurrency = "USD"
 
 	ActivityTypeRechargeLottery   = "recharge_lottery"
 	ActivityTypeLimitedBenefit    = "limited_time_benefit"
@@ -166,8 +168,9 @@ type BenefitConfigInput struct {
 }
 
 type CompleteActivityPaymentInput struct {
-	OrderID        int64
-	UserID         int64
+	OrderID int64
+	UserID  int64
+	// RechargeAmount is credited USD balance, including any recharge bonus.
 	RechargeAmount string
 	Currency       string
 	LeaseVersion   time.Time
@@ -175,8 +178,9 @@ type CompleteActivityPaymentInput struct {
 }
 
 type BalanceRedeemQualificationInput struct {
-	RedeemCodeID   int64
-	UserID         int64
+	RedeemCodeID int64
+	UserID       int64
+	// RechargeAmount is the positive USD balance credited by the redeem code.
 	RechargeAmount string
 	Currency       string
 	RedeemedAt     time.Time
@@ -451,7 +455,7 @@ func (s *ActivityService) invalidateBalanceCaches(ctx context.Context, userID in
 }
 
 func validateLotteryConfig(input LotteryConfigInput) error {
-	if strings.ToUpper(strings.TrimSpace(input.Currency)) != "CNY" {
+	if strings.ToUpper(strings.TrimSpace(input.Currency)) != ActivityCurrency {
 		return ErrActivityConfigInvalid
 	}
 	threshold, err := parseActivityMoney(input.RechargeThreshold)
@@ -491,7 +495,7 @@ func validateLotteryConfig(input LotteryConfigInput) error {
 }
 
 func validateBenefitConfig(input BenefitConfigInput) error {
-	if strings.ToUpper(strings.TrimSpace(input.Currency)) != "CNY" {
+	if strings.ToUpper(strings.TrimSpace(input.Currency)) != ActivityCurrency {
 		return ErrActivityConfigInvalid
 	}
 	amount, err := parseActivityMoney(input.RewardAmount)

@@ -221,6 +221,7 @@ func ProvideHandlers(
 	smsHandler *SMSHandler,
 	emailHandler *EmailHandler,
 	verificationRecordHandler *VerificationRecordHandler,
+	supportTicketHandler *SupportTicketHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
@@ -256,6 +257,7 @@ func ProvideHandlers(
 		SMS:                 smsHandler,
 		Email:               emailHandler,
 		VerificationRecords: verificationRecordHandler,
+		SupportTickets:      supportTicketHandler,
 	}
 }
 
@@ -291,6 +293,7 @@ var ProviderSet = wire.NewSet(
 	NewSMSHandler,
 	NewEmailHandler,
 	NewVerificationRecordHandler,
+	NewSupportTicketHandler,
 
 	// Admin handlers
 	admin.NewDashboardHandler,

@@ -1,11 +1,11 @@
 <template>
-  <div>
+  <div class="payment-method-picker">
     <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
       {{ t('payment.paymentMethod') }}
     </label>
     <div
       data-testid="payment-method-grid"
-      class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+      class="payment-method-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
     >
       <button
         v-for="method in sortedMethods"
@@ -13,8 +13,9 @@
         type="button"
         :title="methodLabel(method)"
         :disabled="!method.available"
+        :aria-pressed="selected === method.type"
         :class="[
-          'relative flex h-[60px] min-w-0 flex-col items-center justify-center rounded-lg border px-3 transition-ui',
+          'payment-method relative flex min-w-0 flex-col items-center justify-center rounded-lg border px-3',
           !method.available
             ? 'cursor-not-allowed border-gray-200 bg-gray-50 opacity-50 dark:border-dark-700 dark:bg-dark-800/50'
             : selected === method.type
@@ -26,7 +27,7 @@
         <span class="flex w-full min-w-0 items-center justify-center gap-2">
           <img :src="methodIcon(method.type)" :alt="methodLabel(method)" class="h-7 w-7 shrink-0 object-contain" />
           <span class="flex min-w-0 flex-col items-start leading-none">
-            <span data-testid="payment-method-label" class="block w-full truncate text-base font-semibold">
+            <span data-testid="payment-method-label" class="block w-full truncate text-sm font-semibold">
               {{ methodLabel(method) }}
             </span>
             <span
@@ -106,3 +107,22 @@ function methodSelectedClass(type: string): string {
   return 'border-primary-500 bg-primary-50 text-gray-900 shadow-sm dark:bg-primary-950 dark:text-gray-100'
 }
 </script>
+
+<style scoped>
+
+.payment-method-picker { min-width: 0; }
+.payment-method-picker > label { margin-bottom: 12px; }
+.payment-method-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.payment-method { min-height: 76px; padding: 12px; border-radius: 12px; box-shadow: inset 0 1px 0 var(--glass-highlight); transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease; }
+.payment-method[aria-pressed='true'] { border-width: 2px; padding: 11px; box-shadow: var(--shadow-xs), inset 0 1px 0 var(--glass-highlight); }
+.payment-method > span { align-items: center; gap: 9px; }
+.payment-method span { min-width: 0; }
+.payment-method [data-testid='payment-method-label'] { line-height: 1.5; overflow-wrap: anywhere; }
+.payment-method .text-\[10px\] { margin-top: 3px; font-size: 12px; line-height: 1.5; letter-spacing: 0; }
+.payment-method:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.payment-method:disabled { cursor: not-allowed; opacity: .6; }
+@media (max-width: 380px) { .payment-method-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .payment-method { transition: none; } }
+@media (forced-colors: active) { .payment-method { border: 1px solid ButtonText; } .payment-method[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: -3px; } }
+
+</style>

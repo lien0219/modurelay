@@ -1,26 +1,17 @@
 <template>
-  <div class="mt-3 flex items-end justify-between">
-    <div class="text-[11px] uppercase tracking-widest text-gray-400">
+  <div class="monitor-availability">
+    <div class="monitor-availability__label">
       {{ windowLabel }}
+      <span v-if="samplesLabel" class="monitor-availability__samples">{{ samplesLabel }}</span>
     </div>
-    <div class="flex items-baseline gap-0.5">
+    <div class="monitor-availability__value" :style="colorStyle">
       <span
-        class="text-3xl font-bold tabular-nums leading-none"
-        :style="colorStyle"
+        class="monitor-availability__number"
       >
         {{ displayValue }}
       </span>
-      <span
-        class="text-base font-semibold leading-none"
-        :style="colorStyle"
-      >%</span>
+      <span v-if="value !== null && !Number.isNaN(value)" class="monitor-availability__unit">%</span>
     </div>
-  </div>
-  <div
-    v-if="samplesLabel"
-    class="mt-1 text-[11px] text-gray-400 text-right"
-  >
-    {{ samplesLabel }}
   </div>
 </template>
 
@@ -44,6 +35,19 @@ const displayValue = computed(() => {
 
 const colorStyle = computed(() => {
   const colour = hslForPct(props.value)
-  return colour ? { color: colour } : { color: 'rgb(156 163 175)' }
+  return { '--monitor-availability-color': colour || 'var(--color-text-muted)' }
 })
 </script>
+
+<style scoped>
+.monitor-availability { display: flex; min-width: 0; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin-top: 24px; }
+.monitor-availability__label { display: flex; flex-direction: column; gap: 5px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.monitor-availability__samples { color: var(--color-text-muted); }
+.monitor-availability__value { display: flex; align-items: baseline; gap: 2px; color: var(--color-text-primary); }
+.monitor-availability__number { font-size: 32px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.035em; line-height: 1; }
+.monitor-availability__unit { font-size: 16px; font-weight: 600; }
+@supports (color: color-mix(in srgb, green, black)) {
+  .monitor-availability__value { color: color-mix(in srgb, var(--monitor-availability-color) 60%, var(--color-text-primary)); }
+}
+@media (forced-colors: active) { .monitor-availability__value { color: CanvasText; } }
+</style>

@@ -90,3 +90,24 @@ func TestActivityBenefitDailyClaimMigrationPreservesHistoryAndAddsDatabaseGuard(
 	require.Contains(t, sql, "ON activity_benefit_claims(activity_id, user_id, claim_day)")
 	require.Contains(t, sql, "WHERE claim_day IS NOT NULL")
 }
+
+func TestActivityUSDMigrationRetainsImmutableConfigurationAndOnlyChangesCurrency(t *testing.T) {
+	content, err := FS.ReadFile("294_activity_currency_usd.sql")
+	require.NoError(t, err)
+	sql := strings.Join(strings.Fields(string(content)), " ")
+	for _, table := range []string{"activity_lottery_configs", "activity_benefit_configs", "activity_lottery_qualifications", "activity_reward_ledger"} {
+		require.Contains(t, sql, "UPDATE "+table+" SET currency = 'USD'")
+		require.Contains(t, sql, "ALTER TABLE "+table+" ALTER COLUMN currency SET DEFAULT 'USD'")
+		require.Contains(t, sql, "ADD CONSTRAINT "+table+"_currency_check CHECK (currency = 'USD')")
+	}
+	for _, table := range []string{"activity_lottery_configs", "activity_benefit_configs"} {
+		require.Contains(t, sql, "ALTER TABLE "+table+" DISABLE TRIGGER "+table+"_immutable")
+		require.Contains(t, sql, "ALTER TABLE "+table+" ENABLE TRIGGER "+table+"_immutable")
+	}
+	require.NotContains(t, sql, "DISABLE TRIGGER ALL")
+	require.NotContains(t, sql, "UPDATE payment_orders")
+	require.NotContains(t, sql, "DELETE FROM")
+	require.NotContains(t, sql, "current_config_version =")
+	require.NotContains(t, sql, "SET recharge_amount")
+	require.NotContains(t, sql, "SET amount")
+}

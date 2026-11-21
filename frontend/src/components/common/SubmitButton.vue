@@ -90,3 +90,43 @@ const onClick = (event: MouseEvent) => {
   emit('click', event)
 }
 </script>
+
+<style scoped>
+html.mr-console-theme .btn {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+}
+
+html.mr-console-theme .btn:disabled:not(.btn-loading):not(.btn-success-flash) {
+  box-shadow: none;
+}
+
+html.mr-console-theme .btn-primary.btn-loading::after {
+  color: var(--color-on-action);
+  border-color: currentColor;
+  border-right-color: transparent;
+}
+
+html.mr-console-theme .btn-secondary.btn-loading::after {
+  color: var(--color-text-secondary);
+  border-color: currentColor;
+  border-right-color: transparent;
+}
+
+html.mr-console-theme .btn.btn-success-flash,
+html.mr-console-theme .btn.btn-success-flash:hover {
+  color: var(--color-on-action);
+  border-color: var(--color-success);
+  background-color: var(--color-success);
+}
+
+html.mr-console-theme .btn.btn-error-flash,
+html.mr-console-theme .btn.btn-error-flash:hover {
+  color: var(--color-on-action);
+  border-color: var(--color-danger);
+  background-color: var(--color-danger);
+}
+
+html.mr-console-theme .btn.btn-success-flash:disabled {
+  opacity: 1;
+}
+</style>

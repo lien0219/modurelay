@@ -163,7 +163,9 @@ func (s *OpenAIGatewayService) ForwardCompatibleVideo(
 		resp.Header.Get("x-trace-id"),
 	)
 	if resp.StatusCode >= http.StatusBadRequest {
-		result, handleErr := s.handleCompatErrorResponse(resp, c, account, writeGrokMediaErrorResponse, upstreamModel)
+		result, handleErr := s.handleCompatErrorResponse(resp, c, account, func(c *gin.Context, statusCode int, errType, message string) {
+			writeGrokMediaErrorResponse(c, statusCode, errType, message, "")
+		}, upstreamModel)
 		if endpoint.IsGenerationRequest() {
 			var failoverErr *UpstreamFailoverError
 			if errors.As(handleErr, &failoverErr) {

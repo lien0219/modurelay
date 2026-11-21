@@ -1,22 +1,31 @@
 <template>
   <aside
-    class="sidebar"
+    id="app-sidebar"
+    ref="sidebarRef"
+    class="sidebar console-sidebar"
+    :aria-label="t('nav.myAccount')"
+    :aria-hidden="drawerHidden ? 'true' : undefined"
+    :inert="drawerHidden ? true : undefined"
+    :data-placement="consoleTheme ? navigationPlacement : undefined"
+    @keydown="handleSidebarKeydown"
     :class="[
-      sidebarCollapsed ? 'w-[72px]' : 'w-64',
-      { '-translate-x-full lg:translate-x-0': !mobileOpen }
+      sidebarCompact ? 'w-[72px]' : 'w-64',
+      { '-translate-x-full lg:translate-x-0': !mobileOpen && !bottomNavigation, 'console-sidebar--compact': sidebarCompact, 'console-sidebar--open': mobileOpen },
+      consoleTheme ? `console-sidebar--${navigationPlacement}` : undefined
     ]"
   >
     <!-- Logo/Brand -->
-    <div class="sidebar-header" :class="{ 'sidebar-header-collapsed': sidebarCollapsed }">
+    <div class="sidebar-header" :class="{ 'sidebar-header-collapsed': sidebarCompact }">
       <!-- Custom Logo or Default Logo -->
       <router-link
         :to="homePath"
+        :aria-label="siteName"
         class="sidebar-logo flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg transition-opacity hover:opacity-80"
         @click="handleMenuItemClick(homePath)"
       >
         <img v-if="settingsLoaded" :src="siteLogo || brand.logo" :alt="brand.name" class="h-full w-full object-contain" />
       </router-link>
-      <div class="sidebar-brand" :class="{ 'sidebar-brand-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
+      <div class="sidebar-brand" :class="{ 'sidebar-brand-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'" :inert="sidebarCompact ? true : undefined">
         <router-link
           :to="homePath"
           class="sidebar-brand-title text-lg font-bold text-gray-900 transition-colors hover:text-primary-600 dark:text-white dark:hover:text-primary-400"
@@ -27,13 +36,38 @@
         <!-- Version Badge -->
         <VersionBadge :version="siteVersion" />
       </div>
+      <button v-if="consoleTheme && !bottomNavigation" type="button" class="console-sidebar-close" :aria-label="t('common.close')" @click="closeMobile">
+        <Icon name="x" size="sm" />
+      </button>
     </div>
 
     <!-- Navigation -->
-    <nav ref="sidebarNavRef" class="sidebar-nav scrollbar-hide">
+    <div class="console-sidebar-nav-shell">
+      <button
+        v-if="bottomNavigation"
+        type="button"
+        class="console-dock-scroll console-dock-scroll--previous"
+        :disabled="!canScrollPrevious"
+        :aria-label="t('nav.scrollPrevious')"
+        @click="scrollDock(-1)"
+      >
+        <Icon name="chevronLeft" size="sm" aria-hidden="true" />
+      </button>
+    <nav
+      ref="sidebarNavRef"
+      class="sidebar-nav scrollbar-hide"
+      :class="{ 'console-dock-dragging': dockDragging }"
+      @wheel="handleDockWheel"
+      @scroll.passive="handleNavigationScroll"
+      @focusin="handleNavigationFocus"
+      @pointerdown="handleDockPointerDown"
+      @lostpointercapture="handleDockPointerEnd"
+      @click.capture="handleDockClick"
+      @dragstart="handleDockNativeDrag"
+    >
       <div class="sidebar-section">
-        <div class="sidebar-section-title" :class="{ 'sidebar-section-title-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
-          <span class="sidebar-section-title-text" :class="{ 'sidebar-section-title-text-collapsed': sidebarCollapsed }">
+        <div class="sidebar-section-title" :class="{ 'sidebar-section-title-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">
+          <span class="sidebar-section-title-text" :class="{ 'sidebar-section-title-text-collapsed': sidebarCompact }">
             {{ t('nav.website') }}
           </span>
         </div>
@@ -42,13 +76,17 @@
           v-for="item in siteNavItems"
           :key="item.path"
           :to="item.path"
+          :target="item.openInNewTab ? '_blank' : undefined"
+          :rel="item.openInNewTab ? 'noopener noreferrer' : undefined"
           class="sidebar-link mb-1"
-          :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
-          :title="sidebarCollapsed ? item.label : undefined"
+          :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact }"
+          :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+          :aria-label="item.label"
+          :aria-current="isActive(item.path) ? 'page' : undefined"
           @click="handleMenuItemClick(item.path)"
         >
           <component :is="item.icon" class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-          <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
+          <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
         </router-link>
       </div>
 
@@ -56,6 +94,7 @@
       <template v-if="isAdmin">
         <!-- Admin Section -->
         <div class="sidebar-section">
+          <div v-if="consoleTheme" class="console-nav-heading" :class="{ 'console-nav-heading--compact': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ t('admin.users.roles.admin') }}</div>
           <template v-for="item in adminNavItems" :key="item.path">
             <!-- Collapsible group (has children) -->
             <template v-if="item.children?.length">
@@ -63,33 +102,40 @@
                 type="button"
                 class="sidebar-link mb-1 w-full"
                 :class="{
-                  'sidebar-link-active': isGroupActive(item) && !isGroupExpanded(item),
-                  'sidebar-link-collapsed': sidebarCollapsed
+                  'sidebar-link-active': isGroupActive(item) && (floatingNavigation || sidebarCompact || !isGroupExpanded(item)),
+                  'sidebar-link-collapsed': sidebarCompact
                 }"
-                :title="sidebarCollapsed ? item.label : undefined"
-                @click="handleGroupClick(item)"
+                :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+                :aria-label="item.label"
+                :aria-expanded="floatingNavigation ? floatingGroupPath === item.path : !sidebarCompact && isGroupExpanded(item)"
+                :aria-controls="groupId(item)"
+                :aria-haspopup="floatingNavigation ? 'menu' : undefined"
+                @click="handleGroupClick(item, $event)"
+                @keydown.down.prevent="openGroupFromKeyboard(item, $event)"
+                @keydown.up.prevent="openGroupFromKeyboard(item, $event, true)"
               >
                 <component :is="item.icon" class="h-5 w-5 flex-shrink-0" />
                 <span
                   class="sidebar-label sidebar-label-flex"
-                  :class="{ 'sidebar-label-collapsed': sidebarCollapsed }"
-                  :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
+                  :class="{ 'sidebar-label-collapsed': sidebarCompact }"
+                  :aria-hidden="sidebarCompact ? 'true' : 'false'"
                 >
                   <span class="min-w-0 truncate">{{ item.label }}</span>
                   <ChevronDownIcon
                     class="h-4 w-4 flex-shrink-0 transition-transform duration-200"
-                    :class="isGroupExpanded(item) ? 'rotate-180' : ''"
+                    :class="(floatingNavigation ? floatingGroupPath === item.path : isGroupExpanded(item)) ? 'rotate-180' : ''"
                   />
                 </span>
               </button>
               <!-- Children -->
-              <div v-if="!sidebarCollapsed && isGroupExpanded(item)" class="mb-1 ml-4 border-l border-[color:var(--color-border)] pl-2">
+              <div v-if="!floatingNavigation && !sidebarCompact && isGroupExpanded(item)" :id="groupId(item)" class="console-sidebar-children mb-1 ml-4 border-l border-[color:var(--color-border)] pl-2">
                 <router-link
                   v-for="child in item.children"
                   :key="child.path"
                   :to="child.path"
                   class="sidebar-link mb-0.5 py-1.5 text-sm"
                   :class="{ 'sidebar-link-active': route.path === child.path }"
+                  :aria-current="route.path === child.path ? 'page' : undefined"
                   @click="handleMenuItemClick(child.path)"
                 >
                   <component :is="child.icon" class="h-4 w-4 flex-shrink-0" />
@@ -102,8 +148,10 @@
               v-else
               :to="item.path"
               class="sidebar-link mb-1"
-              :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
-              :title="sidebarCollapsed ? item.label : undefined"
+              :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact }"
+              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+              :aria-label="item.label"
+              :aria-current="isActive(item.path) ? 'page' : undefined"
               :id="
                 item.path === '/admin/accounts'
                   ? 'sidebar-channel-manage'
@@ -117,56 +165,102 @@
             >
               <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
               <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
+              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
             </router-link>
           </template>
         </div>
 
         <!-- Personal Section for Admin (hidden in simple mode) -->
         <div v-if="!authStore.isSimpleMode" class="sidebar-section">
-          <div class="sidebar-section-title" :class="{ 'sidebar-section-title-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
-            <span class="sidebar-section-title-text" :class="{ 'sidebar-section-title-text-collapsed': sidebarCollapsed }">
+          <div class="sidebar-section-title" :class="{ 'sidebar-section-title-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">
+            <span class="sidebar-section-title-text" :class="{ 'sidebar-section-title-text-collapsed': sidebarCompact }">
               {{ t('nav.myAccount') }}
             </span>
           </div>
 
-          <router-link
-            v-for="item in personalNavItems"
-            :key="item.path"
-            :to="item.path"
-            class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
-            :title="sidebarCollapsed ? item.label : undefined"
-            :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
-            @click.capture="handleMenuItemClick(item.path, $event)"
-          >
-            <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
-            <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-            <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
-          </router-link>
+          <template v-for="item in personalNavItems" :key="item.path">
+            <a
+              v-if="item.externalUrl"
+              :href="item.externalUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="sidebar-link mb-1"
+              :class="{ 'sidebar-link-collapsed': sidebarCompact }"
+              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+              :aria-label="item.label"
+              @click.capture="handleMenuItemClick(item.path, $event)"
+            >
+              <component :is="item.icon" class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
+            </a>
+            <router-link
+              v-else
+              :to="item.path"
+              class="sidebar-link mb-1"
+              :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact }"
+              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+              :aria-label="item.label"
+              :aria-current="isActive(item.path) ? 'page' : undefined"
+              :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
+              @click.capture="handleMenuItemClick(item.path, $event)"
+            >
+              <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
+              <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
+              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
+            </router-link>
+          </template>
         </div>
       </template>
 
       <!-- Regular User View -->
       <template v-else-if="!appStore.backendModeEnabled">
         <div class="sidebar-section">
-          <router-link
-            v-for="item in userNavItems"
-            :key="item.path"
-            :to="item.path"
-            class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
-            :title="sidebarCollapsed ? item.label : undefined"
-            :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
-            @click.capture="handleMenuItemClick(item.path, $event)"
-          >
-            <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
-            <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-            <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
-          </router-link>
+          <div v-if="consoleTheme" class="console-nav-heading" :class="{ 'console-nav-heading--compact': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ t('nav.myAccount') }}</div>
+          <template v-for="(item, index) in userNavItems" :key="item.path">
+            <a
+              v-if="item.externalUrl"
+              :href="item.externalUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="sidebar-link mb-1"
+              :class="{ 'sidebar-link-collapsed': sidebarCompact, 'console-nav-break': index > 0 && navigationSection(item.path) !== navigationSection(userNavItems[index - 1].path) }"
+              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+              :aria-label="item.label"
+              @click.capture="handleMenuItemClick(item.path, $event)"
+            >
+              <component :is="item.icon" class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
+            </a>
+            <router-link
+              v-else
+              :to="item.path"
+              class="sidebar-link mb-1"
+              :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact, 'console-nav-break': index > 0 && navigationSection(item.path) !== navigationSection(userNavItems[index - 1].path) }"
+              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
+              :aria-label="item.label"
+              :aria-current="isActive(item.path) ? 'page' : undefined"
+              :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
+              @click.capture="handleMenuItemClick(item.path, $event)"
+            >
+              <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
+              <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
+              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
+            </router-link>
+          </template>
         </div>
       </template>
     </nav>
+      <button
+        v-if="bottomNavigation"
+        type="button"
+        class="console-dock-scroll console-dock-scroll--next"
+        :disabled="!canScrollNext"
+        :aria-label="t('nav.scrollNext')"
+        @click="scrollDock(1)"
+      >
+        <Icon name="chevronRight" size="sm" aria-hidden="true" />
+      </button>
+    </div>
 
     <!-- Bottom Section -->
     <div class="sidebar-footer mt-auto p-3">
@@ -175,38 +269,69 @@
         type="button"
         @click="toggleTheme"
         class="sidebar-footer-action sidebar-link mb-1 w-full"
-        :class="{ 'sidebar-link-collapsed': sidebarCollapsed }"
-        :title="sidebarCollapsed ? (isDark ? t('nav.lightMode') : t('nav.darkMode')) : undefined"
+        :class="{ 'sidebar-link-collapsed': sidebarCompact }"
+        :title="sidebarCompact || bottomNavigation ? (isDark ? t('nav.lightMode') : t('nav.darkMode')) : undefined"
         :aria-label="isDark ? t('nav.lightMode') : t('nav.darkMode')"
       >
         <SunIcon v-if="isDark" class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
         <MoonIcon v-else class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-        <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
+        <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">
           {{ isDark ? t('nav.lightMode') : t('nav.darkMode') }}
         </span>
       </button>
 
       <!-- Collapse Button -->
       <button
+        v-if="!bottomNavigation"
         type="button"
         @click="toggleSidebar"
         class="sidebar-footer-action sidebar-link w-full"
-        :class="{ 'sidebar-link-collapsed': sidebarCollapsed }"
+        :class="{ 'sidebar-link-collapsed': sidebarCompact }"
         :title="sidebarCollapsed ? t('nav.expand') : t('nav.collapse')"
         :aria-label="sidebarCollapsed ? t('nav.expand') : t('nav.collapse')"
       >
         <ChevronDoubleLeftIcon v-if="!sidebarCollapsed" class="h-5 w-5 flex-shrink-0" />
         <ChevronDoubleRightIcon v-else class="h-5 w-5 flex-shrink-0" />
-        <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ t('nav.collapse') }}</span>
+        <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ t('nav.collapse') }}</span>
       </button>
     </div>
   </aside>
 
+  <Teleport to="body">
+    <Transition name="console-nav-popover" @before-leave="disableFloatingPanel">
+      <div
+        v-if="floatingGroup"
+        :id="groupId(floatingGroup)"
+        ref="floatingPanelRef"
+        class="console-nav-popover"
+        role="menu"
+        :aria-label="floatingGroup.label"
+        :style="floatingPanelStyle"
+        @keydown="handleFloatingGroupKeydown"
+      >
+        <div class="console-nav-popover-title" aria-hidden="true">{{ floatingGroup.label }}</div>
+        <router-link
+          v-for="child in floatingGroup.children"
+          :key="child.path"
+          :to="child.path"
+          role="menuitem"
+          class="sidebar-link"
+          :class="{ 'sidebar-link-active': route.path === child.path }"
+          :aria-current="route.path === child.path ? 'page' : undefined"
+          @click="handleMenuItemClick(child.path)"
+        >
+          <component :is="child.icon" class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          <span>{{ child.label }}</span>
+        </router-link>
+      </div>
+    </Transition>
+  </Teleport>
+
   <!-- Mobile Overlay -->
   <transition name="fade">
     <div
-      v-if="mobileOpen"
-      class="fixed inset-0 z-30 bg-black/50 lg:hidden"
+      v-if="mobileOpen && !bottomNavigation"
+      class="console-sidebar-scrim fixed inset-0 z-30 bg-black/50 lg:hidden"
       @click="closeMobile"
     ></div>
   </transition>
@@ -227,12 +352,19 @@ import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 import { toggleThemeWithTransition } from '@/utils/themeTransition'
 import { navigateToWorkspaceUrlWithTransition } from '@/utils/workspaceModeTransition'
+import { isConsoleThemeRoute } from '@/composables/useConsoleThemeScope'
+import { useThemeMode } from '@/composables/useThemeMode'
+import { usePrefersReducedMotion } from '@/composables/usePrefersReducedMotion'
+import { listenToMediaQuery } from '@/utils/mediaQuery'
+import { buildTelegramSupportUrl } from '@/utils/telegramSupport'
 
 interface NavItem {
   path: string
   label: string
   icon: unknown
   iconSvg?: string
+  externalUrl?: string
+  openInNewTab?: boolean
   hideInSimpleMode?: boolean
   children?: NavItem[]
   /**
@@ -278,7 +410,85 @@ const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
 const isAdmin = computed(() => authStore.isAdmin)
 const sidebarNavRef = ref<HTMLElement | null>(null)
-const isDark = ref(document.documentElement.classList.contains('dark'))
+const sidebarRef = ref<HTMLElement | null>(null)
+const consoleTheme = computed(() => isConsoleThemeRoute(route))
+const navigationPlacement = computed(() => appStore.navigationPlacement)
+const bottomNavigation = computed(() => consoleTheme.value && navigationPlacement.value === 'bottom')
+const desktopQuery = window.matchMedia('(min-width: 1024px)')
+const isDesktop = ref(desktopQuery.matches)
+const drawerOpen = computed(() => consoleTheme.value && !bottomNavigation.value && !isDesktop.value && mobileOpen.value)
+const drawerHidden = computed(() => consoleTheme.value && !bottomNavigation.value && !isDesktop.value && !mobileOpen.value)
+const sidebarCompact = computed(() => !bottomNavigation.value && sidebarCollapsed.value && !drawerOpen.value)
+const floatingNavigation = computed(() => consoleTheme.value && (bottomNavigation.value || sidebarCompact.value))
+const prefersReducedMotion = usePrefersReducedMotion()
+const canScrollPrevious = ref(false)
+const canScrollNext = ref(false)
+const dockDragging = ref(false)
+let dockPointer: { id: number; x: number; y: number; scrollLeft: number } | null = null
+let suppressDockClick = false
+const floatingGroupPath = ref<string | null>(null)
+const floatingPanelRef = ref<HTMLElement | null>(null)
+const floatingPanelStyle = ref({ left: '0px', top: '0px', maxHeight: '0px', visibility: 'hidden' as 'hidden' | 'visible' })
+let floatingTrigger: HTMLElement | null = null
+let resizeObserver: ResizeObserver | undefined
+let stopDesktopListener: (() => void) | undefined
+let drawerOpener: HTMLElement | null = null
+
+// Keep every shell theme control on the same persisted theme source.
+const savedTheme = localStorage.getItem('theme')
+if (savedTheme !== 'light') document.documentElement.classList.add('dark')
+const isDark = useThemeMode()
+
+watch(drawerOpen, async (open, previous) => {
+  document.body.classList.toggle('console-sidebar-open', open)
+  if (open) {
+    drawerOpener = document.activeElement as HTMLElement | null
+    await nextTick()
+    if (drawerOpen.value) sidebarRef.value?.querySelector<HTMLElement>('a[href], button:not(:disabled)')?.focus()
+  } else if (previous) {
+    if (!isDesktop.value) drawerOpener?.focus()
+    drawerOpener = null
+  }
+}, { immediate: true, flush: 'post' })
+
+function updateDesktopState() {
+  isDesktop.value = desktopQuery.matches
+}
+
+function handleSidebarKeydown(event: KeyboardEvent) {
+  if (!drawerOpen.value || event.defaultPrevented) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeMobile()
+    return
+  }
+  if (event.key !== 'Tab') return
+  const items = [...(sidebarRef.value?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), [tabindex="0"]') || [])]
+    .filter(element => !element.closest('[inert]') && getComputedStyle(element).display !== 'none')
+  const first = items[0]
+  const last = items[items.length - 1]
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last?.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first?.focus()
+  }
+}
+
+function navigationSection(path: string): string {
+  if (/^\/(?:tickets|telegram-support)$/.test(path)) return 'support'
+  if (/^\/(?:quick-start|tools|ai-learning)$/.test(path)) return 'tools'
+  if (/^\/(?:plan-catalog|subscriptions|purchase|recharge|orders|invoices)$/.test(path)) return 'billing'
+  if (/^\/(?:activities|resource-center|redeem|affiliate|distribution)$/.test(path)) return 'community'
+  if (/^\/(?:profile|settings|custom)(?:\/|$)/.test(path)) return 'account'
+  return 'workspace'
+}
+
+function groupId(item: NavItem): string {
+  return `sidebar-group-${item.path.replace(/[^a-zA-Z0-9-]/g, '-')}`
+}
 
 const homePath = computed(() => (isAdmin.value ? '/admin/dashboard' : '/dashboard'))
 
@@ -293,8 +503,16 @@ const siteName = computed(() => appStore.siteName || brand.name)
 const siteLogo = computed(() => sanitizeUrl(appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
 const siteVersion = computed(() => appStore.siteVersion)
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
+const telegramSupportUrl = computed(() => buildTelegramSupportUrl(appStore.cachedPublicSettings?.telegram_support_username))
 
 // SVG Icon Components
+const TelegramIcon = {
+  render: () => h('svg', {
+    fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+  }, [h('path', { d: 'M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13' })])
+}
+
 const DashboardIcon = {
   render: () =>
     h(
@@ -544,6 +762,16 @@ const CanvasIcon = {
 
 const SiteHomeIcon = {
   render: () => h(Icon, { name: 'home' })
+}
+
+const ArcadeIcon = {
+  render: () => h('svg', {
+    fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.6',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+  }, [
+    h('path', { d: 'M7.2 8.25h9.6a4.05 4.05 0 0 1 3.93 3.08l.8 3.22a2.16 2.16 0 0 1-3.53 2.15l-2.1-1.78H8.1L6 16.7a2.16 2.16 0 0 1-3.53-2.15l.8-3.22A4.05 4.05 0 0 1 7.2 8.25Z' }),
+    h('path', { d: 'M7.5 10.5v3m-1.5-1.5h3m6.25-.75h.01m2.25 1.5h.01' })
+  ])
 }
 
 const AboutIcon = {
@@ -838,6 +1066,7 @@ const flagToolCenter = makeSidebarFlag(FeatureFlags.toolCenter)
 const siteNavItems = computed((): NavItem[] => [
   { path: '/home', label: t('nav.home'), icon: SiteHomeIcon },
   { path: '/about', label: t('nav.aboutUs'), icon: AboutIcon },
+  { path: '/arcade', label: t('nav.arcade'), icon: ArcadeIcon, openInNewTab: true },
 ])
 
 // buildSelfNavItems 构造用户自己的导航项（用户端主菜单和管理员的"我的账户"子菜单共享这组声明）。
@@ -872,6 +1101,10 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/invoices', label: t('invoices.title'), icon: OrderIcon, featureFlag: flagInvoices },
     { path: '/activities', label: t('nav.activityCenter'), icon: CalendarIcon, featureFlag: flagActivityCenter },
     { path: '/resource-center', label: t('nav.resourceCenter'), icon: ResourceCenterIcon, featureFlag: flagResourceCenter },
+    { path: '/tickets', label: t('nav.supportTickets'), icon: MessageIcon },
+    ...(telegramSupportUrl.value
+      ? [{ path: '/telegram-support', label: t('nav.telegramSupport'), icon: TelegramIcon, externalUrl: telegramSupportUrl.value }]
+      : []),
     { path: '/redeem', label: t('nav.redeem'), icon: GiftIcon, hideInSimpleMode: true },
     { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAffiliate },
     { path: '/distribution', label: t('nav.distribution'), icon: DistributionIcon },
@@ -923,6 +1156,7 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/detection-center', label: t('nav.detectionCenter'), icon: SignalIcon },
     { path: '/admin/official-pricing', label: t('nav.officialPricing'), icon: PriceTagIcon },
     { path: '/admin/users', label: t('nav.users'), icon: UsersIcon, hideInSimpleMode: true },
+    { path: '/admin/tickets', label: t('admin.tickets.title'), icon: MessageIcon },
     { path: '/admin/groups', label: t('nav.groups'), icon: FolderIcon },
     {
       path: '/admin/channels',
@@ -1013,12 +1247,248 @@ const adminNavItems = computed((): NavItem[] => {
   return visible
 })
 
+const floatingGroup = computed(() => floatingNavigation.value
+  ? adminNavItems.value.find(item => item.path === floatingGroupPath.value && item.children?.length)
+  : undefined)
+
+function updateDockOverflow() {
+  const nav = sidebarNavRef.value
+  canScrollPrevious.value = !!nav && bottomNavigation.value && nav.scrollLeft > 1
+  canScrollNext.value = !!nav && bottomNavigation.value && nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1
+}
+
+function closeFloatingGroup(restoreFocus = false) {
+  const trigger = floatingTrigger
+  floatingGroupPath.value = null
+  floatingTrigger = null
+  if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true })
+}
+
+function disableFloatingPanel(element: Element) {
+  element.setAttribute('inert', '')
+  element.setAttribute('aria-hidden', 'true')
+}
+
+function positionFloatingGroup() {
+  const panel = floatingPanelRef.value
+  if (!panel || !floatingTrigger) return
+  const trigger = floatingTrigger.getBoundingClientRect()
+  const width = Math.min(panel.offsetWidth || 260, window.innerWidth - 24)
+  const height = Math.min(panel.scrollHeight || 160, window.innerHeight - 24)
+  const desiredLeft = bottomNavigation.value
+    ? trigger.left + (trigger.width - width) / 2
+    : navigationPlacement.value === 'right' ? trigger.left - width - 12 : trigger.right + 12
+  const desiredTop = bottomNavigation.value ? trigger.top - height - 12 : trigger.top
+  floatingPanelStyle.value = {
+    left: `${Math.max(12, Math.min(desiredLeft, window.innerWidth - width - 12))}px`,
+    top: `${Math.max(12, Math.min(desiredTop, window.innerHeight - height - 12))}px`,
+    maxHeight: `${window.innerHeight - 24}px`,
+    visibility: 'visible'
+  }
+}
+
+async function openFloatingGroup(item: NavItem, event: Event | HTMLElement, last = false) {
+  if (!floatingNavigation.value) return
+  floatingTrigger = event instanceof HTMLElement ? event : event.currentTarget as HTMLElement
+  floatingPanelStyle.value.visibility = 'hidden'
+  floatingGroupPath.value = item.path
+  await nextTick()
+  if (floatingGroupPath.value !== item.path) return
+  positionFloatingGroup()
+  // Wait until the measured panel is visible before moving focus. Browsers
+  // ignore focus requests while the previous visibility:hidden style remains.
+  await nextTick()
+  if (floatingGroupPath.value !== item.path) return
+  const links = floatingPanelRef.value?.querySelectorAll<HTMLElement>('a[href]')
+  links?.[last ? links.length - 1 : 0]?.focus({ preventScroll: true })
+}
+
+function openGroupFromKeyboard(item: NavItem, event: KeyboardEvent, last = false) {
+  if (floatingNavigation.value) void openFloatingGroup(item, event, last)
+  else if (!sidebarCompact.value) groupExpandOverrides.value.set(item.path, true)
+}
+
+function handleFloatingGroupKeydown(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeFloatingGroup(true)
+    return
+  }
+  if (event.key === 'Tab') {
+    const items = [...(sidebarRef.value?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)') || [])]
+      .filter(element => !element.closest('[inert]') && getComputedStyle(element).display !== 'none')
+    const triggerIndex = floatingTrigger ? items.indexOf(floatingTrigger) : -1
+    const next = items[triggerIndex + (event.shiftKey ? -1 : 1)]
+    if (next) {
+      event.preventDefault()
+      closeFloatingGroup()
+      next.focus()
+    } else closeFloatingGroup(true)
+    return
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const links = [...(floatingPanelRef.value?.querySelectorAll<HTMLElement>('a[href]') || [])]
+  const current = links.indexOf(document.activeElement as HTMLElement)
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? links.length - 1
+    : (current + (event.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length
+  links[next]?.focus()
+}
+
+function handleFloatingOutside(event: PointerEvent) {
+  if (!floatingGroupPath.value) return
+  const target = event.target as Node
+  if (!floatingPanelRef.value?.contains(target) && !floatingTrigger?.contains(target)) closeFloatingGroup()
+}
+
+function handleNavigationScroll() {
+  updateDockOverflow()
+  // Focusing a partially visible dock trigger may queue a native scroll after
+  // the popup opens. Keep its anchor current instead of cancelling keyboard focus.
+  positionFloatingGroup()
+}
+
+function ensureDockItemVisible(item: HTMLElement | null) {
+  const nav = sidebarNavRef.value
+  if (!bottomNavigation.value || !nav || !item || !nav.contains(item)) return
+  const bounds = nav.getBoundingClientRect()
+  const target = item.getBoundingClientRect()
+  if (target.left < bounds.left + 8) nav.scrollLeft += target.left - bounds.left - 8
+  else if (target.right > bounds.right - 8) nav.scrollLeft += target.right - bounds.right + 8
+  updateDockOverflow()
+}
+
+function handleNavigationFocus(event: FocusEvent) {
+  ensureDockItemVisible((event.target as HTMLElement)?.closest<HTMLElement>('.sidebar-link'))
+}
+
+function scrollDock(direction: -1 | 1) {
+  const nav = sidebarNavRef.value
+  if (!bottomNavigation.value || !nav) return
+  nav.scrollBy({ left: direction * Math.max(160, nav.clientWidth * 0.7), behavior: prefersReducedMotion.value ? 'auto' : 'smooth' })
+}
+
+function handleDockWheel(event: WheelEvent) {
+  const nav = sidebarNavRef.value
+  if (!bottomNavigation.value || !nav || event.ctrlKey || event.metaKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
+  const distance = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? nav.clientWidth : 1)
+  const remaining = distance > 0 ? nav.scrollWidth - nav.clientWidth - nav.scrollLeft : nav.scrollLeft
+  if (remaining <= 1) return
+  event.preventDefault()
+  nav.scrollLeft += distance
+}
+
+function finishDockDrag() {
+  const pointerId = dockPointer?.id
+  dockPointer = null
+  dockDragging.value = false
+  document.removeEventListener('pointermove', handleDockPointerMove)
+  document.removeEventListener('pointerup', handleDockPointerEnd)
+  document.removeEventListener('pointercancel', handleDockPointerEnd)
+  window.removeEventListener('blur', finishDockDrag)
+  const nav = sidebarNavRef.value
+  if (pointerId !== undefined && nav?.hasPointerCapture?.(pointerId)) nav.releasePointerCapture(pointerId)
+}
+
+function handleDockPointerDown(event: PointerEvent) {
+  // A new gesture clears any click left over from a cancelled/outside release.
+  suppressDockClick = false
+  const nav = sidebarNavRef.value
+  if (!bottomNavigation.value || !nav || event.pointerType !== 'mouse' || !event.isPrimary
+    || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+    || nav.scrollWidth <= nav.clientWidth + 1) return
+  finishDockDrag()
+  dockPointer = { id: event.pointerId, x: event.clientX, y: event.clientY, scrollLeft: nav.scrollLeft }
+  // Listen only for the duration of a gesture; touch scrolling remains native.
+  document.addEventListener('pointermove', handleDockPointerMove, { passive: false })
+  document.addEventListener('pointerup', handleDockPointerEnd)
+  document.addEventListener('pointercancel', handleDockPointerEnd)
+  window.addEventListener('blur', finishDockDrag)
+}
+
+function handleDockPointerMove(event: PointerEvent) {
+  const nav = sidebarNavRef.value
+  if (!dockPointer || event.pointerId !== dockPointer.id || !nav) return
+  if (!(event.buttons & 1)) {
+    finishDockDrag()
+    return
+  }
+  const dx = event.clientX - dockPointer.x
+  const dy = event.clientY - dockPointer.y
+  if (!dockDragging.value) {
+    if (Math.abs(dy) >= 6 && Math.abs(dy) > Math.abs(dx)) {
+      finishDockDrag()
+      return
+    }
+    if (Math.abs(dx) < 6) return
+    dockDragging.value = true
+    suppressDockClick = true
+    closeFloatingGroup()
+    nav.setPointerCapture?.(event.pointerId)
+  }
+  event.preventDefault()
+  nav.scrollLeft = Math.max(0, Math.min(nav.scrollWidth - nav.clientWidth, dockPointer.scrollLeft - dx))
+  updateDockOverflow()
+}
+
+function handleDockPointerEnd(event: PointerEvent) {
+  if (event.pointerId === dockPointer?.id) finishDockDrag()
+}
+
+function handleDockClick(event: MouseEvent) {
+  // Capture before RouterLink and group handlers. Keyboard clicks have detail 0.
+  if (!suppressDockClick || event.detail === 0) return
+  suppressDockClick = false
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+function handleDockNativeDrag(event: DragEvent) {
+  if (dockPointer) event.preventDefault()
+}
+
+function handleViewportResize() {
+  finishDockDrag()
+  updateDockOverflow()
+  positionFloatingGroup()
+}
+
+watch([navigationPlacement, isDesktop, consoleTheme], async () => {
+  finishDockDrag()
+  closeFloatingGroup()
+  if (consoleTheme.value && mobileOpen.value) appStore.setMobileOpen(false)
+  await nextTick()
+  ensureDockItemVisible(sidebarNavRef.value?.querySelector<HTMLElement>('.sidebar-link-active') || null)
+  updateDockOverflow()
+})
+
+watch(() => route.fullPath, async () => {
+  finishDockDrag()
+  closeFloatingGroup()
+  await nextTick()
+  ensureDockItemVisible(sidebarNavRef.value?.querySelector<HTMLElement>('.sidebar-link-active') || null)
+})
+
+watch(floatingNavigation, () => closeFloatingGroup())
+
+watch([userNavItems, personalNavItems, adminNavItems], async () => {
+  await nextTick()
+  updateDockOverflow()
+})
+
+watch(floatingGroup, value => {
+  // Feature settings can remove an open group while the shell remains mounted.
+  if (!value && floatingGroupPath.value) closeFloatingGroup()
+})
+
 function toggleSidebar() {
   appStore.toggleSidebar()
 }
 
 function toggleTheme(event?: MouseEvent) {
-  isDark.value = toggleThemeWithTransition(isDark.value, event)
+  toggleThemeWithTransition(isDark.value, event)
 }
 
 function closeMobile() {
@@ -1026,6 +1496,7 @@ function closeMobile() {
 }
 
 function handleMenuItemClick(itemPath: string, event?: MouseEvent) {
+  closeFloatingGroup()
   const shouldAnimateCanvasNavigation = itemPath === '/canvas'
     && event?.button === 0
     && !event.metaKey
@@ -1081,13 +1552,24 @@ function toggleGroup(item: NavItem) {
 
 /**
  * Click handler for collapsible parent items.
- * - When sidebar is collapsed: do nothing (children are not visible).
+ * - Official compact rails and the bottom dock open an anchored child menu.
+ * - Authored legacy collapsed sidebars retain their existing behavior.
  * - When `expandOnly` is true: only toggle expand state.
  * - Otherwise (default, e.g. /admin/orders): navigate to the parent path
  *   (router-link semantics) and ensure the group is expanded.
  */
-function handleGroupClick(item: NavItem) {
-  if (sidebarCollapsed.value) return
+function handleGroupClick(item: NavItem, event: MouseEvent) {
+  if (floatingNavigation.value) {
+    if (floatingGroupPath.value === item.path) closeFloatingGroup(true)
+    else if (!item.expandOnly && route.path !== item.path) {
+      const trigger = event.currentTarget as HTMLElement
+      void router.push(item.path).then(() => {
+        if (trigger.isConnected) void openFloatingGroup(item, trigger)
+      })
+    } else void openFloatingGroup(item, event)
+    return
+  }
+  if (sidebarCompact.value) return
   if (item.expandOnly) {
     toggleGroup(item)
     return
@@ -1097,16 +1579,6 @@ function handleGroupClick(item: NavItem) {
     router.push(item.path)
   }
   groupExpandOverrides.value.set(item.path, true)
-}
-
-// Initialize theme
-const savedTheme = localStorage.getItem('theme')
-if (
-  savedTheme === 'dark' ||
-  (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
-) {
-  isDark.value = true
-  document.documentElement.classList.add('dark')
 }
 
 // Fetch admin settings (for feature-gated nav items like Ops).
@@ -1121,28 +1593,49 @@ watch(
 )
 
 onMounted(() => {
+  stopDesktopListener = listenToMediaQuery(desktopQuery, updateDesktopState)
+  document.addEventListener('pointerdown', handleFloatingOutside)
+  window.addEventListener('resize', handleViewportResize, { passive: true })
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(updateDockOverflow)
+    if (sidebarNavRef.value) resizeObserver.observe(sidebarNavRef.value)
+  }
   void refreshBatchImageAccess()
   if (isAdmin.value) {
     adminSettingsStore.fetch()
   }
   // Restore sidebar scroll position after route change re-mounts the component
-  if (appStore.sidebarScrollTop > 0 && sidebarNavRef.value) {
+  if (!bottomNavigation.value && appStore.sidebarScrollTop > 0 && sidebarNavRef.value) {
     void nextTick(() => {
       if (sidebarNavRef.value) {
         sidebarNavRef.value.scrollTop = appStore.sidebarScrollTop
       }
     })
   }
+  void nextTick(() => {
+    ensureDockItemVisible(sidebarNavRef.value?.querySelector<HTMLElement>('.sidebar-link-active') || null)
+    updateDockOverflow()
+  })
 })
 
 onBeforeUnmount(() => {
-  if (sidebarNavRef.value) {
+  finishDockDrag()
+  stopDesktopListener?.()
+  resizeObserver?.disconnect()
+  document.removeEventListener('pointerdown', handleFloatingOutside)
+  window.removeEventListener('resize', handleViewportResize)
+  document.body.classList.remove('console-sidebar-open')
+  if (!bottomNavigation.value && sidebarNavRef.value) {
     appStore.sidebarScrollTop = sidebarNavRef.value.scrollTop
   }
 })
 </script>
 
 <style scoped>
+.console-sidebar-nav-shell {
+  display: contents;
+}
+
 .sidebar-logo {
   flex: 0 0 2.25rem;
   min-width: 2.25rem;

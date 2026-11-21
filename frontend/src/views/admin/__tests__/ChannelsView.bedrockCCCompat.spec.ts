@@ -21,7 +21,7 @@ vi.mock('@/api/admin', async () => ({
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess: vi.fn(), showError }) }))
 vi.mock('vue-i18n', async () => ({
   ...await vi.importActual<typeof import('vue-i18n')>('vue-i18n'),
-  useI18n: () => ({ t: (key: string) => key })
+  useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key })
 }))
 
 function channelFixture(value: unknown): Channel {
@@ -40,7 +40,7 @@ function channelFixture(value: unknown): Channel {
       platform: 'anthropic', models: ['claude-opus-4-6'], billing_mode: 'token',
       input_price: 0.000003, output_price: 0.000015, cache_write_price: null,
       cache_write_1h_price: null, cache_write_12h_price: null, cache_read_price: null, fast_multiplier: null,
-      flex_multiplier: null, reasoning_effort_multipliers: null,
+      ultrafast_multiplier: null, flex_multiplier: null, reasoning_effort_multipliers: null,
       image_input_price: null, image_output_price: null, per_request_price: null,
       intervals: [], time_pricing: null
     }],

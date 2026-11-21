@@ -1,8 +1,8 @@
 <template>
   <div
     :class="[
-      'group relative flex flex-col overflow-hidden rounded-2xl border transition-ui',
-      'hover:shadow-xl hover:-translate-y-0.5',
+      'subscription-plan-card group relative flex flex-col overflow-hidden rounded-2xl border',
+      'hover:shadow-sm',
       borderClass,
       'bg-white dark:bg-dark-800',
     ]"
@@ -10,9 +10,9 @@
     <!-- Colored top accent bar -->
     <div :class="['h-1.5', accentClass]" />
 
-    <div class="flex flex-1 flex-col p-4">
+    <div class="subscription-plan-card__body flex flex-1 flex-col p-4">
       <!-- Header: name + badge + price -->
-      <div class="mb-3 flex items-start justify-between gap-2">
+      <div class="subscription-plan-card__header mb-3 flex items-start justify-between gap-2">
         <div class="min-w-0 flex-1">
           <h3
             :title="plan.name"
@@ -20,11 +20,11 @@
           >
             {{ plan.name }}
           </h3>
-          <p v-if="plan.description" class="mt-0.5 text-xs leading-relaxed text-gray-500 dark:text-dark-400 line-clamp-2">
+          <p v-if="plan.description" class="mt-0.5 text-sm leading-relaxed text-gray-500 dark:text-dark-400">
             {{ plan.description }}
           </p>
         </div>
-        <div class="shrink-0 text-right">
+        <div class="subscription-plan-card__price shrink-0 text-right">
           <div class="flex items-baseline gap-1">
             <span class="text-xs text-gray-400 dark:text-dark-500">{{ planCurrencySymbol }}</span>
             <span :class="['text-2xl font-extrabold tracking-tight', textClass]">{{ plan.price }}</span>
@@ -44,7 +44,7 @@
       </div>
 
       <!-- Group quota info (compact) -->
-      <div class="mb-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-dark-700/50">
+      <div class="subscription-plan-card__facts mb-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-dark-700/50">
         <div class="flex items-center justify-between">
           <span class="text-gray-400 dark:text-dark-500">{{ t('payment.planCard.rate') }}</span>
           <span class="font-medium text-gray-700 dark:text-gray-300">{{ rateDisplay }}</span>
@@ -95,7 +95,7 @@
       <!-- Subscribe Button -->
       <button
         type="button"
-        :class="['w-full rounded-xl py-2.5 text-sm font-semibold transition-ui active:scale-[0.98]', btnClass]"
+        :class="['subscription-plan-card__action w-full rounded-xl py-2.5 text-sm font-semibold', btnClass]"
         @click="emit('select', plan)"
       >
         {{ isRenewal ? t('payment.renewNow') : t('payment.subscribeNow') }}
@@ -178,3 +178,34 @@ const modelScopeLabels = computed(() => {
 
 const validitySuffix = computed(() => planValiditySuffix(props.plan, t))
 </script>
+
+<style scoped>
+
+.subscription-plan-card { min-width: 0; background: var(--color-surface); box-shadow: var(--shadow-xs); transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, transform var(--motion-fast) ease; }
+.subscription-plan-card > div:first-child { height: 3px; }
+.subscription-plan-card__body { min-width: 0; padding: 20px; }
+.subscription-plan-card__header { flex-direction: column; gap: 16px; margin-bottom: 18px; }
+.subscription-plan-card__header > div { width: 100%; min-width: 0; }
+.subscription-plan-card__header h3 { font-weight: 650; }
+.subscription-plan-card__header p { margin-top: 6px; overflow-wrap: anywhere; }
+.subscription-plan-card__price { text-align: left; }
+.subscription-plan-card__price > div { justify-content: flex-start; flex-wrap: wrap; gap: 5px; }
+.subscription-plan-card__price .text-2xl { font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.subscription-plan-card .text-\[10px\], .subscription-plan-card .text-\[11px\] { font-size: 12px; line-height: 1.5; }
+.subscription-plan-card__facts { min-width: 0; padding: 12px; gap: 10px 12px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-surface-soft); }
+.subscription-plan-card__facts > div { min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.subscription-plan-card__facts > div > span:last-child, .subscription-plan-card__facts > div > div { margin-left: auto; text-align: right; }
+.subscription-plan-card__facts span { min-width: 0; overflow-wrap: anywhere; }
+.subscription-plan-card__facts .text-gray-400 { color: var(--color-text-secondary); }
+.subscription-plan-card__body > .space-y-1 { margin-bottom: 18px; }
+.subscription-plan-card__body > .space-y-1 > div { gap: 8px; }
+.subscription-plan-card__body > .space-y-1 span { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.subscription-plan-card__action { min-height: 40px; margin-top: 8px; padding: 10px 14px; box-shadow: inset 0 1px 0 var(--glass-highlight); transition: background-color var(--motion-fast) ease, transform var(--motion-fast) ease; }
+.subscription-plan-card__action:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .subscription-plan-card:hover { transform: translateY(-2px); } }
+@media (pointer: coarse) { .subscription-plan-card__action { min-height: 44px; } }
+@media (max-width: 400px) { .subscription-plan-card__body { padding: 16px; } }
+@media (prefers-reduced-motion: reduce) { .subscription-plan-card, .subscription-plan-card__action { transition: none; transform: none; } }
+@media (forced-colors: active) { .subscription-plan-card { border: 1px solid CanvasText; } .subscription-plan-card__action { border: 1px solid ButtonText; } }
+
+</style>

@@ -1,12 +1,13 @@
 <template>
-  <div class="resource-rich-content" v-html="safeContent" />
+  <div v-if="preview" class="resource-rich-content">{{ previewText }}</div>
+  <div v-else class="resource-rich-content" v-html="safeContent" />
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import DOMPurify from 'dompurify'
 
-const props = defineProps<{ content: string }>()
+const props = defineProps<{ content: string; preview?: boolean }>()
 
 const safeContent = computed(() => {
   const source = props.content.trim()
@@ -18,5 +19,13 @@ const safeContent = computed(() => {
     FORBID_ATTR: ['style', 'class', 'id'],
     ALLOW_DATA_ATTR: false,
   })
+})
+
+// List previews remain plain text inside their post link. The detail view
+// retains the same sanitized rich content and all of its supported formatting.
+const previewText = computed(() => {
+  const node = document.createElement('div')
+  node.innerHTML = safeContent.value.replace(/<br\s*\/?>|<\/(?:p|li|blockquote|pre)>/gi, '$& ')
+  return (node.textContent || '').replace(/\s+/g, ' ').trim()
 })
 </script>

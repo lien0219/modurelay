@@ -1,7 +1,7 @@
 <template>
-  <div class="mt-4 pt-3 border-t border-gray-100 dark:border-dark-700/60">
+  <div class="monitor-history">
     <div
-      class="flex justify-between text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2"
+      class="monitor-history__heading"
     >
       <span>{{ t('monitorCommon.history60pts', { n: length }) }}</span>
       <span class="tabular-nums">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
@@ -13,11 +13,11 @@
     >
       {{ t('monitorCommon.maintenancePaused') }}
     </div>
-    <div v-else class="flex items-end gap-[2px] h-5 w-full">
+    <div v-else class="monitor-history__bars">
       <div
         v-for="(bar, idx) in displayBars"
         :key="idx"
-        class="flex-1 min-w-0 rounded-sm"
+        class="monitor-timeline-bar flex-1 min-w-0 rounded-sm"
         :class="bar.colorClass"
         :style="{ height: bar.heightPct + '%' }"
         :title="bar.title"
@@ -25,7 +25,7 @@
     </div>
 
     <div
-      class="mt-1 flex justify-between text-[9px] uppercase tracking-widest text-gray-400"
+      class="monitor-history__axis"
     >
       <span>{{ t('monitorCommon.past') }}</span>
       <span>{{ t('monitorCommon.now') }}</span>
@@ -70,11 +70,11 @@ const STATUS_HEIGHT: Record<string, number> = {
 }
 
 const STATUS_COLOR: Record<string, string> = {
-  operational: 'bg-emerald-500',
-  degraded: 'bg-amber-500',
-  failed: 'bg-red-500',
-  error: 'bg-red-500',
-  empty: 'bg-gray-300 dark:bg-dark-600',
+  operational: 'is-operational',
+  degraded: 'is-degraded',
+  failed: 'is-failed',
+  error: 'is-failed',
+  empty: 'is-empty',
 }
 
 const displayBars = computed<Bar[]>(() => {
@@ -113,3 +113,19 @@ const displayBars = computed<Bar[]>(() => {
   return bars
 })
 </script>
+
+<style scoped>
+.monitor-history { margin-top: 16px; }
+.monitor-history__heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 10px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.monitor-history__bars { display: flex; width: 100%; height: 28px; align-items: flex-end; gap: 3px; }
+.monitor-history__axis { display: flex; justify-content: space-between; margin-top: 7px; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.monitor-timeline-bar {
+  background-color: var(--color-text-disabled);
+  background-image: linear-gradient(180deg, var(--glass-highlight), transparent 65%);
+}
+.monitor-timeline-bar.is-operational { background-color: var(--color-success); }
+.monitor-timeline-bar.is-degraded { background-color: var(--color-warning); }
+.monitor-timeline-bar.is-failed { background-color: var(--color-danger); }
+.monitor-timeline-bar.is-empty { opacity: .4; background-image: none; }
+@media (forced-colors: active) { .monitor-timeline-bar { forced-color-adjust: none; background-image: none; } }
+</style>

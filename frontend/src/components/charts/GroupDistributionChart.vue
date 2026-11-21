@@ -1,6 +1,6 @@
 <template>
   <div class="card p-4">
-    <div class="mb-4 flex items-center justify-between gap-3">
+    <div class="chart-panel-header mb-4 flex items-center justify-between gap-3">
       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
         {{ t('admin.dashboard.groupDistribution') }}
       </h3>
@@ -35,7 +35,7 @@
     </div>
     <div v-else-if="displayGroupStats.length > 0 && chartData" class="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
       <div class="h-48 w-48 shrink-0">
-        <Doughnut :data="chartData" :options="doughnutOptions" />
+        <Doughnut :data="chartData" :options="doughnutOptions" :plugins="glassPlugins" />
       </div>
       <div class="max-h-48 w-full min-w-0 flex-1 overflow-auto">
         <table class="w-full text-xs">
@@ -50,11 +50,19 @@
             </tr>
           </thead>
           <tbody>
-            <template v-for="group in displayGroupStats" :key="group.group_id">
+            <template v-for="(group, index) in displayGroupStats" :key="group.group_id">
               <tr
-                class="border-t border-gray-100 transition-colors dark:border-dark-700"
+                class="glass-chart-linked-row border-t border-gray-100 transition-colors dark:border-dark-700"
+                :data-chart-active="activeIndex === index || undefined"
+                tabindex="0"
                 :class="enableBreakdown && group.group_id > 0 ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700/40' : ''"
+                @mouseenter="setActiveIndex(index)"
+                @mouseleave="setActiveIndex(null)"
+                @focusin="setActiveIndex(index)"
+                @focusout="setActiveIndex(null)"
                 @click="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
+                @keydown.enter.prevent="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
+                @keydown.space.prevent="enableBreakdown && group.group_id > 0 && toggleBreakdown('group', group.group_id)"
               >
                 <td
                   class="max-w-[100px] truncate py-1.5 font-medium"
@@ -62,6 +70,7 @@
                   :title="group.group_name || String(group.group_id)"
                 >
                   <span class="inline-flex items-center gap-1">
+                    <span class="h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: chartColors[index % chartColors.length] }" aria-hidden="true"></span>
                     <svg v-if="enableBreakdown && group.group_id > 0 && expandedKey === `group-${group.group_id}`" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     <svg v-else-if="enableBreakdown && group.group_id > 0" class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                     {{ group.group_name || t('admin.dashboard.noGroup') }}
@@ -110,17 +119,20 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useGlassChart } from '@/composables/useGlassChart'
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js'
 import { Doughnut } from 'vue-chartjs'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import UserBreakdownSubTable from './UserBreakdownSubTable.vue'
 import type { GroupStat, UserBreakdownItem } from '@/types'
 import { getUserBreakdown } from '@/api/admin/dashboard'
-import { expandChartPalette, useChartPalette, useChartThemeColors } from '@/utils/chartColors'
+import { expandChartPalette, useChartPalette } from '@/utils/chartColors'
+import { doughnutDatasetOptions, doughnutLayoutOptions } from '@/utils/doughnutChartOptions'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
 const { t } = useI18n()
+const { glassPlugins, activeIndex, setActiveIndex } = useGlassChart()
 
 type DistributionMetric = 'tokens' | 'actual_cost'
 
@@ -177,7 +189,6 @@ const toggleBreakdown = async (type: string, id: number | string) => {
 }
 
 const chartColors = useChartPalette()
-const chartTheme = useChartThemeColors()
 
 const displayGroupStats = computed(() => {
   if (!props.groupStats?.length) return []
@@ -188,16 +199,15 @@ const displayGroupStats = computed(() => {
 
 const chartData = computed(() => {
   if (!props.groupStats?.length) return null
+  const data = displayGroupStats.value.map((g) => toFiniteNumber(props.metric === 'actual_cost' ? g.actual_cost : g.total_tokens))
 
   return {
     labels: displayGroupStats.value.map((g) => g.group_name || String(g.group_id)),
     datasets: [
       {
-        data: displayGroupStats.value.map((g) => toFiniteNumber(props.metric === 'actual_cost' ? g.actual_cost : g.total_tokens)),
+        data,
         backgroundColor: expandChartPalette(chartColors.value, displayGroupStats.value.length),
-        borderColor: chartTheme.value.surface,
-        borderWidth: 2,
-        spacing: 1
+        ...doughnutDatasetOptions(data)
       }
     ]
   }
@@ -206,6 +216,7 @@ const chartData = computed(() => {
 const doughnutOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
+  ...doughnutLayoutOptions(),
   plugins: {
     legend: {
       display: false

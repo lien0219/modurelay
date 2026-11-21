@@ -1,14 +1,100 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="dark">
   <head>
     <meta charset="UTF-8" />
+    <script id="initial-theme" nonce="__CSP_NONCE_VALUE__">
+      (function () {
+        var shouldUseDark = true
+        try {
+          shouldUseDark = localStorage.getItem('theme') !== 'light'
+        } catch (_) {
+          // Storage may be unavailable; keep the application's default dark theme.
+        }
+        document.documentElement.classList.toggle('dark', shouldUseDark)
+        var locale = ''
+        try { locale = localStorage.getItem('sub2api_locale') || '' } catch (_) {}
+        if (locale !== 'zh' && locale !== 'en') {
+          locale = typeof navigator !== 'undefined' && /^zh/i.test(navigator.language) ? 'zh' : 'en'
+        }
+        document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
+      })()
+    </script>
+    <style id="initial-theme-canvas" nonce="__CSP_NONCE_VALUE__">
+      html { background-color: #f4f6fa; color-scheme: light; }
+      html.dark { background-color: #090b10; color-scheme: dark; }
+      .startup-shell {
+        position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+        flex-direction: column; gap: 18px; padding: 24px; box-sizing: border-box;
+        color: #526159; background: #fafbf9; font: 14px/1.7 system-ui, sans-serif; text-align: center;
+      }
+      .dark .startup-shell { color: #aebbb2; background: #0d1210; }
+      .startup-shell img { display: block; width: 42px; height: 42px; }
+      .startup-shell p { margin: 0; }
+      .startup-shell .startup-track { overflow: hidden; width: 112px; height: 3px; border-radius: 3px; background: #dfe6de; }
+      .dark .startup-shell .startup-track { background: #2a372e; }
+      .startup-track::after {
+        display: block; width: 100%; height: 100%; background: #278b55; content: '';
+        transform: scaleX(.25); animation: startup-progress 1.4s ease-in-out infinite alternate;
+      }
+      .dark .startup-track::after { background: #65dc98; }
+      .startup-shell button {
+        padding: 10px 20px; border: 1px solid currentColor; border-radius: 10px;
+        color: inherit; background: transparent; font: inherit; cursor: pointer;
+      }
+      .startup-shell button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+      .startup-shell [hidden], html:not([lang^='zh']) .startup-zh, html[lang^='zh'] .startup-en { display: none; }
+      @keyframes startup-progress { to { transform: scaleX(.85); } }
+      @media (prefers-reduced-motion: reduce) { .startup-track::after { animation: none; transform: scaleX(.6); } }
+    </style>
     <link rel="icon" type="image/svg+xml" href="/modurelay-mark.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="An open-source AI gateway for multi-provider routing, account pooling, usage metering and API management." />
     <title>ModuRelay AI Gateway</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div id="startup-shell" class="startup-shell" role="status" aria-live="polite">
+        <img src="/modurelay-mark.svg" width="42" height="42" alt="" />
+        <p id="startup-loading"><span class="startup-zh">正在加载</span><span class="startup-en">Loading</span></p>
+        <span id="startup-track" class="startup-track" aria-hidden="true"></span>
+        <p id="startup-error" hidden><span class="startup-zh">页面加载失败，请重试</span><span class="startup-en">Unable to load the page. Please try again.</span></p>
+        <button id="startup-retry" type="button" hidden><span class="startup-zh">重新加载</span><span class="startup-en">Reload</span></button>
+      </div>
+    </div>
+    <script id="startup-feedback" nonce="__CSP_NONCE_VALUE__">
+      (function () {
+        var shell = document.getElementById('startup-shell')
+        var retry = document.getElementById('startup-retry')
+        function showError() {
+          if (!shell || !shell.parentNode) return
+          document.getElementById('startup-loading').hidden = true
+          document.getElementById('startup-track').hidden = true
+          document.getElementById('startup-error').hidden = false
+          retry.hidden = false
+        }
+        function handleEntryError(event) {
+          var target = event.target
+          if (target && target.tagName === 'SCRIPT' && target.type === 'module') showError()
+        }
+        function handleRuntimeError(event) {
+          if (event.message) showError()
+        }
+        function reload() { window.location.reload() }
+        function cleanup() {
+          window.removeEventListener('modurelay:startup-error', showError)
+          document.removeEventListener('error', handleEntryError, true)
+          window.removeEventListener('error', handleRuntimeError)
+          window.removeEventListener('modurelay:ready', cleanup)
+          retry.removeEventListener('click', reload)
+          shell = null
+        }
+        retry.addEventListener('click', reload)
+        window.addEventListener('modurelay:startup-error', showError)
+        document.addEventListener('error', handleEntryError, true)
+        window.addEventListener('error', handleRuntimeError)
+        window.addEventListener('modurelay:ready', cleanup)
+      })()
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

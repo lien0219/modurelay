@@ -43,7 +43,7 @@
       <!-- Progress bar container -->
       <div class="h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
         <div
-          :class="['h-full transition-[width] duration-300', barClass]"
+          :class="['usage-capacity-fill h-full', barClass]"
           :style="{ width: barWidth }"
         ></div>
       </div>
@@ -72,6 +72,7 @@ const props = withDefaults(
   defineProps<{
     label: string
     utilization: number // Percentage (0-100+)
+    utilizationUnknown?: boolean
     resetsAt?: string | null
     color: 'indigo' | 'emerald' | 'purple' | 'amber'
     windowStats?: WindowStats | null
@@ -117,9 +118,9 @@ watch(
 // Label background colors
 const labelClass = computed(() => {
   const colors = {
-    indigo: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300',
+    indigo: 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300',
     emerald: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-    purple: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
+    purple: 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300',
     amber: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
   }
   return colors[props.color]
@@ -173,11 +174,13 @@ const textClass = computed(() => {
 
 // Bar width (capped at 100%)
 const barWidth = computed(() => {
+  if (props.utilizationUnknown) return '0%'
   return `${Math.min(Math.max(props.utilization, 0), 100)}%`
 })
 
 // Display percentage (cap at 999% for readability)
 const displayPercent = computed(() => {
+  if (props.utilizationUnknown) return '—'
   const percent = Math.round(
     props.remainingCapacity
       ? Math.min(Math.max(props.utilization, 0), 100)
@@ -187,6 +190,7 @@ const displayPercent = computed(() => {
 })
 
 const shouldShowResetTime = computed(() => {
+  if (props.utilizationUnknown) return false
   if (props.resetsAt) return true
   return Boolean(props.showNowWhenIdle && props.utilization <= 0)
 })
@@ -242,3 +246,11 @@ const formatUserCost = computed(() => {
 })
 
 </script>
+
+<style scoped>
+.usage-capacity-fill {
+  border-radius: inherit;
+  background-image: linear-gradient(180deg, var(--glass-highlight), transparent 65%);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+</style>

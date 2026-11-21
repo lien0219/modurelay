@@ -118,6 +118,34 @@ describe('PromptAuditView', () => {
     expect(wrapper.get('[data-test="tab-panel-config"]').attributes('style') || '').not.toContain('display: none')
   })
 
+  it('keeps the configuration clear of a wrapped save bar after resizing', async () => {
+    let barHeight = 215
+    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 390, this.classList.contains('console-fixed-actions') ? barHeight : 0)
+    })
+    const wrapper = mountView()
+    try {
+      await flushPromises()
+      await wrapper.get('[data-test="tab-config"]').trigger('click')
+      await flushPromises()
+      const content = wrapper.get('[data-test="tab-panel-config"]').element.closest('main')!.parentElement!
+      expect(Number.parseFloat(content.style.paddingBottom)).toBeGreaterThan(barHeight)
+
+      barHeight = 96
+      window.dispatchEvent(new Event('resize'))
+      await flushPromises()
+      expect(Number.parseFloat(content.style.paddingBottom)).toBeGreaterThan(barHeight)
+      expect(Number.parseFloat(content.style.paddingBottom)).toBeLessThan(215)
+
+      await wrapper.get('[data-test="tab-events"]').trigger('click')
+      await flushPromises()
+      expect(content.style.paddingBottom).toBe('32px')
+    } finally {
+      wrapper.unmount()
+      measure.mockRestore()
+    }
+  })
+
   it('requires confirmation for blocking and disables it when audit is turned off', async () => {
     const wrapper = mountView()
     await flushPromises()
@@ -180,7 +208,7 @@ describe('PromptAuditView', () => {
     const switches = wrapper.findAll('[role="switch"]')
     expect(switches).toHaveLength(4)
     expect(switches.every((item) => Boolean(item.attributes('aria-label')))).toBe(true)
-    expect(wrapper.html()).toContain('fixed inset-x-0 bottom-0')
+    expect(wrapper.get('.console-fixed-actions').classes()).toContain('fixed')
     expect(wrapper.html()).toContain('flex-wrap')
   })
 

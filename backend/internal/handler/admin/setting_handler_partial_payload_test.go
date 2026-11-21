@@ -3,6 +3,7 @@
 package admin
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -19,11 +20,12 @@ import (
 
 func TestUpdateSettingsPartialPayloadKeepsUnsentKeys(t *testing.T) {
 	h, repo := newStepUpSwitchTestHandler(t, map[string]string{
-		service.SettingKeySiteName:         "Example Gateway",
-		service.SettingKeySiteSubtitle:     "Example Gateway Platform",
-		service.SettingKeySMTPHost:         "smtp.example.com",
-		service.SettingKeySMTPFrom:         "noreply@example.com",
-		service.SettingKeyTurnstileEnabled: "true",
+		service.SettingKeySiteName:                "Example Gateway",
+		service.SettingKeySiteSubtitle:            "Example Gateway Platform",
+		service.SettingKeySMTPHost:                "smtp.example.com",
+		service.SettingKeySMTPFrom:                "noreply@example.com",
+		service.SettingKeyTurnstileEnabled:        "true",
+		service.SettingKeyTelegramSupportUsername: "existing_support",
 	})
 
 	rec := doUpdateSettings(t, h, map[string]any{"risk_control_enabled": true}, nil)
@@ -37,6 +39,45 @@ func TestUpdateSettingsPartialPayloadKeepsUnsentKeys(t *testing.T) {
 	require.Equal(t, "smtp.example.com", repo.values[service.SettingKeySMTPHost])
 	require.Equal(t, "noreply@example.com", repo.values[service.SettingKeySMTPFrom])
 	require.Equal(t, "true", repo.values[service.SettingKeyTurnstileEnabled])
+	require.Equal(t, "existing_support", repo.values[service.SettingKeyTelegramSupportUsername])
+}
+
+func TestUpdateSettingsNormalizesTelegramSupportUsername(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{})
+
+	rec := doUpdateSettings(t, h, map[string]any{"telegram_support_username": "  @123support  "}, nil)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "123support", repo.values[service.SettingKeyTelegramSupportUsername])
+	var body struct {
+		Data struct {
+			TelegramSupportUsername string `json:"telegram_support_username"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Equal(t, "123support", body.Data.TelegramSupportUsername)
+}
+
+func TestUpdateSettingsBlankTelegramSupportUsernameRestoresDefault(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{
+		service.SettingKeyTelegramSupportUsername: "existing_support",
+	})
+
+	rec := doUpdateSettings(t, h, map[string]any{"telegram_support_username": ""}, nil)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "King_kkmomo", repo.values[service.SettingKeyTelegramSupportUsername])
+}
+
+func TestUpdateSettingsRejectsInvalidTelegramSupportUsername(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{
+		service.SettingKeyTelegramSupportUsername: "existing_support",
+	})
+
+	rec := doUpdateSettings(t, h, map[string]any{"telegram_support_username": "https://t.me/attacker"}, nil)
+
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Equal(t, "existing_support", repo.values[service.SettingKeyTelegramSupportUsername])
 }
 
 // A full payload keeps whole-document semantics: fields explicitly set to their

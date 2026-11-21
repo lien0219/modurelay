@@ -7,15 +7,15 @@
     :show-close-button="!submitting"
     @close="close"
   >
-    <form id="bulk-edit-keys-form" class="space-y-5" @submit.prevent="submit">
-      <div class="space-y-1 text-sm">
+    <form id="bulk-edit-keys-form" class="keys-bulk-form" @submit.prevent="submit">
+      <div class="keys-bulk-summary space-y-1 text-sm">
         <p class="font-medium text-gray-900 dark:text-white">
           {{ t('keys.bulkEdit.selectedCount', { count: pendingKeys.length }) }}
         </p>
         <p class="text-gray-500 dark:text-gray-400">{{ t('keys.bulkEdit.hint') }}</p>
       </div>
 
-      <fieldset :disabled="submitting" class="space-y-5">
+      <fieldset :disabled="submitting" class="keys-bulk-fields">
         <div class="space-y-2">
           <label class="flex items-center gap-2 text-sm font-medium">
             <input v-model="enabled.group_id" type="checkbox" class="checkbox" data-test="enable-group" />
@@ -72,7 +72,7 @@
           </div>
         </div>
 
-        <div class="space-y-2">
+        <div class="keys-bulk-expiration space-y-2">
           <label class="flex items-center gap-2 text-sm font-medium">
             <input v-model="enabled.expires_at" type="checkbox" class="checkbox" data-test="enable-expiration" />
             {{ t('keys.expiration') }}
@@ -94,7 +94,7 @@
           </div>
         </div>
 
-        <div v-for="field in ipFields" :key="field.key" class="space-y-2">
+        <div v-for="field in ipFields" :key="field.key" class="keys-bulk-ip space-y-2">
           <label class="flex items-center gap-2 text-sm font-medium">
             <input
               v-model="enabled[field.key]"
@@ -301,3 +301,23 @@ const submit = async () => {
   }
 }
 </script>
+
+<style scoped>
+.keys-bulk-form { display: grid; min-width: 0; gap: 20px; }
+.keys-bulk-summary { padding: 0 0 16px; border-bottom: 1px solid var(--color-border-subtle); line-height: 1.65; }
+.keys-bulk-fields { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+.keys-bulk-fields > div { min-width: 0; }
+.keys-bulk-fields > div > label { min-height: 36px; align-items: center; color: var(--color-text-primary); line-height: 1.5; }
+.keys-bulk-fields .checkbox { flex-shrink: 0; }
+.keys-bulk-expiration,
+.keys-bulk-ip { grid-column: 1 / -1; padding-top: 16px; border-top: 1px solid var(--color-border-subtle); }
+.keys-bulk-form :is(input, textarea, button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.keys-bulk-form textarea { resize: vertical; }
+.keys-bulk-form [role='alert'] { padding: 12px; border: 1px solid var(--color-danger); border-radius: 10px; background: var(--color-surface-soft); overflow-wrap: anywhere; }
+@media (max-width: 479px) {
+  .keys-bulk-fields { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (pointer: coarse) {
+  .keys-bulk-fields > div > label { min-height: 44px; }
+}
+</style>

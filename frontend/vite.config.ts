@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import checker from 'vite-plugin-checker'
 import { resolve } from 'path'
+import { infiniteCanvasDev } from './dev/infiniteCanvas'
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -56,7 +57,9 @@ function injectPublicSettings(backendUrl: string): Plugin {
     apply: 'serve',
     transformIndexHtml: {
       order: 'pre',
-      async handler(html) {
+      async handler(html, context) {
+        // Local component preview is isolated from application settings/APIs.
+        if (context.path === '/ui-preview.html' || context.filename?.replace(/\\/g, '/').endsWith('/ui-preview.html')) return html
         try {
           const response = await fetch(`${backendUrl}/api/v1/settings/public`, {
             signal: AbortSignal.timeout(2000)
@@ -96,7 +99,8 @@ export default defineConfig(({ mode }) => {
             })
           ]
         : []),
-      injectPublicSettings(backendUrl)
+      injectPublicSettings(backendUrl),
+      infiniteCanvasDev()
     ],
   resolve: {
     alias: {

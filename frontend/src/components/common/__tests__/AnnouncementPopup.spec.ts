@@ -7,6 +7,9 @@ import { resolve } from 'node:path'
 import AnnouncementPopup from '../AnnouncementPopup.vue'
 import { useAnnouncementStore } from '@/stores/announcements'
 
+const markRead = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+vi.mock('@/api', () => ({ announcementsAPI: { list: vi.fn(), markRead } }))
+
 const announcementMarkdownStyles = readFileSync(
   resolve(process.cwd(), 'src/styles/announcement-markdown.css'),
   'utf8',
@@ -124,6 +127,42 @@ describe('AnnouncementPopup', () => {
 
     expect(dismissPopup).toHaveBeenCalledTimes(1)
     expect(wrapper.emitted('close')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('shows manually opened announcement details without consuming the popup queue', async () => {
+    const store = useAnnouncementStore()
+    const popup = { ...announcement, id: 2, title: 'Queued popup' }
+    const detail = { ...announcement, id: 3, title: 'Broadcast detail' }
+    store.currentPopup = popup
+    store.announcements = [detail]
+    store.openAnnouncementDetails(detail)
+
+    const wrapper = mount(AnnouncementPopup)
+
+    expect(document.body.querySelector('h2')?.textContent).toContain('Broadcast detail')
+    expect(document.body.textContent).toContain('common.close')
+    document.body.querySelector<HTMLButtonElement>('[data-testid="announcement-popup-dismiss"]')?.click()
+    await wrapper.vm.$nextTick()
+
+    expect(store.currentDetailAnnouncement).toBeNull()
+    expect(store.currentPopup).toEqual(popup)
+    wrapper.unmount()
+  })
+
+  it('closes manually opened announcement details with Escape without consuming the popup queue', async () => {
+    const store = useAnnouncementStore()
+    const popup = { ...announcement, id: 2, title: 'Queued popup' }
+    const detail = { ...announcement, id: 3, title: 'Broadcast detail' }
+    store.currentPopup = popup
+    store.openAnnouncementDetails(detail)
+
+    const wrapper = mount(AnnouncementPopup)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(store.currentDetailAnnouncement).toBeNull()
+    expect(store.currentPopup).toEqual(popup)
     wrapper.unmount()
   })
 

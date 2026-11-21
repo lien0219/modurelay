@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import * as toolCore from '../core'
 
 import {
   calculateCidr,
@@ -106,6 +107,39 @@ describe('toolbox core: random values and structured encodings', () => {
     expect(decodeUrlComponent(encodeUrlComponent(value))).toBe(value)
     expect(timestampToDate(1_700_000_000, 'seconds').milliseconds).toBe(1_700_000_000_000)
     expect(timestampToDate('1700000000000', 'auto').seconds).toBe(1_700_000_000)
+  })
+})
+
+describe('toolbox core: JSON utilities', () => {
+  const queryJsonPath = (toolCore as unknown as {
+    queryJsonPath?: (input: string, expression: string) => unknown[]
+  }).queryJsonPath
+  const jsonToCsv = (toolCore as unknown as {
+    jsonToCsv?: (input: string) => string
+  }).jsonToCsv
+
+  it('queries object fields and array wildcards with JSONPath', () => {
+    expect(queryJsonPath?.('{"items":[{"name":"Ada"},{"name":"Lin"}]}', '$.items[*].name')).toEqual(['Ada', 'Lin'])
+    expect(queryJsonPath?.('{"a.b":[{"x":1},{"x":2}]}', '$["a.b"][1].x')).toEqual([2])
+    expect(queryJsonPath?.('{"ready":true}', '$')).toEqual([{ ready: true }])
+  })
+
+  it('rejects unsupported or malformed JSONPath expressions', () => {
+    expect(() => queryJsonPath?.('{"items":[]}', '$..items')).toThrow()
+    expect(() => queryJsonPath?.('{"items":[]}', '$[not-an-index]')).toThrow()
+  })
+
+  it('converts object records to CSV with stable headers and escaped cells', () => {
+    expect(jsonToCsv?.('[{"name":"Ada","note":"say \\"hi\\"\\nnow"},{"name":"Lin"}]')).toBe('name,note\r\nAda,"say ""hi""\nnow"\r\nLin,')
+    expect(jsonToCsv?.('{"id":7,"active":true}')).toBe('id,active\r\n7,true')
+  })
+
+  it('rejects non-record JSON values for CSV conversion', () => {
+    expect(() => jsonToCsv?.('[1,2,3]')).toThrow()
+  })
+
+  it('prefixes text cells that spreadsheet apps could evaluate as formulas', () => {
+    expect(jsonToCsv?.('[{"name":"=1+1","note":"@SUM(A1:A2)","amount":-4}]')).toBe('name,note,amount\r\n\'=1+1,\'@SUM(A1:A2),-4')
   })
 })
 

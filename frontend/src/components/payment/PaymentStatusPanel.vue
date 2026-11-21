@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-4">
+  <div class="payment-status-workspace space-y-4">
     <!-- ═══ Terminal States: show result, user clicks to return ═══ -->
 
     <!-- Success -->
@@ -506,3 +506,21 @@ onMounted(() => {
 })
 onUnmounted(() => cleanup())
 </script>
+
+<style scoped>
+
+.payment-status-workspace { min-width: 0; width: 100%; max-width: 760px; margin-inline: auto; }
+.payment-status-workspace .card { min-width: 0; border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-surface); box-shadow: var(--shadow-xs); }
+.payment-status-workspace .justify-between { min-width: 0; flex-wrap: wrap; gap: 8px 16px; }
+.payment-status-workspace .justify-between > span { min-width: 0; overflow-wrap: anywhere; }
+.payment-status-workspace .justify-between > span:last-child { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.payment-status-workspace p { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+.payment-status-workspace canvas { max-width: 100%; height: auto !important; }
+.payment-status-workspace .btn { min-height: 40px; }
+.payment-status-workspace .btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+@media (max-width: 480px) { .payment-status-workspace .card { padding: 18px; } }
+@media (pointer: coarse) { .payment-status-workspace .btn { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .payment-status-workspace .btn { transition: none; } }
+@media (forced-colors: active) { .payment-status-workspace .card { border: 1px solid CanvasText; } }
+
+</style>

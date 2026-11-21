@@ -7,23 +7,25 @@
         <!-- User Search -->
         <div ref="userSearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[240px]">
           <label class="input-label">{{ t('admin.usage.userFilter') }}</label>
-          <input
-            v-model="userKeyword"
-            type="text"
-            class="input pr-8"
-            :placeholder="t('admin.usage.searchUserPlaceholder')"
-            @input="debounceUserSearch"
-            @focus="showUserDropdown = true"
-          />
-          <button
-            v-if="filters.user_id"
-            type="button"
-            @click="clearUser"
-            class="absolute right-2 top-9 text-gray-400"
-            aria-label="Clear user filter"
-          >
-            ✕
-          </button>
+          <div class="relative">
+            <input
+              v-model="userKeyword"
+              type="text"
+              class="input pr-8"
+              :placeholder="t('admin.usage.searchUserPlaceholder')"
+              @input="debounceUserSearch"
+              @focus="showUserDropdown = true"
+            />
+            <button
+              v-if="filters.user_id"
+              type="button"
+              @click="clearUser"
+              class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400"
+              :aria-label="t('common.clearUserFilter')"
+            >
+              ✕
+            </button>
+          </div>
           <div
             v-if="showUserDropdown && (userResults.length > 0 || userKeyword)"
             class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:bg-dark-800"
@@ -44,23 +46,25 @@
         <!-- API Key Search -->
         <div ref="apiKeySearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[240px]">
           <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
-          <input
-            v-model="apiKeyKeyword"
-            type="text"
-            class="input pr-8"
-            :placeholder="t('admin.usage.searchApiKeyPlaceholder')"
-            @input="debounceApiKeySearch"
-            @focus="onApiKeyFocus"
-          />
-          <button
-            v-if="filters.api_key_id"
-            type="button"
-            @click="onClearApiKey"
-            class="absolute right-2 top-9 text-gray-400"
-            aria-label="Clear API key filter"
-          >
-            ✕
-          </button>
+          <div class="relative">
+            <input
+              v-model="apiKeyKeyword"
+              type="text"
+              class="input pr-8"
+              :placeholder="t('admin.usage.searchApiKeyPlaceholder')"
+              @input="debounceApiKeySearch"
+              @focus="onApiKeyFocus"
+            />
+            <button
+              v-if="filters.api_key_id"
+              type="button"
+              @click="onClearApiKey"
+              class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400"
+              :aria-label="t('common.clearApiKeyFilter')"
+            >
+              ✕
+            </button>
+          </div>
           <div
             v-if="showApiKeyDropdown && apiKeyResults.length > 0"
             class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:bg-dark-800"
@@ -87,23 +91,25 @@
         <!-- Account Filter -->
         <div ref="accountSearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[220px]">
           <label class="input-label">{{ t('admin.usage.account') }}</label>
-          <input
-            v-model="accountKeyword"
-            type="text"
-            class="input pr-8"
-            :placeholder="t('admin.usage.searchAccountPlaceholder')"
-            @input="debounceAccountSearch"
-            @focus="showAccountDropdown = true"
-          />
-          <button
-            v-if="filters.account_id"
-            type="button"
-            @click="clearAccount"
-            class="absolute right-2 top-9 text-gray-400"
-            aria-label="Clear account filter"
-          >
-            ✕
-          </button>
+          <div class="relative">
+            <input
+              v-model="accountKeyword"
+              type="text"
+              class="input pr-8"
+              :placeholder="t('admin.usage.searchAccountPlaceholder')"
+              @input="debounceAccountSearch"
+              @focus="showAccountDropdown = true"
+            />
+            <button
+              v-if="filters.account_id"
+              type="button"
+              @click="clearAccount"
+              class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400"
+              :aria-label="t('common.clearAccountFilter')"
+            >
+              ✕
+            </button>
+          </div>
           <div
             v-if="showAccountDropdown && (accountResults.length > 0 || accountKeyword)"
             class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:bg-dark-800"
@@ -319,9 +325,13 @@ const modelOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allModels') },
   ...(props.modelOptions ?? []).map((m) => ({ value: m, label: m })),
 ])
-const groupOptions = ref<SelectOption[]>([{ value: null, label: t('admin.usage.allGroups') }])
+const loadedGroupOptions = ref<SelectOption[]>([])
+const groupOptions = computed<SelectOption[]>(() => [
+  { value: null, label: t('admin.usage.allGroups') },
+  ...loadedGroupOptions.value,
+])
 
-const requestTypeOptions = ref<SelectOption[]>([
+const requestTypeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allTypes') },
   { value: 'ws_v2', label: t('usage.ws') },
   { value: 'live', label: t('usage.live') },
@@ -330,12 +340,12 @@ const requestTypeOptions = ref<SelectOption[]>([
   { value: 'cyber', label: t('usage.cyber') }
 ])
 
-const compactionOptions = ref<SelectOption[]>([
+const compactionOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('usage.allCompactionTypes') },
   { value: true, label: t('usage.compactionOnly') }
 ])
 
-const billingTypeOptions = ref<SelectOption[]>([
+const billingTypeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allBillingTypes') },
   { value: 0, label: t('admin.usage.billingTypeBalance') },
   { value: 1, label: t('admin.usage.billingTypeSubscription') }
@@ -365,7 +375,7 @@ const statusCodeOptions = computed<SelectOption[]>(() => [
   ...COMMON_ERROR_STATUS_CODES.map((c) => ({ value: c, label: String(c) })),
 ])
 
-const billingModeOptions = ref<SelectOption[]>([
+const billingModeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allBillingModes') },
   { value: 'token', label: t('admin.usage.billingModeToken') },
   { value: 'per_request', label: t('admin.usage.billingModePerRequest') },
@@ -373,7 +383,7 @@ const billingModeOptions = ref<SelectOption[]>([
   { value: 'video', label: t('admin.usage.billingModeVideo') }
 ])
 
-const upstreamModelMismatchOptions = ref<SelectOption[]>([
+const upstreamModelMismatchOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allUpstreamModelAudit') },
   { value: true, label: t('admin.usage.upstreamModelMismatchOnly') },
   { value: false, label: t('admin.usage.upstreamModelMatchedOnly') }
@@ -612,7 +622,7 @@ onMounted(async () => {
   document.addEventListener('click', onDocumentClick)
   try {
     const gs = await adminAPI.groups.list(1, 1000)
-    groupOptions.value.push(...gs.items.map((g: any) => ({ value: g.id, label: g.name })))
+    loadedGroupOptions.value = gs.items.map((g: any) => ({ value: g.id, label: g.name }))
   } catch {
     // Ignore filter option loading errors (page still usable)
   }

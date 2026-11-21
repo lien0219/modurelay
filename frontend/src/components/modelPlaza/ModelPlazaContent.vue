@@ -1,34 +1,38 @@
 <template>
-  <div class="space-y-5">
+  <div class="plaza-catalog">
     <!-- 页头(独立形态下展示标题;后台形态 AppHeader 已有页面标题) -->
-    <div v-if="!embedded">
-      <h1 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-3xl">{{ t('modelPlaza.title') }}</h1>
-      <p class="mt-1.5 text-sm text-gray-500 dark:text-dark-400">{{ t('modelPlaza.description') }}</p>
+    <div v-if="!embedded" class="plaza-page-heading">
+      <h1>{{ t('modelPlaza.title') }}</h1>
+      <p>{{ t('modelPlaza.description') }}</p>
     </div>
 
     <!-- 全局价格说明(管理员配置,Markdown) -->
     <div
       v-if="descriptionHtml"
-      class="plaza-description rounded-2xl border border-gray-100 bg-white px-5 py-4 text-sm shadow-card dark:border-dark-700/50 dark:bg-dark-800/50"
+      class="plaza-description"
       v-html="descriptionHtml"
     ></div>
 
     <!-- 未登录提示 -->
     <p
       v-if="!isAuthenticated"
-      class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-dark-500"
+      class="plaza-anonymous-hint"
     >
       <Icon name="infoCircle" size="xs" class="h-3.5 w-3.5" />
       {{ t('modelPlaza.anonymousHint') }}
     </p>
 
     <!-- 加载/错误/空 -->
-    <div v-if="loading" class="flex min-h-[240px] items-center justify-center">
-      <div class="h-8 w-8 animate-spin rounded-full border-2 border-primary-600/25 border-t-primary-600 dark:border-primary-400/25 dark:border-t-primary-400"></div>
+    <div v-if="loading" class="plaza-loading" role="status" aria-live="polite" aria-busy="true">
+      <span class="sr-only">{{ t('modelPlaza.loading') }}</span>
+      <div v-for="item in 3" :key="item" class="plaza-loading-row animate-pulse motion-reduce:animate-none" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
     </div>
     <div
       v-else-if="error"
-      class="rounded-2xl border border-red-200 bg-red-50 px-5 py-8 text-center text-sm text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+      role="alert"
+      class="plaza-feedback plaza-feedback--error"
     >
       {{ t('modelPlaza.loadFailed') }}
     </div>
@@ -48,13 +52,25 @@
         @update:search="searchQuery = $event"
       />
 
+      <div class="plaza-results-heading">
+        <div class="plaza-results-summary" role="status" aria-live="polite" aria-atomic="true">
+          <h2>{{ t('modelPlaza.catalog.title') }}</h2>
+          <span>{{ t('modelPlaza.catalog.summary', { groups: filteredGroups.length, models: visibleModelCount }) }}</span>
+        </div>
+        <div class="plaza-results-meta">
+          <span class="plaza-sort-hint">{{ t('modelPlaza.catalog.sortHint') }}</span>
+          <span class="plaza-scroll-hint"><span aria-hidden="true">↔</span> {{ t('modelPlaza.catalog.scrollHint') }}</span>
+        </div>
+      </div>
+
       <!-- 分组分节的模型清单(默认按生效倍率升序) -->
-      <div v-if="filteredGroups.length > 0" class="space-y-5">
+      <div v-if="filteredGroups.length > 0" class="plaza-group-list">
         <PlazaGroupSection v-for="g in filteredGroups" :key="g.id" :group="g" />
       </div>
       <div
         v-else
-        class="rounded-2xl border border-dashed border-gray-300 px-5 py-12 text-center text-sm text-gray-500 dark:border-dark-600 dark:text-dark-400"
+        class="plaza-feedback"
+        role="status"
       >
         {{ searchActive ? t('modelPlaza.noSearchResult') : t('modelPlaza.empty') }}
       </div>
@@ -151,10 +167,41 @@ const filteredGroups = computed(() => {
     (a, b) => effectiveRate(a) - effectiveRate(b) || a.name.localeCompare(b.name)
   )
 })
+
+// Count model identities, not repeated quotes across groups or time periods.
+const visibleModelCount = computed(() => new Set(
+  filteredGroups.value.flatMap(group => group.models.map(model => `${model.platform}:${model.name}`))
+).size)
 </script>
 
 <style scoped>
+.plaza-catalog { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
+.plaza-catalog > * { min-width: 0; }
+.plaza-page-heading h1 { margin: 0; color: var(--color-text-primary); font-size: 24px; font-weight: 650; line-height: 1.4; }
+.plaza-page-heading p { margin-top: 6px; color: var(--color-text-secondary); font-size: 14px; }
+.plaza-anonymous-hint { display: flex; align-items: flex-start; gap: 6px; color: var(--color-text-secondary); font-size: 13px; }
+.plaza-anonymous-hint :deep(svg) { flex-shrink: 0; margin-top: 2px; }
+.plaza-group-list { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
+.plaza-results-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plaza-results-summary { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.plaza-results-summary h2 { color: var(--color-text-primary); font-size: 16px; font-weight: 650; }
+.plaza-results-summary > span, .plaza-sort-hint { color: var(--color-text-secondary); font-size: 12px; }
+.plaza-results-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 16px; }
+.plaza-scroll-hint { display: none; color: var(--color-text-secondary); font-size: 12px; }
+.plaza-feedback { padding: 48px 20px; border: 1px dashed var(--color-border-strong); border-radius: 16px; color: var(--color-text-secondary); background: var(--color-surface); font-size: 14px; text-align: center; }
+.plaza-feedback--error { border-style: solid; border-color: var(--color-danger-border); color: var(--color-danger); background: var(--color-danger-soft); }
+.plaza-loading { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); }
+.plaza-loading-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 24px; align-items: center; min-height: 64px; }
+.plaza-loading-row span { height: 14px; border-radius: 6px; background: var(--color-surface-soft); }
+.plaza-loading-row span:first-child { width: 65%; height: 20px; }
+
 .plaza-description {
+  padding: 16px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  font-size: 14px;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -162,15 +209,18 @@ const filteredGroups = computed(() => {
 .plaza-description :deep(h1),
 .plaza-description :deep(h2),
 .plaza-description :deep(h3) {
-  @apply mb-2 mt-3 font-semibold text-gray-900 first:mt-0 dark:text-white;
+  @apply mb-2 mt-3 font-semibold first:mt-0;
+  color: var(--color-text-primary);
 }
 
 .plaza-description :deep(p) {
-  @apply mb-2 text-gray-700 last:mb-0 dark:text-dark-200;
+  @apply mb-2 last:mb-0;
+  color: var(--color-text-secondary);
 }
 
 .plaza-description :deep(a) {
-  @apply text-primary-600 underline underline-offset-4 hover:text-primary-700 dark:text-primary-300;
+  @apply underline underline-offset-4;
+  color: var(--color-primary);
 }
 
 .plaza-description :deep(ul) {
@@ -182,14 +232,28 @@ const filteredGroups = computed(() => {
 }
 
 .plaza-description :deep(li) {
-  @apply mb-0.5 text-gray-700 dark:text-dark-200;
+  @apply mb-0.5;
 }
 
 .plaza-description :deep(code) {
-  @apply rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs dark:bg-dark-800;
+  @apply rounded px-1.5 py-0.5 font-mono text-xs;
+  background: var(--color-surface-soft);
 }
 
 .plaza-description :deep(blockquote) {
-  @apply my-2 border-l-4 border-gray-300 pl-3 text-gray-600 dark:border-dark-600 dark:text-dark-300;
+  @apply my-2 border-l-2 pl-3;
+  border-color: var(--color-primary-border);
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 1535px) {
+  .plaza-scroll-hint { display: inline-flex; gap: 6px; }
+}
+
+@media (max-width: 639px) {
+  .plaza-catalog, .plaza-group-list { gap: 16px; }
+  .plaza-results-heading { flex-wrap: wrap; }
+  .plaza-results-summary { flex-basis: 100%; }
+  .plaza-results-meta { justify-content: flex-start; }
 }
 </style>

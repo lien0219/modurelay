@@ -19,14 +19,14 @@ import Icon from '@/components/icons/Icon.vue'
 import resourceAPI from '@/api/resourceCenter'
 import type { ResourceNotification } from '@/types'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const root = ref<HTMLElement | null>(null)
 const open = ref(false)
 const items = ref<ResourceNotification[]>([])
 const unreadCount = computed(() => items.value.filter(item => !item.read).length)
 
-function formatDate(value: string): string { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
+function formatDate(value: string): string { return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) }
 async function load(): Promise<void> { try { items.value = await resourceAPI.listNotifications() } catch { items.value = [] } }
 async function toggle(): Promise<void> { open.value = !open.value; if (open.value) await load() }
 async function markAllRead(): Promise<void> { await resourceAPI.markAllNotificationsRead(); items.value = items.value.map(item => ({ ...item, read: true })) }

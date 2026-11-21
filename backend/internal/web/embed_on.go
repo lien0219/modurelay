@@ -164,7 +164,7 @@ func (s *FrontendServer) serveInfiniteCanvasIndexHTML(c *gin.Context) {
 		return
 	}
 	nonce := middleware.GetNonceFromContext(c)
-	c.Header("Cache-Control", "no-store")
+	applyHTMLNoCacheHeaders(c.Writer.Header())
 	c.Data(http.StatusOK, "text/html; charset=utf-8", replaceNoncePlaceholder(s.infiniteCanvasHTML, nonce))
 	c.Abort()
 }
@@ -216,7 +216,7 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 	// The final HTML contains a per-response CSP nonce. It must never be
 	// browser-revalidated with a 304 because the cached body would retain the
 	// previous nonce while the new response carries a different CSP header.
-	c.Header("Cache-Control", "no-store")
+	applyHTMLNoCacheHeaders(c.Writer.Header())
 
 	// Check cache first
 	cached := s.cache.Get()
@@ -236,7 +236,7 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 	settings, err := s.settings.GetPublicSettingsForInjection(ctx)
 	if err != nil {
 		// Fallback: serve without injection
-		c.Data(http.StatusOK, "text/html; charset=utf-8", s.baseHTML)
+		c.Data(http.StatusOK, "text/html; charset=utf-8", replaceNoncePlaceholder(s.baseHTML, nonce))
 		c.Abort()
 		return
 	}
@@ -244,7 +244,7 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 	settingsJSON, err := json.Marshal(settings)
 	if err != nil {
 		// Fallback: serve without injection
-		c.Data(http.StatusOK, "text/html; charset=utf-8", s.baseHTML)
+		c.Data(http.StatusOK, "text/html; charset=utf-8", replaceNoncePlaceholder(s.baseHTML, nonce))
 		c.Abort()
 		return
 	}
@@ -378,6 +378,9 @@ func ServeEmbeddedFrontend() gin.HandlerFunc {
 		if cleanPath == "" {
 			cleanPath = "index.html"
 		}
+		if cleanPath == "index.html" {
+			applyHTMLNoCacheHeaders(c.Writer.Header())
+		}
 		if isInfiniteCanvasIndexPath(cleanPath) {
 			serveHTMLFile(c, distFS, "infinite-canvas/index.html", true)
 			return
@@ -509,7 +512,7 @@ func serveHTMLFile(c *gin.Context, fsys fs.FS, filename string, replaceNonce boo
 	if replaceNonce {
 		content = replaceNoncePlaceholder(content, middleware.GetNonceFromContext(c))
 	}
-	c.Header("Cache-Control", "no-store")
+	applyHTMLNoCacheHeaders(c.Writer.Header())
 	c.Data(http.StatusOK, "text/html; charset=utf-8", content)
 	c.Abort()
 }

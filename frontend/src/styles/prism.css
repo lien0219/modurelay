@@ -1,0 +1,249 @@
+/* Prism Relay is scoped to the public landing and opt-in authentication pages. */
+.prism-surface {
+  --prism-bg: #f6f9fc;
+  --prism-panel: #ffffff;
+  --prism-soft: #edf2f9;
+  --prism-primary: #536dfe;
+  --prism-action: #4d63ed;
+  --prism-link: #4359d9;
+  --prism-primary-hover: #4256d9;
+  --prism-on-primary: #ffffff;
+  --prism-mint: #22c7a0;
+  --prism-mint-ink: #087b66;
+  --prism-warm: #f3a85f;
+  --prism-text: #17243b;
+  --prism-body: #4b5b73;
+  --prism-muted: #64738a;
+  --prism-border: #dce4ee;
+  --prism-glass: rgba(255, 255, 255, 0.74);
+  --prism-glass-edge: rgba(255, 255, 255, 0.9);
+  --prism-highlight: rgba(255, 255, 255, 0.94);
+  --prism-shadow-color: rgba(35, 55, 100, 0.15);
+  color: var(--prism-text);
+  background: var(--prism-bg);
+  color-scheme: light;
+}
+.dark .prism-surface {
+  --prism-bg: #0b1220;
+  --prism-panel: #141f32;
+  --prism-soft: #19263b;
+  --prism-primary: #91a4ff;
+  --prism-action: #91a4ff;
+  --prism-link: #a7b6ff;
+  --prism-primary-hover: #afbcff;
+  --prism-on-primary: #101a32;
+  --prism-mint: #5be1c4;
+  --prism-mint-ink: #5be1c4;
+  --prism-warm: #ffc27b;
+  --prism-text: #edf3ff;
+  --prism-body: #b4c1d6;
+  --prism-muted: #93a4bd;
+  --prism-border: #2b3a51;
+  --prism-glass: rgba(20, 31, 50, 0.8);
+  --prism-glass-edge: rgba(181, 203, 245, 0.25);
+  --prism-highlight: rgba(224, 237, 255, 0.1);
+  --prism-shadow-color: rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+.prism-surface .prism-glass {
+  border: 1px solid var(--prism-border);
+  background: var(--prism-glass);
+  box-shadow:
+    inset 0 1px 0 var(--prism-highlight),
+    0 12px 40px -24px var(--prism-shadow-color);
+  -webkit-backdrop-filter: blur(20px) saturate(125%);
+  backdrop-filter: blur(20px) saturate(125%);
+}
+.prism-surface .prism-brand {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  color: var(--prism-text);
+}
+.prism-surface .prism-brand strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.prism-surface .prism-brand-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 4px;
+  border: 1px solid var(--prism-border);
+  border-radius: 12px;
+  background: var(--prism-panel);
+  box-shadow: inset 0 1px 0 var(--prism-highlight);
+}
+.prism-surface .prism-brand-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.prism-surface .prism-button {
+  position: relative;
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 23px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  color: var(--prism-on-primary);
+  background: var(--prism-action);
+  box-shadow:
+    inset 0 1px 0 var(--prism-highlight),
+    0 8px 18px -10px color-mix(in srgb, var(--prism-primary) 60%, transparent);
+  font-size: 14px;
+  font-weight: 650;
+  text-align: center;
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+.prism-surface .prism-button:hover {
+  background: var(--prism-primary-hover);
+  transform: translateY(-2px);
+}
+.prism-surface .prism-button:active {
+  transform: translateY(0);
+}
+.prism-surface .prism-button-secondary {
+  color: var(--prism-text);
+  border-color: var(--prism-border);
+  background: var(--prism-panel);
+  box-shadow: inset 0 1px 0 var(--prism-highlight);
+}
+.prism-surface .prism-button-secondary:hover {
+  border-color: var(--prism-primary);
+  background: var(--prism-soft);
+}
+.prism-surface .prism-button-small {
+  min-height: 42px;
+  padding: 9px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.prism-surface .prism-icon-button {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--prism-border);
+  border-radius: 50%;
+  color: var(--prism-body);
+  background: var(--prism-glass);
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
+}
+.prism-surface .prism-icon-button:hover {
+  color: var(--prism-primary);
+  background: var(--prism-soft);
+}
+.prism-surface :where(a, button, input, select, summary):focus-visible {
+  outline: 3px solid var(--prism-primary);
+  outline-offset: 4px;
+}
+/* Public language menus inherit their surface palette; console menus stay separate. */
+.prism-surface:is(.prism-home, .gateway-public) .locale-trigger {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--prism-body);
+  transition: color 180ms ease, background-color 180ms ease;
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-trigger:hover,
+.prism-surface:is(.prism-home, .gateway-public) .locale-trigger[aria-expanded='true'] {
+  color: var(--prism-link);
+  background: var(--prism-soft);
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-trigger > svg {
+  color: currentColor;
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-menu {
+  width: 168px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--prism-border);
+  border-radius: 18px;
+  color: var(--prism-text);
+  background: var(--prism-panel);
+  box-shadow:
+    inset 0 1px 0 var(--prism-highlight),
+    0 16px 40px -20px var(--prism-shadow-color);
+  transform-origin: top right;
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-menu.bottom-full {
+  transform-origin: bottom right;
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-item {
+  min-height: 44px;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--prism-body);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-item + .locale-item {
+  margin-top: 4px;
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-item:hover,
+.prism-surface:is(.prism-home, .gateway-public) .locale-item:focus-visible {
+  color: var(--prism-link);
+  background: var(--prism-soft);
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-item[aria-checked='true'] {
+  border-color: var(--prism-border);
+  border-color: color-mix(in srgb, var(--prism-primary) 24%, var(--prism-border));
+  color: var(--prism-link);
+  background: var(--prism-soft);
+  box-shadow: inset 0 1px 0 var(--prism-highlight);
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-item:focus-visible {
+  outline: 2px solid var(--prism-primary);
+  outline-offset: -3px;
+}
+.prism-surface:is(.prism-home, .gateway-public) .locale-check {
+  flex-shrink: 0;
+  color: currentColor;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .prism-surface:is(.prism-home, .gateway-public) .locale-menu {
+    background: var(--prism-glass);
+    -webkit-backdrop-filter: blur(20px) saturate(125%);
+    backdrop-filter: blur(20px) saturate(125%);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .prism-surface .prism-glass {
+    background: var(--prism-panel);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.prism-surface) {
+    scroll-behavior: auto;
+  }
+  .prism-surface *,
+  .prism-surface *::before,
+  .prism-surface *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

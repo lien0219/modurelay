@@ -1,11 +1,11 @@
 /*
- * Public homepage safety layer. The official home has no blocking dialogs, so
- * any full-viewport overlay left under <body> must not dim the page.
+ * Public homepage safety layer. Only overlays explicitly owned by the home
+ * may cover the page; unrelated body-mounted overlays remain suppressed.
  */
-body.modurelay-home-route > .fixed.inset-0,
-body.modurelay-home-route #app > .fixed.inset-0,
-body.modurelay-home-route > .modal-overlay,
-body.modurelay-home-route #app > .modal-overlay,
+body.modurelay-home-route > .fixed.inset-0:not(.home-responsibility-dialog-overlay),
+body.modurelay-home-route #app > .fixed.inset-0:not(.home-responsibility-dialog-overlay),
+body.modurelay-home-route > .modal-overlay:not(.home-responsibility-dialog-overlay),
+body.modurelay-home-route #app > .modal-overlay:not(.home-responsibility-dialog-overlay),
 body.modurelay-home-route > .dialog-overlay,
 body.modurelay-home-route #app > .dialog-overlay,
 body.modurelay-home-route .driver-overlay,

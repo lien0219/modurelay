@@ -42,7 +42,8 @@ vi.mock('vue-i18n', async () => {
 
 vi.mock('vue-chartjs', () => ({
   Doughnut: {
-    props: ['data'],
+    name: 'Doughnut',
+    props: ['data', 'options'],
     template: '<div class="chart-data">{{ JSON.stringify(data) }}</div>',
   },
 }))
@@ -72,6 +73,40 @@ describe('ModelDistributionChart', () => {
       actual_cost: 1.4,
     },
   ]
+
+  it.each(['tokens', 'actual_cost'] as const)('uses only spacing between visible model sectors with hover room: %s', async (metric) => {
+    const wrapper = mount(ModelDistributionChart, { props: { modelStats, metric } })
+    const chart = wrapper.getComponent({ name: 'Doughnut' })
+    expect(chart.props('data').datasets[0]).toMatchObject({ borderWidth: 0, spacing: 1, hoverOffset: 5 })
+    expect(chart.props('options').layout).toEqual({ padding: 6 })
+
+    await wrapper.setProps({ modelStats: [modelStats[0], { ...modelStats[1], total_tokens: 0, actual_cost: 0 }] })
+    expect(chart.props('data').datasets[0]).toMatchObject({ borderWidth: 0, spacing: 0, hoverOffset: 5 })
+    expect(chart.props('data').datasets[0].data).toEqual(metric === 'tokens' ? [1000, 0] : [0.2, 0])
+    wrapper.unmount()
+  })
+
+  it('does not split a single nonzero ranking sector and includes Others in visible-sector spacing', async () => {
+    const wrapper = mount(ModelDistributionChart, {
+      props: {
+        modelStats: [],
+        enableRankingView: true,
+        rankingItems: [
+          { user_id: 1, email: 'alpha@example.com', username: 'alpha', actual_cost: 12, requests: 10, tokens: 1000 },
+          { user_id: 2, email: 'beta@example.com', username: 'beta', actual_cost: 0, requests: 1, tokens: 0 },
+        ],
+        rankingTotalActualCost: 12,
+      },
+    })
+    await wrapper.findAll('button').find(button => button.text() === 'User Spending Ranking')!.trigger('click')
+    const chart = wrapper.getComponent({ name: 'Doughnut' })
+    expect(chart.props('data').datasets[0]).toMatchObject({ data: [12, 0], borderWidth: 0, spacing: 0, hoverOffset: 5 })
+    expect(chart.props('options').layout).toEqual({ padding: 6 })
+
+    await wrapper.setProps({ rankingTotalActualCost: 15 })
+    expect(chart.props('data').datasets[0]).toMatchObject({ data: [12, 0, 3], borderWidth: 0, spacing: 1, hoverOffset: 5 })
+    wrapper.unmount()
+  })
 
   it('uses total_tokens and token ordering by default', () => {
     const wrapper = mount(ModelDistributionChart, {
@@ -197,5 +232,19 @@ describe('ModelDistributionChart', () => {
     expect(rows[3].text()).toContain('4')
     expect(rows[3].text()).toContain('400')
     expect(rows[3].text()).toContain('$10.00')
+
+    await rows[0].trigger('focusin')
+    expect(rows[0].attributes('data-chart-active')).toBe('true')
+    await rows[0].trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('ranking-click')?.[0]?.[0]).toEqual(expect.objectContaining({ user_id: 1 }))
+    await rows[0].trigger('focusout')
+    expect(rows[0].attributes('data-chart-active')).toBeUndefined()
+
+    await rows[3].trigger('mouseenter')
+    expect(rows[3].attributes('data-chart-active')).toBe('true')
+    await rows[3].trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('ranking-click')).toHaveLength(1)
+    expect(JSON.parse(wrapper.find('.chart-data').text()).datasets[0].data).toEqual([12, 8, 0, 10])
+    wrapper.unmount()
   })
 })

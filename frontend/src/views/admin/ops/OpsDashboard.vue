@@ -1,9 +1,9 @@
 <template>
-  <component :is="isFullscreen ? 'div' : AppLayout" :class="isFullscreen ? 'flex min-h-screen flex-col justify-center bg-gray-50 dark:bg-dark-950' : ''">
-    <div :class="[isFullscreen ? 'p-4 md:p-6' : '', 'min-w-0 w-full space-y-6 pb-12']">
-      <nav v-if="opsEnabled && !isFullscreen" aria-label="Ops section navigation" class="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2">
-        <router-link :to="{path:'/admin/ops',query:{...route.query,view:undefined}}" class="rounded-lg px-4 py-2 text-sm font-medium" :class="!isBillingSubview ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700'" :aria-current="!isBillingSubview ? 'page' : undefined">{{ t('billingCenter.opsOverview') }}</router-link>
-        <router-link :to="{path:'/admin/ops',query:{...route.query,view:'billing'}}" class="rounded-lg px-4 py-2 text-sm font-medium" :class="isBillingSubview ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700'" :aria-current="isBillingSubview ? 'page' : undefined">{{ t('billingCenter.opsSubpage') }}</router-link>
+  <component :is="isFullscreen ? 'div' : AppLayout" :class="isFullscreen ? 'flex min-h-screen flex-col justify-center bg-[var(--color-bg)]' : ''">
+    <div :class="[isFullscreen ? 'p-4 md:p-6' : '', 'console-data-page console-admin-page console-admin-ops min-w-0 w-full space-y-6 pb-12']">
+      <nav v-if="opsEnabled && !isFullscreen" :aria-label="t('billingCenter.back')" class="console-admin-subnav flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2">
+        <router-link :to="{path:'/admin/ops',query:{...route.query,view:undefined}}" class="rounded-lg px-4 py-2 text-sm font-medium" :class="!isBillingSubview ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-soft)]'" :aria-current="!isBillingSubview ? 'page' : undefined">{{ t('billingCenter.opsOverview') }}</router-link>
+        <router-link :to="{path:'/admin/ops',query:{...route.query,view:'billing'}}" class="rounded-lg px-4 py-2 text-sm font-medium" :class="isBillingSubview ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-soft)]'" :aria-current="isBillingSubview ? 'page' : undefined">{{ t('billingCenter.opsSubpage') }}</router-link>
       </nav>
       <BillingCenterView v-if="opsEnabled && isBillingSubview" />
       <template v-else>

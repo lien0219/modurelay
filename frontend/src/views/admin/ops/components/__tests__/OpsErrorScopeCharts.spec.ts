@@ -82,6 +82,54 @@ const globalStubs = {
 }
 
 describe('Ops SLA-scoped error charts', () => {
+  it('keeps a single error category continuous and reserves room for hover without a border', async () => {
+    const upstream = { status_code: 503, total: 3, sla: 3, business_limited: 0 }
+    const wrapper = mount(OpsErrorDistributionChart, {
+      props: { loading: false, data: { total: 3, items: [upstream] } },
+      global: globalStubs,
+    })
+    const chart = wrapper.getComponent({ name: 'Doughnut' })
+    expect(chart.props('data').datasets[0]).toMatchObject({ data: [3], borderWidth: 0, spacing: 0, hoverOffset: 5 })
+    expect(chart.props('options')).toMatchObject({ layout: { padding: 6 }, cutout: '65%' })
+
+    await wrapper.setProps({ data: { total: 5, items: [upstream, { status_code: 400, total: 2, sla: 2, business_limited: 0 }] } })
+    expect(chart.props('data').datasets[0]).toMatchObject({ data: [3, 2], borderWidth: 0, spacing: 1, hoverOffset: 5 })
+    wrapper.unmount()
+  })
+
+  it('links keyboard focus and pointer hover without hiding error categories or changing counts', async () => {
+    const wrapper = mount(OpsErrorDistributionChart, {
+      props: {
+        loading: false,
+        data: {
+          total: 5,
+          items: [
+            { status_code: 503, total: 3, sla: 3, business_limited: 0 },
+            { status_code: 400, total: 2, sla: 2, business_limited: 0 },
+          ],
+        },
+      },
+      global: globalStubs,
+    })
+    const upstream = wrapper.findAll('button').find(button => button.text() === 'admin.ops.upstream 3')!
+    const client = wrapper.findAll('button').find(button => button.text() === 'admin.ops.client 2')!
+
+    await upstream.trigger('focus')
+    expect(upstream.classes()).toContain('bg-[var(--color-surface-soft)]')
+    await upstream.trigger('blur')
+    expect(upstream.classes()).not.toContain('bg-[var(--color-surface-soft)]')
+    await client.trigger('mouseenter')
+    expect(client.classes()).toContain('bg-[var(--color-surface-soft)]')
+    await client.trigger('click')
+    expect(wrapper.findComponent({ name: 'Doughnut' }).props('data')).toMatchObject({
+      labels: ['admin.ops.upstream', 'admin.ops.client'],
+      datasets: [{ data: [3, 2] }],
+    })
+    await client.trigger('mouseleave')
+    expect(client.classes()).not.toContain('bg-[var(--color-surface-soft)]')
+    wrapper.unmount()
+  })
+
   it('错误分布图按 SLA 错误数统计，不把业务限制错误算进请求错误分布', () => {
     const wrapper = mount(OpsErrorDistributionChart, {
       props: {

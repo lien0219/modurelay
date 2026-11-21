@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import EmailManagementView from '../EmailManagementView.vue'
+import Select from '@/components/common/Select.vue'
 
 const { adminEmail, showError, showSuccess } = vi.hoisted(() => ({
   adminEmail: {
@@ -122,10 +123,26 @@ describe('EmailManagementView', () => {
     })
     await flushPromises()
 
-    expect(wrapper.get('main > div').classes()).toContain('max-w-[1800px]')
+    const pageClasses = wrapper.get('main > div').classes()
+    expect(pageClasses).toEqual(expect.arrayContaining(['w-full', 'min-w-0']))
+    expect(pageClasses.some(name => name.startsWith('max-w-'))).toBe(false)
     expect(wrapper.text()).toContain('email.admin.billingGuide')
     expect(wrapper.text()).toContain('email.admin.billingHints.costMode')
-    expect(wrapper.text()).toContain('email.admin.costModes.request_based_plus_amortized')
+    const costMode = wrapper.getComponent(Select)
+    expect(costMode.props('ariaLabel')).toBe('email.admin.costMode')
+    expect(costMode.props('options')).toEqual([
+      { value: 'request_based_plus_amortized', label: 'email.admin.costModes.request_based_plus_amortized' },
+      { value: 'request_based', label: 'email.admin.costModes.request_based' },
+      { value: 'monthly_amortized', label: 'email.admin.costModes.monthly_amortized' },
+      { value: 'fixed_per_order', label: 'email.admin.costModes.fixed_per_order' },
+      { value: 'manual', label: 'email.admin.costModes.manual' },
+    ])
+    // An empty API billing record keeps its unset mode until the user chooses one.
+    expect(costMode.props('modelValue')).toBeUndefined()
+    costMode.vm.$emit('update:modelValue', 'monthly_amortized')
+    await flushPromises()
+    expect(costMode.props('modelValue')).toBe('monthly_amortized')
+    expect(costMode.get('button').text()).toContain('email.admin.costModes.monthly_amortized')
     expect(wrapper.text()).toContain('email.admin.refundPolicies.refund_if_no_message')
     expect(wrapper.text()).toContain('email.admin.capturePolicies.on_target_email_received')
     expect(wrapper.text()).toContain('common.disabled')

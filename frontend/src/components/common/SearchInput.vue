@@ -43,3 +43,9 @@ const searchValue = computed({
   }
 })
 </script>
+
+<style scoped>
+html.mr-console-theme :deep(svg) {
+  color: var(--color-text-muted);
+}
+</style>

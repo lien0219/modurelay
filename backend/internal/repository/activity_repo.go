@@ -258,6 +258,29 @@ GROUP BY c.id`, activityID, version).Scan(
 	return &config, nil
 }
 
+func lotteryAvailableDraws(granted, used, drawnToday int, config *service.LotteryConfig) int {
+	if config == nil {
+		return 0
+	}
+	available := max(0, granted-used)
+	if config.PerUserDrawLimit > 0 {
+		available = min(available, max(0, config.PerUserDrawLimit-used))
+	}
+	if config.DailyDrawLimit > 0 {
+		available = min(available, max(0, config.DailyDrawLimit-drawnToday))
+	}
+	return available
+}
+
+func countLotteryDrawsToday(ctx context.Context, queryer activityQueryer, activityID, userID int64, timezone string, now time.Time) (int, error) {
+	dayStart, dayEnd := activityDayWindow(now, timezone)
+	var count int
+	err := queryer.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM activity_lottery_draws
+WHERE activity_id = $1 AND user_id = $2 AND created_at >= $3 AND created_at < $4`, activityID, userID, dayStart, dayEnd).Scan(&count)
+	return count, err
+}
+
 func loadLotteryParticipation(ctx context.Context, queryer activityQueryer, activityID, userID int64, config *service.LotteryConfig, now time.Time) (*service.ActivityParticipation, error) {
 	participation := &service.ActivityParticipation{
 		CumulativeRechargeAmount: "0",
@@ -272,20 +295,13 @@ WHERE activity_id = $1 AND user_id = $2`, activityID, userID).Scan(&participatio
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	participation.AvailableDraws = max(0, participation.GrantedDraws-participation.UsedDraws)
-	if config.PerUserDrawLimit > 0 {
-		participation.AvailableDraws = min(participation.AvailableDraws, max(0, config.PerUserDrawLimit-participation.UsedDraws))
-	}
 	if config.DailyDrawLimit > 0 {
-		dayStart, dayEnd := activityDayWindow(now, config.DailyLimitTimezone)
-		if err := queryer.QueryRowContext(ctx, `
-SELECT COUNT(*)
-FROM activity_lottery_draws
-WHERE activity_id = $1 AND user_id = $2 AND created_at >= $3 AND created_at < $4`, activityID, userID, dayStart, dayEnd).Scan(&participation.DrawnToday); err != nil {
+		participation.DrawnToday, err = countLotteryDrawsToday(ctx, queryer, activityID, userID, config.DailyLimitTimezone, now)
+		if err != nil {
 			return nil, err
 		}
-		participation.AvailableDraws = min(participation.AvailableDraws, max(0, config.DailyDrawLimit-participation.DrawnToday))
 	}
+	participation.AvailableDraws = lotteryAvailableDraws(participation.GrantedDraws, participation.UsedDraws, participation.DrawnToday, config)
 	entitlement, err := calculateCumulativeLotteryEntitlement(ctx, queryer, userID, activityID, config.ID)
 	if err != nil {
 		return nil, err
@@ -632,6 +648,9 @@ func (r *activityRepository) CompleteBalancePayment(ctx context.Context, input s
 }
 
 func (r *activityRepository) completeBalancePaymentOnce(ctx context.Context, input service.CompleteActivityPaymentInput) (*service.ActivityPaymentCompletion, error) {
+	if strings.ToUpper(strings.TrimSpace(input.Currency)) != service.ActivityCurrency {
+		return nil, service.ErrActivityRequestInvalid
+	}
 	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -666,20 +685,18 @@ WHERE id = $1 AND status = $5 AND updated_at = $3`,
 	}
 
 	completion := &service.ActivityPaymentCompletion{Completed: true}
-	if strings.ToUpper(strings.TrimSpace(input.Currency)) == "CNY" {
-		granted, err := grantRechargeLotteryQualifications(ctx, tx, lotteryRechargeQualificationInput{
-			sourceType:     lotteryQualificationSourcePayment,
-			sourceID:       input.OrderID,
-			userID:         input.UserID,
-			rechargeAmount: input.RechargeAmount,
-			currency:       input.Currency,
-			qualifiedAt:    input.CompletedAt,
-		})
-		if err != nil {
-			return nil, err
-		}
-		completion.GrantedDraws = granted
+	granted, err := grantRechargeLotteryQualifications(ctx, tx, lotteryRechargeQualificationInput{
+		sourceType:     lotteryQualificationSourcePayment,
+		sourceID:       input.OrderID,
+		userID:         input.UserID,
+		rechargeAmount: input.RechargeAmount,
+		currency:       service.ActivityCurrency,
+		qualifiedAt:    input.CompletedAt,
+	})
+	if err != nil {
+		return nil, err
 	}
+	completion.GrantedDraws = granted
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -701,6 +718,9 @@ func (r *activityRepository) GrantBalanceRedeemQualificationTx(ctx context.Conte
 }
 
 func grantRechargeLotteryQualifications(ctx context.Context, executor service.ActivityTxExecutor, input lotteryRechargeQualificationInput) (int, error) {
+	if strings.ToUpper(strings.TrimSpace(input.currency)) != service.ActivityCurrency {
+		return 0, service.ErrActivityRequestInvalid
+	}
 	centerEnabled, err := activityCenterEnabledExecutor(ctx, executor)
 	if err != nil || !centerEnabled {
 		return 0, err
@@ -1047,7 +1067,7 @@ func (r *activityRepository) drawLotteryOnce(ctx context.Context, userID int64, 
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if existing, err := findLotteryDraw(ctx, tx, userID, slug, requestID); err == nil {
+	if existing, err := findLotteryDraw(ctx, tx, userID, slug, requestID, now); err == nil {
 		return existing, nil
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -1083,7 +1103,7 @@ FOR UPDATE`, userID, activity.ID).Scan(&granted, &used); err != nil {
 		}
 		return nil, err
 	}
-	if existing, err := findLotteryDraw(ctx, tx, userID, slug, requestID); err == nil {
+	if existing, err := findLotteryDraw(ctx, tx, userID, slug, requestID, now); err == nil {
 		return existing, nil
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -1094,12 +1114,10 @@ FOR UPDATE`, userID, activity.ID).Scan(&granted, &used); err != nil {
 	if config.PerUserDrawLimit > 0 && used >= config.PerUserDrawLimit {
 		return nil, service.ErrLotteryLimitReached
 	}
+	var dailyCount int
 	if config.DailyDrawLimit > 0 {
-		dayStart, dayEnd := activityDayWindow(now, config.DailyLimitTimezone)
-		var dailyCount int
-		if err := tx.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM activity_lottery_draws
-WHERE activity_id = $1 AND user_id = $2 AND created_at >= $3 AND created_at < $4`, activity.ID, userID, dayStart, dayEnd).Scan(&dailyCount); err != nil {
+		dailyCount, err = countLotteryDrawsToday(ctx, tx, activity.ID, userID, config.DailyLimitTimezone, now)
+		if err != nil {
 			return nil, err
 		}
 		if dailyCount >= config.DailyDrawLimit {
@@ -1134,7 +1152,7 @@ WHERE user_id = $1 AND activity_id = $2`, userID, activity.ID); err != nil {
 		PrizeID:        prize.ID,
 		PrizeName:      prize.Name,
 		RewardAmount:   prize.Amount,
-		AvailableDraws: max(0, granted-used-1),
+		AvailableDraws: lotteryAvailableDraws(granted, used+1, dailyCount+1, config),
 		CreatedAt:      createdAt,
 	}
 	amount, err := decimal.NewFromString(prize.Amount)
@@ -1148,9 +1166,6 @@ WHERE user_id = $1 AND activity_id = $2`, userID, activity.ID); err != nil {
 		if _, err := tx.ExecContext(ctx, `UPDATE activity_lottery_draws SET balance_after = $2 WHERE id = $1`, drawID, result.BalanceAfter); err != nil {
 			return nil, err
 		}
-	}
-	if config.PerUserDrawLimit > 0 {
-		result.AvailableDraws = min(result.AvailableDraws, max(0, config.PerUserDrawLimit-used-1))
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
@@ -1313,33 +1328,60 @@ func activityCenterEnabledTx(ctx context.Context, tx *sql.Tx) (bool, error) {
 	return enabled, err
 }
 
-func findLotteryDraw(ctx context.Context, queryer activityQueryer, userID int64, slug, requestID string) (*service.LotteryDrawResult, error) {
+func findLotteryDraw(ctx context.Context, queryer activityQueryer, userID int64, slug, requestID string, now time.Time) (*service.LotteryDrawResult, error) {
 	var result service.LotteryDrawResult
 	var balanceAfter sql.NullString
+	var activityID int64
+	var granted, used int
+	var currentConfigID sql.NullInt64
+	var config service.LotteryConfig
 	err := queryer.QueryRowContext(ctx, `
 SELECT d.id, d.prize_id, d.prize_name, d.reward_amount::text,
-       d.balance_after::text, COALESCE(a.granted_draws - a.used_draws, 0), d.created_at
+       d.balance_after::text, d.created_at, d.activity_id,
+       COALESCE(a.granted_draws, 0), COALESCE(a.used_draws, 0), cfg.id,
+       COALESCE(cfg.per_user_draw_limit, 0), COALESCE(cfg.daily_draw_limit, 0),
+       COALESCE(cfg.daily_limit_timezone, 'UTC')
 FROM activity_lottery_draws d
 JOIN activities activity ON activity.id = d.activity_id
 LEFT JOIN activity_lottery_draw_accounts a ON a.user_id = d.user_id AND a.activity_id = d.activity_id
+LEFT JOIN activity_lottery_configs cfg ON cfg.activity_id = activity.id AND cfg.version = activity.current_config_version
 WHERE d.user_id = $1 AND activity.slug = $2 AND d.request_id = $3`, userID, slug, requestID).Scan(
 		&result.DrawID, &result.PrizeID, &result.PrizeName, &result.RewardAmount,
-		&balanceAfter, &result.AvailableDraws, &result.CreatedAt)
+		&balanceAfter, &result.CreatedAt, &activityID, &granted, &used, &currentConfigID,
+		&config.PerUserDrawLimit, &config.DailyDrawLimit, &config.DailyLimitTimezone)
+	if err != nil {
+		return nil, err
+	}
 	if balanceAfter.Valid {
 		result.BalanceAfter = balanceAfter.String
 	}
-	return &result, err
+	// Replay the historical award, but report quota under the current configuration
+	// and this request's calendar day. Missing configuration must not trigger a new draw.
+	if !currentConfigID.Valid {
+		return &result, nil
+	}
+	var drawnToday int
+	if config.DailyDrawLimit > 0 {
+		drawnToday, err = countLotteryDrawsToday(ctx, queryer, activityID, userID, config.DailyLimitTimezone, now)
+		if err != nil {
+			return nil, err
+		}
+	}
+	result.AvailableDraws = lotteryAvailableDraws(granted, used, drawnToday, &config)
+	return &result, nil
 }
 
 func findBenefitClaim(ctx context.Context, queryer activityQueryer, userID int64, slug, requestID string) (*service.BenefitClaimResult, error) {
 	var result service.BenefitClaimResult
+	// Preserve the original award but report current-version stock. A replay can
+	// outlive its configuration; missing current config still preserves success.
 	err := queryer.QueryRowContext(ctx, `
 SELECT c.id, c.reward_amount::text, c.balance_after::text,
-       GREATEST(cfg.total_stock - (SELECT COUNT(*) FROM activity_benefit_claims all_claims WHERE all_claims.config_id = c.config_id), 0),
+       GREATEST(cfg.total_stock - (SELECT COUNT(*) FROM activity_benefit_claims all_claims WHERE all_claims.config_id = cfg.id), 0),
        c.created_at
 FROM activity_benefit_claims c
-JOIN activity_benefit_configs cfg ON cfg.id = c.config_id
 JOIN activities activity ON activity.id = c.activity_id
+LEFT JOIN activity_benefit_configs cfg ON cfg.activity_id = activity.id AND cfg.version = activity.current_config_version
 WHERE c.user_id = $1 AND activity.slug = $2 AND c.request_id = $3`, userID, slug, requestID).Scan(
 		&result.ClaimID, &result.RewardAmount, &result.BalanceAfter, &result.RemainingStock, &result.CreatedAt)
 	return &result, err

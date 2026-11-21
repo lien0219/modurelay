@@ -1,5 +1,8 @@
 <template>
   <div class="table-page-layout" :class="{ 'mobile-mode': isMobile }">
+    <div v-if="$slots.heading" class="layout-section-fixed layout-section-heading">
+      <slot name="heading" />
+    </div>
     <!-- 固定区域：操作按钮 -->
     <div v-if="$slots.actions" class="layout-section-fixed layout-section-actions">
       <slot name="actions" />
@@ -91,7 +94,8 @@ onUnmounted(() => {
   @apply flex-1 overflow-x-auto overflow-y-auto;
   /* 确保横向滚动条显示在最底部 */
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  /* 无纵向溢出时让表格铺满，避免预留空的滚动条轨道 */
+  scrollbar-gutter: auto;
 }
 
 .table-scroll-container :deep(table) {
@@ -112,8 +116,17 @@ onUnmounted(() => {
   @apply border-b border-gray-200 px-5 py-3 text-left text-sm font-medium text-gray-600 dark:border-dark-700 dark:text-dark-300;
 }
 
+/* DataTable owns its sticky header separator; do not add another cell border. */
+.table-scroll-container :deep(.table-header th) {
+  border-bottom-width: 0;
+}
+
 .table-scroll-container :deep(td) {
   @apply border-b border-gray-100 px-5 py-3 text-sm text-gray-700 dark:border-dark-800 dark:text-gray-300;
+}
+
+.table-scroll-container :deep(tbody tr:last-child td) {
+  border-bottom-width: 0;
 }
 
 /* 移动端：恢复正常滚动 */

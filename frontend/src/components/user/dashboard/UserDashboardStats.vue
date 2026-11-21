@@ -1,16 +1,16 @@
 <template>
   <!-- Row 1: Core Stats -->
-  <div data-reveal class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+  <div data-reveal class="dashboard-metrics dashboard-metrics--core" :class="{ 'dashboard-metrics--simple': isSimple }">
     <!-- Balance -->
-    <div v-if="!isSimple" class="card glass-card-accent min-w-0 p-4">
-      <div class="relative z-[1] flex items-center gap-3">
-        <div class="rounded-lg bg-emerald-100 p-2 dark:bg-emerald-900/30">
+    <div v-if="!isSimple" class="dashboard-metric dashboard-metric--core dashboard-metric--balance glass-card-accent">
+      <div class="dashboard-metric__body">
+        <div class="dashboard-metric__icon rounded-lg bg-emerald-100 p-2 dark:bg-emerald-900/30">
           <svg class="h-5 w-5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z" />
           </svg>
         </div>
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.balance') }}</p>
+        <div class="dashboard-metric__content">
+          <p class="dashboard-metric__label">{{ t('dashboard.balance') }}</p>
           <p class="technical-value kpi-value text-xl font-bold text-emerald-600 dark:text-emerald-400">
             <AnimatedNumber :value="balance" format="currency" :decimals="2" :prefix="dollarPrefix" :fallback="emDash" />
           </p>
@@ -20,29 +20,29 @@
     </div>
 
     <!-- API Keys -->
-    <div class="card glass-card-accent min-w-0 p-4">
-      <div class="relative z-[1] flex items-center gap-3">
-        <div class="rounded-lg bg-primary-100 p-2 dark:bg-primary-900/30">
+    <div class="dashboard-metric dashboard-metric--core">
+      <div class="dashboard-metric__body">
+        <div class="dashboard-metric__icon rounded-lg bg-primary-100 p-2 dark:bg-primary-900/30">
           <Icon name="key" size="md" class="text-primary-600 dark:text-primary-400" :stroke-width="2" />
         </div>
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.apiKeys') }}</p>
+        <div class="dashboard-metric__content">
+          <p class="dashboard-metric__label">{{ t('dashboard.apiKeys') }}</p>
           <p class="technical-value kpi-value text-xl font-bold text-gray-900 dark:text-white">
             <AnimatedNumber :value="stats?.total_api_keys ?? 0" format="integer" fallback="0" />
           </p>
-          <p class="text-xs text-green-600 dark:text-green-400">{{ stats?.active_api_keys || 0 }} {{ t('common.active') }}</p>
+          <p class="dashboard-metric__active text-xs text-green-600 dark:text-green-400">{{ stats?.active_api_keys || 0 }} {{ t('common.active') }}</p>
         </div>
       </div>
     </div>
 
     <!-- Today Requests -->
-    <div class="card glass-card-accent min-w-0 p-4">
-      <div class="relative z-[1] flex items-center gap-3">
-        <div class="rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
+    <div class="dashboard-metric dashboard-metric--core">
+      <div class="dashboard-metric__body">
+        <div class="dashboard-metric__icon rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
           <Icon name="chart" size="md" class="text-secondary-600 dark:text-secondary-400" :stroke-width="2" />
         </div>
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.todayRequests') }}</p>
+        <div class="dashboard-metric__content">
+          <p class="dashboard-metric__label">{{ t('dashboard.todayRequests') }}</p>
           <p class="technical-value kpi-value text-xl font-bold text-gray-900 dark:text-white">
             <AnimatedNumber :value="stats?.today_requests ?? 0" format="integer" fallback="0" />
           </p>
@@ -52,13 +52,13 @@
     </div>
 
     <!-- Today Cost -->
-    <div class="card glass-card-accent min-w-0 p-4">
-      <div class="relative z-[1] flex items-center gap-3">
-        <div class="rounded-lg bg-primary-100 p-2 dark:bg-primary-900/30">
+    <div class="dashboard-metric dashboard-metric--core">
+      <div class="dashboard-metric__body">
+        <div class="dashboard-metric__icon rounded-lg bg-primary-100 p-2 dark:bg-primary-900/30">
           <Icon name="dollar" size="md" class="text-primary-600 dark:text-primary-400" :stroke-width="2" />
         </div>
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.todayCost') }}</p>
+        <div class="dashboard-metric__content">
+          <p class="dashboard-metric__label">{{ t('dashboard.todayCost') }}</p>
           <p class="technical-value kpi-value text-xl font-bold text-gray-900 dark:text-white">
             <AnimatedNumber
               class="text-primary-600 dark:text-primary-400"
@@ -91,15 +91,15 @@
   </div>
 
   <!-- Row 2: Token Stats -->
-  <div data-reveal class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+  <div data-reveal class="dashboard-metrics dashboard-metrics--detail">
     <!-- Today Tokens -->
-    <div class="card min-w-0 p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
+    <div class="dashboard-metric dashboard-metric--detail">
+      <div class="dashboard-metric__body">
+        <div class="dashboard-metric__icon rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
           <Icon name="cube" size="md" class="text-secondary-600 dark:text-secondary-400" :stroke-width="2" />
         </div>
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.todayTokens') }}</p>
+        <div class="dashboard-metric__content">
+          <p class="dashboard-metric__label">{{ t('dashboard.todayTokens') }}</p>
           <p class="technical-value text-xl font-bold text-gray-900 dark:text-white">
             <AnimatedNumber :value="stats?.today_tokens ?? 0" :format="formatTokens" fallback="0" />
           </p>
@@ -109,13 +109,13 @@
     </div>
 
     <!-- Total Tokens -->
-    <div class="card min-w-0 p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-indigo-100 p-2 dark:bg-indigo-900/30">
-          <Icon name="database" size="md" class="text-indigo-600 dark:text-indigo-400" :stroke-width="2" />
+    <div class="dashboard-metric dashboard-metric--detail">
+      <div class="dashboard-metric__body">
+        <div class="dashboard-metric__icon rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
+          <Icon name="database" size="md" class="text-secondary-600 dark:text-secondary-400" :stroke-width="2" />
         </div>
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.totalTokens') }}</p>
+        <div class="dashboard-metric__content">
+          <p class="dashboard-metric__label">{{ t('dashboard.totalTokens') }}</p>
           <p class="technical-value text-xl font-bold text-gray-900 dark:text-white">
             <AnimatedNumber :value="stats?.total_tokens ?? 0" :format="formatTokens" fallback="0" />
           </p>
@@ -125,37 +125,39 @@
     </div>
 
     <!-- Performance (RPM/TPM) -->
-    <div class="card min-w-0 p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-primary-100 p-2 dark:bg-primary-900/30">
+    <div class="dashboard-metric dashboard-metric--detail dashboard-metric--performance">
+      <div class="dashboard-metric__body">
+        <div class="dashboard-metric__icon rounded-lg bg-primary-100 p-2 dark:bg-primary-900/30">
           <Icon name="bolt" size="md" class="text-primary-600 dark:text-primary-400" :stroke-width="2" />
         </div>
-        <div class="flex-1">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.performance') }}</p>
-          <div class="flex items-baseline gap-2">
-            <p class="technical-value text-xl font-bold text-gray-900 dark:text-white">
-              <AnimatedNumber :value="stats?.rpm ?? 0" :format="formatTokens" fallback="0" />
-            </p>
-            <span class="text-xs text-gray-500 dark:text-gray-400">RPM</span>
-          </div>
-          <div class="flex items-baseline gap-2">
-            <p class="technical-value text-sm font-semibold text-primary-600 dark:text-primary-400">
-              <AnimatedNumber :value="stats?.tpm ?? 0" :format="formatTokens" fallback="0" />
-            </p>
-            <span class="text-xs text-gray-500 dark:text-gray-400">TPM</span>
+        <div class="dashboard-metric__content">
+          <p class="dashboard-metric__label">{{ t('dashboard.performance') }}</p>
+          <div class="dashboard-performance-values">
+            <div class="flex items-baseline gap-2">
+              <p class="technical-value text-xl font-bold text-gray-900 dark:text-white">
+                <AnimatedNumber :value="stats?.rpm ?? 0" :format="formatTokens" fallback="0" />
+              </p>
+              <span class="text-xs text-gray-500 dark:text-gray-400">RPM</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <p class="technical-value text-sm font-semibold text-primary-600 dark:text-primary-400">
+                <AnimatedNumber :value="stats?.tpm ?? 0" :format="formatTokens" fallback="0" />
+              </p>
+              <span class="text-xs text-gray-500 dark:text-gray-400">TPM</span>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
     <!-- Avg Response Time -->
-    <div class="card min-w-0 p-4">
-      <div class="flex items-center gap-3">
-        <div class="rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
+    <div class="dashboard-metric dashboard-metric--detail">
+      <div class="dashboard-metric__body">
+        <div class="dashboard-metric__icon rounded-lg bg-secondary-100 p-2 dark:bg-secondary-900/30">
           <Icon name="clock" size="md" class="text-secondary-600 dark:text-secondary-400" :stroke-width="2" />
         </div>
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('dashboard.avgResponse') }}</p>
+        <div class="dashboard-metric__content">
+          <p class="dashboard-metric__label">{{ t('dashboard.avgResponse') }}</p>
           <p class="technical-value text-xl font-bold text-gray-900 dark:text-white">
             <AnimatedNumber :value="stats?.average_duration_ms ?? 0" :format="formatDurationValue" :fallback="emDash" />
           </p>
@@ -166,56 +168,54 @@
   </div>
 
   <!-- Row 3: Per-platform breakdown -->
-  <div v-if="!isSimple && platformCards.length > 0" class="card p-4">
-    <div class="mb-3 flex items-center justify-between">
-      <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('dashboard.platformBreakdown') }}</h3>
+  <div v-if="!isSimple && platformCards.length > 0" class="dashboard-platforms">
+    <div class="dashboard-platforms__header">
+      <h2 class="dashboard-platforms__title">{{ t('dashboard.platformBreakdown') }}</h2>
       <span class="text-xs text-gray-500 dark:text-gray-400">
         {{ t('dashboard.platformCount', { count: platformCount }) }}
       </span>
     </div>
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="dashboard-platforms__grid" :class="{ 'dashboard-platforms__grid--single': platformCards.length === 1 }">
       <div
         v-for="item in platformCards"
         :key="item.platform"
         data-testid="platform-card"
         :data-platform="item.platform"
         :class="[
-          'rounded-lg border p-3',
-          item.isOther
-            ? 'border-dashed border-gray-300 bg-gray-50 dark:border-dark-500 dark:bg-dark-700/30'
-            : 'border-gray-200 dark:border-dark-600'
+          'dashboard-platform-card',
+          { 'dashboard-platform-card--other': item.isOther }
         ]"
       >
-        <div class="flex items-center justify-between">
-          <span class="text-sm font-semibold text-gray-900 dark:text-white">
+        <div class="dashboard-platform-card__heading">
+          <span class="dashboard-platform-card__name">
             {{ item.isOther ? t('dashboard.platformOther') : platformLabel(item.platform) }}
           </span>
-          <span class="font-mono text-sm text-primary-600 dark:text-primary-400" :title="t('dashboard.actual')">
+          <span class="dashboard-platform-card__total font-mono" :title="t('dashboard.actual')">
             ${{ formatCost(item.total_actual_cost) }}
           </span>
         </div>
-        <div class="mt-2 space-y-1 text-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('dashboard.todayCost') }}</span>
-            <span class="font-mono text-gray-900 dark:text-white">${{ formatCost(item.today_actual_cost) }}</span>
+        <div class="dashboard-platform-card__metrics">
+          <div class="dashboard-platform-card__metric">
+            <span class="dashboard-platform-card__label">{{ t('dashboard.todayCost') }}</span>
+            <span class="dashboard-platform-card__value font-mono">${{ formatCost(item.today_actual_cost) }}</span>
           </div>
-          <div class="flex items-center justify-between">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('dashboard.requests') }}</span>
-            <span class="font-mono text-gray-700 dark:text-gray-300">
+          <div class="dashboard-platform-card__metric">
+            <span class="dashboard-platform-card__label">{{ t('dashboard.requests') }}</span>
+            <span class="dashboard-platform-card__value font-mono">
               {{ item.total_requests > 0 ? formatNumber(item.total_requests) : '-' }}
             </span>
           </div>
-          <div class="flex items-center justify-between">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('dashboard.tokens') }}</span>
-            <span class="font-mono text-gray-700 dark:text-gray-300">
+          <div class="dashboard-platform-card__metric">
+            <span class="dashboard-platform-card__label">{{ t('dashboard.tokens') }}</span>
+            <span class="dashboard-platform-card__value font-mono">
               {{ item.total_tokens > 0 ? formatTokens(item.total_tokens) : '-' }}
             </span>
           </div>
         </div>
 
         <!-- Quota 区：仅当 quota 配置存在、非 __other__ 且至少有一个窗口配了 limit 时显示 -->
-        <div v-if="hasAnyLimit(item.quota) && !item.isOther" class="mt-3 space-y-1.5 border-t border-gray-200 pt-2 dark:border-dark-700">
-          <p class="text-[10px] uppercase tracking-wide text-gray-400">
+        <div v-if="hasAnyLimit(item.quota) && !item.isOther" class="dashboard-platform-quota mt-3 space-y-1.5 border-t pt-3">
+          <p class="text-xs uppercase tracking-wide text-gray-400">
             {{ t('dashboard.platformQuota.title') }}
           </p>
           <template v-for="w in (['daily', 'weekly', 'monthly'] as const)" :key="w">
@@ -245,7 +245,7 @@
                     :style="{ width: calcPercent((quotaVal(item.quota, `${w}_usage_usd`) as number) ?? 0, quotaVal(item.quota, `${w}_limit_usd`) as number) + '%' }"
                   />
                 </div>
-                <p v-if="quotaVal(item.quota, `${w}_window_resets_at`)" class="text-[10px] text-gray-400">
+                <p v-if="quotaVal(item.quota, `${w}_window_resets_at`)" class="text-xs text-gray-400">
                   {{ t('dashboard.platformQuota.resetsAt', { time: formatResetTime(quotaVal(item.quota, `${w}_window_resets_at`) as string) }) }}
                 </p>
               </template>
@@ -281,7 +281,7 @@ const props = defineProps<{
   isSimple: boolean
   platformQuotas?: PlatformQuotaItem[] | null
 }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const dollarPrefix = '$'
 const emDash = '—'
 
@@ -412,7 +412,7 @@ function formatResetTime(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(locale.value, {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',
@@ -432,3 +432,462 @@ const formatTokens = (t: number) => {
 const formatDurationValue = (ms: number) =>
   ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.round(ms)}ms`
 </script>
+
+<style scoped>
+.dashboard-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.dashboard-metric {
+  position: relative;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.dashboard-metric--core {
+  min-height: 124px;
+}
+
+.dashboard-metrics--simple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dashboard-metric--balance {
+  border-color: var(--color-primary-border);
+  background-color: var(--glass-bg);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-sm);
+}
+
+.dashboard-metric--balance::before {
+  content: none;
+}
+
+.dashboard-metric--balance:hover {
+  transform: none;
+}
+
+.dashboard-metric__body,
+.dashboard-metric__content {
+  position: relative;
+  min-width: 0;
+}
+
+.dashboard-metric__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.dashboard-metric--core .dashboard-metric__body {
+  display: block;
+}
+
+.dashboard-metric__icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 9px;
+  color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.dashboard-metric__icon :deep(svg) {
+  width: 17px;
+  height: 17px;
+  color: var(--color-primary);
+}
+
+.dashboard-metric--core .dashboard-metric__icon {
+  position: absolute;
+  top: -1px;
+  right: 0;
+}
+
+.dashboard-metric__label {
+  padding-right: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.dashboard-metric--core .dashboard-metric__label {
+  padding-right: 38px;
+  min-height: 22px;
+}
+
+.dashboard-metric__content > .text-xs {
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+
+.dashboard-metric__content > .dashboard-metric__active {
+  color: var(--color-success);
+}
+
+.dashboard-metric .technical-value {
+  max-width: 100%;
+  color: var(--color-text-primary);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-metric .kpi-value {
+  margin-top: 6px;
+  margin-bottom: 4px;
+  font-size: clamp(23px, 1.8vw, 28px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+
+.dashboard-metric--balance .kpi-value {
+  color: var(--color-primary);
+}
+
+.dashboard-metric--core .kpi-value > span {
+  display: inline;
+}
+
+.dashboard-metric--core .kpi-value > span:last-child[title] {
+  display: block;
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+
+.dashboard-metrics--detail {
+  gap: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.dashboard-metric--detail {
+  padding: 14px 16px;
+  border: 0;
+  border-right: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dashboard-metric--detail:last-child {
+  border-right: 0;
+}
+
+.dashboard-metric--detail .dashboard-metric__icon {
+  width: 27px;
+  height: 27px;
+  padding: 5px;
+}
+
+.dashboard-metric--detail .technical-value {
+  margin-top: 3px;
+  margin-bottom: 3px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.dashboard-performance-values {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+}
+
+.dashboard-performance-values > div {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.dashboard-performance-values > div:last-child .technical-value {
+  color: var(--color-text-secondary);
+  font-size: 16px;
+}
+
+.dashboard-platforms {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.dashboard-platforms__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.dashboard-platforms__title {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.dashboard-platforms__header > span {
+  padding: 3px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-soft);
+}
+
+.dashboard-platforms__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.dashboard-platform-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  background: var(--color-surface-soft);
+}
+
+.dashboard-platform-card--other {
+  border-style: dashed;
+}
+
+.dashboard-platform-card__heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+
+.dashboard-platform-card__name {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-platform-card__total {
+  color: var(--color-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.dashboard-platform-card__metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.dashboard-platform-card__metric {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dashboard-platform-card__label {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dashboard-platform-card__value {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.dashboard-platforms__grid--single .dashboard-platform-card {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.8fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 0 24px;
+}
+
+.dashboard-platforms__grid--single .dashboard-platform-card__heading {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.dashboard-platforms__grid--single .dashboard-platform-card__total {
+  font-size: 20px;
+}
+
+.dashboard-platforms__grid--single .dashboard-platform-quota {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 20px;
+  grid-column: 1 / -1;
+  align-self: stretch;
+}
+
+.dashboard-platforms__grid--single .dashboard-platform-quota > p {
+  grid-column: 1 / -1;
+}
+
+.dashboard-platforms__grid--single .dashboard-platform-quota > :not(:first-child) {
+  margin-top: 0;
+}
+
+.dashboard-platform-card :where(.flex) {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.dashboard-platform-card :where(.font-mono) {
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-platform-quota {
+  border-color: var(--color-border);
+}
+
+@media (max-width: 1099px) {
+  .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-metrics--simple {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dashboard-metric--detail:nth-child(2) {
+    border-right: 0;
+  }
+
+  .dashboard-metric--detail:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+}
+
+@media (max-width: 599px) {
+  .dashboard-metrics {
+    gap: 10px;
+  }
+
+  .dashboard-metrics--simple {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-metrics--simple .dashboard-metric:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-metrics--detail {
+    gap: 0;
+  }
+
+  .dashboard-metric {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .dashboard-metric--core {
+    min-height: 116px;
+  }
+
+  .dashboard-metric--core .dashboard-metric__icon {
+    width: 25px;
+    height: 25px;
+    padding: 4px;
+  }
+
+  .dashboard-metric--core .dashboard-metric__label {
+    padding-right: 29px;
+  }
+
+  .dashboard-metric .kpi-value {
+    font-size: 23px;
+    letter-spacing: -0.045em;
+  }
+
+  .dashboard-metric--detail {
+    padding: 12px;
+    border-radius: 0;
+  }
+
+  .dashboard-metric--detail .dashboard-metric__body {
+    display: block;
+  }
+
+  .dashboard-metric--detail .dashboard-metric__icon {
+    display: none;
+  }
+
+  .dashboard-metric--detail .technical-value {
+    font-size: 18px;
+  }
+
+  .dashboard-performance-values {
+    gap: 0 9px;
+  }
+
+  .dashboard-platforms {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .dashboard-platforms__grid--single .dashboard-platform-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .dashboard-platforms__grid--single .dashboard-platform-card__heading {
+    display: flex;
+    align-items: baseline;
+    gap: 4px 12px;
+  }
+
+  .dashboard-platform-card__metrics {
+    gap: 8px;
+  }
+
+  .dashboard-platforms__grid--single .dashboard-platform-quota {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 359px) {
+  .dashboard-metrics--core {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-metrics--simple .dashboard-metric:last-child {
+    grid-column: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-platform-quota :deep(.transition-\[width\]) {
+    transition: none;
+  }
+}
+</style>

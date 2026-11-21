@@ -17,6 +17,13 @@ export default {
     day: 'Day',
     hour: 'Hour',
     modelDistribution: 'Model Distribution',
+    modelDistributionHint: 'Model usage for the selected date range',
+    modelCount: '{count} models',
+    tokenShare: 'Share of token usage',
+    otherModels: 'Other {count} models',
+    noTokenUsage: 'No token usage yet. Request and cost details are shown below.',
+    modelDetailsScrollHint: 'Scroll horizontally to see all details',
+    chartEmptyHint: 'No usage in this date range. Try a different range.',
     groupDistribution: 'Group Usage Distribution',
     platformBreakdown: 'Per-platform Breakdown',
     platformBreakdownEmpty: 'No platform usage yet',
@@ -578,15 +585,27 @@ export default {
     detailLoadError: 'Failed to load channel detail',
     detailTitle: 'Channel Detail',
     closeDetail: 'Close',
+    overview: 'Status overview',
+    timeRange: 'Availability period',
+    monitoredChannels: 'Monitored channels',
+    viewDetails: 'View details',
+    openDetail: 'View monitoring details for {name}',
+    summary: {
+      total: 'Monitors',
+      operational: 'Operational',
+      attention: 'Attention',
+      pending: 'Pending'
+    },
     windowTab: {
       '7d': '7 days',
       '15d': '15 days',
       '30d': '30 days'
     },
     overall: {
-      operational: 'OPERATIONAL',
-      degraded: 'DEGRADED',
-      unavailable: 'UNAVAILABLE'
+      operational: 'All channels operational',
+      degraded: 'Some channels need attention',
+      unavailable: 'No status available',
+      pending: 'Awaiting channel check results'
     },
     columns: {
       name: 'Name',
@@ -663,7 +682,17 @@ export default {
     loadFailed: 'Failed to load model plaza',
     noSearchResult: 'No matching models',
     anonymousHint: 'Sign in to see your exclusive groups and personal rates',
+    catalog: {
+      title: 'Model catalog',
+      summary: '{groups} groups · {models} models',
+      groupModels: '{count} models',
+      sortHint: 'Effective rate: low to high',
+      scrollHint: 'Scroll horizontally to view all prices'
+    },
     filters: {
+      title: 'Filter models',
+      reset: 'Reset filters',
+      clearSearch: 'Clear model search',
       platformLabel: 'Platform',
       groupLabel: 'Group',
       rateLabel: 'Rate',
@@ -683,6 +712,7 @@ export default {
     },
     table: {
       model: 'Model',
+      copyModelId: 'Copy model ID {model}',
       input: 'Input',
       output: 'Output',
       cache: 'Cache',
@@ -702,14 +732,24 @@ export default {
         '; prices in this row exclude the peak-hour rate — where this period overlaps the peak hours {window}, the overlapping portion is additionally multiplied by ×{multiplier}',
       timePricingWeekdays: 'Weekdays',
       timePricingRateHint: 'Effective rate {rate} × period multiplier {multiplier}',
-      paidPrice: 'Your Price (Discounted)',
-      officialPrice: 'Official Price',
+      paidPrice: 'Your Price',
+      officialPrice: 'Official Reference Price',
       rate: 'Rate',
       unitPerMillion: '$ / 1M tokens',
       perUnitRequest: '/ request',
       perUnitImage: '/ image',
       perRequest: 'Per request',
       perImage: 'Per image'
+    },
+    promotion: {
+      title: 'Your platform offer',
+      scope: 'Standard-hour offers',
+      official: 'Pay',
+      startingAt: 'From',
+      discountUnit: '% of official',
+      save: 'Save {percent}%',
+      saveUpTo: 'Save up to {percent}%',
+      comparisonHint: 'Recharge 1:1 · official USD/CNY 1:7'
     },
     nav: {
       login: 'Sign In',
@@ -1036,6 +1076,11 @@ export default {
   errors: {
     somethingWentWrong: 'Something went wrong',
     pageNotFound: 'Page not found',
+    pageNotFoundDescription: 'The page you are looking for does not exist or has been moved. Go back to the previous page or continue to your dashboard',
+    notFoundGoBack: 'Go back',
+    notFoundDashboard: 'Go to dashboard',
+    notFoundNeedHelp: 'Need help',
+    notFoundSupportFallback: 'Contact your site administrator and include the address of the page you were trying to visit',
     unauthorized: 'Unauthorized',
     forbidden: 'Forbidden',
     serverError: 'Server error',

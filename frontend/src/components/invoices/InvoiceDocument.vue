@@ -6,7 +6,7 @@
         <p class="mt-1 break-words text-sm [overflow-wrap:anywhere]">{{ document.filename }}</p>
         <p class="mt-1 text-xs text-[var(--color-text-muted)]">{{ formatBytes(document.size_bytes) }} · {{ formatDateTime(document.uploaded_at) }}</p>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <div class="invoice-document-actions flex flex-wrap gap-2">
         <button class="btn btn-secondary" :disabled="loading" data-testid="preview-invoice-pdf" @click="togglePreview">{{ previewURL ? t('invoices.hidePreview') : t('invoices.previewPdf') }}</button>
         <button class="btn btn-primary" :disabled="loading" data-testid="download-invoice-pdf" @click="downloadPdf">{{ t('invoices.downloadPdf') }}</button>
       </div>

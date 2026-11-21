@@ -20,6 +20,8 @@ export type ToolId =
   | 'password'
   | 'uuid'
   | 'json'
+  | 'json-path'
+  | 'json-to-csv'
   | 'base64'
   | 'url'
   | 'timestamp'
@@ -38,6 +40,7 @@ export type ToolId =
   | 'diff'
   | 'markdown'
   | 'qrcode'
+  | 'doodle'
 
 export interface ToolDefinition {
   readonly id: ToolId
@@ -53,12 +56,15 @@ export interface ToolDefinition {
 }
 
 const lazyToolWorkspace = () => import('./ToolWorkspace.vue')
+const lazyDoodleWorkspace = () => import('./DoodleWorkspace.vue')
 
 export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   { id: 'totp', route: '/tools/totp', titleKey: 'tools.totp.title', descriptionKey: 'tools.totp.description', icon: 'shield', category: 'security', enabled: true, lazyComponent: lazyToolWorkspace },
   { id: 'password', route: '/tools/password', titleKey: 'tools.password.title', descriptionKey: 'tools.password.description', icon: 'key', category: 'security', enabled: true, lazyComponent: lazyToolWorkspace },
   { id: 'uuid', route: '/tools/uuid', titleKey: 'tools.uuid.title', descriptionKey: 'tools.uuid.description', icon: 'cube', category: 'developer', enabled: true, lazyComponent: lazyToolWorkspace },
   { id: 'json', route: '/tools/json', titleKey: 'tools.json.title', descriptionKey: 'tools.json.description', icon: 'document', category: 'encoding', enabled: true, lazyComponent: lazyToolWorkspace },
+  { id: 'json-path', route: '/tools/json-path', titleKey: 'tools.jsonPath.title', descriptionKey: 'tools.jsonPath.description', icon: 'document', category: 'developer', enabled: true, lazyComponent: lazyToolWorkspace },
+  { id: 'json-to-csv', route: '/tools/json-to-csv', titleKey: 'tools.jsonToCsv.title', descriptionKey: 'tools.jsonToCsv.description', icon: 'swap', category: 'encoding', enabled: true, lazyComponent: lazyToolWorkspace },
   { id: 'base64', route: '/tools/base64', titleKey: 'tools.base64.title', descriptionKey: 'tools.base64.description', icon: 'swap', category: 'encoding', enabled: true, lazyComponent: lazyToolWorkspace },
   { id: 'url', route: '/tools/url', titleKey: 'tools.url.title', descriptionKey: 'tools.url.description', icon: 'link', category: 'encoding', enabled: true, lazyComponent: lazyToolWorkspace },
   { id: 'timestamp', route: '/tools/timestamp', titleKey: 'tools.timestamp.title', descriptionKey: 'tools.timestamp.description', icon: 'clock', category: 'developer', enabled: true, lazyComponent: lazyToolWorkspace },
@@ -77,6 +83,7 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   { id: 'diff', route: '/tools/diff', titleKey: 'tools.diff.title', descriptionKey: 'tools.diff.description', icon: 'swap', category: 'text', enabled: true, lazyComponent: lazyToolWorkspace },
   { id: 'markdown', route: '/tools/markdown', titleKey: 'tools.markdown.title', descriptionKey: 'tools.markdown.description', icon: 'clipboard', category: 'text', enabled: true, lazyComponent: lazyToolWorkspace },
   { id: 'qrcode', route: '/tools/qrcode', titleKey: 'tools.qrcode.title', descriptionKey: 'tools.qrcode.description', icon: 'grid', category: 'encoding', enabled: true, lazyComponent: lazyToolWorkspace },
+  { id: 'doodle', route: '/tools/doodle', titleKey: 'tools.doodle.title', descriptionKey: 'tools.doodle.description', icon: 'type', category: 'developer', enabled: true, lazyComponent: lazyDoodleWorkspace },
 ] as const
 
 export function getToolDefinition(id: string): ToolDefinition | undefined {

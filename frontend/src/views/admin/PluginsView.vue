@@ -1,14 +1,14 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
+    <div class="console-data-page console-admin-page console-admin-plugins space-y-6">
       <section
-        class="flex flex-col gap-4 border-b border-gray-200 pb-5 dark:border-dark-700 sm:flex-row sm:items-end sm:justify-between"
+        class="console-data-heading console-admin-heading flex flex-col gap-4 border-b border-gray-200 pb-5 dark:border-dark-700 sm:flex-row sm:items-end sm:justify-between"
       >
         <div class="min-w-0">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+          <h1 class="console-data-title text-lg font-semibold text-gray-900 dark:text-white">
             {{ t("admin.plugins.title") }}
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">
+          </h1>
+          <p class="console-data-description mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">
             {{ t("admin.plugins.description") }}
           </p>
           <div

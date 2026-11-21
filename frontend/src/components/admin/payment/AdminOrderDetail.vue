@@ -126,7 +126,7 @@ import type { PaymentOrder } from '@/types/payment'
 import { statusBadgeClass, canRefund as canRefundStatus, formatOrderDateTime } from '@/components/payment/orderUtils'
 import { currencySymbol } from '@/components/payment/currency'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps<{
   show: boolean
@@ -165,6 +165,6 @@ function canRefund(order: PaymentOrder): boolean {
 }
 
 function formatDateTime(dateStr: string): string {
-  return formatOrderDateTime(dateStr)
+  return formatOrderDateTime(dateStr, locale.value)
 }
 </script>

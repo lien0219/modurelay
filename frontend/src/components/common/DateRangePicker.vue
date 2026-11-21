@@ -21,7 +21,7 @@
     </button>
 
     <Transition name="date-picker-dropdown">
-      <div v-if="isOpen" class="date-picker-dropdown">
+      <div v-if="isOpen" ref="dropdownRef" class="date-picker-dropdown" :style="dropdownStyle">
         <!-- Quick presets -->
         <div class="date-picker-presets">
           <button
@@ -79,6 +79,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import { getVisibleViewport } from '@/utils/viewport'
 
 interface DatePreset {
   labelKey: string
@@ -104,6 +105,12 @@ const { t, locale } = useI18n()
 
 const isOpen = ref(false)
 const containerRef = ref<HTMLElement | null>(null)
+const dropdownRef = ref<HTMLElement | null>(null)
+const dropdownStyle = ref<Record<string, string>>({})
+let positionFrame: number | undefined
+let resizeObserver: ResizeObserver | undefined
+let listenedViewport: VisualViewport | null = null
+let listening = false
 const localStartDate = ref(props.startDate)
 const localEndDate = ref(props.endDate)
 const activePreset = ref<string | null>('last24Hours')
@@ -283,6 +290,71 @@ const handleEscape = (event: KeyboardEvent) => {
   }
 }
 
+// Keep the existing local dropdown while constraining it to the visible window.
+function updatePosition() {
+  const container = containerRef.value
+  const dropdown = dropdownRef.value
+  if (!container || !dropdown) return
+  const rect = container.getBoundingClientRect()
+  const viewport = getVisibleViewport()
+  const padding = 8
+  const maxWidth = Math.max(0, viewport.width - padding * 2)
+  const minWidth = Math.min(320, maxWidth)
+  const width = Math.min(Math.max(dropdown.offsetWidth, minWidth), maxWidth)
+  const originLeft = rect.left + container.clientLeft - container.scrollLeft
+  const left = Math.max(viewport.left + padding, Math.min(originLeft, viewport.right - padding - width))
+  dropdownStyle.value = {
+    left: `${left - originLeft}px`,
+    minWidth: `${minWidth}px`,
+    maxWidth: `${maxWidth}px`,
+  }
+}
+
+function onViewportChange(event?: Event) {
+  if (!isOpen.value || (event?.target instanceof Node && dropdownRef.value?.contains(event.target))) return
+  if (positionFrame !== undefined) return
+  positionFrame = window.requestAnimationFrame(() => {
+    positionFrame = undefined
+    if (isOpen.value) updatePosition()
+  })
+}
+
+function startPositionListeners() {
+  if (listening) return
+  listening = true
+  window.addEventListener('resize', onViewportChange, { passive: true })
+  window.addEventListener('scroll', onViewportChange, { capture: true, passive: true })
+  listenedViewport = window.visualViewport
+  listenedViewport?.addEventListener('resize', onViewportChange, { passive: true })
+  listenedViewport?.addEventListener('scroll', onViewportChange, { passive: true })
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => onViewportChange())
+    if (containerRef.value) resizeObserver.observe(containerRef.value)
+    if (dropdownRef.value) resizeObserver.observe(dropdownRef.value)
+  }
+}
+
+function stopPositionListeners() {
+  if (positionFrame !== undefined) window.cancelAnimationFrame(positionFrame)
+  positionFrame = undefined
+  resizeObserver?.disconnect()
+  resizeObserver = undefined
+  if (!listening) return
+  listening = false
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange, true)
+  listenedViewport?.removeEventListener('resize', onViewportChange)
+  listenedViewport?.removeEventListener('scroll', onViewportChange)
+  listenedViewport = null
+}
+
+watch(isOpen, (open) => {
+  if (open) {
+    startPositionListeners()
+    updatePosition()
+  } else stopPositionListeners()
+}, { flush: 'post' })
+
 // Restore the applied range after dismissal, including parent updates from Apply.
 watch(isOpen, (open) => {
   if (open) return
@@ -316,6 +388,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  stopPositionListeners()
   document.removeEventListener('click', handleClickOutside)
   document.removeEventListener('keydown', handleEscape)
 })
@@ -401,6 +474,7 @@ onUnmounted(() => {
 
 .date-picker-field {
   @apply flex-1;
+  min-width: 0;
 }
 
 .date-picker-label {
@@ -408,6 +482,8 @@ onUnmounted(() => {
 }
 
 .date-picker-input {
+  min-width: 0;
+  max-width: 100%;
   @apply w-full rounded-md px-2 py-1.5 text-sm;
   @apply bg-gray-50 dark:bg-dark-700;
   @apply border border-gray-200 dark:border-dark-600;
@@ -453,5 +529,173 @@ onUnmounted(() => {
 .date-picker-dropdown-leave-to {
   opacity: 0;
   transform: translateY(-8px);
+}
+
+html.mr-console-theme .date-picker-trigger {
+  max-width: 100%;
+  min-height: 2.25rem;
+  border-color: var(--glass-border);
+  background-color: var(--color-surface-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+html.mr-console-theme .date-picker-trigger:hover {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-surface-raised);
+}
+
+html.mr-console-theme .date-picker-trigger:focus-visible,
+html.mr-console-theme .date-picker-trigger-open {
+  border-color: var(--color-action);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 3px var(--color-primary-ring);
+}
+
+html.mr-console-theme .date-picker-icon,
+html.mr-console-theme .date-picker-chevron {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+html.mr-console-theme .date-picker-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+html.mr-console-theme .date-picker-dropdown {
+  min-width: min(20rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  border-color: var(--glass-border);
+  border-radius: 14px;
+  background-color: var(--color-surface-overlay);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-overlay);
+}
+
+html.mr-console-theme .date-picker-preset {
+  min-height: 2rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+html.mr-console-theme .date-picker-preset:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-subtle);
+  background-color: var(--color-surface-soft);
+}
+
+html.mr-console-theme .date-picker-preset-active,
+html.mr-console-theme .date-picker-preset-active:hover {
+  color: var(--color-primary);
+  border-color: var(--color-primary-border);
+  background-color: var(--color-primary-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+html.mr-console-theme .date-picker-preset:focus-visible,
+html.mr-console-theme .date-picker-apply:focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 1px;
+}
+
+html.mr-console-theme .date-picker-divider {
+  border-color: var(--color-border-subtle);
+}
+
+html.mr-console-theme .date-picker-field {
+  min-width: 0;
+}
+
+html.mr-console-theme .date-picker-label {
+  color: var(--color-text-secondary);
+}
+
+html.mr-console-theme .date-picker-input {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.25rem;
+  color: var(--color-text-primary);
+  border-color: var(--color-border);
+  border-radius: 8px;
+  background-color: var(--color-surface-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+html.mr-console-theme .date-picker-input:focus-visible {
+  border-color: var(--color-action);
+  outline: none;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 3px var(--color-primary-ring);
+}
+
+html.mr-console-theme .date-picker-apply {
+  min-height: 2.25rem;
+  color: var(--color-on-action);
+  border: 1px solid var(--color-action);
+  background-color: var(--color-action);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+html.mr-console-theme .date-picker-apply:hover {
+  border-color: var(--color-action-hover);
+  background-color: var(--color-action-hover);
+}
+
+html.mr-console-theme .date-picker-apply:active {
+  transform: translateY(1px);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.mr-console-theme .date-picker-dropdown {
+    background-color: var(--glass-bg-strong);
+    -webkit-backdrop-filter: blur(var(--glass-blur, 12px));
+    backdrop-filter: blur(var(--glass-blur, 12px));
+  }
+}
+
+@media (pointer: coarse) {
+  html.mr-console-theme .date-picker-trigger,
+  html.mr-console-theme .date-picker-preset,
+  html.mr-console-theme .date-picker-input,
+  html.mr-console-theme .date-picker-apply {
+    min-height: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mr-console-theme .date-picker-trigger,
+  html.mr-console-theme .date-picker-preset,
+  html.mr-console-theme .date-picker-input,
+  html.mr-console-theme .date-picker-apply,
+  html.mr-console-theme .date-picker-dropdown-enter-active,
+  html.mr-console-theme .date-picker-dropdown-leave-active {
+    transition: none;
+  }
+
+  html.mr-console-theme .date-picker-apply:active,
+  html.mr-console-theme .date-picker-dropdown-enter-from,
+  html.mr-console-theme .date-picker-dropdown-leave-to {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme .date-picker-trigger,
+  html.mr-console-theme .date-picker-dropdown,
+  html.mr-console-theme .date-picker-input,
+  html.mr-console-theme .date-picker-apply {
+    border-color: ButtonText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  html.mr-console-theme .date-picker-trigger:focus-visible,
+  html.mr-console-theme .date-picker-preset:focus-visible,
+  html.mr-console-theme .date-picker-input:focus-visible,
+  html.mr-console-theme .date-picker-apply:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 </style>

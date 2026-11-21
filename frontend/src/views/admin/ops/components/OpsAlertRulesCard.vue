@@ -118,6 +118,16 @@ const webhookTesting = ref(false)
 function resourceValue(key: string): string {
   return String(draft.value?.filters?.[key] ?? '')
 }
+const ruleSourceOptions = computed(() => [
+  { value: '', label: t('admin.ops.monitoring.appSource') },
+  { value: 'app', label: t('admin.ops.monitoring.appSource') },
+  { value: 'ingress', label: t('admin.ops.monitoring.ingressSource') },
+  ...(!draft.value?.metric_type.startsWith('ttft_') ? [{ value: 'external_ingress', label: t('admin.ops.monitoring.externalIngressSource') }] : [])
+])
+const ruleDimensionOptions = (key: string) => [
+  { value: '', label: t('admin.ops.monitoring.allValues') },
+  ...(key === 'protocol' ? monitoringProtocols : monitoringRoutes).map(value => ({ value, label: value }))
+]
 function setResource(key: string, value: string | number | boolean) {
   if (!draft.value) return
   draft.value.filters ??= {}
@@ -532,11 +542,11 @@ function cancelDelete() {
 </script>
 
 <template>
-  <div class="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-900/5 dark:bg-dark-800 dark:ring-dark-700">
+  <div class="rounded-2xl bg-[var(--color-surface)] p-6 shadow-sm ring-1 ring-[var(--color-border-subtle)]">
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3 sm:gap-4">
       <div>
-        <h3 class="text-sm font-bold text-gray-900 dark:text-white">{{ t('admin.ops.alertRules.title') }}</h3>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.ops.alertRules.description') }}</p>
+        <h3 class="text-sm font-bold text-[var(--color-text-primary)]">{{ t('admin.ops.alertRules.title') }}</h3>
+        <p class="mt-1 text-xs text-[var(--color-text-secondary)]">{{ t('admin.ops.alertRules.description') }}</p>
       </div>
 
       <div class="flex items-center gap-2">
@@ -544,7 +554,7 @@ function cancelDelete() {
           {{ t('admin.ops.alertRules.create') }}
         </button>
         <button
-          class="flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600"
+          class="flex items-center gap-1.5 rounded-lg bg-[var(--color-surface-soft)] px-3 py-1.5 text-xs font-bold text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-border-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="loading"
           @click="load"
         >
@@ -556,22 +566,22 @@ function cancelDelete() {
       </div>
     </div>
 
-    <div v-if="loading" class="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+    <div v-if="loading" class="py-10 text-center text-sm text-[var(--color-text-secondary)]">
       {{ t('admin.ops.alertRules.loading') }}
     </div>
 
-    <div v-else-if="sortedRules.length === 0" class="rounded-xl border border-dashed border-gray-200 p-8 text-center text-sm text-gray-500 dark:border-dark-700 dark:text-gray-400">
+    <div v-else-if="sortedRules.length === 0" class="rounded-xl border border-dashed border-[var(--color-border)] p-8 text-center text-sm text-[var(--color-text-secondary)]">
       {{ t('admin.ops.alertRules.empty') }}
     </div>
 
-    <div v-else class="max-h-[520px] overflow-hidden rounded-xl border border-gray-200 dark:border-dark-700">
+    <div v-else class="max-h-[520px] overflow-hidden rounded-xl border border-[var(--color-border)]">
       <div class="max-h-[520px] overflow-y-auto">
-        <div v-if="!isDesktopViewport" class="divide-y divide-gray-100 dark:divide-dark-800">
+        <div v-if="!isDesktopViewport" class="divide-y divide-[var(--color-border-subtle)]">
           <div v-for="row in sortedRules" :key="row.id" class="space-y-2 p-4">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-1">
-                  <div class="text-xs font-bold text-gray-900 dark:text-white">{{ row.name }}</div>
+                  <div class="text-xs font-bold text-[var(--color-text-primary)]">{{ row.name }}</div>
                   <span
                     v-if="row.data_status === 'insufficient_data' || row.data_status === 'unknown' || row.data_status === 'unavailable' || row.data_status === 'not_applicable' || row.data_status === 'invalid_rule'"
                     class="inline-flex items-center gap-1 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
@@ -579,19 +589,19 @@ function cancelDelete() {
                     {{ row.data_status === 'insufficient_data' ? t('admin.ops.alertRules.insufficientData') : t(`admin.ops.monitoring.ruleStates.${row.data_status}`) }}
                   </span>
                 </div>
-                <div v-if="row.description" class="mt-0.5 line-clamp-2 text-[11px] text-gray-500 dark:text-gray-400">
+                <div v-if="row.description" class="mt-0.5 line-clamp-2 text-xs text-[var(--color-text-secondary)]">
                   {{ row.description }}
                 </div>
               </div>
-              <span class="shrink-0 text-xs font-bold text-gray-700 dark:text-gray-200">{{ row.severity }}</span>
+              <span class="shrink-0 text-xs font-bold text-[var(--color-text-secondary)]">{{ row.severity }}</span>
             </div>
-            <div class="text-xs text-gray-700 dark:text-gray-200">
+            <div class="text-xs text-[var(--color-text-secondary)]">
               <span class="font-mono">{{ row.metric_type }}</span>
-              <span class="mx-1 text-gray-400">{{ row.operator }}</span>
+              <span class="mx-1 text-[var(--color-text-muted)]">{{ row.operator }}</span>
               <span class="font-mono">{{ row.threshold }}</span>
             </div>
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs text-gray-700 dark:text-gray-200">
+              <span class="text-xs text-[var(--color-text-secondary)]">
                 {{ row.enabled ? t('common.enabled') : t('common.disabled') }}
               </span>
               <div class="flex items-center gap-2">
@@ -599,36 +609,36 @@ function cancelDelete() {
                 <button class="btn btn-sm btn-danger" @click="requestDelete(row)">{{ t('common.delete') }}</button>
               </div>
             </div>
-            <div v-if="row.updated_at" class="text-[10px] text-gray-400">
+            <div v-if="row.updated_at" class="text-xs text-[var(--color-text-muted)]">
               {{ formatDateTime(row.updated_at) }}
             </div>
           </div>
         </div>
-        <table v-else class="min-w-full divide-y divide-gray-200 dark:divide-dark-700">
-          <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-dark-900">
+        <table v-else class="min-w-full divide-y divide-[var(--color-border)]">
+          <thead class="sticky top-0 z-10 bg-[var(--color-surface-soft)]">
             <tr>
-              <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              <th class="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
                 {{ t('admin.ops.alertRules.table.name') }}
               </th>
-              <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              <th class="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
                 {{ t('admin.ops.alertRules.table.metric') }}
               </th>
-              <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              <th class="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
                 {{ t('admin.ops.alertRules.table.severity') }}
               </th>
-              <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              <th class="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
                 {{ t('admin.ops.alertRules.table.enabled') }}
               </th>
-              <th class="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              <th class="px-4 py-3 text-right text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
                 {{ t('admin.ops.alertRules.table.actions') }}
               </th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-800">
-            <tr v-for="row in sortedRules" :key="row.id" class="hover:bg-gray-50 dark:hover:bg-dark-700/50">
+          <tbody class="divide-y divide-[var(--color-border)] bg-[var(--color-surface)]">
+            <tr v-for="row in sortedRules" :key="row.id" class="hover:bg-[var(--color-surface-soft)]">
               <td class="px-4 py-3">
                 <div class="flex flex-wrap items-center gap-1">
-                  <div class="text-xs font-bold text-gray-900 dark:text-white">{{ row.name }}</div>
+                  <div class="text-xs font-bold text-[var(--color-text-primary)]">{{ row.name }}</div>
                   <span
                     v-if="row.data_status === 'insufficient_data' || row.data_status === 'unknown' || row.data_status === 'unavailable' || row.data_status === 'not_applicable' || row.data_status === 'invalid_rule'"
                     class="inline-flex items-center gap-1 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
@@ -636,22 +646,22 @@ function cancelDelete() {
                     {{ row.data_status === 'insufficient_data' ? t('admin.ops.alertRules.insufficientData') : t(`admin.ops.monitoring.ruleStates.${row.data_status}`) }}
                   </span>
                 </div>
-                <div v-if="row.description" class="mt-0.5 line-clamp-2 text-[11px] text-gray-500 dark:text-gray-400">
+                <div v-if="row.description" class="mt-0.5 line-clamp-2 text-xs text-[var(--color-text-secondary)]">
                   {{ row.description }}
                 </div>
-                <div v-if="row.updated_at" class="mt-1 text-[10px] text-gray-400">
+                <div v-if="row.updated_at" class="mt-1 text-xs text-[var(--color-text-muted)]">
                   {{ formatDateTime(row.updated_at) }}
                 </div>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-700 dark:text-gray-200">
+              <td class="whitespace-nowrap px-4 py-3 text-xs text-[var(--color-text-secondary)]">
                 <span class="font-mono">{{ row.metric_type }}</span>
-                <span class="mx-1 text-gray-400">{{ row.operator }}</span>
+                <span class="mx-1 text-[var(--color-text-muted)]">{{ row.operator }}</span>
                 <span class="font-mono">{{ row.threshold }}</span>
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs font-bold text-gray-700 dark:text-gray-200">
+              <td class="whitespace-nowrap px-4 py-3 text-xs font-bold text-[var(--color-text-secondary)]">
                 {{ row.severity }}
               </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-700 dark:text-gray-200">
+              <td class="whitespace-nowrap px-4 py-3 text-xs text-[var(--color-text-secondary)]">
                 {{ row.enabled ? t('common.enabled') : t('common.disabled') }}
               </td>
               <td class="whitespace-nowrap px-4 py-3 text-right text-xs">
@@ -692,7 +702,7 @@ function cancelDelete() {
           <div>
             <label class="input-label">{{ t('admin.ops.alertRules.form.metric') }}</label>
             <Select v-model="draft!.metric_type" :options="metricOptions" />
-            <div v-if="selectedMetricDefinition" class="mt-1 space-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+            <div v-if="selectedMetricDefinition" class="mt-1 space-y-0.5 text-xs text-[var(--color-text-secondary)]">
               <p>{{ selectedMetricDefinition.description }}</p>
               <p>
                 {{
@@ -723,7 +733,7 @@ function cancelDelete() {
               :placeholder="t('admin.ops.alertRules.form.groupPlaceholder')"
               :error="isGroupMetricSelected && !draftGroupId"
             />
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-xs text-[var(--color-text-secondary)]">
               {{ isGroupMetricSelected ? t('admin.ops.alertRules.hints.groupRequired') : t('admin.ops.alertRules.hints.groupOptional') }}
             </p>
           </div>
@@ -732,12 +742,8 @@ function cancelDelete() {
             <legend class="px-1 text-sm font-semibold">{{ t('admin.ops.monitoring.resourceFilters') }}</legend>
             <label v-for="key in visibleRuleResourceKeys" :key="key" class="block text-sm">
               <span class="input-label">{{ t(`admin.ops.monitoring.filters.${key}`) }}</span>
-              <select v-if="key === 'source'" :value="resourceValue(key)" class="input" data-testid="rule-filter-source" @change="setResource(key, ($event.target as HTMLSelectElement).value)">
-                <option value="">{{ t('admin.ops.monitoring.appSource') }}</option><option value="app">{{ t('admin.ops.monitoring.appSource') }}</option><option value="ingress">{{ t('admin.ops.monitoring.ingressSource') }}</option><option v-if="!draft!.metric_type.startsWith('ttft_')" value="external_ingress">{{ t('admin.ops.monitoring.externalIngressSource') }}</option>
-              </select>
-              <select v-else-if="key === 'protocol' || key === 'route'" :value="resourceValue(key)" class="input" :data-testid="`rule-filter-${key}`" @change="setResource(key, ($event.target as HTMLSelectElement).value)">
-                <option value="">{{ t('admin.ops.monitoring.allValues') }}</option><option v-for="value in key === 'protocol' ? monitoringProtocols : monitoringRoutes" :key="value" :value="value">{{ value }}</option>
-              </select>
+              <Select v-if="key ==='source'" :model-value="resourceValue(key)" :options="ruleSourceOptions" :aria-label="t(`admin.ops.monitoring.filters.${key}`)" data-testid="rule-filter-source" @update:model-value="setResource(key, String($event ??''))" />
+              <Select v-else-if="key ==='protocol' || key ==='route'" :model-value="resourceValue(key)" :options="ruleDimensionOptions(key)" :aria-label="t(`admin.ops.monitoring.filters.${key}`)" :data-testid="`rule-filter-${key}`" @update:model-value="setResource(key, String($event ??''))" />
               <input v-else :value="resourceValue(key)" :data-testid="`rule-filter-${key}`" class="input" @input="setResource(key, ($event.target as HTMLInputElement).value.trim())" />
             </label>
             <label v-if="draft!.metric_type === 'http_4xx_rate' || draft!.metric_type === 'http_4xx_count'" class="flex items-center gap-2 text-sm md:col-span-2">
@@ -786,12 +792,12 @@ function cancelDelete() {
               max="1000000"
               :disabled="!minRequestsApplies"
             />
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.ops.alertRules.hints.minRequests') }}</p>
+            <p class="mt-1 text-xs text-[var(--color-text-secondary)]">{{ t('admin.ops.alertRules.hints.minRequests') }}</p>
           </div>
 
-          <div class="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3 dark:bg-dark-800/50 md:col-span-2">
-            <span class="text-xs font-bold text-gray-700 dark:text-gray-200">{{ t('admin.ops.alertRules.form.enabled') }}</span>
-            <input v-model="draft!.enabled" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
+          <div class="flex items-center justify-between rounded-xl bg-[var(--color-surface-soft)] px-4 py-3 md:col-span-2">
+            <span class="text-xs font-bold text-[var(--color-text-secondary)]">{{ t('admin.ops.alertRules.form.enabled') }}</span>
+            <input v-model="draft!.enabled" type="checkbox" class="h-4 w-4 rounded border-[var(--color-border-strong)] text-primary-600 focus:ring-primary-500" />
           </div>
 
           <label class="block text-sm">
@@ -811,9 +817,9 @@ function cancelDelete() {
             <button class="btn btn-sm btn-secondary mt-2" :disabled="webhookTesting || !webhookText.trim()" @click="testWebhook">{{ t('admin.ops.monitoring.testWebhook') }}</button>
           </div>
 
-          <div class="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3 dark:bg-dark-800/50 md:col-span-2">
-            <span class="text-xs font-bold text-gray-700 dark:text-gray-200">{{ t('admin.ops.alertRules.form.notifyEmail') }}</span>
-            <input v-model="draft!.notify_email" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
+          <div class="flex items-center justify-between rounded-xl bg-[var(--color-surface-soft)] px-4 py-3 md:col-span-2">
+            <span class="text-xs font-bold text-[var(--color-text-secondary)]">{{ t('admin.ops.alertRules.form.notifyEmail') }}</span>
+            <input v-model="draft!.notify_email" type="checkbox" class="h-4 w-4 rounded border-[var(--color-border-strong)] text-primary-600 focus:ring-primary-500" />
           </div>
         </div>
       </div>

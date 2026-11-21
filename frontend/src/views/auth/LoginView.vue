@@ -1,6 +1,6 @@
 <template>
   <AuthLayout>
-    <div class="auth-page min-w-0 space-y-6">
+    <div class="auth-page auth-page-login min-w-0 space-y-6">
       <!-- Title -->
       <div class="auth-page-heading">
         <h2 class="auth-page-title">
@@ -163,7 +163,7 @@
           @open="showAgreementModal = true"
         />
 
-        <div v-if="showPasskeyLogin || showOAuthLogin" class="space-y-3 pt-1">
+        <div v-if="showPasskeyLogin || showOAuthLogin" class="auth-alternative-methods space-y-3 pt-1">
           <div class="flex items-center gap-3">
             <div class="auth-divider-line h-px flex-1"></div>
             <span class="auth-divider-label text-xs">
@@ -249,7 +249,7 @@
 import { computed, ref, reactive, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { AuthLayout } from '@/components/layout'
+import AuthLayout from '@/components/layout/PrismAuthLayout.vue'
 import LinuxDoOAuthSection from '@/components/auth/LinuxDoOAuthSection.vue'
 import DingTalkOAuthSection from '@/components/auth/DingTalkOAuthSection.vue'
 import OidcOAuthSection from '@/components/auth/OidcOAuthSection.vue'

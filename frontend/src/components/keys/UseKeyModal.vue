@@ -5,7 +5,7 @@
     width="wide"
     @close="emit('close')"
   >
-    <div class="space-y-4">
+    <div class="keys-use-content space-y-4">
       <!-- No Group Assigned Warning -->
       <div v-if="!platform" class="flex items-start gap-3 p-4 rounded-lg bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800">
         <svg class="w-5 h-5 text-yellow-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
@@ -29,15 +29,16 @@
         </p>
 
         <!-- Client Tabs -->
-        <div v-if="clientTabs.length" class="overflow-x-auto border-b border-gray-200 dark:border-dark-700">
-          <nav class="-mb-px flex min-w-max gap-4 sm:gap-6" aria-label="Client">
+        <div v-if="clientTabs.length" class="keys-use-tabs overflow-x-auto">
+          <nav class="flex min-w-max gap-1" aria-label="Client">
             <button
               v-for="tab in clientTabs"
               :key="tab.id"
               type="button"
               @click="activeClientTab = tab.id"
+              :aria-pressed="activeClientTab === tab.id"
               :class="[
-                'whitespace-nowrap py-2.5 px-1 border-b-2 font-medium text-sm transition-colors',
+                'keys-use-tab whitespace-nowrap font-medium text-sm transition-colors',
                 activeClientTab === tab.id
                   ? 'border-primary-500 text-primary-600 dark:text-primary-400'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-300'
@@ -54,7 +55,7 @@
         <!-- Codex Authentication Mode -->
         <div
           v-if="showCodexAuthMode"
-          class="rounded-lg border border-gray-200 p-3 dark:border-dark-700"
+          class="keys-auth-mode rounded-lg border border-gray-200 p-3 dark:border-dark-700"
         >
           <div class="mb-2">
             <p class="text-sm font-medium text-gray-900 dark:text-white">
@@ -111,15 +112,16 @@
         </div>
 
         <!-- OS/Shell Tabs -->
-        <div v-if="showShellTabs" class="overflow-x-auto border-b border-gray-200 dark:border-dark-700">
-          <nav class="-mb-px flex min-w-max gap-4" aria-label="Tabs">
+        <div v-if="showShellTabs" class="keys-use-tabs overflow-x-auto">
+          <nav class="flex min-w-max gap-1" aria-label="Tabs">
             <button
               v-for="tab in currentTabs"
               :key="tab.id"
               type="button"
               @click="activeTab = tab.id"
+              :aria-pressed="activeTab === tab.id"
               :class="[
-                'whitespace-nowrap py-2.5 px-1 border-b-2 font-medium text-sm transition-colors',
+                'keys-use-tab whitespace-nowrap font-medium text-sm transition-colors',
                 activeTab === tab.id
                   ? 'border-primary-500 text-primary-600 dark:text-primary-400'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-300'
@@ -145,14 +147,15 @@
               <Icon name="exclamationCircle" size="sm" class="flex-shrink-0" />
               {{ file.hint }}
             </p>
-            <div class="bg-gray-900 dark:bg-dark-900 rounded-xl overflow-hidden">
+            <div class="keys-code-block rounded-xl overflow-hidden">
               <!-- Code Header -->
-              <div class="flex items-center justify-between px-4 py-2 bg-gray-800 dark:bg-dark-800 border-b border-gray-700 dark:border-dark-700">
-                <span class="min-w-0 truncate text-xs text-gray-400 font-mono">{{ file.path }}</span>
+              <div class="keys-code-header flex items-center justify-between px-4 py-2">
+                <span class="keys-code-path min-w-0 text-xs font-mono">{{ file.path }}</span>
                 <button
                   type="button"
                   @click="copyContent(file.content, index)"
-                  class="flex flex-shrink-0 items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg transition-colors"
+                  :data-copied="copiedIndex === index"
+                  class="keys-code-copy flex flex-shrink-0 items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg transition-colors"
                   :class="copiedIndex === index
                     ? 'bg-green-500/20 text-green-400'
                     : 'bg-gray-700 hover:bg-gray-600 text-gray-300 hover:text-white'"
@@ -167,7 +170,7 @@
                 </button>
               </div>
               <!-- Code Content -->
-              <pre class="p-4 text-sm font-mono text-gray-100 overflow-x-auto"><code v-if="file.highlighted" v-html="file.highlighted"></code><code v-else v-text="file.content"></code></pre>
+              <pre class="keys-code-content p-4 text-sm font-mono overflow-x-auto"><code v-if="file.highlighted" v-html="file.highlighted"></code><code v-else v-text="file.content"></code></pre>
             </div>
           </div>
         </div>
@@ -175,7 +178,7 @@
         <section
           v-if="showCodexModelCatalog"
           data-testid="codex-model-catalog"
-          class="overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-dark-700 dark:bg-dark-800/50"
+          class="keys-model-catalog overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-dark-700 dark:bg-dark-800/50"
         >
           <div class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
@@ -185,18 +188,16 @@
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                 {{ t('keys.useKeyModal.codexModelCatalog.description') }}
               </p>
-              <p class="mt-1 truncate font-mono text-xs text-gray-700 dark:text-gray-300">
+              <p class="keys-catalog-path mt-1 font-mono text-xs text-gray-700 dark:text-gray-300">
                 {{ codexModelCatalogMode === 'remote' ? codexModelCatalogUrl : codexModelCatalogPath }}
               </p>
-              <select
+              <Select
                 v-model="codexModelCatalogMode"
                 data-testid="codex-model-catalog-mode"
                 :aria-label="t('keys.useKeyModal.codexModelCatalog.mode')"
-                class="input mt-2 text-sm"
-              >
-                <option value="remote" :disabled="codexModelCatalogOversized">{{ t('keys.useKeyModal.codexModelCatalog.remote') }}</option>
-                <option value="file">{{ t('keys.useKeyModal.codexModelCatalog.local') }}</option>
-              </select>
+                class="mt-2 text-sm"
+                :options="[{ value: 'remote', label: t('keys.useKeyModal.codexModelCatalog.remote'), disabled: codexModelCatalogOversized }, { value: 'file', label: t('keys.useKeyModal.codexModelCatalog.local') }]"
+              />
               <p v-if="codexModelCatalogOversized" class="mt-2 text-xs text-amber-700 dark:text-amber-300">
                 {{ t('keys.useKeyModal.codexModelCatalog.oversized') }}
               </p>
@@ -267,6 +268,7 @@
 </template>
 
 <script setup lang="ts">
+import Select from '@/components/common/Select.vue'
 import { ref, computed, h, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { saveAs } from 'file-saver'
@@ -1410,6 +1412,11 @@ function generateOpenCodeConfig(platform: string, baseUrl: string, apiKey: strin
       }
     }
   }
+  const solAstraOptions = {
+    limit: { context: 1050000, output: 128000 },
+    options: { store: false },
+    variants: { low: {}, medium: {}, high: {}, xhigh: {}, max: {} }
+  }
   const openaiModels = {
     'gpt-6': {
       name: 'GPT-6 (Astra)',
@@ -1484,23 +1491,9 @@ function generateOpenCodeConfig(platform: string, baseUrl: string, apiKey: strin
       options: { store: false },
       variants: { none: {}, low: {}, medium: {}, high: {}, xhigh: {}, max: {} }
     },
-    'gpt-6.1-sol': {
-      name: 'GPT-6.1 Sol',
-      limit: {
-        context: 1050000,
-        output: 128000
-      },
-      options: {
-        store: false
-      },
-      variants: {
-        low: {},
-        medium: {},
-        high: {},
-        xhigh: {},
-        max: {}
-      }
-    },
+    'gpt-6.2-sol': { name: 'GPT-6.2 Sol', ...solAstraOptions },
+    'gpt-6.2-astra': { name: 'GPT-6.2 Astra', ...solAstraOptions },
+    'gpt-6.1-sol': { name: 'GPT-6.1 Sol', ...solAstraOptions },
     'gpt-6-sol': {
       name: 'GPT-6 Sol',
       limit: {
@@ -2117,3 +2110,73 @@ const copyContent = async (content: string, index: number) => {
   }
 }
 </script>
+
+<style scoped>
+.keys-use-content,
+.keys-use-content > *,
+.keys-use-content .space-y-4 > div { min-width: 0; }
+.keys-use-content { color: var(--color-text-primary); }
+.keys-use-content > p { line-height: 1.7; overflow-wrap: anywhere; }
+.keys-use-tabs {
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface-soft);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+  overscroll-behavior-x: contain;
+}
+.keys-use-tab {
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--color-text-secondary);
+}
+.keys-use-tab:hover { color: var(--color-text-primary); background: var(--color-surface); }
+.keys-use-tab[aria-pressed='true'] {
+  border-color: var(--color-primary-border);
+  color: var(--color-primary-hover);
+  background: var(--color-surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+}
+.keys-auth-mode,
+.keys-model-catalog { border-color: var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.keys-auth-mode [role='radiogroup'] { min-width: 0; background: var(--color-surface-soft); }
+.keys-auth-mode [role='radio'] { min-width: 0; overflow-wrap: anywhere; }
+.keys-auth-mode [role='radio'][aria-checked='true'] { color: var(--color-primary-hover); background: var(--color-surface); box-shadow: var(--shadow-xs); }
+.keys-code-block { min-width: 0; border: 1px solid var(--color-border); background: var(--color-surface-soft); }
+.keys-code-header { min-width: 0; gap: 12px; border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+.keys-code-path,
+.keys-catalog-path { color: var(--color-text-secondary); overflow-wrap: anywhere; line-height: 1.6; }
+.keys-code-copy { min-height: 30px; border: 1px solid var(--color-border); color: var(--color-text-secondary); background: var(--color-surface-soft); }
+.keys-code-copy:hover { border-color: var(--color-primary-border); color: var(--color-primary-hover); background: var(--color-primary-soft); }
+.keys-code-copy { white-space: nowrap; }
+.keys-code-copy[data-copied='true'] { color: var(--color-success); background: var(--color-primary-soft); }
+.keys-code-content { margin: 0; color: var(--color-text-primary); line-height: 1.75; tab-size: 2; scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
+.keys-code-content :deep(.text-emerald-300) { color: var(--color-success); }
+.keys-code-content :deep(.text-sky-200) { color: var(--color-accent); }
+.keys-code-content :deep(.text-slate-400) { color: var(--color-text-secondary); }
+.keys-code-content :deep(.text-amber-200) { color: var(--color-warning); }
+.keys-code-content :deep(.text-slate-500) { color: var(--color-text-muted); }
+.keys-use-content :is(button, select):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (max-width: 479px) {
+  .keys-code-header { padding: 10px 12px; }
+  .keys-code-content { padding: 12px; font-size: 12px; }
+  .keys-auth-mode [role='radiogroup'] { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .keys-use-tab,
+  .keys-code-copy { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .keys-use-tab,
+  .keys-code-copy { transition: none; }
+}
+@media (forced-colors: active) {
+  .keys-use-tab[aria-pressed='true'] { color: HighlightText; border-color: Highlight; background: Highlight; box-shadow: none; }
+  .keys-code-block,
+  .keys-code-header,
+  .keys-code-copy { border-color: CanvasText; }
+}
+</style>

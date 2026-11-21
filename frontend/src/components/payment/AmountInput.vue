@@ -1,30 +1,31 @@
 <template>
-  <div class="space-y-4">
+  <div class="payment-amount-input space-y-4">
     <!-- Quick Amount Buttons -->
     <div>
       <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
         {{ t('payment.quickAmounts') }}
       </label>
-      <div class="grid grid-cols-3 gap-x-4 gap-y-4 pt-2">
+      <div class="payment-quick-amounts grid grid-cols-3 gap-x-4 gap-y-4 pt-2">
         <button
           v-for="amt in filteredAmounts"
           :key="amt"
           type="button"
           :class="[
-            'relative rounded-lg border-2 px-3 py-3 text-center font-medium transition-colors',
+            'payment-quick-amount relative rounded-lg border-2 px-3 py-3 text-center font-medium transition-colors',
             modelValue === amt
               ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/40 dark:text-primary-300'
               : quoteFor(amt).percent > 0
                 ? 'border-red-200 bg-white text-gray-700 hover:border-red-300 dark:border-red-500/40 dark:bg-dark-800 dark:text-gray-200 dark:hover:border-red-400/60'
                 : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-200 dark:hover:border-dark-500',
           ]"
+          :aria-pressed="modelValue === amt"
           :data-testid="`quick-amount-${amt}`"
           @click="selectAmount(amt)"
         >
           <!-- 促销价签（单行）：仅命中档位的金额显示；红底白字、内圈点线、右侧圆孔、整体旋转 -->
           <span
             v-if="quoteFor(amt).percent > 0"
-            class="pointer-events-none absolute -right-2 -top-3 z-10 rotate-12"
+            class="payment-quick-amount__bonus pointer-events-none absolute -right-2 -top-3 z-10"
             data-testid="quick-amount-bonus-badge"
           >
             <span
@@ -49,10 +50,10 @@
     </div>
 
     <!-- Custom Amount Input -->
-    <div>
-      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+    <label class="payment-custom-amount">
+      <span class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
         {{ t('payment.customAmount') }}
-      </label>
+      </span>
       <div class="relative">
         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-dark-500">
           $
@@ -66,7 +67,7 @@
           @input="handleInput"
         />
       </div>
-    </div>
+    </label>
   </div>
 </template>
 
@@ -186,3 +187,24 @@ watch(() => props.modelValue, (v) => {
   }
 }, { immediate: true })
 </script>
+
+<style scoped>
+
+.payment-amount-input { min-width: 0; }
+.payment-quick-amounts { gap: 20px 12px; padding-top: 12px; }
+.payment-quick-amount { min-width: 0; min-height: 74px; padding: 16px 8px 12px; border-width: 1px; border-radius: 12px; box-shadow: inset 0 1px 0 var(--glass-highlight); font-size: 16px; font-variant-numeric: tabular-nums; }
+.payment-quick-amount[aria-pressed='true'] { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-soft); box-shadow: inset 0 0 0 1px var(--color-primary), inset 0 1px 0 var(--glass-highlight); }
+.payment-quick-amount > .block { overflow-wrap: anywhere; }
+.payment-quick-amount__bonus { top: -10px; right: 5px; max-width: calc(100% - 10px); }
+.payment-quick-amount__bonus > span { padding: 3px 6px; border-radius: 5px; font-size: 11px; font-weight: 600; box-shadow: var(--shadow-xs); }
+.payment-quick-amount__bonus > span::before { display: none; }
+.payment-quick-amount__bonus > span > .rounded-full { display: none; }
+.payment-quick-amount [data-testid='quick-amount-credited'] { margin-top: 5px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.payment-custom-amount { display: block; min-width: 0; margin-top: 22px; }
+.payment-custom-amount input { min-height: 44px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.payment-amount-input :is(button, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+@media (max-width: 400px) { .payment-quick-amounts { gap: 20px 10px; } .payment-quick-amount { padding-inline: 5px; } }
+@media (prefers-reduced-motion: reduce) { .payment-quick-amount { transition: none; } }
+@media (forced-colors: active) { .payment-quick-amount { border: 1px solid ButtonText; } .payment-quick-amount[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: -3px; } }
+
+</style>

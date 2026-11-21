@@ -201,7 +201,7 @@ const emit = defineEmits<{
   'account-updated': [account: Account]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 // Visible only for OpenAI OAuth accounts.
 const visible = computed(() => props.account.platform === 'openai' && props.account.type === 'oauth')
@@ -240,7 +240,7 @@ const creditsButtonTitle = computed(() => {
   const refresh = t('admin.accounts.openaiQuotaReset.pointsTooltip')
   if (!fetchedAt || !Number.isFinite(fetchedAt)) return refresh
   return `${refresh}\n${t('admin.accounts.openaiQuotaReset.pointsUpdatedAt', {
-    time: new Date(fetchedAt * 1000).toLocaleString()
+    time: new Date(fetchedAt * 1000).toLocaleString(locale.value)
   })}`
 })
 
@@ -404,7 +404,7 @@ const formatResetCreditExpiry = (value: string, style: 'short' | 'full'): string
     options.year = 'numeric'
   }
 
-  return new Intl.DateTimeFormat(undefined, options).format(date)
+  return new Intl.DateTimeFormat(locale.value, options).format(date)
 }
 
 const extractErrorMessage = (e: unknown): string => {

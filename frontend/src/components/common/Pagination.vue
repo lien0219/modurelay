@@ -1,8 +1,8 @@
 <template>
   <div
-    class="flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3 dark:border-dark-700 dark:bg-dark-800 sm:px-6"
+    class="pagination-panel flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3 dark:border-dark-700 dark:bg-dark-800 sm:px-6"
   >
-    <div class="flex flex-1 items-center justify-between sm:hidden">
+    <div class="pagination-mobile flex flex-1 items-center justify-between sm:hidden">
       <!-- Mobile pagination -->
       <button
         @click="goToPage(page - 1)"
@@ -23,10 +23,10 @@
       </button>
     </div>
 
-    <div class="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+    <div class="pagination-desktop hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
       <!-- Desktop pagination info -->
-      <div class="flex items-center space-x-4">
-        <p class="text-sm text-gray-700 dark:text-gray-300">
+      <div class="pagination-controls flex items-center space-x-4">
+        <p class="pagination-summary text-sm text-gray-700 dark:text-gray-300">
           {{ t('pagination.showing') }}
           <span class="font-medium">{{ fromItem }}</span>
           {{ t('pagination.to') }}
@@ -37,7 +37,7 @@
         </p>
 
         <!-- Page size selector -->
-        <div v-if="showPageSizeSelector" class="flex items-center space-x-2">
+        <div v-if="showPageSizeSelector" class="pagination-size flex items-center space-x-2">
           <span class="text-sm text-gray-700 dark:text-gray-300"
             >{{ t('pagination.perPage') }}:</span
           >
@@ -45,12 +45,13 @@
             <Select
               :model-value="pageSize"
               :options="pageSizeSelectOptions"
+              :aria-label="t('pagination.perPage')"
               @update:model-value="handlePageSizeChange"
             />
           </div>
         </div>
 
-        <div v-if="showJump" class="flex items-center space-x-2">
+        <div v-if="showJump" class="pagination-jump flex items-center space-x-2">
           <span class="text-sm text-gray-700 dark:text-gray-300">{{ t('pagination.jumpTo') }}</span>
           <input
             v-model="jumpPage"
@@ -59,6 +60,7 @@
             :max="totalPages"
             class="input w-20 text-sm"
             :placeholder="t('pagination.jumpPlaceholder')"
+            :aria-label="t('pagination.jumpTo')"
             @keyup.enter="submitJump"
           />
           <button type="button" class="btn btn-ghost btn-sm" @click="submitJump">
@@ -69,8 +71,8 @@
 
       <!-- Desktop pagination buttons -->
       <nav
-        class="relative z-0 inline-flex -space-x-px rounded-md shadow-sm"
-        aria-label="Pagination"
+        class="pagination-pages relative z-0 inline-flex -space-x-px rounded-md shadow-sm"
+        :aria-label="t('pagination.pageOf', { page, total: totalPages })"
       >
         <!-- Previous button -->
         <button
@@ -93,7 +95,7 @@
             pageNum === page
               ? 'z-10 border-primary-500 bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400'
               : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600',
-            typeof pageNum !== 'number' && 'cursor-default'
+            typeof pageNum !== 'number' && 'pagination-ellipsis cursor-default'
           ]"
           :aria-label="
             typeof pageNum === 'number' ? t('pagination.goToPage', { page: pageNum }) : undefined
@@ -245,5 +247,169 @@ const submitJump = () => {
 <style scoped>
 .page-size-select :deep(.select-trigger) {
   @apply px-3 py-1.5 text-sm;
+}
+
+</style>
+
+<style>
+html.mr-console-theme .pagination-panel {
+  min-width: 0;
+  width: 100%;
+  padding: 14px 16px;
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+html.mr-console-theme .pagination-desktop {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+}
+
+html.mr-console-theme .pagination-controls {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+html.mr-console-theme .pagination-controls > *,
+html.mr-console-theme .pagination-controls > :not([hidden]) ~ :not([hidden]),
+html.mr-console-theme .pagination-pages > :not([hidden]) ~ :not([hidden]) {
+  margin-inline: 0;
+}
+
+html.mr-console-theme .pagination-panel :is(p, span) {
+  color: inherit;
+}
+
+html.mr-console-theme .pagination-summary {
+  line-height: 1.7;
+}
+
+html.mr-console-theme .pagination-summary .font-medium {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+html.mr-console-theme :is(.pagination-size, .pagination-jump) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+html.mr-console-theme .pagination-pages {
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-left: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html.mr-console-theme :is(.pagination-pages, .pagination-mobile) > button {
+  display: inline-flex;
+  min-width: 36px;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 1px 0 var(--control-highlight);
+  transition: color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+html.mr-console-theme :is(.pagination-pages, .pagination-mobile) > button:hover:not(:disabled) {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+}
+
+html.mr-console-theme .pagination-pages > button[aria-current='page'] {
+  border-color: var(--color-primary-border);
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+  font-weight: 650;
+}
+
+html.mr-console-theme :is(.pagination-pages, .pagination-mobile) > button:disabled {
+  color: var(--color-text-disabled);
+  background: var(--color-surface-soft);
+  box-shadow: none;
+  opacity: .65;
+}
+
+html.mr-console-theme .pagination-pages > button.pagination-ellipsis {
+  min-width: 24px;
+  padding-inline: 2px;
+  border-color: transparent;
+  background: transparent;
+  opacity: 1;
+}
+
+html.mr-console-theme .pagination-panel :is(button, input):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+html.mr-console-theme .pagination-mobile {
+  min-width: 0;
+  gap: 8px;
+}
+
+html.mr-console-theme .pagination-mobile > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+@media (max-width: 639px) {
+  html.mr-console-theme .pagination-mobile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr);
+    width: 100%;
+  }
+
+  html.mr-console-theme .pagination-mobile > button {
+    min-width: 0;
+    padding-inline: 6px;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 639px), (pointer: coarse) {
+  html.mr-console-theme .pagination-panel {
+    padding: 12px;
+  }
+  html.mr-console-theme :is(.pagination-pages, .pagination-mobile) > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mr-console-theme .pagination-panel button {
+    transition-duration: .01ms;
+  }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme :is(.pagination-pages, .pagination-mobile) > button {
+    color: ButtonText;
+    border-color: ButtonText;
+    background: ButtonFace;
+    box-shadow: none;
+  }
+  html.mr-console-theme .pagination-pages > button[aria-current='page'] {
+    color: HighlightText;
+    border-color: Highlight;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 </style>

@@ -1,7 +1,13 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-5xl space-y-6">
-      <section class="card p-5 sm:p-6" aria-labelledby="mcp-connection-title" :aria-busy="connectionLoading">
+    <div class="console-data-page console-user-operations console-mcp-page">
+      <header class="console-data-heading console-mcp-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('mcp.title') }}</h1>
+          <p class="console-data-description">{{ t('mcp.description') }}</p>
+        </div>
+      </header>
+      <section class="card console-mcp-connection p-5 sm:p-6" aria-labelledby="mcp-connection-title" :aria-busy="connectionLoading">
         <div class="flex items-start gap-3">
           <div class="rounded-xl bg-primary-50 p-3 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400">
             <Icon name="mcp" size="lg" />
@@ -21,7 +27,7 @@
             <p role="alert" class="text-sm text-red-600 dark:text-red-400">{{ connectionError }}</p>
             <button data-testid="retry-connection" class="btn btn-secondary btn-sm" type="button" :disabled="connectionLoading" @click="loadConnection">{{ t('common.refresh') }}</button>
           </div>
-          <ol class="mt-5 list-decimal space-y-2 pl-5 text-sm text-gray-600 dark:text-gray-300">
+          <ol class="console-mcp-steps mt-5 list-decimal space-y-2 pl-5 text-sm text-gray-600 dark:text-gray-300">
             <li>{{ t('mcp.connectStep1') }}</li>
             <li>{{ t('mcp.connectStep2') }}</li>
             <li>{{ t('mcp.connectStep3') }}</li>
@@ -30,7 +36,7 @@
         <p class="mt-5 border-t border-gray-100 pt-4 text-sm text-gray-500 dark:border-dark-700 dark:text-gray-400">{{ t('mcp.capabilities') }}</p>
       </section>
 
-      <section class="card" aria-labelledby="mcp-grants-title">
+      <section class="card console-mcp-grants" aria-labelledby="mcp-grants-title">
         <div class="flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 p-5 dark:border-dark-700 sm:p-6">
           <div class="max-w-xl">
             <h2 id="mcp-grants-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('mcp.grantsTitle') }}</h2>
@@ -43,7 +49,7 @@
           <p v-else-if="loading" role="status" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">{{ t('mcp.loading') }}</p>
           <p v-else-if="grants.length === 0" class="rounded-xl border border-dashed border-gray-200 px-4 py-10 text-center text-sm text-gray-500 dark:border-dark-700 dark:text-gray-400">{{ t('mcp.empty') }}</p>
           <ul v-else class="divide-y divide-gray-100 dark:divide-dark-700">
-            <li v-for="grant in grants" :key="grant.id" class="flex items-start justify-between gap-4 py-5 first:pt-0 last:pb-0" :data-grant-id="grant.id">
+            <li v-for="grant in grants" :key="grant.id" class="console-mcp-grant flex items-start justify-between gap-4 py-5 first:pt-0 last:pb-0" :data-grant-id="grant.id">
               <div class="min-w-0 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="break-all font-medium text-gray-900 dark:text-white">{{ grant.client_name }}</span>
@@ -79,6 +85,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/styles/console-user-operations.css'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcpAPI, type MCPGrant } from '@/api/mcp'

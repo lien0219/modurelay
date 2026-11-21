@@ -1,10 +1,16 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
+    <div class="console-data-page console-admin-page console-admin-usage space-y-6">
+      <header class="console-data-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('admin.usage.title') }}</h1>
+          <p class="console-data-description">{{ t('admin.usage.description') }}</p>
+        </div>
+      </header>
       <UsageStatsCards :stats="usageStats" />
       <!-- Charts Section -->
       <div class="space-y-4">
-        <div class="card p-4">
+        <div class="console-data-toolbar console-admin-usage-controls p-4">
           <div class="flex flex-wrap items-center gap-4">
             <div class="flex items-center gap-2">
               <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.dashboard.timeRange') }}:</span>

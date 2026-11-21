@@ -1,6 +1,12 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-6xl space-y-6">
+    <div class="console-data-page console-admin-page console-admin-settings w-full min-w-0 space-y-6">
+      <header class="console-data-heading">
+        <div>
+          <h1 class="console-data-title">{{ t('admin.settings.title') }}</h1>
+          <p class="console-data-description">{{ t('admin.settings.description') }}</p>
+        </div>
+      </header>
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
         <div
@@ -9,7 +15,7 @@
       </div>
 
       <!-- Settings Form -->
-      <form v-else @submit.prevent="saveSettings" class="space-y-6" novalidate>
+      <form v-else @submit.prevent="saveSettings" class="console-admin-settings-form space-y-6" novalidate>
         <!-- Tab Navigation -->
         <div class="settings-tabs-shell">
           <nav
@@ -421,22 +427,16 @@
                     >
                       {{ t("admin.settings.streamTimeout.action") }}
                     </label>
-                    <select
+                    <Select
                       v-model="streamTimeoutForm.action"
-                      class="input w-64"
-                    >
-                      <option value="temp_unsched">
-                        {{
-                          t("admin.settings.streamTimeout.actionTempUnsched")
-                        }}
-                      </option>
-                      <option value="error">
-                        {{ t("admin.settings.streamTimeout.actionError") }}
-                      </option>
-                      <option value="none">
-                        {{ t("admin.settings.streamTimeout.actionNone") }}
-                      </option>
-                    </select>
+                      class="w-64"
+                      :aria-label="t('admin.settings.streamTimeout.action')"
+                      :options="[
+                        { value: 'temp_unsched', label: (t('admin.settings.streamTimeout.actionTempUnsched')) },
+                        { value: 'error', label: (t('admin.settings.streamTimeout.actionError')) },
+                        { value: 'none', label: (t('admin.settings.streamTimeout.actionNone')) }
+                      ]"
+                    />
                     <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
                       {{ t("admin.settings.streamTimeout.actionHint") }}
                     </p>
@@ -3643,18 +3643,16 @@
                     >
                       {{ t("admin.settings.oidc.tokenAuthMethod") }}
                     </label>
-                    <select
+                    <Select
                       v-model="form.oidc_connect_token_auth_method"
-                      class="input font-mono text-sm"
-                    >
-                      <option value="client_secret_post">
-                        client_secret_post
-                      </option>
-                      <option value="client_secret_basic">
-                        client_secret_basic
-                      </option>
-                      <option value="none">none</option>
-                    </select>
+                      class="font-mono"
+                      :aria-label="t('admin.settings.oidc.tokenAuthMethod')"
+                      :options="[
+                        { value: 'client_secret_post', label: 'client_secret_post' },
+                        { value: 'client_secret_basic', label: 'client_secret_basic' },
+                        { value: 'none', label: 'none' }
+                      ]"
+                    />
                   </div>
 
                   <div>
@@ -4527,11 +4525,16 @@
                     :key="`codex-fp-${i}`"
                     class="mb-2 flex items-center gap-2"
                   >
-                    <select v-model="row.type" class="input w-32 text-sm">
-                      <option value="header_exact">{{ t("admin.settings.gatewayForwarding.codexFpTypeHeaderExact") }}</option>
-                      <option value="header_prefix">{{ t("admin.settings.gatewayForwarding.codexFpTypeHeaderPrefix") }}</option>
-                      <option value="body_path">{{ t("admin.settings.gatewayForwarding.codexFpTypeBodyPath") }}</option>
-                    </select>
+                    <Select
+                      v-model="row.type"
+                      class="w-32"
+                      :aria-label="t('admin.settings.gatewayForwarding.codexFingerprintSignals')"
+                      :options="[
+                        { value: 'header_exact', label: (t('admin.settings.gatewayForwarding.codexFpTypeHeaderExact')) },
+                        { value: 'header_prefix', label: (t('admin.settings.gatewayForwarding.codexFpTypeHeaderPrefix')) },
+                        { value: 'body_path', label: (t('admin.settings.gatewayForwarding.codexFpTypeBodyPath')) }
+                      ]"
+                    />
                     <input
                       v-model="row.match"
                       type="text"
@@ -5358,18 +5361,20 @@
                   >
                     {{ t("admin.settings.gatewayForwarding.grokDefaultBaseURLMode") }}
                   </label>
-                  <select
+                  <Select
                     id="grok-default-base-url-mode"
                     v-model="form.grok_default_base_url_mode"
-                    class="input mt-2 w-full"
+                    class="mt-2 w-full"
                     data-testid="grok-default-base-url-mode"
-                  >
-                    <option value="cli">{{ t("admin.settings.gatewayForwarding.grokBaseURLModeCLI") }}</option>
-                    <option value="api">{{ t("admin.settings.gatewayForwarding.grokBaseURLModeAPI") }}</option>
-                    <option value="us-east-1">{{ t("admin.settings.gatewayForwarding.grokBaseURLModeUSEast1") }}</option>
-                    <option value="us-west-2">{{ t("admin.settings.gatewayForwarding.grokBaseURLModeUSWest2") }}</option>
-                    <option value="eu-west-1">{{ t("admin.settings.gatewayForwarding.grokBaseURLModeEUWest1") }}</option>
-                  </select>
+                    :aria-label="t('admin.settings.gatewayForwarding.grokDefaultBaseURLMode')"
+                    :options="[
+                      { value: 'cli', label: (t('admin.settings.gatewayForwarding.grokBaseURLModeCLI')) },
+                      { value: 'api', label: (t('admin.settings.gatewayForwarding.grokBaseURLModeAPI')) },
+                      { value: 'us-east-1', label: (t('admin.settings.gatewayForwarding.grokBaseURLModeUSEast1')) },
+                      { value: 'us-west-2', label: (t('admin.settings.gatewayForwarding.grokBaseURLModeUSWest2')) },
+                      { value: 'eu-west-1', label: (t('admin.settings.gatewayForwarding.grokBaseURLModeEUWest1')) }
+                    ]"
+                  />
                   <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
                     {{ t("admin.settings.gatewayForwarding.grokDefaultBaseURLModeHint") }}
                   </p>
@@ -5383,19 +5388,17 @@
                 >
                   {{ t("admin.settings.gatewayForwarding.openaiTTFTMode") }}
                 </label>
-                <select
+                <Select
                   id="openai-ttft-mode"
                   v-model="form.openai_ttft_mode"
-                  class="input mt-2 w-full"
+                  class="mt-2 w-full"
                   data-testid="openai-ttft-mode"
-                >
-                  <option value="semantic">
-                    {{ t("admin.settings.gatewayForwarding.openaiTTFTModeSemantic") }}
-                  </option>
-                  <option value="visible">
-                    {{ t("admin.settings.gatewayForwarding.openaiTTFTModeVisible") }}
-                  </option>
-                </select>
+                  :aria-label="t('admin.settings.gatewayForwarding.openaiTTFTMode')"
+                  :options="[
+                    { value: 'semantic', label: (t('admin.settings.gatewayForwarding.openaiTTFTModeSemantic')) },
+                    { value: 'visible', label: (t('admin.settings.gatewayForwarding.openaiTTFTModeVisible')) }
+                  ]"
+                />
                 <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
                   {{ t("admin.settings.gatewayForwarding.openaiTTFTModeHint") }}
                 </p>
@@ -6049,6 +6052,7 @@
                         :options="[
                           { value: 'brave', label: 'Brave Search' },
                           { value: 'tavily', label: 'Tavily' },
+                          { value: 'exa', label: 'Exa' },
                         ]"
                         class="w-36"
                         @click.stop
@@ -6717,6 +6721,24 @@
                 </p>
               </div>
 
+              <div>
+                <label for="telegram-support-username" class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t("admin.settings.site.telegramSupportUsername") }}
+                </label>
+                <input
+                  id="telegram-support-username"
+                  v-model="form.telegram_support_username"
+                  data-testid="telegram-support-username"
+                  type="text"
+                  class="input"
+                  autocomplete="off"
+                  :placeholder="t('admin.settings.site.telegramSupportUsernamePlaceholder')"
+                />
+                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t("admin.settings.site.telegramSupportUsernameHint") }}
+                </p>
+              </div>
+
               <!-- Doc URL -->
               <div>
                 <label
@@ -7025,14 +7047,14 @@
                     >
                       {{ t("admin.settings.customMenu.visibility") }}
                     </label>
-                    <select v-model="item.visibility" class="input text-sm">
-                      <option value="user">
-                        {{ t("admin.settings.customMenu.visibilityUser") }}
-                      </option>
-                      <option value="admin">
-                        {{ t("admin.settings.customMenu.visibilityAdmin") }}
-                      </option>
-                    </select>
+                    <Select
+                      v-model="item.visibility"
+                      :aria-label="t('admin.settings.customMenu.visibility')"
+                      :options="[
+                        { value: 'user', label: (t('admin.settings.customMenu.visibilityUser')) },
+                        { value: 'admin', label: (t('admin.settings.customMenu.visibilityAdmin')) }
+                      ]"
+                    />
                   </div>
 
                   <!-- URL (full width) -->
@@ -10017,6 +10039,7 @@ const form = reactive<SettingsForm>({
   site_subtitle: "Connect once. Route any model.",
   api_base_url: "",
   contact_info: "",
+  telegram_support_username: "King_kkmomo",
   doc_url: "",
   home_content: "",
   compact_home_enabled: false,
@@ -11754,6 +11777,7 @@ async function saveSettings() {
       site_subtitle: form.site_subtitle,
       api_base_url: form.api_base_url,
       contact_info: form.contact_info,
+      telegram_support_username: form.telegram_support_username,
       doc_url: form.doc_url,
       home_content: form.home_content,
       compact_home_enabled: form.compact_home_enabled,
@@ -12092,6 +12116,21 @@ async function saveSettings() {
     const updated = await settingsStepUp.run(() =>
       adminAPI.settings.updateSettings(payload),
     );
+    let settingsReadBackFailed = false;
+    // Older servers persist these fields but omit them from the PUT response.
+    // An empty TTFT mode identifies that response; confirm the saved values via GET.
+    if (updated.openai_ttft_mode !== "semantic" && updated.openai_ttft_mode !== "visible") {
+      updated.openai_ttft_mode = payload.openai_ttft_mode ?? "semantic";
+      updated.fast_first_token_display_enabled = payload.fast_first_token_display_enabled ?? false;
+      try {
+        const persisted = await adminAPI.settings.getSettings();
+        updated.openai_ttft_mode = persisted.openai_ttft_mode;
+        updated.fast_first_token_display_enabled = persisted.fast_first_token_display_enabled;
+      } catch {
+        // Keep the successfully submitted values instead of applying the legacy zero values.
+        settingsReadBackFailed = true;
+      }
+    }
     for (const [key, value] of Object.entries(updated)) {
       if (key === "openai_fast_policy_settings") continue;
       if (value !== null && value !== undefined) {
@@ -12173,7 +12212,11 @@ async function saveSettings() {
     await appStore.fetchPublicSettings(true);
     await adminSettingsStore.fetch(true);
     if (wsOk) {
-      appStore.showSuccess(t("admin.settings.settingsSaved"));
+      if (settingsReadBackFailed) {
+        appStore.showWarning(t("admin.settings.settingsSavedRefreshFailed"));
+      } else {
+        appStore.showSuccess(t("admin.settings.settingsSaved"));
+      }
     }
   } catch (error: unknown) {
     // 用户取消 step-up 验证：静默返回，不弹错误
@@ -12661,7 +12704,7 @@ const betaDisplayNames: Record<string, string> = {
 };
 
 // 快捷预设：按 beta_token 定义预设方案
-const betaPresets: Record<
+const betaPresets = computed<Record<
   string,
   Array<{
     label: string;
@@ -12670,7 +12713,7 @@ const betaPresets: Record<
     model_whitelist: string[];
     fallback_action: "pass" | "filter" | "block";
   }>
-> = {
+>>(() => ({
   "context-1m-2025-08-07": [
     {
       label: t("admin.settings.betaPolicy.presetOpusOnly"),
@@ -12680,7 +12723,7 @@ const betaPresets: Record<
       fallback_action: "filter",
     },
   ],
-};
+}));
 
 // 常用模型模式（具体 ID + 通配符示例）
 const commonModelPatterns = [
