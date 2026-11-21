@@ -22,4 +22,11 @@ describe('AppHeader account dropdown layout', () => {
     expect(layoutFixesSource).toContain('overflow-wrap: anywhere;')
     expect(layoutFixesSource).not.toContain('header.glass')
   })
+
+  it('places authenticated broadcasts above the sticky toolbar row', () => {
+    expect(headerSource).toContain('<AnnouncementBroadcast v-if="user" />')
+    expect(headerSource.indexOf('<AnnouncementBroadcast v-if="user" />')).toBeLessThan(
+      headerSource.indexOf('<div class="console-toolbar-row')
+    )
+  })
 })

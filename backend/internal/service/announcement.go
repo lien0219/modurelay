@@ -16,8 +16,9 @@ const (
 )
 
 const (
-	AnnouncementNotifyModeSilent = domain.AnnouncementNotifyModeSilent
-	AnnouncementNotifyModePopup  = domain.AnnouncementNotifyModePopup
+	AnnouncementNotifyModeSilent    = domain.AnnouncementNotifyModeSilent
+	AnnouncementNotifyModePopup     = domain.AnnouncementNotifyModePopup
+	AnnouncementNotifyModeBroadcast = domain.AnnouncementNotifyModeBroadcast
 )
 
 const (

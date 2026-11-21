@@ -84,7 +84,8 @@ Core token groups:
 - Borders: `--color-border`, `--color-border-subtle`,
   `--color-border-strong`
 - Status: `--color-success`, `--color-warning`, `--color-danger`,
-  `--color-info`, with matching `-soft` and `-border` tokens for quiet state fills
+  `--color-info`, with matching `-soft` and `-border` tokens for quiet state fills;
+  `--color-danger-emphasis` and `--color-on-danger-emphasis` for prominent alerts
 - Shadows: `--shadow-xs`, `--shadow-sm`, `--shadow-md`, `--shadow-lg`,
   `--shadow-overlay`
 - Glass: `--glass-bg`, `--glass-bg-strong`, `--glass-border`,

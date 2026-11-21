@@ -31,6 +31,8 @@ html.mr-console-theme {
   --color-success: #247c4d;
   --color-warning: #966019;
   --color-danger: #bc3345;
+  --color-danger-emphasis: #b42318;
+  --color-on-danger-emphasis: #ffffff;
   --color-info: #287e8e;
   --color-success-soft: #edf7ef;
   --color-success-border: #b8dac4;
@@ -158,6 +160,8 @@ html.dark.mr-console-theme {
   --color-success: #82dfa8;
   --color-warning: #e2b86b;
   --color-danger: #ee8792;
+  --color-danger-emphasis: #c62828;
+  --color-on-danger-emphasis: #ffffff;
   --color-info: #78c7bc;
   --chart-series-1: #65dc98;
   --chart-series-2: #78c7bc;

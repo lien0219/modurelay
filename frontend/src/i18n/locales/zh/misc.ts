@@ -130,7 +130,15 @@ export default {
     total: '条公告',
     emptyDescription: '暂时没有任何系统公告',
     readStatus: '您已阅读此公告',
-    markReadHint: '点击"已读"标记此公告'
+    markReadHint: '点击"已读"标记此公告',
+    broadcastRegion: '滚动公告',
+    broadcastLabel: '重要公告',
+    viewBroadcast: '查看完整公告',
+    dismissBroadcast: '关闭当前广播',
+    broadcastNavigation: '公告切换',
+    previousBroadcast: '上一条公告',
+    nextBroadcast: '下一条公告',
+    broadcastPosition: '共 {total} 条公告，第 {current} 条'
   },
 
   resourceCenter: {

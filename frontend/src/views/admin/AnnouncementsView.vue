@@ -90,10 +90,12 @@
                 'badge',
                 row.notify_mode === 'popup'
                   ? 'badge-warning'
-                  : 'badge-gray'
+                  : row.notify_mode === 'broadcast'
+                    ? 'badge-danger'
+                    : 'badge-gray'
               ]"
             >
-              {{ row.notify_mode === 'popup' ? t('admin.announcements.notifyModeLabels.popup') : t('admin.announcements.notifyModeLabels.silent') }}
+              {{ row.notify_mode === 'popup' ? t('admin.announcements.notifyModeLabels.popup') : row.notify_mode === 'broadcast' ? t('admin.announcements.notifyModeLabels.broadcast') : t('admin.announcements.notifyModeLabels.silent') }}
             </span>
           </template>
 
@@ -326,7 +328,8 @@ const statusOptions = computed(() => [
 
 const notifyModeOptions = computed(() => [
   { value: 'silent', label: t('admin.announcements.notifyModeLabels.silent') },
-  { value: 'popup', label: t('admin.announcements.notifyModeLabels.popup') }
+  { value: 'popup', label: t('admin.announcements.notifyModeLabels.popup') },
+  { value: 'broadcast', label: t('admin.announcements.notifyModeLabels.broadcast') }
 ])
 
 const columns = computed<Column[]>(() => [

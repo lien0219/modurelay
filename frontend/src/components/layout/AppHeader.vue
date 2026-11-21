@@ -1,5 +1,6 @@
 <template>
   <header class="app-header console-toolbar sticky top-0 z-30 border-b border-[color:var(--mr-border)]">
+    <AnnouncementBroadcast v-if="user" />
     <div class="console-toolbar-row flex h-16 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
       <!-- Left: Mobile Menu Toggle + Page Title -->
       <div class="console-toolbar-leading flex shrink-0 items-center gap-2 sm:gap-4">
@@ -314,6 +315,7 @@ import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import NavigationPlacementControl from './NavigationPlacementControl.vue'
 import SubscriptionProgressMini from '@/components/common/SubscriptionProgressMini.vue'
 import AnnouncementBell from '@/components/common/AnnouncementBell.vue'
+import AnnouncementBroadcast from '@/components/common/AnnouncementBroadcast.vue'
 import ResourceNotificationBell from '@/components/common/ResourceNotificationBell.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeUrl } from '@/utils/url'

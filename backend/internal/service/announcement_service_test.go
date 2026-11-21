@@ -42,6 +42,40 @@ func (*announcementRepoStub) ListActive(context.Context, time.Time) ([]Announcem
 	return nil, nil
 }
 
+func TestAnnouncementServiceAcceptsBroadcastNotifyMode(t *testing.T) {
+	t.Run("create", func(t *testing.T) {
+		repo := &announcementRepoStub{}
+		svc := NewAnnouncementService(repo, nil, nil, nil)
+
+		created, err := svc.Create(context.Background(), &CreateAnnouncementInput{
+			Title:      "announcement",
+			Content:    "content",
+			Status:     AnnouncementStatusDraft,
+			NotifyMode: "broadcast",
+		})
+		require.NoError(t, err)
+		require.Equal(t, "broadcast", created.NotifyMode)
+	})
+
+	t.Run("update", func(t *testing.T) {
+		repo := &announcementRepoStub{item: &Announcement{
+			ID:         1,
+			Title:      "announcement",
+			Content:    "content",
+			Status:     AnnouncementStatusDraft,
+			NotifyMode: AnnouncementNotifyModeSilent,
+		}}
+		svc := NewAnnouncementService(repo, nil, nil, nil)
+		mode := "broadcast"
+
+		updated, err := svc.Update(context.Background(), 1, &UpdateAnnouncementInput{
+			NotifyMode: &mode,
+		})
+		require.NoError(t, err)
+		require.Equal(t, "broadcast", updated.NotifyMode)
+	})
+}
+
 func TestAnnouncementServiceCreateRejectsEqualStartEndTimes(t *testing.T) {
 	repo := &announcementRepoStub{}
 	svc := NewAnnouncementService(repo, nil, nil, nil)
