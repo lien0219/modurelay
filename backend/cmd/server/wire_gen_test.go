@@ -91,6 +91,7 @@ func minimalTestCleanup(t *testing.T, collector *service.OpsMetricsCollector, us
 		nil, // emailVerificationWorker
 		billingCacheSvc,
 		usageWorkers,
+		nil, // usageBillingLanes
 		service.ProvideBalanceNotifyService(nil, nil, nil, nil),
 		service.NewDigestSessionStore(),
 		&service.SubscriptionService{},

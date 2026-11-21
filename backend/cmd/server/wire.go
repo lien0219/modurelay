@@ -115,6 +115,7 @@ func provideCleanup(
 	emailVerificationWorker *service.EmailVerificationWorker,
 	billingCache *service.BillingCacheService,
 	usageRecordWorkerPool *service.UsageRecordWorkerPool,
+	usageBillingLanes *service.UsageBillingLaneCombiner,
 	balanceNotify *service.BalanceNotifyService,
 	digestSessions *service.DigestSessionStore,
 	subscriptionService *service.SubscriptionService,
@@ -399,6 +400,12 @@ func provideCleanup(
 					stats := usageRecordWorkerPool.Stats()
 					log.Printf("[Cleanup] usage_queue waiting=%d running=%d", stats.WaitingTasks, stats.RunningWorkers)
 					usageRecordWorkerPool.Stop()
+				}
+				return nil
+			}},
+			{"UsageBillingLaneCombiner", func() error {
+				if usageBillingLanes != nil {
+					usageBillingLanes.Stop()
 				}
 				return nil
 			}},

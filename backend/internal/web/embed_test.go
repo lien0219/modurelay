@@ -351,7 +351,7 @@ func TestFrontendServer_ServeIndexHTML(t *testing.T) {
 		req1 := httptest.NewRequest(http.MethodGet, "/", nil)
 		router.ServeHTTP(w1, req1)
 		require.Equal(t, http.StatusOK, w1.Code)
-		require.Equal(t, "no-store", w1.Header().Get("Cache-Control"))
+		assertNoStoreHTMLHeaders(t, w1.Header())
 		require.Empty(t, w1.Header().Get("ETag"))
 
 		firstNonce := extractCSPNonceForTest(t, w1.Header().Get("Content-Security-Policy"))
@@ -366,7 +366,7 @@ func TestFrontendServer_ServeIndexHTML(t *testing.T) {
 		router.ServeHTTP(w2, req2)
 
 		require.Equal(t, http.StatusOK, w2.Code)
-		require.Equal(t, "no-store", w2.Header().Get("Cache-Control"))
+		assertNoStoreHTMLHeaders(t, w2.Header())
 		require.Empty(t, w2.Header().Get("ETag"))
 		require.NotEmpty(t, w2.Body.String())
 		require.Equal(t, 1, provider.called, "rendered settings should still use the server-side cache")
@@ -374,9 +374,41 @@ func TestFrontendServer_ServeIndexHTML(t *testing.T) {
 		secondNonce := extractCSPNonceForTest(t, w2.Header().Get("Content-Security-Policy"))
 		require.NotEqual(t, firstNonce, secondNonce)
 		require.Contains(t, w2.Body.String(), `nonce="`+secondNonce+`"`)
+		require.NotContains(t, w2.Body.String(), `nonce="`+firstNonce+`"`)
 	})
 
-	t.Run("sets_cache_control_header", func(t *testing.T) {
+	t.Run("does_not_revalidate_html_without_nonce", func(t *testing.T) {
+		provider := &mockSettingsProvider{
+			settings: map[string]string{"test": "value"},
+		}
+
+		server, err := NewFrontendServer(provider)
+		require.NoError(t, err)
+
+		router := gin.New()
+		router.Use(server.Middleware())
+
+		w1 := httptest.NewRecorder()
+		req1 := httptest.NewRequest(http.MethodGet, "/", nil)
+		router.ServeHTTP(w1, req1)
+		require.Equal(t, http.StatusOK, w1.Code)
+		require.Empty(t, w1.Header().Get("ETag"))
+		cached := server.cache.Get()
+		require.NotNil(t, cached)
+		require.NotEmpty(t, cached.ETag)
+
+		w2 := httptest.NewRecorder()
+		req2 := httptest.NewRequest(http.MethodGet, "/", nil)
+		req2.Header.Set("If-None-Match", cached.ETag)
+		router.ServeHTTP(w2, req2)
+
+		assert.Equal(t, http.StatusOK, w2.Code)
+		assert.Empty(t, w2.Header().Get("ETag"))
+		assert.Equal(t, w1.Body.String(), w2.Body.String())
+		assertNoStoreHTMLHeaders(t, w2.Header())
+	})
+
+	t.Run("sets_no_store_cache_headers", func(t *testing.T) {
 		provider := &mockSettingsProvider{
 			settings: map[string]string{"test": "value"},
 		}
@@ -391,7 +423,7 @@ func TestFrontendServer_ServeIndexHTML(t *testing.T) {
 
 		server.serveIndexHTML(c)
 
-		assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+		assertNoStoreHTMLHeaders(t, w.Header())
 	})
 
 	t.Run("fallback_on_settings_error", func(t *testing.T) {
@@ -427,6 +459,80 @@ func extractCSPNonceForTest(t *testing.T, policy string) string {
 	end := strings.Index(policy[valueStart:], "'")
 	require.NotEqual(t, -1, end)
 	return policy[valueStart : valueStart+end]
+}
+
+func assertNoStoreHTMLHeaders(t *testing.T, header http.Header) {
+	t.Helper()
+	assert.Equal(t, "no-cache, no-store, must-revalidate", header.Get("Cache-Control"))
+	assert.Equal(t, "no-cache", header.Get("Pragma"))
+	assert.Equal(t, "0", header.Get("Expires"))
+	assert.Equal(t, "no-store", header.Get("CDN-Cache-Control"))
+	assert.Equal(t, "no-store", header.Get("Surrogate-Control"))
+}
+
+func TestFrontendServer_NoStoreHeadersOnEveryHTMLPath(t *testing.T) {
+	t.Run("cache_hit", func(t *testing.T) {
+		provider := &mockSettingsProvider{
+			settings: map[string]string{"test": "value"},
+		}
+
+		server, err := NewFrontendServer(provider)
+		require.NoError(t, err)
+
+		w1 := httptest.NewRecorder()
+		c1, _ := gin.CreateTestContext(w1)
+		c1.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		c1.Set(middleware.CSPNonceKey, "nonce1")
+		server.serveIndexHTML(c1)
+		require.Equal(t, http.StatusOK, w1.Code)
+
+		w2 := httptest.NewRecorder()
+		c2, _ := gin.CreateTestContext(w2)
+		c2.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		c2.Set(middleware.CSPNonceKey, "nonce2")
+		server.serveIndexHTML(c2)
+
+		assert.Equal(t, http.StatusOK, w2.Code)
+		assertNoStoreHTMLHeaders(t, w2.Header())
+	})
+
+	t.Run("settings_error_fallback", func(t *testing.T) {
+		provider := &mockSettingsProvider{
+			err: context.DeadlineExceeded,
+		}
+
+		server, err := NewFrontendServer(provider)
+		require.NoError(t, err)
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		c.Set(middleware.CSPNonceKey, "nonce123")
+		server.serveIndexHTML(c)
+
+		assert.Equal(t, http.StatusOK, w.Code)
+		assertNoStoreHTMLHeaders(t, w.Header())
+		assert.Contains(t, w.Body.String(), `nonce="nonce123"`)
+	})
+
+	t.Run("settings_marshal_error_fallback", func(t *testing.T) {
+		provider := &mockSettingsProvider{
+			settings: make(chan struct{}),
+		}
+
+		server, err := NewFrontendServer(provider)
+		require.NoError(t, err)
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		c.Set(middleware.CSPNonceKey, "nonce123")
+		server.serveIndexHTML(c)
+
+		assert.Equal(t, http.StatusOK, w.Code)
+		assertNoStoreHTMLHeaders(t, w.Header())
+		assert.Contains(t, w.Body.String(), `nonce="nonce123"`)
+	})
 }
 
 func TestFrontendServer_InvalidateCache(t *testing.T) {
@@ -711,7 +817,7 @@ func TestFrontendServer_Middleware(t *testing.T) {
 
 			assert.Equal(t, http.StatusOK, w.Code, requestPath)
 			assert.Contains(t, w.Header().Get("Content-Type"), "text/html", requestPath)
-			assert.Equal(t, "no-store", w.Header().Get("Cache-Control"), requestPath)
+			assertNoStoreHTMLHeaders(t, w.Header())
 			assert.Contains(t, w.Body.String(), `nonce="canvas-nonce"`, requestPath)
 			assert.NotContains(t, w.Body.String(), NonceHTMLPlaceholder, requestPath)
 		}

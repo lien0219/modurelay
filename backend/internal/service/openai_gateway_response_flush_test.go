@@ -524,7 +524,10 @@ func TestOpenAIResponseFlush_IdleTimeoutReleasesLateWriter(t *testing.T) {
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
 		require.Len(t, errCh, 1, "idle timeout must finish the handler")
-		require.ErrorContains(t, <-errCh, "stream data interval timeout")
+		var failoverErr *UpstreamFailoverError
+		require.ErrorAs(t, <-errCh, &failoverErr)
+		require.Equal(t, http.StatusBadGateway, failoverErr.StatusCode)
+		require.True(t, failoverErr.SafeToFailoverAfterWrite)
 		require.NotNil(t, <-resultCh)
 
 		writeErrors := make(chan error, 2)
@@ -541,9 +544,9 @@ func TestOpenAIResponseFlush_IdleTimeoutReleasesLateWriter(t *testing.T) {
 		require.Len(t, writeErrors, 2, "late writes must not wait on an abandoned reader")
 		require.ErrorIs(t, <-writeErrors, io.ErrClosedPipe)
 		require.ErrorIs(t, <-writeErrors, io.ErrClosedPipe)
-		body, _ := recorder.snapshot()
-		require.Contains(t, body, "stream_timeout")
-		require.NotContains(t, body, `"type":"response.completed"`)
+		body, flushes := recorder.snapshot()
+		require.Empty(t, body, "pre-output failover must leave the client stream untouched")
+		require.Empty(t, flushes)
 	})
 }
 

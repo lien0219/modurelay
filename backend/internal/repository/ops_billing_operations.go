@@ -17,6 +17,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/billingpool"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
 
 func billingObservationRetryDelay(failures int64) time.Duration {
@@ -44,11 +45,31 @@ func (r *usageBillingRepository) missedBillingObservation() {
 	billingobserve.Failed(r.observationInstance)
 }
 
-// The separate transaction survives a later settlement rollback. Recording is
-// bounded and fail-open: observation failure never changes the billing result.
+type billingObservationInput struct {
+	RequestID   string `json:"request_id"`
+	APIKeyID    int64  `json:"api_key_id"`
+	Fingerprint string `json:"request_fingerprint"`
+	Operation   string `json:"operation"`
+	UserID      int64  `json:"user_id"`
+	Payload     any    `json:"payload"`
+}
+
 func (r *usageBillingRepository) beginBillingObservation(requestID string, apiKeyID int64, fingerprint, operation string, userID int64, payload any) int64 {
-	if !r.observeBilling {
+	ids := r.beginBillingObservations([]billingObservationInput{{
+		RequestID: requestID, APIKeyID: apiKeyID, Fingerprint: fingerprint,
+		Operation: operation, UserID: userID, Payload: payload,
+	}})
+	if len(ids) == 0 {
 		return 0
+	}
+	return ids[0]
+}
+
+// The separate transaction survives a later settlement rollback. One bounded
+// statement records the entire batch without holding any settlement locks.
+func (r *usageBillingRepository) beginBillingObservations(inputs []billingObservationInput) []int64 {
+	if !r.observeBilling || len(inputs) == 0 {
+		return nil
 	}
 	r.observationIdentity.Do(func() {
 		r.observationInstance = uuid.NewString()
@@ -56,22 +77,34 @@ func (r *usageBillingRepository) beginBillingObservation(requestID string, apiKe
 	})
 	if retryAt := r.observationRetryAfter.Load(); retryAt > 0 {
 		if time.Now().UnixNano() < retryAt || !r.observationProbe.CompareAndSwap(false, true) {
-			r.missedBillingObservation()
-			return 0
+			for range inputs {
+				r.missedBillingObservation()
+			}
+			return nil
 		}
 		defer r.observationProbe.Store(false)
 	}
+	var payload any = inputs
+	if len(inputs) == 1 {
+		payload = inputs[0].Payload
+	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		r.missedBillingObservation()
-		return 0
+		for range inputs {
+			r.missedBillingObservation()
+		}
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), billingObservationTimeout())
 	defer cancel()
-	var id int64
+	var ids []int64
 	gap := billingobserve.Snapshot(r.observationInstance)
 	register := !r.observationRegistered.Load()
-	err = billingpool.PoolFor(r.db).QueryRowContext(ctx, `WITH gap AS (
+	db := billingpool.PoolFor(r.db)
+	if len(inputs) == 1 {
+		input := inputs[0]
+		var id int64
+		err = db.QueryRowContext(ctx, `WITH gap AS (
  INSERT INTO ops_billing_recording_gaps(instance_id,missed_count,first_missed_at,last_missed_at,observer_heartbeat_at)
  SELECT $8,$9,$10,$11,NOW() WHERE $7::boolean
  ON CONFLICT(instance_id) DO UPDATE SET missed_count=GREATEST(ops_billing_recording_gaps.missed_count,EXCLUDED.missed_count),last_missed_at=GREATEST(ops_billing_recording_gaps.last_missed_at,EXCLUDED.last_missed_at),observer_heartbeat_at=NOW(),observer_stopped_at=NULL
@@ -84,11 +117,33 @@ func (r *usageBillingRepository) beginBillingObservation(requestID string, apiKe
  INSERT INTO ops_billing_compensation_outbox(intent_id) SELECT id FROM intent
  ON CONFLICT(intent_id) DO UPDATE SET state='queued',next_check_at=NOW(),resolved_at=NULL
  WHERE ops_billing_compensation_outbox.state='manual_required'
-) SELECT id FROM intent`, requestID, apiKeyID, fingerprint, operation, userID, string(raw), register, r.observationInstance, gap.MissedCount, gap.FirstMissedAt, gap.LastMissedAt).Scan(&id)
+) SELECT id FROM intent`, input.RequestID, input.APIKeyID, input.Fingerprint, input.Operation, input.UserID, string(raw), register, r.observationInstance, gap.MissedCount, gap.FirstMissedAt, gap.LastMissedAt).Scan(&id)
+		ids = []int64{id}
+	} else {
+		err = db.QueryRowContext(ctx, `WITH gap AS (
+ INSERT INTO ops_billing_recording_gaps(instance_id,missed_count,first_missed_at,last_missed_at,observer_heartbeat_at)
+ SELECT $3,$4,$5,$6,NOW() WHERE $2::boolean
+ ON CONFLICT(instance_id) DO UPDATE SET missed_count=GREATEST(ops_billing_recording_gaps.missed_count,EXCLUDED.missed_count),last_missed_at=GREATEST(ops_billing_recording_gaps.last_missed_at,EXCLUDED.last_missed_at),observer_heartbeat_at=NOW(),observer_stopped_at=NULL
+), intent AS (
+ INSERT INTO ops_billing_intents(request_id,api_key_id,request_fingerprint,operation,user_id,payload)
+ SELECT request_id,api_key_id,request_fingerprint,operation,user_id,payload
+ FROM jsonb_to_recordset($1::jsonb) AS i(request_id text,api_key_id bigint,request_fingerprint text,operation text,user_id bigint,payload jsonb)
+ ORDER BY api_key_id,request_id,operation,request_fingerprint
+ ON CONFLICT(request_id,api_key_id,operation,request_fingerprint) DO UPDATE SET updated_at=NOW()
+ RETURNING id
+), task AS (
+ INSERT INTO ops_billing_compensation_outbox(intent_id) SELECT id FROM intent
+ ON CONFLICT(intent_id) DO UPDATE SET state='queued',next_check_at=NOW(),resolved_at=NULL
+ WHERE ops_billing_compensation_outbox.state='manual_required'
+) SELECT array_agg(id) FROM intent`, string(raw), register, r.observationInstance, gap.MissedCount, gap.FirstMissedAt, gap.LastMissedAt).Scan(pq.Array(&ids))
+	}
 	if err != nil {
 		r.observationFailed()
-		slog.Warn("billing observation unavailable", "operation", operation, "instance_id", r.observationInstance, "missed_count", billingobserve.Snapshot(r.observationInstance).MissedCount)
-		return 0
+		for range len(inputs) - 1 {
+			r.missedBillingObservation()
+		}
+		slog.Warn("billing observation unavailable", "operation", inputs[0].Operation, "instance_id", r.observationInstance, "missed_count", billingobserve.Snapshot(r.observationInstance).MissedCount)
+		return nil
 	}
 	r.observationRetryAfter.Store(0)
 	r.observationFailures.Store(0)
@@ -96,11 +151,18 @@ func (r *usageBillingRepository) beginBillingObservation(requestID string, apiKe
 		r.observationRegistered.Store(true)
 		billingobserve.Persisted(r.observationInstance, gap.MissedCount)
 	}
-	return id
+	return ids
 }
 
 func (r *usageBillingRepository) finishBillingObservation(id int64, billingErr error) {
 	if id == 0 {
+		return
+	}
+	r.finishBillingObservations([]int64{id}, billingErr)
+}
+
+func (r *usageBillingRepository) finishBillingObservations(ids []int64, billingErr error) {
+	if len(ids) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), billingObservationTimeout())
@@ -113,16 +175,19 @@ func (r *usageBillingRepository) finishBillingObservation(id int64, billingErr e
 	// proof is still rechecked against the immutable dedup table by the worker.
 	_, err := billingpool.PoolFor(r.db).ExecContext(ctx, `WITH changed AS (
  UPDATE ops_billing_intents SET state=$2,error_code=$3,updated_at=NOW()
- WHERE id=$1 AND (state<>'committed' OR $2='committed') RETURNING id,state
+ WHERE id=ANY($1::bigint[]) AND (state<>'committed' OR $2='committed') RETURNING id,state
 ), task AS (
  UPDATE ops_billing_compensation_outbox o SET
  state=CASE WHEN c.state='committed' THEN 'resolved' ELSE 'manual_required' END,
  resolved_at=CASE WHEN c.state='committed' THEN NOW() ELSE NULL END,
  checked_at=NOW()
  FROM changed c WHERE o.intent_id=c.id RETURNING o.id,o.state
-) INSERT INTO ops_billing_operation_audit(outbox_id,action) SELECT id,'settlement_'||state FROM task`, id, state, code)
+) INSERT INTO ops_billing_operation_audit(outbox_id,action) SELECT id,'settlement_'||state FROM task`, pq.Array(ids), state, code)
 	if err != nil {
 		r.observationFailed()
+		for range len(ids) - 1 {
+			r.missedBillingObservation()
+		}
 		slog.Warn("billing observation outcome unavailable", "instance_id", r.observationInstance, "missed_count", billingobserve.Snapshot(r.observationInstance).MissedCount)
 	}
 }
