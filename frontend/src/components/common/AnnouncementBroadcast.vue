@@ -32,8 +32,11 @@
       >
         <span
           class="announcement-broadcast__track"
-          :class="{ 'is-scrolling': messageOverflows }"
-          :style="{ '--announcement-scroll-duration': messageScrollDuration }"
+          :class="{ 'is-scrolling': shouldScrollMessage }"
+          :style="{
+            '--announcement-scroll-duration': messageScrollDuration,
+            '--announcement-scroll-distance': messageScrollDistance,
+          }"
           data-testid="announcement-broadcast-track"
         >
           <span
@@ -45,7 +48,8 @@
             <span>{{ currentMessage }}</span>
           </span>
           <span
-            v-if="messageOverflows && !reducedMotion"
+            v-for="copyIndex in duplicateCopyCount"
+            :key="copyIndex"
             class="announcement-broadcast__copy"
             data-testid="announcement-broadcast-message-copy-duplicate"
             aria-hidden="true"
@@ -136,8 +140,9 @@ const reducedMotion = ref(false)
 const pageHidden = ref(false)
 const messageViewport = ref<HTMLElement | null>(null)
 const messageCopy = ref<HTMLElement | null>(null)
-const messageOverflows = ref(false)
+const messageViewportWidth = ref(0)
 const messageScrollWidth = ref(0)
+const MESSAGE_COPY_GAP = 24
 
 const tickerItems = computed(() => [...announcementStore.broadcastAnnouncements].sort((a, b) => {
   const aCreatedAt = Date.parse(a.created_at)
@@ -162,8 +167,18 @@ const isPaused = computed(() => (
   pageHidden.value ||
   !!announcementStore.currentDetailAnnouncement
 ))
+const shouldScrollMessage = computed(() => (
+  !reducedMotion.value && messageViewportWidth.value > 0 && messageScrollWidth.value > 0
+))
+const messageCycleWidth = computed(() => messageScrollWidth.value + MESSAGE_COPY_GAP)
+const duplicateCopyCount = computed(() => (
+  shouldScrollMessage.value
+    ? Math.max(1, Math.ceil((messageViewportWidth.value + MESSAGE_COPY_GAP) / messageCycleWidth.value))
+    : 0
+))
+const messageScrollDistance = computed(() => `-${messageCycleWidth.value}px`)
 const messageScrollDuration = computed(() => (
-  `${Math.max(12, Math.min(60, messageScrollWidth.value / 40))}s`
+  `${Math.max(8, Math.min(60, messageCycleWidth.value / 35))}s`
 ))
 
 let rotationTimer: number | null = null
@@ -217,18 +232,17 @@ function updateReducedMotion(event?: MediaQueryListEvent) {
   reducedMotion.value = event?.matches ?? motionQuery?.matches ?? false
 }
 
-function measureMessageOverflow() {
+function measureMessageSize() {
   const viewport = messageViewport.value
   const content = messageCopy.value
   if (!viewport || !content) {
-    messageOverflows.value = false
+    messageViewportWidth.value = 0
     messageScrollWidth.value = 0
     return
   }
 
-  const contentWidth = content.scrollWidth
-  messageScrollWidth.value = contentWidth
-  messageOverflows.value = viewport.clientWidth > 0 && contentWidth > viewport.clientWidth + 1
+  messageViewportWidth.value = viewport.clientWidth
+  messageScrollWidth.value = content.scrollWidth
 }
 
 function observeMessageElements() {
@@ -266,10 +280,10 @@ function handleVisibilityChange() {
   scheduleRotation()
 }
 
-watch([currentAnnouncementId, currentMessage], measureMessageOverflow, { flush: 'post' })
+watch([currentAnnouncementId, currentMessage], measureMessageSize, { flush: 'post' })
 watch([messageViewport, messageCopy], () => {
   observeMessageElements()
-  measureMessageOverflow()
+  measureMessageSize()
 }, { flush: 'post' })
 
 watch(tickerItems, (items) => {
@@ -291,13 +305,13 @@ onMounted(() => {
   updateReducedMotion()
   motionQuery?.addEventListener('change', updateReducedMotion)
   document.addEventListener('visibilitychange', handleVisibilityChange)
-  window.addEventListener('resize', measureMessageOverflow)
+  window.addEventListener('resize', measureMessageSize)
   pageHidden.value = document.visibilityState === 'hidden'
   if (typeof ResizeObserver !== 'undefined') {
-    messageResizeObserver = new ResizeObserver(measureMessageOverflow)
+    messageResizeObserver = new ResizeObserver(measureMessageSize)
     observeMessageElements()
   }
-  measureMessageOverflow()
+  measureMessageSize()
   scheduleRotation()
 })
 
@@ -305,7 +319,7 @@ onBeforeUnmount(() => {
   clearRotationTimer()
   motionQuery?.removeEventListener('change', updateReducedMotion)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
-  window.removeEventListener('resize', measureMessageOverflow)
+  window.removeEventListener('resize', measureMessageSize)
   messageResizeObserver?.disconnect()
 })
 </script>
@@ -399,7 +413,7 @@ html.dark .announcement-broadcast {
 
 @keyframes announcement-broadcast-scroll {
   to {
-    transform: translateX(calc(-50% - 12px));
+    transform: translateX(var(--announcement-scroll-distance));
   }
 }
 

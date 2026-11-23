@@ -90,6 +90,64 @@ describe('PlazaModelPricingTable', () => {
     }
   })
 
+  it('shows a scoped discount when some paid prices lack official references', () => {
+    const model = tokenModel()
+    model.pricing!.cache_write_1h_price = 6e-6
+    model.official_pricing!.cache_write_1h_price = null
+    const wrapper = mountTable([model], 0.4)
+    try {
+      const badges = wrapper.findAll('[data-discount-ratio]')
+      expect(badges).toHaveLength(2)
+      expect(badges.every(badge => badge.attributes('data-discount-partial') === 'true')).toBe(true)
+      expect(wrapper.find('[title="modelPlaza.promotion.partialComparisonHint"]').exists()).toBe(true)
+      expect(wrapper.find('[data-plaza-comparison-status]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('shows a neutral status when a comparable price exceeds the official baseline', () => {
+    const model = tokenModel()
+    model.pricing!.input_price = 3e-6
+    model.official_pricing!.input_price = 2e-6
+    const wrapper = mountTable([model], 5)
+    try {
+      expect(wrapper.findAll('[data-discount-ratio]')).toHaveLength(0)
+      expect(wrapper.find('[data-plaza-comparison-status="above_official"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('explains when no price fields have official references', () => {
+    const model = tokenModel()
+    model.official_pricing = {
+      input_price: null,
+      output_price: null,
+      cache_write_price: null,
+      cache_read_price: null
+    }
+    const wrapper = mountTable([model], 0.4)
+    try {
+      expect(wrapper.findAll('[data-discount-ratio]')).toHaveLength(0)
+      expect(wrapper.find('[data-plaza-comparison-status="insufficient"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('shows a neutral status when the official pricing object is missing', () => {
+    const model = tokenModel()
+    model.official_pricing = null
+    const wrapper = mountTable([model], 0.4)
+    try {
+      expect(wrapper.findAll('[data-discount-ratio]')).toHaveLength(0)
+      expect(wrapper.find('[data-plaza-comparison-status="insufficient"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('copies the exact model ID from the clicked pricing row', async () => {
     const model = tokenModel({
       name: 'provider/Model-v2',
@@ -319,7 +377,7 @@ describe('PlazaModelPricingTable', () => {
     })
 
     const wrapper = mountTable([pricier, image, cheaper], 1)
-    const names = wrapper.findAll('tbody tr').map((tr) => tr.find('td').text())
+    const names = wrapper.findAll('tbody tr').map((tr) => tr.find('.pz-model-name').text())
     expect(names[0]).toBe('gpt-5.6-terra')
     expect(names[1]).toBe('gpt-5.6-luna')
     // 首列含「按图片计费」徽章文本,只断言模型名

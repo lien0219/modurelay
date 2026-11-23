@@ -21,9 +21,23 @@ let matchMedia: ReturnType<typeof vi.fn>
 let addMediaListener: ReturnType<typeof vi.fn>
 let removeMediaListener: ReturnType<typeof vi.fn>
 
-function mountBadge(ratio = 0.4, options: { locale?: 'zh' | 'en'; compact?: boolean; startingAt?: boolean } = {}) {
+function mountBadge(ratio = 0.4, options: {
+  locale?: 'zh' | 'en'
+  compact?: boolean
+  startingAt?: boolean
+  partial?: boolean
+  hint?: string
+} = {}) {
   const wrapper = mount(PlazaDiscountBadge, {
-    props: { offer: { ratio, isStartingAt: options.startingAt ?? false }, compact: options.compact },
+    props: {
+      offer: {
+        ratio,
+        isStartingAt: options.startingAt ?? false,
+        isPartial: options.partial ?? false
+      },
+      compact: options.compact,
+      hint: options.hint
+    },
     global: {
       plugins: [createI18n({
         legacy: false,
@@ -112,6 +126,18 @@ describe('PlazaDiscountBadge', () => {
     const wrapper = mountBadge(0.4, { compact: true, startingAt: true })
     expect(wrapper.get('.plaza-discount__prefix').text()).toBe('官方低至')
     expect(wrapper.get('.plaza-discount__saving').text()).toBe('最高省 60%')
+  })
+
+  it('labels partial comparisons as comparable items and explains their scope', () => {
+    const wrapper = mountBadge(0.4, {
+      compact: true,
+      startingAt: true,
+      partial: true,
+      hint: 'Only comparable prices are included.'
+    })
+    expect(wrapper.get('.plaza-discount__prefix').text()).toBe(zh.modelPlaza.promotion.comparableStartingAt)
+    expect(wrapper.attributes('data-discount-partial')).toBe('true')
+    expect(wrapper.attributes('title')).toBe('Only comparable prices are included.')
   })
 
   it('keeps compact row badges static without installing animation observers or controls', async () => {

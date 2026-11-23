@@ -1,6 +1,6 @@
 <template>
   <div class="plaza-pricing-block">
-    <PlazaDiscountBadge v-if="headlineOffer" :offer="headlineOffer" />
+    <PlazaDiscountBadge v-if="headlineOffer" :offer="headlineOffer" :hint="headlineOfferHint" />
   <div
     ref="pricingRegion"
     class="plaza-pricing-table"
@@ -72,7 +72,7 @@
           v-for="{ model: m, period, key, offer } in rows"
           :key="key"
           :class="{
-            'pz-offer-row': offer,
+            'pz-offer-row': offer?.status === 'discount',
             'pz-extended-cache-row': tokenIntervals(m).some(iv => iv.cache_write_1h_price != null || iv.cache_write_12h_price != null)
               || officialIntervals(m).some(iv => iv.cache_write_1h_price != null || iv.cache_write_12h_price != null)
           }"
@@ -136,7 +136,22 @@
                 {{ t('modelPlaza.table.reasoningMultiplierBadge', { effort, multiplier }) }}
               </span>
             </div>
-            <PlazaDiscountBadge v-if="offer" :offer="offer" compact />
+            <PlazaDiscountBadge
+              v-if="offer?.status === 'discount'"
+              :offer="offer"
+              :hint="comparisonHint(offer)"
+              compact
+            />
+            <span
+              v-else-if="offer"
+              class="mt-1 inline-flex max-w-full items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+              :class="offer.status === 'above_official'
+                ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300'
+                : 'bg-gray-100 text-gray-500 dark:bg-dark-700/70 dark:text-dark-300'"
+              :title="comparisonHint(offer)"
+              :data-plaza-comparison-status="offer.status"
+              role="note"
+            >{{ comparisonStatusLabel(offer) }}</span>
           </td>
 
           <!-- token 计费:输入 / 输出 / 缓存(写/读),有阶梯时每档一行;档位标签只放输入列,其余列按行对齐 -->
@@ -357,7 +372,12 @@ import Icon from '@/components/icons/Icon.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
 import { platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
-import { getModelPlazaDiscount } from '@/utils/modelPlazaDiscount'
+import {
+  getModelPlazaComparison,
+  type ModelPlazaComparison,
+  type ModelPlazaComparisonField,
+  type ModelPlazaDiscount
+} from '@/utils/modelPlazaDiscount'
 import PlazaDiscountBadge from './PlazaDiscountBadge.vue'
 import {
   BILLING_MODE_TOKEN,
@@ -450,38 +470,93 @@ interface PlazaRow {
   model: PlazaModel
   period: PlazaTimePricingPeriod | null
   key: string
-  offer: ReturnType<typeof getModelPlazaDiscount>
+  offer: ModelPlazaComparison | null
 }
 
 const rows = computed<PlazaRow[]>(() =>
   sortedModels.value.flatMap((m) => {
     const base: PlazaRow = {
       model: m, period: null, key: `${m.platform}:${m.name}`,
-      offer: getModelPlazaDiscount(m, effectiveRate.value)
+      offer: getModelPlazaComparison(m, effectiveRate.value)
     }
     const periodRows = timePeriods(m).map<PlazaRow>((p, idx) => ({
       model: m,
       period: p,
       key: `${m.platform}:${m.name}:${idx}`,
-      offer: getModelPlazaDiscount(m, periodRate(p))
+      offer: getModelPlazaComparison(m, periodRate(p))
     }))
     return [base, ...periodRows]
   })
 )
 
 // Headline offers use standard rows only; time-window prices stay on their named row.
-const headlineOffer = computed(() => {
+const headlineOffer = computed<ModelPlazaDiscount | null>(() => {
   const standardRows = rows.value.filter(row => !row.period)
-  const offers = standardRows.flatMap(row => row.offer ? [row.offer] : [])
+  const offers = standardRows.flatMap(row => row.offer?.status === 'discount' ? [row.offer] : [])
   if (!offers.length) return null
   const best = offers.reduce((a, b) => a.ratio < b.ratio ? a : b)
+  const excludedFields = [...new Set(standardRows.flatMap(row => row.offer?.excludedFields ?? []))]
   return {
+    status: 'discount',
     ratio: best.ratio,
+    isPartial: offers.length < standardRows.length || offers.some(offer => offer.isPartial),
+    excludedFields,
     isStartingAt: offers.length < standardRows.length || offers.some(offer =>
       offer.isStartingAt || Math.abs(offer.ratio - best.ratio) > 1e-9
     )
   }
 })
+
+const headlineOfferHint = computed(() => headlineOffer.value?.isPartial
+  ? t('modelPlaza.promotion.headlinePartialComparisonHint')
+  : t('modelPlaza.promotion.comparisonHint'))
+
+const comparisonFieldLabelKeys: Record<ModelPlazaComparisonField, string> = {
+  input_price: 'modelPlaza.promotion.comparisonFields.input',
+  output_price: 'modelPlaza.promotion.comparisonFields.output',
+  cache_write_price: 'modelPlaza.promotion.comparisonFields.cacheWrite',
+  cache_write_1h_price: 'modelPlaza.promotion.comparisonFields.cacheWrite1h',
+  cache_write_12h_price: 'modelPlaza.promotion.comparisonFields.cacheWrite12h',
+  cache_read_price: 'modelPlaza.promotion.comparisonFields.cacheRead',
+  context: 'modelPlaza.promotion.comparisonFields.context'
+}
+
+function comparisonFieldNames(fields: ModelPlazaComparisonField[]): string {
+  return [...new Set(fields)].map(field => t(comparisonFieldLabelKeys[field])).join(', ')
+}
+
+function comparisonHint(comparison: ModelPlazaComparison): string {
+  const excludedItems = comparisonFieldNames(comparison.excludedFields)
+  if (comparison.status === 'discount') {
+    return comparison.isPartial
+      ? t('modelPlaza.promotion.partialComparisonHint', { items: excludedItems })
+      : t('modelPlaza.promotion.comparisonHint')
+  }
+  if (comparison.status === 'above_official') {
+    const aboveItems = comparisonFieldNames(comparison.aboveFields)
+    const partialNote = excludedItems
+      ? t('modelPlaza.promotion.partialComparisonHint', { items: excludedItems })
+      : ''
+    return [t('modelPlaza.promotion.aboveOfficialHint', { items: aboveItems }), partialNote]
+      .filter(Boolean)
+      .join(' ')
+  }
+  if (comparison.status === 'insufficient') {
+    return t('modelPlaza.promotion.insufficientHint', {
+      items: excludedItems || t('modelPlaza.promotion.comparisonFields.unknown')
+    })
+  }
+  const partialNote = excludedItems
+    ? t('modelPlaza.promotion.partialComparisonHint', { items: excludedItems })
+    : ''
+  return [t('modelPlaza.promotion.noDiscountHint'), partialNote].filter(Boolean).join(' ')
+}
+
+function comparisonStatusLabel(comparison: ModelPlazaComparison): string {
+  if (comparison.status === 'above_official') return t('modelPlaza.promotion.status.aboveOfficial')
+  if (comparison.status === 'insufficient') return t('modelPlaza.promotion.status.insufficient')
+  return t('modelPlaza.promotion.status.noDiscount')
+}
 
 /** 时段行的生效倍率 = 生效倍率 × 时段倍率(去掉浮点噪声)。 */
 function periodRate(period: PlazaTimePricingPeriod): number {

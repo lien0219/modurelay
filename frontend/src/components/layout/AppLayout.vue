@@ -40,7 +40,7 @@ import '@/styles/layout-fixes.css'
 import '@/styles/console-shell.css'
 import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useAppStore } from '@/stores'
+import { useAdminSettingsStore, useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
 import { useOnboardingTour } from '@/composables/useOnboardingTour'
 import { useOnboardingStore } from '@/stores/onboarding'
@@ -61,8 +61,15 @@ const props = withDefaults(defineProps<{
 
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const adminSettingsStore = useAdminSettingsStore()
 const route = useRoute()
-const consoleTheme = computed(() => isConsoleThemeRoute(route))
+const consoleTheme = computed(() => isConsoleThemeRoute({
+  ...route,
+  customMenuItems: [
+    ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
+    ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
+  ],
+}))
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const isAdmin = computed(() => authStore.user?.role === 'admin')
 

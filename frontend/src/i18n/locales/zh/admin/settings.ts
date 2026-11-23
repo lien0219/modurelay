@@ -810,6 +810,7 @@ export default {
         visibilityUser: '普通用户',
         visibilityAdmin: '管理员',
         add: '添加菜单项',
+        maxItems: '最多可配置 {count} 个菜单项',
         remove: '删除',
         moveUp: '上移',
         moveDown: '下移',

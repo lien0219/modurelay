@@ -746,10 +746,31 @@ export default {
       scope: 'Standard-hour offers',
       official: 'Pay',
       startingAt: 'From',
+      comparableStartingAt: 'Comparable items from',
       discountUnit: '% of official',
       save: 'Save {percent}%',
       saveUpTo: 'Save up to {percent}%',
-      comparisonHint: 'Recharge 1:1 · official USD/CNY 1:7'
+      comparisonHint: 'Recharge 1:1 · official USD/CNY 1:7',
+      partialComparisonHint: 'Discount is calculated only for items with official references; excluded: {items}.',
+      headlinePartialComparisonHint: 'Summary includes models with explicit discounts and comparable prices only; missing references and non-discount models are excluded.',
+      aboveOfficialHint: 'Comparable prices above the official reference: {items}. No offer is shown.',
+      insufficientHint: 'There are not enough matching official prices to calculate a discount. Not compared: {items}.',
+      noDiscountHint: 'Comparable prices do not show a material discount.',
+      status: {
+        aboveOfficial: 'Some prices above official',
+        insufficient: 'Insufficient official references',
+        noDiscount: 'No material discount'
+      },
+      comparisonFields: {
+        input: 'input',
+        output: 'output',
+        cacheWrite: 'cache write',
+        cacheWrite1h: '1h cache write',
+        cacheWrite12h: '12h cache write',
+        cacheRead: 'cache read',
+        context: 'context intervals',
+        unknown: 'price items'
+      }
     },
     nav: {
       login: 'Sign In',

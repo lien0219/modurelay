@@ -461,13 +461,17 @@ func shouldBypassEmbeddedFrontend(path string) bool {
 		strings.HasPrefix(trimmed, "/contents/generations/tasks/") ||
 		trimmed == "/v3/contents/generations/tasks" ||
 		strings.HasPrefix(trimmed, "/v3/contents/generations/tasks/") ||
-		strings.HasPrefix(trimmed, "/images/") ||
+		(strings.HasPrefix(trimmed, "/images/") && !isEmbeddedStaticNamespacePath(trimmed)) ||
 		trimmed == "/videos" ||
 		strings.HasPrefix(trimmed, "/videos/")
 }
 
 func isEmbeddedStaticNamespacePath(cleanPath string) bool {
-	return strings.HasPrefix(strings.TrimPrefix(cleanPath, "/"), "threeui/")
+	cleanPath = strings.TrimPrefix(cleanPath, "/")
+	// Public image directories share /images/ with the gateway's API aliases.
+	return strings.HasPrefix(cleanPath, "threeui/") ||
+		strings.HasPrefix(cleanPath, "images/home/") ||
+		strings.HasPrefix(cleanPath, "images/tutorials/")
 }
 
 func isInfiniteCanvasPath(cleanPath string) bool {

@@ -98,6 +98,7 @@ export default {
   // Custom Page (iframe embed)
   customPage: {
     title: '自定义页面',
+    loadingPage: '正在加载页面…',
     openInNewTab: '新窗口打开',
     notFoundTitle: '页面不存在',
     notFoundDesc: '该自定义页面不存在或已被删除。',

@@ -20,6 +20,43 @@ describe('official console theme boundary', () => {
     expect(isConsoleThemeRoute({ path, meta: { requiresAuth: true } })).toBe(false)
   })
 
+  it('applies the console theme to a configured custom iframe host', () => {
+    expect(isConsoleThemeRoute({
+      path: '/custom/docs',
+      params: { id: 'docs' },
+      meta: { requiresAuth: true },
+      customMenuItems: [{ id: 'docs', url: 'https://docs.example.com' }],
+    })).toBe(true)
+  })
+
+  it('keeps Markdown custom pages outside the console theme', () => {
+    expect(isConsoleThemeRoute({
+      path: '/custom/docs',
+      params: { id: 'docs' },
+      meta: { requiresAuth: true },
+      customMenuItems: [{ id: 'docs', url: 'md:guide' }],
+    })).toBe(false)
+  })
+
+  it('updates the scope when public settings resolve a custom iframe target', () => {
+    const route = reactive({
+      path: '/custom/docs',
+      params: { id: 'docs' },
+      meta: { requiresAuth: true },
+      customMenuItems: [] as { id: string; url: string; page_slug?: string }[],
+    })
+    const scope = effectScope()
+    scope.run(() => useConsoleThemeScope(() => route))
+
+    expect(document.documentElement.classList.contains('mr-console-theme')).toBe(false)
+    route.customMenuItems.push({ id: 'docs', url: 'https://docs.example.com' })
+    expect(document.documentElement.classList.contains('mr-console-theme')).toBe(true)
+    route.customMenuItems[0].url = 'md:guide'
+    expect(document.documentElement.classList.contains('mr-console-theme')).toBe(false)
+
+    scope.stop()
+  })
+
   it('themes the official catalog and its body-mounted controls in both layouts', () => {
     const route = { path: '/model-plaza', meta: { requiresAuth: false }, query: { embedded: '1' } }
     expect(isConsoleThemeRoute(route)).toBe(true)

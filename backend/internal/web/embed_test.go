@@ -894,6 +894,103 @@ func TestSylvaSceneProductionResponse(t *testing.T) {
 	assert.NotContains(t, csp, "'nonce-")
 }
 
+func TestEmbeddedFrontendServesPublicImages(t *testing.T) {
+	server, err := NewFrontendServer(&mockSettingsProvider{settings: map[string]string{"test": "value"}})
+	require.NoError(t, err)
+
+	for name, handler := range map[string]gin.HandlerFunc{
+		"frontend_server": server.Middleware(),
+		"legacy":          ServeEmbeddedFrontend(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			router := gin.New()
+			router.Use(handler)
+
+			for _, asset := range []struct {
+				path        string
+				contentType string
+			}{
+				{"/images/home/providers/openai.svg", "image/svg+xml"},
+				{"/images/home/providers/anthropic.svg", "image/svg+xml"},
+				{"/images/home/providers/wan.png", "image/png"},
+				{"/images/home/canvas-workspace-light.webp", "image/webp"},
+				{"/images/home/canvas-workspace-dark.webp", "image/webp"},
+				{"/images/tutorials/cc-switch-main.webp", "image/webp"},
+			} {
+				t.Run(asset.path, func(t *testing.T) {
+					content, err := fs.ReadFile(server.distFS, strings.TrimPrefix(asset.path, "/"))
+					require.NoError(t, err, "build the frontend before running embed tests")
+					for _, method := range []string{http.MethodGet, http.MethodHead} {
+						w := httptest.NewRecorder()
+						router.ServeHTTP(w, httptest.NewRequest(method, asset.path, nil))
+						require.Equal(t, http.StatusOK, w.Code, method)
+						assert.Contains(t, w.Header().Get("Content-Type"), asset.contentType, method)
+						if method == http.MethodGet {
+							assert.True(t, bytes.Equal(content, w.Body.Bytes()), "response must contain the embedded image")
+						} else {
+							assert.Empty(t, w.Body.Bytes())
+						}
+					}
+				})
+			}
+
+			for _, path := range []string{
+				"/images/home/providers/missing.svg",
+				"/images/home/missing.webp",
+				"/images/tutorials/missing.webp",
+			} {
+				w := httptest.NewRecorder()
+				router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+				assert.Equal(t, http.StatusNotFound, w.Code, path)
+				assert.NotContains(t, w.Header().Get("Content-Type"), "text/html", path)
+				assert.NotContains(t, w.Body.String(), "<!doctype html>", path)
+			}
+		})
+	}
+}
+
+func TestEmbeddedFrontendBypassesBareImageAPIRoutes(t *testing.T) {
+	server, err := NewFrontendServer(&mockSettingsProvider{settings: map[string]string{"test": "value"}})
+	require.NoError(t, err)
+
+	for name, handler := range map[string]gin.HandlerFunc{
+		"frontend_server": server.Middleware(),
+		"legacy":          ServeEmbeddedFrontend(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, route := range []struct {
+				method string
+				path   string
+			}{
+				{http.MethodPost, "/images/generations"},
+				{http.MethodPost, "/images/edits"},
+				{http.MethodPost, "/images/generations/async"},
+				{http.MethodPost, "/images/edits/async"},
+				{http.MethodGet, "/images/tasks/task-123"},
+				{http.MethodPost, "/images/batches"},
+				{http.MethodGet, "/images/batches/batch-123/items"},
+				{http.MethodGet, "/images/batches/batch-123/items/item-1/content"},
+				{http.MethodPost, "/images/batches/batch-123/cancel"},
+				{http.MethodDelete, "/images/batches/batch-123/outputs"},
+				{http.MethodGet, "/images/homeevil/file.svg"},
+				{http.MethodGet, "/images/tutorials-other/file.webp"},
+			} {
+				t.Run(route.method+route.path, func(t *testing.T) {
+					router := gin.New()
+					router.Use(handler)
+					router.Handle(route.method, route.path, func(c *gin.Context) {
+						c.Status(http.StatusNoContent)
+					})
+					w := httptest.NewRecorder()
+					router.ServeHTTP(w, httptest.NewRequest(route.method, route.path, nil))
+					assert.Equal(t, http.StatusNoContent, w.Code)
+					assert.Empty(t, w.Body.String())
+				})
+			}
+		})
+	}
+}
+
 func TestEmbeddedFrontendBypassesBareVideoAPIRoutes(t *testing.T) {
 	for _, path := range []string{
 		"/videos/generations",

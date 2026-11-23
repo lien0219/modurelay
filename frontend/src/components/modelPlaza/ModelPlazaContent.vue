@@ -64,9 +64,21 @@
       </div>
 
       <!-- 分组分节的模型清单(默认按生效倍率升序) -->
-      <div v-if="filteredGroups.length > 0" class="plaza-group-list">
-        <PlazaGroupSection v-for="g in filteredGroups" :key="g.id" :group="g" />
-      </div>
+      <template v-if="filteredGroups.length > 0">
+        <div id="model-plaza-group-list" class="plaza-group-list">
+          <PlazaGroupSection v-for="g in visibleGroups" :key="g.id" :group="g" />
+        </div>
+        <div v-if="hasMoreGroups" class="plaza-load-more">
+          <button
+            type="button"
+            class="btn btn-ghost plaza-load-more-button"
+            aria-controls="model-plaza-group-list"
+            @click="loadMoreGroups"
+          >
+            {{ t('common.loadMore') }}
+          </button>
+        </div>
+      </template>
       <div
         v-else
         class="plaza-feedback"
@@ -105,6 +117,8 @@ const selectedPlatform = ref<string>('all')
 const selectedGroupId = ref<number | 'all'>('all')
 const selectedRate = ref<number | 'all'>('all')
 const searchQuery = ref('')
+const INITIAL_VISIBLE_GROUPS = 12
+const visibleGroupLimit = ref(INITIAL_VISIBLE_GROUPS)
 
 const searchActive = computed(() => searchQuery.value.trim() !== '')
 
@@ -168,6 +182,23 @@ const filteredGroups = computed(() => {
   )
 })
 
+const visibleGroups = computed(() => filteredGroups.value.slice(0, visibleGroupLimit.value))
+const hasMoreGroups = computed(() => visibleGroupLimit.value < filteredGroups.value.length)
+
+watch(
+  [() => props.response, selectedPlatform, selectedGroupId, selectedRate, searchQuery],
+  () => {
+    visibleGroupLimit.value = INITIAL_VISIBLE_GROUPS
+  }
+)
+
+function loadMoreGroups() {
+  visibleGroupLimit.value = Math.min(
+    visibleGroupLimit.value + INITIAL_VISIBLE_GROUPS,
+    filteredGroups.value.length
+  )
+}
+
 // Count model identities, not repeated quotes across groups or time periods.
 const visibleModelCount = computed(() => new Set(
   filteredGroups.value.flatMap(group => group.models.map(model => `${model.platform}:${model.name}`))
@@ -182,6 +213,8 @@ const visibleModelCount = computed(() => new Set(
 .plaza-anonymous-hint { display: flex; align-items: flex-start; gap: 6px; color: var(--color-text-secondary); font-size: 13px; }
 .plaza-anonymous-hint :deep(svg) { flex-shrink: 0; margin-top: 2px; }
 .plaza-group-list { display: flex; min-width: 0; flex-direction: column; gap: 20px; }
+.plaza-load-more { display: flex; justify-content: center; }
+.plaza-load-more-button { min-height: 40px; padding-inline: 20px; }
 .plaza-results-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .plaza-results-summary { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
 .plaza-results-summary h2 { color: var(--color-text-primary); font-size: 16px; font-weight: 650; }
@@ -255,5 +288,9 @@ const visibleModelCount = computed(() => new Set(
   .plaza-results-heading { flex-wrap: wrap; }
   .plaza-results-summary { flex-basis: 100%; }
   .plaza-results-meta { justify-content: flex-start; }
+}
+
+@media (pointer: coarse) {
+  .plaza-load-more-button { min-height: 44px; }
 }
 </style>

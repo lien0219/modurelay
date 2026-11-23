@@ -6943,23 +6943,41 @@
               <div
                 v-for="(item, index) in form.custom_menu_items"
                 :key="item.id || index"
+                data-testid="custom-menu-item"
                 class="rounded-lg border border-gray-200 p-4 dark:border-dark-600"
               >
                 <div class="mb-3 flex items-center justify-between">
-                  <span
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                  <button
+                    type="button"
+                    class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded py-1 text-left text-sm font-medium text-gray-700 outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:text-gray-300"
+                    data-testid="custom-menu-item-toggle"
+                    :aria-controls="`custom-menu-fields-${index}`"
+                    :aria-expanded="isCustomMenuItemExpanded(item, index)"
+                    @click="toggleCustomMenuItem(item, index)"
                   >
-                    {{
-                      t("admin.settings.customMenu.itemLabel", { n: index + 1 })
-                    }}
-                  </span>
+                    <svg
+                      class="h-4 w-4 shrink-0 transition-transform duration-150"
+                      :class="{ 'rotate-180': isCustomMenuItemExpanded(item, index) }"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      aria-hidden="true"
+                    >
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                    <span class="min-w-0 truncate">
+                      {{ (item.label || "").trim() || t("admin.settings.customMenu.itemLabel", { n: index + 1 }) }}
+                    </span>
+                  </button>
                   <div class="flex items-center gap-2">
                     <!-- Move up -->
                     <button
                       v-if="index > 0"
                       type="button"
-                      class="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700"
+                      class="custom-menu-action rounded text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700"
                       :title="t('admin.settings.customMenu.moveUp')"
+                      :aria-label="t('admin.settings.customMenu.moveUp')"
                       @click="moveMenuItem(index, -1)"
                     >
                       <svg
@@ -6980,8 +6998,9 @@
                     <button
                       v-if="index < form.custom_menu_items.length - 1"
                       type="button"
-                      class="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700"
+                      class="custom-menu-action rounded text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700"
                       :title="t('admin.settings.customMenu.moveDown')"
+                      :aria-label="t('admin.settings.customMenu.moveDown')"
                       @click="moveMenuItem(index, 1)"
                     >
                       <svg
@@ -7001,8 +7020,9 @@
                     <!-- Delete -->
                     <button
                       type="button"
-                      class="rounded p-1 text-red-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                      class="custom-menu-action rounded text-red-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
                       :title="t('admin.settings.customMenu.remove')"
+                      :aria-label="t('admin.settings.customMenu.remove')"
                       @click="removeMenuItem(index)"
                     >
                       <svg
@@ -7022,15 +7042,23 @@
                   </div>
                 </div>
 
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div
+                  v-show="isCustomMenuItemExpanded(item, index)"
+                  :id="`custom-menu-fields-${index}`"
+                  :data-testid="`custom-menu-fields-${index}`"
+                  class="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                >
                   <!-- Label -->
                   <div>
                     <label
+                      :for="`custom-menu-name-${index}`"
                       class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
                     >
                       {{ t("admin.settings.customMenu.name") }}
                     </label>
                     <input
+                      :id="`custom-menu-name-${index}`"
+                      :data-testid="`custom-menu-name-${index}`"
                       v-model="item.label"
                       type="text"
                       class="input text-sm"
@@ -7060,11 +7088,13 @@
                   <!-- URL (full width) -->
                   <div class="sm:col-span-2">
                     <label
+                      :for="`custom-menu-url-${index}`"
                       class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
                     >
                       {{ t("admin.settings.customMenu.url") }}
                     </label>
                     <input
+                      :id="`custom-menu-url-${index}`"
                       v-model="item.url"
                       type="url"
                       class="input font-mono text-sm"
@@ -7107,7 +7137,9 @@
               <!-- Add button -->
               <button
                 type="button"
-                class="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-300 py-3 text-sm text-gray-500 transition-colors hover:border-primary-400 hover:text-primary-600 dark:border-dark-600 dark:text-gray-400 dark:hover:border-primary-500 dark:hover:text-primary-400"
+                class="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-300 py-3 text-sm text-gray-500 transition-colors hover:border-primary-400 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-gray-300 disabled:hover:text-gray-500 dark:border-dark-600 dark:text-gray-400 dark:hover:border-primary-500 dark:hover:text-primary-400"
+                data-testid="custom-menu-add"
+                :disabled="form.custom_menu_items.length >= MAX_CUSTOM_MENU_ITEMS"
                 @click="addMenuItem"
               >
                 <svg
@@ -7125,6 +7157,13 @@
                 </svg>
                 {{ t("admin.settings.customMenu.add") }}
               </button>
+              <p
+                v-if="form.custom_menu_items.length >= MAX_CUSTOM_MENU_ITEMS"
+                class="text-xs text-gray-500 dark:text-gray-400"
+                role="status"
+              >
+                {{ t("admin.settings.customMenu.maxItems", { count: MAX_CUSTOM_MENU_ITEMS }) }}
+              </p>
             </div>
           </div>
 	        </div>
@@ -11082,19 +11121,35 @@ async function setAndCopyOIDCRedirectUrl() {
 }
 
 // Custom menu item management
+const MAX_CUSTOM_MENU_ITEMS = 20;
+const customMenuItemExpanded = ref(new Map<object, boolean>());
+
+function isCustomMenuItemExpanded(item: object, index: number): boolean {
+  return customMenuItemExpanded.value.get(item) ?? index === 0;
+}
+
+function toggleCustomMenuItem(item: object, index: number) {
+  customMenuItemExpanded.value.set(item, !isCustomMenuItemExpanded(item, index));
+}
+
 function addMenuItem() {
-  form.custom_menu_items.push({
+  if (form.custom_menu_items.length >= MAX_CUSTOM_MENU_ITEMS) return;
+
+  const item: (typeof form.custom_menu_items)[number] = {
     id: "",
     label: "",
     icon_svg: "",
     url: "",
     visibility: "user",
     sort_order: form.custom_menu_items.length,
-  });
+  };
+  form.custom_menu_items.push(item);
+  customMenuItemExpanded.value.set(item, true);
 }
 
 function removeMenuItem(index: number) {
-  form.custom_menu_items.splice(index, 1);
+  const [removed] = form.custom_menu_items.splice(index, 1);
+  if (removed) customMenuItemExpanded.value.delete(removed);
   // Re-index sort_order
   form.custom_menu_items.forEach((item, i) => {
     item.sort_order = i;
@@ -13636,6 +13691,21 @@ watch(
 
 .default-sub-delete-btn {
   @apply h-[42px];
+}
+
+.custom-menu-action {
+  min-width: 36px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (pointer: coarse) {
+  .custom-menu-action {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* ============ 系统设置 Tab 导航 ============ */

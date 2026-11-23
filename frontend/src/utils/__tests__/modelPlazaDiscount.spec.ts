@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PlazaModel } from '@/api/modelPlaza'
 import type { UserPricingInterval } from '@/api/channels'
-import { getModelPlazaDiscount } from '../modelPlazaDiscount'
+import { getModelPlazaComparison, getModelPlazaDiscount } from '../modelPlazaDiscount'
 
 function model(): PlazaModel {
   return {
@@ -113,23 +113,123 @@ describe('getModelPlazaDiscount', () => {
     expect(getModelPlazaDiscount(m, 0.1)).toBeNull()
   })
 
-  it.each([NaN, Infinity, -1, 0, null])('requires a meaningful baseline for a positive paid price (%s)', (price) => {
+  it.each([NaN, Infinity, -1])('rejects invalid official prices (%s)', (price) => {
     const m = model()
     m.official_pricing!.input_price = price
     expect(getModelPlazaDiscount(m, 0.1)).toBeNull()
+  })
+
+  it('marks missing official fields as a partial comparison and uses the remaining references', () => {
+    const m = model()
+    m.pricing!.cache_write_1h_price = 8e-6
+    m.official_pricing!.cache_write_1h_price = null
+    expect(getModelPlazaComparison(m, 0.5)).toEqual({
+      status: 'discount',
+      ratio: 0.5 / 7,
+      isStartingAt: true,
+      isPartial: true,
+      excludedFields: ['cache_write_1h_price']
+    })
+  })
+
+  it('reports insufficient references when the official pricing object is missing', () => {
+    const m = model()
+    m.official_pricing = null
+    expect(getModelPlazaComparison(m, 0.5)).toEqual({
+      status: 'insufficient',
+      excludedFields: ['input_price', 'output_price']
+    })
+  })
+
+  it('marks locally missing price fields as excluded when official references exist', () => {
+    const m = model()
+    m.pricing!.cache_write_12h_price = null
+    m.official_pricing!.cache_write_12h_price = 2e-6
+    expect(getModelPlazaComparison(m, 0.5)).toEqual({
+      status: 'discount',
+      ratio: 0.5 / 7,
+      isStartingAt: true,
+      isPartial: true,
+      excludedFields: ['cache_write_12h_price']
+    })
+  })
+
+  it('reports supported prices above the official baseline without advertising a discount', () => {
+    const m = model()
+    m.pricing!.input_price = 3e-6
+    expect(getModelPlazaComparison(m, 5)).toEqual({
+      status: 'above_official',
+      aboveFields: ['input_price'],
+      excludedFields: []
+    })
+  })
+
+  it('reports insufficient references when no paid fields can be compared', () => {
+    const m = model()
+    m.official_pricing!.input_price = null
+    m.official_pricing!.output_price = null
+    expect(getModelPlazaComparison(m, 0.5)).toEqual({
+      status: 'insufficient',
+      excludedFields: ['input_price', 'output_price']
+    })
+  })
+
+  it('marks uncovered context intervals as partial instead of implying full coverage', () => {
+    const m = model()
+    m.pricing!.intervals = [interval(0, 100), interval(200, null)]
+    m.official_pricing!.intervals = [interval(0, 100)]
+    expect(getModelPlazaComparison(m, 0.5)).toEqual({
+      status: 'discount',
+      ratio: 0.5 / 7,
+      isStartingAt: true,
+      isPartial: true,
+      excludedFields: ['context', 'input_price', 'output_price']
+    })
+  })
+
+  it('marks zero-priced uncovered intervals as excluded from an otherwise valid comparison', () => {
+    const m = model()
+    m.pricing!.intervals = [interval(0, 100), interval(200, null, 0, 0)]
+    m.official_pricing!.intervals = [interval(0, 100)]
+    expect(getModelPlazaComparison(m, 0.5)).toEqual({
+      status: 'discount',
+      ratio: 0.5 / 7,
+      isStartingAt: true,
+      isPartial: true,
+      excludedFields: ['context', 'input_price', 'output_price']
+    })
   })
 
   it('ignores zero against zero and compares the remaining meaningful prices', () => {
     const m = model()
     m.pricing!.input_price = 0
     m.official_pricing!.input_price = 0
-    expect(getModelPlazaDiscount(m, 0.5)).toEqual({ ratio: 0.5 / 7, isStartingAt: false })
+    expect(getModelPlazaDiscount(m, 0.5)).toEqual({ ratio: 0.5 / 7, isStartingAt: true })
   })
 
-  it('skips missing paid fields without inventing values', () => {
+  it('ignores zero-priced paid fields when other price comparisons are valid', () => {
+    const m = model()
+    m.pricing!.cache_write_12h_price = 0
+    m.official_pricing!.cache_write_12h_price = 2e-6
+    expect(getModelPlazaDiscount(m, 0.5)).toEqual({ ratio: 0.5 / 7, isStartingAt: true })
+  })
+
+  it('does not advertise a discount when all local price fields are zero', () => {
+    const m = model()
+    m.pricing!.input_price = 0
+    m.pricing!.output_price = 0
+    expect(getModelPlazaDiscount(m, 0.5)).toBeNull()
+  })
+
+  it('marks missing paid fields as excluded without inventing values', () => {
     const m = model()
     m.pricing!.input_price = null
-    expect(getModelPlazaDiscount(m, 0.5)).toEqual({ ratio: 0.5 / 7, isStartingAt: false })
+    expect(getModelPlazaDiscount(m, 0.5)).toEqual({ ratio: 0.5 / 7, isStartingAt: true })
+    expect(getModelPlazaComparison(m, 0.5)).toMatchObject({
+      status: 'discount',
+      isPartial: true,
+      excludedFields: ['input_price']
+    })
   })
 
   it('requires at least one positive official price to establish a comparison', () => {
@@ -205,7 +305,12 @@ describe('getModelPlazaDiscount', () => {
     m.official_pricing!.cache_write_price = 4e-6
     m.official_pricing!.cache_write_1h_price = 8e-6
     m.pricing!.intervals = [{ ...interval(0, null), input_price: null, output_price: null, cache_write_multiplier: 0.5 }]
-    expect(getModelPlazaDiscount(m, 0.5)).toEqual({ ratio: 0.25 / 7, isStartingAt: false })
+    expect(getModelPlazaDiscount(m, 0.5)).toEqual({ ratio: 0.25 / 7, isStartingAt: true })
+    expect(getModelPlazaComparison(m, 0.5)).toMatchObject({
+      status: 'discount',
+      isPartial: true,
+      excludedFields: ['input_price', 'output_price']
+    })
   })
 
   it('uses base official cache values only when the table falls back the entire cache column', () => {
@@ -215,13 +320,21 @@ describe('getModelPlazaDiscount', () => {
     m.official_pricing!.intervals = [interval(0, 100), interval(100, null)]
     expect(getModelPlazaDiscount(m, 0.5)).toEqual({ ratio: 0.5 / 7, isStartingAt: false })
     m.official_pricing!.intervals[0].cache_read_price = 0.2e-6
-    expect(getModelPlazaDiscount(m, 0.5)).toBeNull()
+    expect(getModelPlazaComparison(m, 0.5)).toMatchObject({
+      status: 'discount',
+      isPartial: true,
+      excludedFields: ['cache_read_price']
+    })
   })
 
   it('does not fill missing official tier input prices from the official base', () => {
     const m = model()
     m.official_pricing!.intervals = [{ ...interval(0, null), input_price: null }]
-    expect(getModelPlazaDiscount(m, 0.5)).toBeNull()
+    expect(getModelPlazaComparison(m, 0.5)).toMatchObject({
+      status: 'discount',
+      isPartial: true,
+      excludedFields: ['input_price']
+    })
   })
 
   it('rejects overlapping official tiers instead of selecting the most favorable reference', () => {
