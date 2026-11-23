@@ -26,6 +26,43 @@ vi.mock('vue-chartjs', () => ({
 }))
 
 describe('TokenUsageTrend', () => {
+  it('lets the chart and its fallback states fill the available card height', () => {
+    const chart = mount(TokenUsageTrend, {
+      props: {
+        trendData: [
+          {
+            date: '2026-05-08',
+            requests: 1,
+            input_tokens: 500,
+            output_tokens: 100,
+            cache_creation_tokens: 0,
+            cache_read_tokens: 1500,
+            cost: 0.01,
+            actual_cost: 0.005,
+          },
+        ],
+      },
+      global: { stubs: { LoadingSpinner: true } },
+    })
+
+    expect(chart.get('.card').classes()).toContain('flex-col')
+    expect(chart.get('[data-testid="token-trend-content"]').classes()).toEqual(
+      expect.arrayContaining(['h-48', 'flex-1'])
+    )
+
+    const loading = mount(TokenUsageTrend, {
+      props: { trendData: [], loading: true },
+      global: { stubs: { LoadingSpinner: true } },
+    })
+    expect(loading.get('[data-testid="token-trend-content"]').classes()).toContain('flex-1')
+
+    const empty = mount(TokenUsageTrend, {
+      props: { trendData: [], loading: false },
+      global: { stubs: { LoadingSpinner: true } },
+    })
+    expect(empty.get('[data-testid="token-trend-content"]').classes()).toContain('flex-1')
+  })
+
   it('calculates cache hit rate against all prompt tokens', () => {
     const wrapper = mount(TokenUsageTrend, {
       props: {

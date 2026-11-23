@@ -815,6 +815,7 @@ export default {
         visibilityUser: 'Regular Users',
         visibilityAdmin: 'Administrators',
         add: 'Add Menu Item',
+        maxItems: 'A maximum of {count} menu items can be configured.',
         remove: 'Remove',
         moveUp: 'Move Up',
         moveDown: 'Move Down',

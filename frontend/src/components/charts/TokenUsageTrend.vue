@@ -1,19 +1,16 @@
 <template>
-  <div class="card p-4">
+  <div class="card flex h-full min-h-0 flex-col p-4">
     <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
       {{ t('admin.dashboard.tokenUsageTrend') }}
     </h3>
-    <div v-if="loading" class="flex h-64 items-center justify-center sm:h-48">
-      <LoadingSpinner />
-    </div>
-    <div v-else-if="trendData.length > 0 && chartData" class="h-64 sm:h-48">
-      <Line :data="chartData" :options="lineOptions" :plugins="glassPlugins" />
-    </div>
-    <div
-      v-else
-      class="flex h-64 items-center justify-center text-sm text-gray-500 dark:text-gray-400 sm:h-48"
-    >
-      <slot name="empty">{{ t('admin.dashboard.noDataAvailable') }}</slot>
+    <div data-testid="token-trend-content" class="h-48 min-h-[12rem] min-w-0 flex-1">
+      <div v-if="loading" class="flex h-full items-center justify-center">
+        <LoadingSpinner />
+      </div>
+      <Line v-else-if="trendData.length > 0 && chartData" :data="chartData" :options="lineOptions" :plugins="glassPlugins" />
+      <div v-else class="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400">
+        <slot name="empty">{{ t('admin.dashboard.noDataAvailable') }}</slot>
+      </div>
     </div>
   </div>
 </template>

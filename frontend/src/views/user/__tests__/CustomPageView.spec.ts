@@ -86,6 +86,20 @@ describe('custom page open button', () => {
     expect(wrapper.get('iframe').attributes('src')).toContain('https://example.com/docs')
   })
 
+  it('labels the embedded page and clears its loading state after the iframe loads', async () => {
+    appStore.cachedPublicSettings.custom_menu_items = [
+      { id: 'docs', label: 'Docs', url: 'https://example.com/docs' },
+    ]
+    const wrapper = mountPage()
+    const iframe = wrapper.get('iframe')
+
+    expect(iframe.attributes('title')).toBe('Docs')
+    expect(wrapper.get('[data-testid="custom-page-frame-loading"]').exists()).toBe(true)
+
+    await iframe.trigger('load')
+    expect(wrapper.find('[data-testid="custom-page-frame-loading"]').exists()).toBe(false)
+  })
+
   it('preserves the embedded URL, secure link attributes, and normal clicks with small pointer movements', async () => {
     const { wrapper, button } = mountEmbed()
     expect(button.href).toBe(wrapper.get('iframe').attributes('src'))

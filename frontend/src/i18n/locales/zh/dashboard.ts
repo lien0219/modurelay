@@ -750,10 +750,31 @@ export default {
       scope: '标准时段优惠',
       official: '官方',
       startingAt: '官方低至',
+      comparableStartingAt: '可比项目官方低至',
       discountUnit: '折',
       save: '省 {percent}%',
       saveUpTo: '最高省 {percent}%',
-      comparisonHint: '充值按1:1，官方价格按$1=¥7比较'
+      comparisonHint: '充值按1:1，官方价格按$1=¥7比较',
+      partialComparisonHint: '仅按有官方参考价的项目计算折扣；未纳入比较：{items}。',
+      headlinePartialComparisonHint: '摘要仅汇总有明确折扣的可比模型；参考价缺失或不构成优惠的模型未计入。',
+      aboveOfficialHint: '以下可比价格高于官方参考价：{items}。为避免误导，不显示优惠。',
+      insufficientHint: '没有足够的对应官方价格计算折扣。未比较：{items}。',
+      noDiscountHint: '可比价格未达到可展示的优惠幅度。',
+      status: {
+        aboveOfficial: '有价格高于官方',
+        insufficient: '官方参考价不足',
+        noDiscount: '无明显价格优惠'
+      },
+      comparisonFields: {
+        input: '输入',
+        output: '输出',
+        cacheWrite: '缓存写入',
+        cacheWrite1h: '1h缓存写入',
+        cacheWrite12h: '12h缓存写入',
+        cacheRead: '缓存读取',
+        context: '上下文区间',
+        unknown: '价格项'
+      }
     },
     nav: {
       login: '登录',

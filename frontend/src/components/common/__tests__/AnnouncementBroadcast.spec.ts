@@ -70,7 +70,31 @@ describe('AnnouncementBroadcast', () => {
     expect(markRead).toHaveBeenCalledWith(1)
   })
 
-  it('keeps a short single announcement still and pauses a long one for reduced motion', async () => {
+  it('scrolls a short single announcement with enough copies to fill the ticker', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: false,
+      media: '(prefers-reduced-motion: reduce)',
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })
+    useAnnouncementStore().announcements = [announcement(1)]
+    const wrapper = mount(AnnouncementBroadcast, { global: { stubs: { Icon: true } } })
+    const viewport = wrapper.get('[data-testid="announcement-broadcast-message"]')
+    const copy = wrapper.get('[data-testid="announcement-broadcast-message-copy"]')
+    Object.defineProperty(viewport.element, 'clientWidth', { configurable: true, value: 180 })
+    Object.defineProperty(copy.element, 'scrollWidth', { configurable: true, value: 60 })
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+
+    expect(wrapper.get('[data-testid="announcement-broadcast-track"]').classes()).toContain('is-scrolling')
+    expect(wrapper.findAll('[data-testid="announcement-broadcast-message-copy-duplicate"]').length).toBeGreaterThan(1)
+  })
+
+  it('keeps the announcement still for reduced motion', async () => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({
       matches: true,
       media: '(prefers-reduced-motion: reduce)',

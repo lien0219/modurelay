@@ -792,6 +792,53 @@ describe("admin SettingsView payment visible method controls", () => {
     wrapper.unmount();
   });
 
+  it("keeps custom menu entries compact and expands the selected editor", async () => {
+    const menuItems = [
+      { id: "docs", label: "Docs", url: "https://example.com/docs", icon_svg: "", visibility: "user", sort_order: 0 },
+      { id: "help", label: "Help", url: "https://example.com/help", icon_svg: "", visibility: "admin", sort_order: 1 },
+    ];
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, custom_menu_items: menuItems });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const entries = wrapper.findAll('[data-testid="custom-menu-item"]');
+    const toggles = wrapper.findAll<HTMLButtonElement>('[data-testid="custom-menu-item-toggle"]');
+    expect(entries).toHaveLength(2);
+    expect(toggles.map(toggle => toggle.attributes("aria-expanded"))).toEqual(["true", "false"]);
+    expect(wrapper.get<HTMLElement>('[data-testid="custom-menu-fields-1"]').element.style.display).toBe("none");
+
+    await toggles[1].trigger("click");
+    expect(toggles[1].attributes("aria-expanded")).toBe("true");
+    expect(wrapper.get<HTMLElement>('[data-testid="custom-menu-fields-1"]').element.style.display).toBe("");
+
+    const nameInput = wrapper.get<HTMLInputElement>('[data-testid="custom-menu-name-1"]');
+    expect(wrapper.get(`label[for="${nameInput.attributes("id")}"]`).exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("prevents adding custom menu entries beyond the backend limit", async () => {
+    const menuItems = Array.from({ length: 20 }, (_, index) => ({
+      id: `menu-${index + 1}`,
+      label: `Menu ${index + 1}`,
+      url: `https://example.com/${index + 1}`,
+      icon_svg: "",
+      visibility: "user",
+      sort_order: index,
+    }));
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, custom_menu_items: menuItems });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const addButton = wrapper.get<HTMLButtonElement>('[data-testid="custom-menu-add"]');
+    expect(addButton.element.disabled).toBe(true);
+    expect(wrapper.findAll('[data-testid="custom-menu-item"]')).toHaveLength(20);
+    expect(wrapper.text()).toContain("admin.settings.customMenu.maxItems");
+
+    await addButton.trigger("click");
+    expect(wrapper.findAll('[data-testid="custom-menu-item"]')).toHaveLength(20);
+    wrapper.unmount();
+  });
+
   it("loads and submits the dedicated Telegram support username", async () => {
     getSettings.mockResolvedValue({
       ...baseSettingsResponse,

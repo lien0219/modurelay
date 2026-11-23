@@ -117,8 +117,23 @@
           <iframe
             :src="embeddedUrl"
             class="custom-embed-frame"
+            :title="(menuItem.label || '').trim() || t('customPage.title')"
             allowfullscreen
+            @load="iframeLoading = false"
           ></iframe>
+          <div
+            v-if="iframeLoading"
+            class="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center gap-3 bg-gray-50/90 text-sm text-gray-600 dark:bg-dark-950/90 dark:text-dark-300"
+            data-testid="custom-page-frame-loading"
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              class="h-5 w-5 animate-spin rounded-full border-2 border-primary-500 border-t-transparent motion-reduce:animate-none"
+              aria-hidden="true"
+            ></span>
+            {{ t('customPage.loadingPage') }}
+          </div>
         </div>
       </div>
     </div>
@@ -153,6 +168,7 @@ const authStore = useAuthStore()
 const adminSettingsStore = useAdminSettingsStore()
 
 const loading = ref(false)
+const iframeLoading = ref(true)
 const pageTheme = ref<'light' | 'dark'>('light')
 const renderedHtml = ref('')
 const markdownContainer = ref<HTMLElement | null>(null)
@@ -251,6 +267,10 @@ const embeddedUrl = computed(() => {
     pageTheme.value,
     locale.value,
   )
+})
+
+watch(embeddedUrl, () => {
+  iframeLoading.value = true
 })
 
 const isValidUrl = computed(() => {
@@ -456,6 +476,7 @@ onUnmounted(() => {
 .custom-page-layout {
   @apply flex flex-col;
   height: calc(100vh - 64px - 4rem);
+  height: calc(100dvh - 64px - 4rem);
 }
 
 .toc-sidebar {

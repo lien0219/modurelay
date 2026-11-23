@@ -5,7 +5,8 @@
     :class="{ 'plaza-discount--compact': compact, 'plaza-discount--running': animationRunning }"
     :data-discount-ratio="offer.ratio"
     :data-discount-starting-at="offer.isStartingAt"
-    :title="t('modelPlaza.promotion.comparisonHint')"
+    :data-discount-partial="offer.isPartial ?? false"
+    :title="hint ?? t(offer.isPartial ? 'modelPlaza.promotion.partialComparisonHint' : 'modelPlaza.promotion.comparisonHint')"
   >
     <div v-if="!compact" class="plaza-discount__intro">
       <span class="plaza-discount__icon" aria-hidden="true"><Icon name="sparkles" size="lg" /></span>
@@ -16,7 +17,9 @@
     </div>
     <div class="plaza-discount__benefit">
       <span class="plaza-discount__price">
-        <span class="plaza-discount__prefix">{{ t(offer.isStartingAt ? 'modelPlaza.promotion.startingAt' : 'modelPlaza.promotion.official') }}</span>
+        <span class="plaza-discount__prefix">{{ t(offer.isPartial
+          ? 'modelPlaza.promotion.comparableStartingAt'
+          : offer.isStartingAt ? 'modelPlaza.promotion.startingAt' : 'modelPlaza.promotion.official') }}</span>
         <strong class="plaza-discount__number">{{ discountNumber }}</strong>
         <span class="plaza-discount__unit">{{ t('modelPlaza.promotion.discountUnit') }}</span>
       </span>
@@ -31,8 +34,9 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 
 const props = withDefaults(defineProps<{
-  offer: { ratio: number; isStartingAt: boolean }
+  offer: { ratio: number; isStartingAt: boolean; isPartial?: boolean }
   compact?: boolean
+  hint?: string
 }>(), { compact: false })
 
 const { t, locale } = useI18n()

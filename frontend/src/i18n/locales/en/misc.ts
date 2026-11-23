@@ -105,6 +105,7 @@ export default {
   // Custom Page (iframe embed)
   customPage: {
     title: 'Custom Page',
+    loadingPage: 'Loading page…',
     openInNewTab: 'Open in new tab',
     notFoundTitle: 'Page not found',
     notFoundDesc: 'This custom page does not exist or has been removed.',
