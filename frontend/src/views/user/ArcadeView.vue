@@ -44,8 +44,13 @@
               <div v-else-if="game.id === 'minesweeper'" class="arcade-mine-preview">
                 <span v-for="cell in 9" :key="cell" :class="{ 'is-open': cell === 2 || cell === 4 || cell === 7, 'is-mine': cell === 5 }">{{ cell === 2 ? '2' : cell === 4 ? '1' : '' }}</span>
               </div>
-              <div v-else class="arcade-memory-preview">
+              <div v-else-if="game.id === 'memory'" class="arcade-memory-preview">
                 <span v-for="card in 4" :key="card" :class="{ 'is-flipped': card === 2 || card === 3 }">{{ card === 2 || card === 3 ? 'A' : '' }}</span>
+              </div>
+              <div v-else class="arcade-gold-preview">
+                <span class="arcade-gold-preview-rope"></span>
+                <i class="arcade-gold-preview-gem"></i>
+                <b class="arcade-gold-preview-ore"></b>
               </div>
               <span class="arcade-card-icon"><Icon :name="game.icon" size="md" aria-hidden="true" /></span>
             </div>
@@ -123,14 +128,16 @@ const games = [
   { id: '2048' as const, icon: 'grid' as const, titleKey: 'arcade.cards.tile.title' },
   { id: 'snake' as const, icon: 'arrowsUpDown' as const, titleKey: 'arcade.cards.snake.title' },
   { id: 'minesweeper' as const, icon: 'focus' as const, titleKey: 'arcade.cards.minesweeper.title' },
-  { id: 'memory' as const, icon: 'lightbulb' as const, titleKey: 'arcade.cards.memory.title' }
+  { id: 'memory' as const, icon: 'lightbulb' as const, titleKey: 'arcade.cards.memory.title' },
+  { id: 'goldMiner' as const, icon: 'diamond' as const, titleKey: 'arcade.cards.goldMiner.title' }
 ]
 
 const gameComponents = {
   '2048': defineAsyncComponent(() => import('@/features/arcade/games/game2048/Game2048.vue')),
   snake: defineAsyncComponent(() => import('@/features/arcade/games/snake/SnakeGame.vue')),
   minesweeper: defineAsyncComponent(() => import('@/features/arcade/games/minesweeper/MinesweeperGame.vue')),
-  memory: defineAsyncComponent(() => import('@/features/arcade/games/memory/MemoryGame.vue'))
+  memory: defineAsyncComponent(() => import('@/features/arcade/games/memory/MemoryGame.vue')),
+  goldMiner: defineAsyncComponent(() => import('@/features/arcade/games/goldMiner/GoldMinerGame.vue'))
 }
 
 const activeGameComponent = computed(() => selectedGame.value ? gameComponents[selectedGame.value] : null)
@@ -290,6 +297,9 @@ function handleGameRecord(result: ArcadeResult) {
 .arcade-section-heading h2 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
 .arcade-game-count { color: var(--arcade-muted); font-size: 0.84rem; font-variant-numeric: tabular-nums; }
 .arcade-game-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+@media (min-width: 1200px) {
+  .arcade-game-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 .arcade-game-card { display: grid; grid-template-rows: auto 1fr; min-width: 0; overflow: hidden; border: 1px solid var(--arcade-border); border-radius: 8px; background: var(--arcade-panel); box-shadow: var(--arcade-shadow); transition: border-color 160ms ease, box-shadow 160ms ease; }
 .arcade-game-card:hover { border-color: var(--arcade-accent-border); box-shadow: 0 12px 30px rgb(0 0 0 / 20%); }
 .arcade-card-art { position: relative; display: grid; min-height: 8rem; overflow: hidden; place-items: center; border-bottom: 1px solid var(--arcade-border); background: var(--arcade-panel-soft); }
@@ -315,6 +325,10 @@ function handleGameRecord(result: ArcadeResult) {
 .arcade-memory-preview { transform: rotate(5deg); }
 .arcade-memory-preview span { background: rgb(73 94 164 / 62%); }
 .arcade-memory-preview span.is-flipped { color: #1c3c38; background: #a4eddb; }
+.arcade-gold-preview { position: relative; width: 8rem; height: 6.5rem; }
+.arcade-gold-preview-rope { position: absolute; top: 0.2rem; left: 50%; width: 2px; height: 4.2rem; background: var(--arcade-muted); transform: rotate(24deg); transform-origin: top; }
+.arcade-gold-preview-gem { position: absolute; top: 3.65rem; left: 4.55rem; width: 1.05rem; height: 1.05rem; background: #65dcce; clip-path: polygon(50% 0, 100% 38%, 78% 100%, 22% 100%, 0 38%); }
+.arcade-gold-preview-ore { position: absolute; bottom: 0.2rem; left: 2rem; width: 2.4rem; height: 1.55rem; border-radius: 44% 56% 28% 32%; background: linear-gradient(145deg, #f4d07c, #c38431); transform: rotate(-15deg); }
 .arcade-card-title-row { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
 .arcade-card-content { display: grid; grid-template-rows: auto 1fr; gap: 0.75rem; padding: 1rem; }
 .arcade-card-content h3 { margin: 0; font-size: 1.1rem; line-height: 1.35; }
@@ -346,6 +360,7 @@ function handleGameRecord(result: ArcadeResult) {
 @media (min-width: 768px) and (max-width: 1023px) {
   .arcade-page { padding-inline: 1.5rem; }
   .arcade-game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .arcade-game-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .arcade-card-art { min-height: 8.5rem; }
 }
 

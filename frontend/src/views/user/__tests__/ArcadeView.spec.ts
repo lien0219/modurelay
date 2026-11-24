@@ -56,10 +56,10 @@ describe('arcade collection', () => {
     wrapper.unmount()
   })
 
-  it('shows four local games and loads the selected game on demand', async () => {
+  it('shows five local games and loads the selected game on demand', async () => {
     const wrapper = mountArcade()
 
-    expect(wrapper.findAll('[data-testid^="arcade-game-card-"]')).toHaveLength(4)
+    expect(wrapper.findAll('[data-testid^="arcade-game-card-"]')).toHaveLength(5)
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.find('[data-testid="arcade-game-2048"]').exists()).toBe(false)
 
@@ -71,6 +71,33 @@ describe('arcade collection', () => {
     await wrapper.get('[data-testid="arcade-back"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('[data-testid="arcade-catalog"]').exists()).toBe(true))
     expect(wrapper.get('[data-testid="arcade-catalog"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('adds Gold Miner to the catalog and loads it inside the same arcade page', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const wrapper = mountArcade()
+
+    expect(wrapper.findAll('[data-testid^="arcade-game-card-"]')).toHaveLength(5)
+    expect(wrapper.get('[data-testid="arcade-game-card-goldMiner"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="arcade-game-goldMiner"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="arcade-play-goldMiner"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="arcade-game-goldMiner"]').exists()).toBe(true))
+
+    expect(wrapper.get('[data-testid="arcade-active-game"]').exists()).toBe(true)
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.find('.gold-miner-overlay').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="gold-miner-turns"]').text()).toContain('5')
+    await wrapper.get('[data-testid="gold-miner-launch"]').trigger('click')
+    expect(wrapper.get('[data-testid="gold-miner-turns"]').text()).toContain('4')
+    expect(wrapper.get('[data-testid="gold-miner-launch"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('.arcade-game--gold-miner .arcade-game-toolbar button').trigger('click')
+    expect(wrapper.get('[data-testid="gold-miner-turns"]').text()).toContain('5')
+    await wrapper.get('[data-testid="arcade-game-goldMiner"]').trigger('keydown', { key: 'ArrowDown' })
+    expect(wrapper.get('[data-testid="gold-miner-turns"]').text()).toContain('4')
+    expect(wrapper.get('[data-testid="gold-miner-launch"]').attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
 

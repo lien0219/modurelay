@@ -288,7 +288,8 @@ export default {
       tile: { title: '2048' },
       snake: { title: '贪吃蛇' },
       minesweeper: { title: '扫雷' },
-      memory: { title: '记忆翻牌' }
+      memory: { title: '记忆翻牌' },
+      goldMiner: { title: '\u9ec4\u91d1\u77ff\u5de5' },
     },
     score: '得分',
     bestScoreLabel: '最高分',
@@ -321,6 +322,20 @@ export default {
     memory: {
       moves: '步数', matched: '已配对', elapsed: '用时', boardLabel: '记忆卡片', hidden: '未翻开',
       cardLabel: '第 {number} 张卡片，{state}，配对 {pair}'
+    },
+    goldMiner: {
+      score: '得分', bestScore: '最高分', level: '关卡', target: '目标 {score} 分',
+      turns: '剩余次数：{count}', swingAngle: '摆动角度：{angle}°',
+      drop: '放钩', newGame: '重新开始', retry: '重试本关', nextLevel: '下一关',
+      instructions: '等待钩爪摆到合适角度，按空格键、↓键或点击“放钩”。每次放钩消耗一次机会。',
+      lowering: '钩爪正在下放，寻找矿物。', returning: '钩爪正在回收，归位后即可再次放钩。',
+      boardLabel: '黄金矿工矿场', boardDescription: '在有限次数内达到本关目标分数。',
+      levelWon: '本关通关！', levelStarted: '第 {level} 关开始。', levelRetried: '已重新开始第 {level} 关。',
+      won: '全部关卡通关！', over: '次数用完', scoreSummary: '累计得分：{score}',
+      itemGold: '金块', itemDiamond: '钻石', itemRock: '石头',
+      clawDropped: '钩爪已放出。', emptyClaw: '空钩返回。',
+      cargoCaught: '钩住{item}，价值 {value} 分。',
+      cargoDelivered: '收回{item}，获得 {value} 分。当前总分：{score}。'
     }
   },
 
