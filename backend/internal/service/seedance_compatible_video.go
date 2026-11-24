@@ -108,7 +108,7 @@ func (s *OpenAIGatewayService) doSeedanceCompatibleRequest(ctx context.Context, 
 	if len(body) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 	proxy := ""
 	if account.ProxyID != nil && account.Proxy != nil {
 		proxy = account.Proxy.URL()

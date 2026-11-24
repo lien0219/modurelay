@@ -1,4 +1,4 @@
-export type ArcadeGameId = '2048' | 'snake' | 'minesweeper' | 'memory'
+export type ArcadeGameId = '2048' | 'snake' | 'minesweeper' | 'memory' | 'goldMiner'
 
 export interface ArcadeResult {
   score?: number
@@ -20,7 +20,7 @@ interface ArcadeStorage {
 }
 
 const STORAGE_KEY = 'modurelay.arcade.records.v1'
-const GAME_IDS: ArcadeGameId[] = ['2048', 'snake', 'minesweeper', 'memory']
+const GAME_IDS: ArcadeGameId[] = ['2048', 'snake', 'minesweeper', 'memory', 'goldMiner']
 
 function emptyRecord(): ArcadeGameRecord {
   return { bestScore: 0, bestTimeMs: 0, bestMoves: 0 }
@@ -31,7 +31,8 @@ function emptyRecords(): ArcadeRecords {
     '2048': emptyRecord(),
     snake: emptyRecord(),
     minesweeper: emptyRecord(),
-    memory: emptyRecord()
+    memory: emptyRecord(),
+    goldMiner: emptyRecord()
   }
 }
 

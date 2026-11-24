@@ -3,7 +3,7 @@
     <div class="console-data-page console-user-operations console-channel-status-v2">
       <!-- Compact heading and a separate frosted filter strip -->
       <section
-        class="console-channel-header sticky top-0 z-20"
+        class="console-channel-header sticky z-20"
       >
         <header class="page-header console-data-heading console-channel-heading">
           <div class="min-w-0">
@@ -944,6 +944,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.console-channel-header {
+  top: var(--console-sticky-page-top, 0px);
+}
+
 .status-dot {
   display: inline-block;
   height: 0.5rem;

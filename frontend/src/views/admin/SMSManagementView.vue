@@ -28,12 +28,13 @@
           <input
             v-model="enabled"
             type="checkbox"
-            class="peer sr-only"
+            role="switch"
+            class="mr-switch-input sr-only"
             :disabled="savingEnabled"
             :aria-label="t('sms.admin.switchLabel')"
             @change="toggle"
           />
-          <span class="relative h-6 w-11 rounded-full bg-gray-300 transition-[background-color] duration-200 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform after:duration-200 peer-checked:bg-primary-600 peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2 dark:bg-dark-600 dark:peer-focus-visible:ring-offset-dark-800" />
+          <span class="mr-toggle-track" aria-hidden="true"><span class="mr-toggle-track__thumb" /></span>
           <span class="min-w-12 text-sm font-medium text-gray-700 dark:text-gray-200">{{ enabled ? t('common.enabled') : t('common.disabled') }}</span>
         </label>
       </section>

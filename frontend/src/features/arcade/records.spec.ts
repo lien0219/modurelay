@@ -9,6 +9,7 @@ describe('arcade local records', () => {
     saveArcadeResult('snake', { score: 18 })
     saveArcadeResult('minesweeper', { durationMs: 42_000 })
     saveArcadeResult('memory', { durationMs: 31_000, moves: 12 })
+    saveArcadeResult('goldMiner', { score: 480 })
 
     const records = readArcadeRecords()
     expect(records['2048'].bestScore).toBe(512)
@@ -16,6 +17,7 @@ describe('arcade local records', () => {
     expect(records.minesweeper.bestTimeMs).toBe(42_000)
     expect(records.memory.bestTimeMs).toBe(31_000)
     expect(records.memory.bestMoves).toBe(12)
+    expect(records.goldMiner.bestScore).toBe(480)
   })
 
   it('keeps high scores and lower completion time and move count', () => {

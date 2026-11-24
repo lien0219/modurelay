@@ -28,8 +28,8 @@
           <p class="activity-admin-hint">{{ t('admin.activities.globalSwitchHint') }}</p>
         </div>
         <label class="activity-admin-switch">
-          <input v-model="centerEnabled" type="checkbox" class="peer sr-only" :disabled="loading || savingCenter" :aria-label="t('admin.activities.globalSwitch')" @change="saveCenter" />
-          <span class="activity-admin-switch-track" aria-hidden="true" />
+          <input v-model="centerEnabled" type="checkbox" role="switch" class="mr-switch-input sr-only" :disabled="loading || savingCenter" :aria-label="t('admin.activities.globalSwitch')" @change="saveCenter" />
+          <span class="mr-toggle-track activity-admin-switch-track" aria-hidden="true"><span class="mr-toggle-track__thumb" /></span>
           <span class="activity-admin-switch-state">{{ centerEnabled ? t('common.enabled') : t('common.disabled') }}</span>
         </label>
       </section>
@@ -60,14 +60,15 @@
               <span class="activity-admin-switch-label">{{ t('admin.activities.activitySwitch') }}</span>
               <input
                 type="checkbox"
-                class="peer sr-only"
+                class="mr-switch-input sr-only"
+                role="switch"
                 :checked="activityEnabled(activity)"
                 :disabled="!editors[activity.slug] || Boolean(saving[activity.slug])"
                 :aria-label="t('admin.activities.activitySwitchLabel', { title: activity.title })"
                 :data-testid="`activity-enabled-toggle-${activity.slug}`"
                 @change="saveActivityEnabled(activity, $event)"
               />
-              <span class="activity-admin-switch-track" aria-hidden="true" />
+              <span class="mr-toggle-track activity-admin-switch-track" aria-hidden="true"><span class="mr-toggle-track__thumb" /></span>
               <span class="activity-admin-switch-state">
                 {{ activityEnabled(activity) ? t('admin.activities.activityEnabled') : t('admin.activities.activityDisabled') }}
               </span>
@@ -755,12 +756,6 @@ onMounted(() => { void load() })
 .activity-admin-switch { display: inline-flex; min-height: 44px; flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 10px; cursor: pointer; }
 .activity-admin-switch-label { color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
 .activity-admin-switch-state { min-width: 3em; color: var(--color-text-primary); font-size: 14px; font-weight: 500; white-space: nowrap; }
-.activity-admin-switch-track { position: relative; display: block; width: 44px; height: 24px; flex: 0 0 44px; border: 1px solid var(--color-border-strong); border-radius: 999px; background: var(--color-surface-soft); transition: background-color 180ms ease, border-color 180ms ease; }
-.activity-admin-switch-track::after { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--color-text-secondary); box-shadow: var(--shadow-xs); transition: transform 180ms ease, background-color 180ms ease; content: ''; }
-.activity-admin-switch input:checked ~ .activity-admin-switch-track { border-color: var(--color-action); background: var(--color-action); }
-.activity-admin-switch input:checked ~ .activity-admin-switch-track::after { transform: translateX(20px); background: var(--color-on-action); }
-.activity-admin-switch input:disabled ~ .activity-admin-switch-track { opacity: 0.6; }
-.activity-admin-switch input:focus-visible ~ .activity-admin-switch-track { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .activity-admin-card { min-width: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-xs); }
 .activity-admin-header { display: flex; min-width: 0; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; padding: 18px 20px; border-bottom: 1px solid var(--color-border-subtle); }
 .activity-admin-identity { display: flex; min-width: 0; align-items: center; gap: 12px; }
@@ -879,8 +874,6 @@ onMounted(() => { void load() })
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .activity-admin-switch-track,
-  .activity-admin-switch-track::after,
   .activity-admin-remove-prize { transition: none; }
   .console-admin-activity :is(.animate-spin, .animate-pulse) { animation: none; }
 }
@@ -892,9 +885,5 @@ onMounted(() => { void load() })
 @media (forced-colors: active) {
   .activity-admin-center,
   .activity-admin-card { border-color: CanvasText; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .activity-admin-switch-track { border-color: ButtonText; background: ButtonFace; }
-  .activity-admin-switch-track::after { background: ButtonText; }
-  .activity-admin-switch input:checked ~ .activity-admin-switch-track { border-color: Highlight; background: Highlight; }
-  .activity-admin-switch input:checked ~ .activity-admin-switch-track::after { background: HighlightText; }
 }
 </style>

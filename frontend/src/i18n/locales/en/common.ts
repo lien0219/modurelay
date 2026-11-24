@@ -288,7 +288,8 @@ export default {
       tile: { title: '2048' },
       snake: { title: 'Snake' },
       minesweeper: { title: 'Minesweeper' },
-      memory: { title: 'Memory' }
+      memory: { title: 'Memory' },
+      goldMiner: { title: 'Gold Miner' },
     },
     score: 'Score',
     bestScoreLabel: 'Best score',
@@ -321,6 +322,20 @@ export default {
     memory: {
       moves: 'Moves', matched: 'Matched', elapsed: 'Elapsed', boardLabel: 'Memory cards', hidden: 'Hidden',
       cardLabel: 'Card {number}, {state}, pair {pair}'
+    },
+    goldMiner: {
+      score: 'Score', bestScore: 'Best score', level: 'Level', target: 'Target {score}',
+      turns: 'Throws left: {count}', swingAngle: 'Swing angle: {angle}\u00b0',
+      drop: 'Drop claw', newGame: 'New game', retry: 'Retry level', nextLevel: 'Next level',
+      instructions: 'Wait for the hook to swing into position, then press Space, Down, or Drop claw. Each drop uses one throw.',
+      lowering: 'The claw is reaching down for a mineral.', returning: 'The claw is moving. Drop again after it returns.',
+      boardLabel: 'Gold Miner mine', boardDescription: 'Clear the target score with a limited number of throws.',
+      levelWon: 'Level clear!', levelStarted: 'Level {level} started.', levelRetried: 'Level {level} restarted.',
+      won: 'All levels cleared!', over: 'Throws exhausted', scoreSummary: 'Cumulative score: {score}',
+      itemGold: 'Gold nugget', itemDiamond: 'Diamond', itemRock: 'Rock',
+      clawDropped: 'The claw is out.', emptyClaw: 'The claw did not catch anything.',
+      cargoCaught: 'The claw caught {item}, worth {value} points.',
+      cargoDelivered: 'Recovered {item} for {value} points. Current score: {score}.'
     }
   },
 

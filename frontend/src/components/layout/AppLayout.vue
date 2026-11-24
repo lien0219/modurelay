@@ -9,6 +9,7 @@
 
     <!-- Main Content Area -->
     <div
+      ref="mainColumnRef"
       class="app-main-column relative min-h-screen transition-[margin] duration-300"
       :class="[sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64']"
     >
@@ -38,13 +39,14 @@
 import '@/styles/onboarding.css'
 import '@/styles/layout-fixes.css'
 import '@/styles/console-shell.css'
-import { computed, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAdminSettingsStore, useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
 import { useOnboardingTour } from '@/composables/useOnboardingTour'
 import { useOnboardingStore } from '@/stores/onboarding'
 import { extractSemanticVersion } from '@/utils/version'
+import { observeHeaderHeight } from '@/utils/observeHeaderHeight'
 import { isConsoleThemeRoute } from '@/composables/useConsoleThemeScope'
 import AppSidebar from './AppSidebar.vue'
 import AppHeader from './AppHeader.vue'
@@ -72,6 +74,8 @@ const consoleTheme = computed(() => isConsoleThemeRoute({
 }))
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const isAdmin = computed(() => authStore.user?.role === 'admin')
+const mainColumnRef = ref<HTMLElement | null>(null)
+let stopObservingHeader: (() => void) | undefined
 
 watch(
   () => appStore.siteVersion,
@@ -94,7 +98,15 @@ const onboardingStore = useOnboardingStore()
 
 onMounted(() => {
   onboardingStore.setReplayCallback(props.enableOnboarding ? replayTour : null)
+
+  const mainColumn = mainColumnRef.value
+  const header = mainColumn?.querySelector<HTMLElement>('.app-header')
+  if (mainColumn && header) {
+    stopObservingHeader = observeHeaderHeight(header, mainColumn)
+  }
 })
+
+onBeforeUnmount(() => stopObservingHeader?.())
 
 defineExpose({ replayTour })
 </script>

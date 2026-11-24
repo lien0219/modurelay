@@ -121,7 +121,7 @@ func (s *OpenAIGatewayService) ForwardCompatibleVideo(
 			}
 			req.Header.Set("Content-Type", forwardContentType)
 		}
-		account.ApplyHeaderOverrides(req.Header)
+		account.ApplyHeaderOverrides(req.Context(), req.Header)
 
 		proxyURL := ""
 		if account.ProxyID != nil && account.Proxy != nil {
