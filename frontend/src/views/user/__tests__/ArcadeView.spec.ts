@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import i18n, { loadLocaleMessages } from '@/i18n'
 import ArcadeView from '../ArcadeView.vue'
+import arcadeViewSource from '../ArcadeView.vue?raw'
 
 beforeEach(async () => {
   localStorage.clear()
@@ -25,6 +26,26 @@ function mountArcade(attachTo?: HTMLElement) {
 }
 
 describe('arcade collection', () => {
+  it('defines success colors for both independent arcade themes', () => {
+    const style = arcadeViewSource.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1]
+    expect(style).toBeDefined()
+
+    const darkTheme = style?.match(/\.arcade-page\s*\{([^}]*)\}/)?.[1]
+    const lightTheme = style?.match(/\.arcade-page\[data-theme=['"]light['"]\]\s*\{([^}]*)\}/)?.[1]
+    expect(darkTheme).toBeDefined()
+    expect(lightTheme).toBeDefined()
+
+    for (const token of ['success', 'success-soft', 'success-border']) {
+      const declaration = new RegExp(`--arcade-${token}:\\s*([^;]+);`)
+      const darkValue = darkTheme?.match(declaration)?.[1]?.trim()
+      const lightValue = lightTheme?.match(declaration)?.[1]?.trim()
+
+      expect(darkValue, `dark theme should define --arcade-${token}`).toBeDefined()
+      expect(lightValue, `light theme should define --arcade-${token}`).toBeDefined()
+      expect(darkValue).not.toBe(lightValue)
+    }
+  })
+
   it('renders as a standalone page without the console shell', () => {
     const wrapper = mountArcade()
 

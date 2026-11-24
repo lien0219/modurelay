@@ -885,7 +885,7 @@ onBeforeUnmount(() => {
 .email-config__selection { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); box-shadow: var(--shadow-xs); }
 .email-step { min-width: 0; padding: 20px; }
 .email-config__selection > .email-step + .email-step { align-self: stretch; border-left: 1px solid var(--color-border-subtle); }
-.email-step--confirm { position: sticky; top: 88px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--glass-fallback-strong); box-shadow: var(--shadow-xs); }
+.email-step--confirm { position: sticky; top: var(--console-sticky-page-top, 88px); border: 1px solid var(--color-border); border-radius: 16px; background: var(--glass-fallback-strong); box-shadow: var(--shadow-xs); }
 .email-step__header { display: flex; min-width: 0; align-items: flex-start; gap: 10px; margin-bottom: 18px; }
 .email-config__selection .email-step__header { min-height: 68px; }
 .email-step__header > div { min-width: 0; }

@@ -207,6 +207,9 @@ function handleGameRecord(result: ArcadeResult) {
   --arcade-flag: #f0b96c;
   --arcade-danger: #f08787;
   --arcade-danger-soft: rgb(240 135 135 / 18%);
+  --arcade-success: #76d39a;
+  --arcade-success-soft: rgb(118 211 154 / 14%);
+  --arcade-success-border: rgb(118 211 154 / 30%);
   --arcade-number-one: #78c9e8;
   --arcade-number-two: #65dc98;
   --arcade-number-three: #f0b96c;
@@ -251,6 +254,9 @@ function handleGameRecord(result: ArcadeResult) {
   --arcade-flag: #8c4b00;
   --arcade-danger: #a52836;
   --arcade-danger-soft: rgb(165 40 54 / 12%);
+  --arcade-success: #247c4d;
+  --arcade-success-soft: rgb(36 124 77 / 10%);
+  --arcade-success-border: rgb(36 124 77 / 26%);
   --arcade-number-one: #075b9c;
   --arcade-number-two: #247c4d;
   --arcade-number-three: #8a5100;

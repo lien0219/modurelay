@@ -11,7 +11,8 @@
       <section class="card p-4 flex flex-wrap items-center justify-between gap-3">
         <div><h2 class="font-semibold">{{ english?'Enable official price monitoring':'启用官方价格监控' }}</h2>
         <p class="mt-1 text-xs text-gray-500">{{ english?'Off by default. Read-only billing monitoring; advanced features remain sealed.':'默认关闭。只读监控，不修改平台计费；高级功能继续封存。' }}</p></div>
-        <label class="flex items-center gap-2"><input type="checkbox" role="switch" :checked="featureEnabled" :disabled="stateLoading||saving" @change="toggleState" />
+        <label class="flex items-center gap-2"><input type="checkbox" role="switch" class="mr-switch-input sr-only" :checked="featureEnabled" :disabled="stateLoading||saving" :aria-label="english ? 'Enable official price monitoring' : '官方价格监控'" @change="toggleState" />
+        <span class="mr-toggle-track" aria-hidden="true"><span class="mr-toggle-track__thumb" /></span>
         <span>{{ featureEnabled?(english?'Enabled':'已开启'):(english?'Disabled':'已关闭') }}</span></label>
       </section>
       <p v-if="error" role="alert" class="text-sm text-red-600">{{ error }}</p>

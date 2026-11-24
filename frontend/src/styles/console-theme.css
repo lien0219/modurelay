@@ -364,6 +364,220 @@ html.mr-console-theme .modal-footer > * {
   overflow-wrap: anywhere;
 }
 
+/* Shared switch treatment for official console controls. The soft selected
+   track keeps repeated switches legible without making the accent dominate. */
+html.mr-console-theme :is(.mr-toggle, .mr-toggle-track) {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 24px;
+  padding: 0;
+  overflow: visible;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: inherit;
+  background: var(--color-surface-soft);
+  box-shadow: inset 0 1px 2px var(--color-border-subtle), inset 0 -1px 0 var(--glass-highlight);
+  vertical-align: middle;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+/* A bounded compatibility selector covers existing one-off switch buttons
+   that share the project's established 44x24 and 36x20 track geometry. */
+html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full'],
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full'] {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: visible;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface-soft);
+  box-shadow: inset 0 1px 2px var(--color-border-subtle), inset 0 -1px 0 var(--glass-highlight);
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full'] {
+  width: 44px;
+  height: 24px;
+}
+
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full'] {
+  width: 36px;
+  height: 20px;
+}
+
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full']::before {
+  position: absolute;
+  inset: -12px -4px;
+  content: '';
+}
+
+html.mr-console-theme :is(.mr-toggle__thumb, .mr-toggle-track__thumb),
+html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full'] > span,
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full'] > span {
+  display: block;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+  transition: transform 180ms ease, background-color 160ms ease;
+}
+
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full'] > span {
+  flex-basis: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full']:is([class~='bg-primary-500'], [class~='bg-primary-600']),
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full']:is([class~='bg-primary-500'], [class~='bg-primary-600']) {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-soft);
+}
+
+html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full']:is([class~='bg-primary-500'], [class~='bg-primary-600']) > span,
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full']:is([class~='bg-primary-500'], [class~='bg-primary-600']) > span {
+  transform: translateX(20px);
+  background: var(--color-primary);
+}
+
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full']:is([class~='bg-primary-500'], [class~='bg-primary-600']) > span {
+  transform: translateX(16px);
+}
+
+html.mr-console-theme .mr-toggle {
+  cursor: pointer;
+  appearance: none;
+}
+
+html.mr-console-theme :is(.mr-toggle--sm, .mr-toggle-track--sm) {
+  width: 36px;
+  height: 20px;
+}
+
+html.mr-console-theme :is(.mr-toggle__thumb, .mr-toggle-track__thumb) {
+  display: block;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-left: 0;
+  border-radius: 50%;
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-xs);
+  transition: transform 180ms ease, background-color 160ms ease;
+}
+
+html.mr-console-theme :is(.mr-toggle--sm, .mr-toggle-track--sm) :is(.mr-toggle__thumb, .mr-toggle-track__thumb) {
+  flex-basis: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+html.mr-console-theme .mr-toggle--sm::before,
+html.mr-console-theme .mr-toggle-track--sm::before {
+  position: absolute;
+  inset: -12px -4px;
+  content: '';
+}
+
+html.mr-console-theme .mr-toggle[aria-checked='true'],
+html.mr-console-theme .mr-switch-input:checked + .mr-toggle-track {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-soft);
+}
+
+html.mr-console-theme .mr-toggle[aria-checked='true'] .mr-toggle__thumb,
+html.mr-console-theme .mr-switch-input:checked + .mr-toggle-track .mr-toggle-track__thumb {
+  transform: translateX(20px);
+  background: var(--color-primary);
+}
+
+html.mr-console-theme :is(.mr-toggle--sm[aria-checked='true'] .mr-toggle__thumb, .mr-switch-input:checked + .mr-toggle-track--sm .mr-toggle-track__thumb) {
+  transform: translateX(16px);
+}
+
+html.mr-console-theme :is(.mr-toggle:hover:not(:disabled), .mr-switch-input:not(:disabled) + .mr-toggle-track:hover) {
+  border-color: var(--color-primary-border);
+}
+
+html.mr-console-theme .mr-toggle:focus-visible,
+html.mr-console-theme .mr-switch-input:focus-visible + .mr-toggle-track,
+html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full']:focus-visible,
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full']:focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--color-primary-ring);
+}
+
+html.mr-console-theme .mr-toggle:disabled,
+html.mr-console-theme .mr-switch-input:disabled + .mr-toggle-track,
+html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full']:disabled,
+html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full']:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mr-console-theme :is(.mr-toggle, .mr-toggle-track, .mr-toggle__thumb, .mr-toggle-track__thumb) {
+    transition: none;
+  }
+
+  html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full'] > span,
+  html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full'] > span {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  html.mr-console-theme :is(.mr-toggle, .mr-toggle-track),
+  html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full'],
+  html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full'] {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background: ButtonFace;
+    box-shadow: none;
+  }
+
+  html.mr-console-theme .mr-toggle[aria-checked='true'],
+  html.mr-console-theme .mr-switch-input:checked + .mr-toggle-track {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full']:is([class~='bg-primary-500'], [class~='bg-primary-600']),
+  html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full']:is([class~='bg-primary-500'], [class~='bg-primary-600']) {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  html.mr-console-theme :is(.mr-toggle__thumb, .mr-toggle-track__thumb),
+  html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full'] > span,
+  html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full'] > span {
+    background: ButtonText;
+    box-shadow: none;
+  }
+
+  html.mr-console-theme .mr-toggle[aria-checked='true'] .mr-toggle__thumb,
+  html.mr-console-theme .mr-switch-input:checked + .mr-toggle-track .mr-toggle-track__thumb {
+    background: HighlightText;
+  }
+
+  html.mr-console-theme button[class~='h-6'][class~='w-11'][class~='rounded-full']:is([class~='bg-primary-500'], [class~='bg-primary-600']) > span,
+  html.mr-console-theme button[class~='h-5'][class~='w-9'][class~='rounded-full']:is([class~='bg-primary-500'], [class~='bg-primary-600']) > span {
+    background: HighlightText;
+  }
+}
+
 @media (min-width: 640px) {
   html.mr-console-theme .modal-content {
     max-height: min(90vh, calc(100vh - 32px));

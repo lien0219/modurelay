@@ -24,6 +24,8 @@ html.mr-console-theme .console-shell--nav-bottom {
 
 html.mr-console-theme .console-shell .app-main-column {
   /* Keep the toolbar margin inside the canvas without clipping sticky UI. */
+  --console-header-height: var(--console-toolbar-height);
+  --console-sticky-page-top: calc(var(--console-shell-edge) + var(--console-header-height) + 12px);
   display: flow-root;
   min-width: 0;
   padding-bottom: var(--console-dock-clearance);

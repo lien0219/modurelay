@@ -2475,7 +2475,7 @@ onBeforeUnmount(() => {
 
 .sms-step--confirm {
   position: sticky;
-  top: 96px;
+  top: var(--console-sticky-page-top, 96px);
   background: var(--color-surface);
 }
 

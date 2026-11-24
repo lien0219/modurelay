@@ -9113,11 +9113,11 @@
                         type="checkbox"
                         :checked="!entry.disabled"
                         @change="entry.disabled = !entry.disabled"
-                        class="sr-only peer"
+                        class="mr-switch-input sr-only"
+                        role="switch"
+                        :aria-label="entry.email"
                       />
-                      <div
-                        class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-transform dark:after:border-gray-500 peer-checked:bg-primary-600"
-                      ></div>
+                      <span class="mr-toggle-track mr-toggle-track--sm" aria-hidden="true"><span class="mr-toggle-track__thumb" /></span>
                     </label>
                     <input
                       v-model="entry.email"
@@ -13711,7 +13711,7 @@ watch(
 /* ============ 系统设置 Tab 导航 ============ */
 .settings-tabs-shell {
   @apply sticky z-20 -mx-1 rounded-2xl border border-white/80 bg-white p-1.5;
-  top: 4.75rem;
+  top: var(--console-sticky-page-top, 4.75rem);
   box-shadow:
     0 12px 28px rgb(15 23 42 / 0.07),
     0 1px 0 rgb(255 255 255 / 0.9) inset;

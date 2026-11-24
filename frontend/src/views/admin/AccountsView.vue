@@ -423,22 +423,15 @@
           </template>
           <template #cell-health_score="{ row }">
             <div class="flex min-w-[13rem] items-center gap-2">
-              <button
-                type="button"
-                role="switch"
-                :aria-checked="isHealthScoreEnabled(row)"
-                :aria-label="t('admin.accounts.healthScore.toggle')"
+              <Toggle
+                :model-value="isHealthScoreEnabled(row)"
+                :label="t('admin.accounts.healthScore.toggle')"
                 :title="isHealthScoreEnabled(row) ? t('admin.accounts.healthScore.disableHint') : t('admin.accounts.healthScore.enableHint')"
                 :disabled="togglingHealthScore === row.id"
-                class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
-                :class="isHealthScoreEnabled(row) ? 'bg-primary-500' : 'bg-gray-300 dark:bg-dark-600'"
-                @click.stop="handleToggleHealthScore(row)"
-              >
-                <span
-                  class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200"
-                  :class="isHealthScoreEnabled(row) ? 'translate-x-4' : 'translate-x-0'"
-                />
-              </button>
+                size="sm"
+                @click.stop
+                @update:model-value="handleToggleHealthScore(row)"
+              />
               <template v-if="isHealthScoreEnabled(row)">
                 <div v-if="row.health" class="flex items-center gap-1.5">
                   <span
@@ -583,6 +576,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import Checkbox from '@/components/common/Checkbox.vue'
+import Toggle from '@/components/common/Toggle.vue'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'

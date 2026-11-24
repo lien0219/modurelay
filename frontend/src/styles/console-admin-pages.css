@@ -123,7 +123,7 @@ html.mr-console-theme .console-admin-settings {
 }
 
 html.mr-console-theme .console-admin-settings .settings-tabs-shell {
-  top: calc(var(--console-shell-edge, 12px) + var(--console-toolbar-height, 64px) + 12px);
+  top: var(--console-sticky-page-top);
   margin-inline: 0;
   padding: 6px;
   border-color: var(--color-border);
