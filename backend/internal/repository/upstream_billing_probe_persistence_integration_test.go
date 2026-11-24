@@ -182,7 +182,7 @@ func TestProbeSnapshotAtomicallyAutoPausesExhaustedBalance(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, repo.UpdateUpstreamBillingProbeSnapshot(ctx, loaded, snapshot, nil))
+	require.NoError(t, repo.UpdateUpstreamBillingProbeSnapshot(ctx, loaded, snapshot, nil, service.BillingGroupInfo{}))
 	paused, err := repo.GetByID(ctx, account.ID)
 	require.NoError(t, err)
 	require.False(t, paused.Schedulable)
