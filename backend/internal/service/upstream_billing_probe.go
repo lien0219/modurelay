@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -28,15 +30,17 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
 	"github.com/google/uuid"
+	"github.com/tidwall/gjson"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 )
 
 const (
 	// These values live in accounts.extra so PR2 does not require a schema migration.
-	UpstreamBillingProbeExtraKey           = "upstream_billing_probe"
-	UpstreamBillingProbeEnabledExtraKey    = "upstream_billing_probe_enabled"
-	UpstreamBillingRateSyncEnabledExtraKey = "upstream_billing_rate_sync_enabled"
+	UpstreamBillingProbeExtraKey            = "upstream_billing_probe"
+	UpstreamBillingProbeEnabledExtraKey     = "upstream_billing_probe_enabled"
+	UpstreamBillingRateSyncEnabledExtraKey  = "upstream_billing_rate_sync_enabled"
+	UpstreamBillingGroupSyncEnabledExtraKey = "upstream_billing_group_sync_enabled"
 	// UpstreamBillingAutoUnschedulableExtraKey marks a persistent scheduling
 	// pause caused by an observed exhausted upstream balance. It is cleared by
 	// an explicit admin scheduling change.
@@ -83,9 +87,9 @@ const UpstreamBillingProbeMaxBatchSize = upstreamBillingProbeManualMaxBatchSize
 const upstreamBillingRateSyncMaxMultiplier = 100.0
 
 var (
-	errUpstreamBalanceUnsupported = errors.New("upstream balance response is unsupported")
-
-	ErrUpstreamBillingProbeUnavailable = infraerrors.ServiceUnavailable(
+	errUpstreamBalanceUnsupported            = errors.New("upstream balance response is unsupported")
+	ErrUpstreamBillingGroupSyncRequiresProbe = infraerrors.BadRequest("UPSTREAM_BILLING_GROUP_SYNC_REQUIRES_PROBE", "upstream group sync requires upstream billing probe")
+	ErrUpstreamBillingProbeUnavailable       = infraerrors.ServiceUnavailable(
 		"UPSTREAM_BILLING_PROBE_UNAVAILABLE", "upstream billing probe is unavailable",
 	)
 	ErrUpstreamBillingProbeAccountInvalid = infraerrors.BadRequest(
@@ -407,7 +411,7 @@ type upstreamBillingProbeExecutionResult struct {
 }
 
 type upstreamBillingProbeSnapshotWriter interface {
-	UpdateUpstreamBillingProbeSnapshot(context.Context, *Account, *UpstreamBillingProbeSnapshot, *float64) error
+	UpdateUpstreamBillingProbeSnapshot(context.Context, *Account, *UpstreamBillingProbeSnapshot, *float64, BillingGroupInfo) error
 }
 
 type upstreamBillingProbeDueAccountLister interface {
@@ -795,56 +799,80 @@ func (s *UpstreamBillingProbeService) SetAccountEnabled(ctx context.Context, acc
 	updates := map[string]any{UpstreamBillingProbeEnabledExtraKey: enabled}
 	if !enabled {
 		updates[UpstreamBillingRateSyncEnabledExtraKey] = false
+		updates[UpstreamBillingGroupSyncEnabledExtraKey] = false
 	}
 	return s.accountRepo.UpdateExtra(ctx, accountID, updates)
 }
 
-func (s *UpstreamBillingProbeService) probeLoadedAccount(ctx context.Context, account *Account, intervalMinutes int, forceBalance bool) (*UpstreamBillingProbeSnapshot, error) {
-	now := s.currentTime().UTC()
+type upstreamBillingReply struct {
+	body              []byte
+	status            int
+	retryAfter        time.Duration
+	normalizedBaseURL string
+	apiKey            string
+	proxyURL          string
+	profile           HTTPUpstreamProfile
+	tlsProfile        *tlsfingerprint.Profile
+}
+
+var errBillingUnsupported = errors.New("unsupported")
+
+func (s *UpstreamBillingProbeService) fetchBilling(ctx context.Context, account *Account, includeGroup bool, now time.Time) (upstreamBillingReply, error) {
+	var result upstreamBillingReply
 	if s.accountTestService == nil || s.accountTestService.httpUpstream == nil {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, "transport_unavailable", 0)
+		return result, errors.New("transport_unavailable")
 	}
-	// 平台放宽后取数直读 credentials：所有 API-key 平台的密钥与自定义上游
-	// 统一存放在 credentials.api_key / credentials.base_url。
 	apiKey := account.GetCredential("api_key")
 	if apiKey == "" {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, "missing_api_key", 0)
+		return result, errors.New("missing_api_key")
 	}
 	baseURL := account.GetCredential("base_url")
 	if account.RoutesProtocolByInbound() && account.IsAdaptiveAPIProtocol() {
 		baseURL = account.GetCNProtocolBaseURL(APIProtocolChatCompletions)
 	}
+	// Official provider hosts cannot serve this relay-only endpoint. This also
+	// preserves the local no-request behavior for an empty OpenAI base URL.
 	if upstreamBillingProbeTargetIsOfficialAPI(baseURL) {
-		// base_url 为空或指向官方 API 根域（前端创建时会把空值填成
-		// 官方默认域）时必无 /v1/sub2api/billing；不发请求，直接记
-		// unsupported，避免拿账号 Key 周期性请求官方域的不存在路径。
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, "unsupported", 0)
+		return result, errBillingUnsupported
 	}
 	normalizedBaseURL, err := s.accountTestService.validateUpstreamBaseURL(baseURL)
 	if err != nil {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, "invalid_base_url", 0)
+		return result, errors.New("invalid_base_url")
 	}
 	proxyURL := ""
 	if account.ProxyID != nil {
 		if account.Proxy == nil {
-			return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, "proxy_unavailable", 0)
+			return result, errors.New("proxy_unavailable")
 		}
 		if account.Proxy.ID != *account.ProxyID {
-			return nil, ErrUpstreamBillingProbeIdentityChanged
+			return result, ErrUpstreamBillingProbeIdentityChanged
 		}
 		proxyURL = account.Proxy.URL()
 	}
+	profile := HTTPUpstreamProfileDefault
+	if account.Platform == PlatformOpenAI {
+		profile = HTTPUpstreamProfileOpenAI
+	}
+	var tlsProfile *tlsfingerprint.Profile
+	if s.accountTestService.tlsFPProfileService != nil {
+		tlsProfile = s.accountTestService.tlsFPProfileService.ResolveTLSProfile(account)
+	}
+	result.normalizedBaseURL = normalizedBaseURL
+	result.apiKey = apiKey
+	result.proxyURL = proxyURL
+	result.profile = profile
+	result.tlsProfile = tlsProfile
 	probeURL := buildOpenAIEndpointURL(normalizedBaseURL, "/v1/sub2api/billing")
 	probeCtx, cancel := context.WithTimeout(ctx, upstreamBillingProbeRequestTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, probeURL, bytes.NewReader(nil))
 	if err != nil {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, "request_build_failed", 0)
+		return result, errors.New("request_build_failed")
 	}
-	// OpenAI 账号保持官方 openai 传输画像；其他平台探测走默认画像。
-	profile := HTTPUpstreamProfileDefault
-	if account.Platform == PlatformOpenAI {
-		profile = HTTPUpstreamProfileOpenAI
+	if includeGroup {
+		query := req.URL.Query()
+		query.Set("include", "group")
+		req.URL.RawQuery = query.Encode()
 	}
 	reqCtx := WithHTTPUpstreamProfile(req.Context(), profile)
 	reqCtx = WithHTTPUpstreamResolvedIPPinning(reqCtx)
@@ -853,62 +881,135 @@ func (s *UpstreamBillingProbeService) probeLoadedAccount(ctx context.Context, ac
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Cache-Control", "no-cache")
 	req.Header.Set("Pragma", "no-cache")
-	account.ApplyHeaderOverrides(req.Header)
-	var tlsProfile *tlsfingerprint.Profile
-	if s.accountTestService.tlsFPProfileService != nil {
-		tlsProfile = s.accountTestService.tlsFPProfileService.ResolveTLSProfile(account)
-	}
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 	resp, err := s.accountTestService.httpUpstream.DoWithTLS(req, proxyURL, account.ID, account.Concurrency, tlsProfile)
 	if err != nil {
 		reason := upstreamBillingProbeRequestFailureReason(err)
 		logUpstreamBillingProbeRequestFailure(account.ID, req, proxyURL != "", reason, err)
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, reason, 0)
+		return result, errors.New(reason)
 	}
 	if resp == nil || resp.Body == nil {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, 0, "empty_response", 0)
+		return result, errors.New("empty_response")
 	}
 	defer func() { _ = resp.Body.Close() }()
+	result.status = resp.StatusCode
+	result.retryAfter = retryAfter(resp.Header, now)
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, upstreamBillingProbeMaxBodyBytes+1))
 	if readErr != nil {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, resp.StatusCode, "response_read_failed", retryAfter(resp.Header, now))
+		return result, errors.New("response_read_failed")
 	}
 	if len(body) > upstreamBillingProbeMaxBodyBytes {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, resp.StatusCode, "response_too_large", retryAfter(resp.Header, now))
+		return result, errors.New("response_too_large")
 	}
 	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
-		_ = resp.Body.Close()
-		if newAPISnapshot, identified := s.probeNewAPIUpstream(
-			ctx, account, normalizedBaseURL, apiKey, proxyURL, profile, tlsProfile,
-			intervalMinutes, now, forceBalance,
-		); identified {
-			return s.persistSuccessfulUpstreamBillingProbe(ctx, account, newAPISnapshot)
-		}
-		balanceSnapshot := s.probeUpstreamUsageBalance(
-			ctx, account, normalizedBaseURL, apiKey, proxyURL, profile, tlsProfile,
-			intervalMinutes, now, forceBalance,
-		)
-		return s.persistProbeFailureWithBalance(
-			ctx, account, intervalMinutes, now, resp.StatusCode, "unsupported",
-			retryAfter(resp.Header, now), balanceSnapshot,
-		)
+		return result, errBillingUnsupported
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, resp.StatusCode, "http_error", retryAfter(resp.Header, now))
+		return result, errors.New("http_error")
 	}
-	data, err := parseUpstreamBillingProbeResponse(body)
+	result.body = body
+	return result, nil
+}
+
+// PreviewGroup fetches only the display text for the account editor. It does not persist probe results.
+func (s *UpstreamBillingProbeService) PreviewGroup(ctx context.Context, account *Account) (*BillingGroupInfo, error) {
+	// Older Antigravity relays store the same static credentials under type "upstream".
+	legacyRelay := account != nil && account.Platform == PlatformAntigravity && account.Type == AccountTypeUpstream
+	if !isUpstreamBillingProbeAccount(account) && !legacyRelay {
+		return nil, ErrUpstreamBillingProbeAccountInvalid
+	}
+	reply, err := s.fetchBilling(ctx, account, true, s.currentTime())
+	if errors.Is(err, errBillingUnsupported) {
+		return &BillingGroupInfo{}, nil
+	}
 	if err != nil {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, resp.StatusCode, "invalid_response", retryAfter(resp.Header, now))
+		return nil, infraerrors.New(http.StatusBadGateway, "UPSTREAM_GROUP_PREVIEW_FAILED", "Could not read group information from the upstream")
+	}
+	var info struct {
+		Object        string `json:"object"`
+		SchemaVersion int    `json:"schema_version"`
+		BillingScope  string `json:"billing_scope"`
+	}
+	if json.Unmarshal(reply.body, &info) != nil || info.Object != "sub2api.key_billing" || info.SchemaVersion != 1 || info.BillingScope != "token" {
+		return nil, infraerrors.New(http.StatusBadGateway, "UPSTREAM_GROUP_PREVIEW_INVALID", "Invalid upstream billing response")
+	}
+	group := upstreamBillingGroupInfo(reply.body)
+	return &group, nil
+}
+
+// Treat each optional text field independently so an invalid field cannot block rate updates.
+//
+// The text comes from a remote upstream and is written to accounts.name / accounts.notes in the
+// same UPDATE as the probe snapshot and the synced rate. Anything PostgreSQL would reject must be
+// dropped here: a rejected parameter fails the whole statement, the snapshot is never stored, and
+// the account is retried every scheduler tick instead of at its probe interval.
+func upstreamBillingGroupInfo(body []byte) BillingGroupInfo {
+	text := func(key string, multiline bool) string {
+		value := gjson.GetBytes(body, key)
+		// gjson returns unescaped strings as raw bytes, so invalid UTF-8 reaches us unchanged
+		// even though encoding/json accepted the body. PostgreSQL rejects it (SQLSTATE 22021).
+		if value.Type != gjson.String || !utf8.ValidString(value.Str) {
+			return ""
+		}
+		// Trim first: surrounding whitespace (a trailing newline, say) is not a reason to drop the
+		// field. Control characters that remain (NUL included, which PostgreSQL text cannot
+		// store) have no place in display text. Notes may span lines; the name is a single line.
+		trimmed := strings.TrimSpace(value.Str)
+		for _, r := range trimmed {
+			if unicode.IsControl(r) && (!multiline || (r != '\n' && r != '\r' && r != '\t')) {
+				return ""
+			}
+		}
+		return trimmed
+	}
+	name := text("group_name", false)
+	// accounts.name uses Ent MaxLen(100), which counts bytes. A longer name would be accepted by
+	// the VARCHAR(100) column but then fail validation on every later Ent update of the account.
+	if len(name) > 100 {
+		name = ""
+	}
+	return BillingGroupInfo{Name: name, Description: text("group_description", true)}
+}
+
+func (s *UpstreamBillingProbeService) probeLoadedAccount(ctx context.Context, account *Account, intervalMinutes int, forceBalance bool) (*UpstreamBillingProbeSnapshot, error) {
+	now := s.currentTime().UTC()
+	groupSync, _ := account.Extra[UpstreamBillingGroupSyncEnabledExtraKey].(bool)
+	includeGroup := groupSync && upstreamBillingProbeEnabled(account)
+	reply, err := s.fetchBilling(ctx, account, includeGroup, now)
+	if errors.Is(err, ErrUpstreamBillingProbeIdentityChanged) {
+		return nil, err
+	}
+	if errors.Is(err, errBillingUnsupported) && reply.normalizedBaseURL != "" {
+		if newAPISnapshot, identified := s.probeNewAPIUpstream(
+			ctx, account, reply.normalizedBaseURL, reply.apiKey, reply.proxyURL,
+			reply.profile, reply.tlsProfile, intervalMinutes, now, forceBalance,
+		); identified {
+			return s.persistSuccessfulUpstreamBillingProbe(ctx, account, newAPISnapshot, BillingGroupInfo{})
+		}
+		balanceSnapshot := s.probeUpstreamUsageBalance(
+			ctx, account, reply.normalizedBaseURL, reply.apiKey, reply.proxyURL,
+			reply.profile, reply.tlsProfile, intervalMinutes, now, forceBalance,
+		)
+		return s.persistProbeFailureWithBalance(
+			ctx, account, intervalMinutes, now, reply.status, "unsupported", reply.retryAfter, balanceSnapshot,
+		)
+	}
+	if err != nil {
+		return s.persistProbeFailure(ctx, account, intervalMinutes, now, reply.status, err.Error(), reply.retryAfter)
+	}
+	data, err := parseUpstreamBillingProbeResponse(reply.body)
+	if err != nil {
+		return s.persistProbeFailure(ctx, account, intervalMinutes, now, reply.status, "invalid_response", reply.retryAfter)
 	}
 	if !upstreamBillingObservationIsFresh(data, now) {
-		return s.persistProbeFailure(ctx, account, intervalMinutes, now, resp.StatusCode, "stale_response", retryAfter(resp.Header, now))
+		return s.persistProbeFailure(ctx, account, intervalMinutes, now, reply.status, "stale_response", reply.retryAfter)
 	}
-	balanceSnapshot := upstreamBalanceSnapshotFromBillingData(data, intervalMinutes, now, resp.StatusCode)
+	balanceSnapshot := upstreamBalanceSnapshotFromBillingData(data, intervalMinutes, now, reply.status)
 	delete(data, "funding")
 	if balanceSnapshot == nil {
-		_ = resp.Body.Close()
 		balanceSnapshot = s.probeUpstreamUsageBalance(
-			ctx, account, normalizedBaseURL, apiKey, proxyURL, profile, tlsProfile,
-			intervalMinutes, now, forceBalance,
+			ctx, account, reply.normalizedBaseURL, reply.apiKey, reply.proxyURL,
+			reply.profile, reply.tlsProfile, intervalMinutes, now, forceBalance,
 		)
 	}
 	snapshot := &UpstreamBillingProbeSnapshot{
@@ -919,19 +1020,22 @@ func (s *UpstreamBillingProbeService) probeLoadedAccount(ctx context.Context, ac
 		FreshUntil:    probeTimePtr(now.Add(2 * time.Duration(intervalMinutes) * time.Minute)),
 		LastAttemptAt: now,
 		NextProbeAt:   now.Add(nextProbeDelay(intervalMinutes, 0)),
-		HTTPStatus:    resp.StatusCode,
+		HTTPStatus:    reply.status,
 	}
-	return s.persistSuccessfulUpstreamBillingProbe(ctx, account, snapshot)
+	group := BillingGroupInfo{}
+	if includeGroup {
+		group = upstreamBillingGroupInfo(reply.body)
+	}
+	return s.persistSuccessfulUpstreamBillingProbe(ctx, account, snapshot, group)
 }
 
 func (s *UpstreamBillingProbeService) persistSuccessfulUpstreamBillingProbe(
 	ctx context.Context,
 	account *Account,
 	snapshot *UpstreamBillingProbeSnapshot,
+	group BillingGroupInfo,
 ) (*UpstreamBillingProbeSnapshot, error) {
-	// 账号级值域与精度只在真要写回时才有影响：只观察上游声明、未开启同步的
-	// 账号不因声明值不适配 accounts.rate_multiplier 而被记成探测失败并进入
-	// 指数退避——探测本身成功了，原始声明照常存进快照供展示。
+	// Rate synchronization is pre-filtered here and rechecked in the repository CAS.
 	var syncRate *float64
 	previousRate := account.BillingRateMultiplier()
 	if upstreamBillingRateSyncEnabled(account) {
@@ -949,12 +1053,10 @@ func (s *UpstreamBillingProbeService) persistSuccessfulUpstreamBillingProbe(
 			)
 		}
 	}
-	if err := s.updateSnapshot(ctx, account, snapshot, syncRate); err != nil {
+	if err := s.updateSnapshot(ctx, account, snapshot, syncRate, group); err != nil {
 		return nil, err
 	}
 	if syncRate != nil {
-		// 写回是后台任务的裸 SQL，不经过管理端路由，因此不会产生 audit_logs 行。
-		// old_rate_multiplier 是本次探测开始时读到的值（写回的 CAS 不比对该列）。
 		slog.Info("upstream_billing_rate_sync_applied",
 			"source", "upstream_billing_probe",
 			"account_id", account.ID,
@@ -964,7 +1066,6 @@ func (s *UpstreamBillingProbeService) persistSuccessfulUpstreamBillingProbe(
 	}
 	return snapshot, nil
 }
-
 func (s *UpstreamBillingProbeService) probeUpstreamUsageBalance(
 	ctx context.Context,
 	account *Account,
@@ -1010,7 +1111,7 @@ func (s *UpstreamBillingProbeService) probeUpstreamUsageBalance(
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Cache-Control", "no-cache")
 	req.Header.Set("Pragma", "no-cache")
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 
 	resp, err := s.accountTestService.httpUpstream.DoWithTLS(req, proxyURL, account.ID, account.Concurrency, tlsProfile)
 	if err != nil {
@@ -1121,9 +1222,7 @@ func (s *UpstreamBillingProbeService) persistProbeFailure(
 	reason string,
 	retryAfterDuration time.Duration,
 ) (*UpstreamBillingProbeSnapshot, error) {
-	return s.persistProbeFailureWithBalance(
-		ctx, account, intervalMinutes, now, statusCode, reason, retryAfterDuration, nil,
-	)
+	return s.persistProbeFailureWithBalance(ctx, account, intervalMinutes, now, statusCode, reason, retryAfterDuration, nil)
 }
 
 func (s *UpstreamBillingProbeService) persistProbeFailureWithBalance(
@@ -1170,17 +1269,17 @@ func (s *UpstreamBillingProbeService) persistProbeFailureWithBalance(
 			snapshot.Balance = previous.Balance
 		}
 	}
-	if err := s.updateSnapshot(ctx, account, snapshot, nil); err != nil {
+	if err := s.updateSnapshot(ctx, account, snapshot, nil, BillingGroupInfo{}); err != nil {
 		return nil, err
 	}
 	return snapshot, nil
 }
-
 func (s *UpstreamBillingProbeService) updateSnapshot(
 	ctx context.Context,
 	account *Account,
 	snapshot *UpstreamBillingProbeSnapshot,
 	rateMultiplier *float64,
+	group BillingGroupInfo,
 ) error {
 	if snapshot != nil {
 		alreadyAutoPaused := account != nil && upstreamBillingAutoUnschedulable(account.Extra)
@@ -1191,7 +1290,7 @@ func (s *UpstreamBillingProbeService) updateSnapshot(
 	if !ok {
 		return ErrUpstreamBillingProbeUnavailable
 	}
-	return writer.UpdateUpstreamBillingProbeSnapshot(ctx, account, snapshot, rateMultiplier)
+	return writer.UpdateUpstreamBillingProbeSnapshot(ctx, account, snapshot, rateMultiplier, group)
 }
 
 func upstreamBillingAutoUnschedulable(extra map[string]any) bool {

@@ -130,6 +130,49 @@
         <div class="mt-3 break-words text-sm font-medium text-amber-900 dark:text-amber-100">{{ rootCauseMessage }}</div>
       </div>
 
+      <!-- 身份上报请求头：账号请求头覆写变量实际发给上游的值 -->
+      <div
+        v-if="reportedHeaderGroups.length"
+        class="rounded-xl bg-[var(--color-surface-soft)] p-6"
+        data-testid="error-detail-reported-headers"
+      >
+        <h3 class="text-sm font-black uppercase tracking-wider text-[var(--color-text-primary)]">{{ t('admin.ops.errorDetail.reportedHeaders.title') }}</h3>
+        <p class="mt-1 text-xs text-[var(--color-text-secondary)]">{{ t('admin.ops.errorDetail.reportedHeaders.hint') }}</p>
+        <div class="mt-4 space-y-3">
+          <div
+            v-for="group in reportedHeaderGroups"
+            :key="group.key"
+            class="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
+          >
+            <div
+              v-if="group.accountName || group.accountId != null"
+              class="flex items-center gap-2 border-b border-[var(--color-border-subtle)] px-4 py-2 text-xs"
+            >
+              <span class="text-[var(--color-text-secondary)]">{{ t('admin.ops.errorDetail.account') }}</span>
+              <span class="font-medium text-[var(--color-text-primary)]">{{ group.accountName || '—' }}</span>
+              <span v-if="group.accountId != null" class="font-mono text-[var(--color-text-secondary)]">#{{ group.accountId }}</span>
+            </div>
+            <div class="divide-y divide-[var(--color-border-subtle)]">
+              <div
+                v-for="header in group.headers"
+                :key="header.name"
+                class="flex flex-wrap items-center gap-3 px-4 py-2 sm:flex-nowrap"
+              >
+                <span class="w-2/5 min-w-0 flex-shrink-0 break-all font-mono text-xs text-[var(--color-text-secondary)] sm:w-1/3">{{ header.name }}</span>
+                <span class="min-w-0 flex-1 break-all font-mono text-sm font-medium text-[var(--color-text-primary)]">{{ header.value }}</span>
+                <button
+                  type="button"
+                  class="flex-shrink-0 rounded-md px-2 py-1 text-xs font-bold text-[var(--color-primary)] transition-colors hover:bg-[var(--color-primary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-surface)]"
+                  @click="copyReportedHeader(header.name, header.value)"
+                >
+                  {{ t('admin.ops.errorDetail.reportedHeaders.copy') }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="rounded-xl bg-[var(--color-surface-soft)] p-6">
         <h3 class="text-sm font-black uppercase tracking-wider text-[var(--color-text-primary)]">{{ t('admin.ops.errorDetail.diagnosticPayloads') }}</h3>
         <div v-if="!diagnosticPayloadSections.length" class="mt-4 text-sm text-[var(--color-text-secondary)]">{{ t('common.noData') }}</div>
@@ -232,7 +275,8 @@ import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores'
 import { opsAPI, type OpsErrorDetail } from '@/api/admin/ops'
 import { formatDateTime } from '@/utils/format'
-import { resolveUpstreamPayload } from '../utils/errorDetailResponse'
+import { useClipboard } from '@/composables/useClipboard'
+import { extractReportedHeaderGroups, resolveUpstreamPayload } from '../utils/errorDetailResponse'
 
 interface Props {
   show: boolean
@@ -284,6 +328,14 @@ const diagnosticPayloadSections = computed(() => {
     return section.value && all.findIndex(candidate => candidate.value === section.value) === index
   })
 })
+
+const { copyToClipboard } = useClipboard()
+
+const reportedHeaderGroups = computed(() => extractReportedHeaderGroups(detail.value?.upstream_errors))
+
+function copyReportedHeader(name: string, value: string) {
+  void copyToClipboard(`${name}: ${value}`, t('admin.ops.errorDetail.reportedHeaders.copied'))
+}
 
 function meaningfulPayload(candidate: unknown): string {
   const value = String(candidate || '').trim()
@@ -425,7 +477,7 @@ watch(
 
 function statusBadgeClass(code: number): string {
   if (code >= 500) return 'bg-red-50 text-red-700 ring-red-600/20 dark:bg-red-900/30 dark:text-red-400 dark:ring-red-500/30'
-  if (code === 429) return 'bg-[var(--color-surface-soft)] text-[var(--color-warning)] ring-[var(--color-border)]'
+  if (code === 429) return 'bg-[var(--color-warning-soft)] text-[var(--color-warning)] ring-[var(--color-warning-border)]'
   if (code >= 400) return 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-900/30 dark:text-amber-400 dark:ring-amber-500/30'
   return 'bg-[var(--color-surface-soft)] text-[var(--color-text-secondary)] ring-[var(--color-border-strong)]'
 }

@@ -1117,7 +1117,7 @@ func (s *UpstreamBillingProbeService) doNewAPIRequest(
 	}
 	req.Header.Set("Cache-Control", "no-cache")
 	req.Header.Set("Pragma", "no-cache")
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverrides(req.Context(), req.Header)
 	if dashboardAuth != nil {
 		deleteHeaderCaseInsensitive(req.Header, "Authorization")
 		deleteHeaderCaseInsensitive(req.Header, "New-Api-User")
