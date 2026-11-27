@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+﻿import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -107,10 +107,9 @@ describe('AppSidebar activity center navigation', () => {
 })
 
 describe('AppSidebar canvas workspace transition', () => {
-  it('uses a dedicated canvas icon distinct from AI learning', () => {
+  it('keeps a dedicated icon for canvas navigation', () => {
     expect(componentSource).toContain("render: () => h(Icon, { name: 'group' })")
     expect(componentSource).toContain("{ path: '/canvas', label: t('nav.canvas'), icon: CanvasIcon, featureFlag: flagCanvas }")
-    expect(componentSource).toContain("{ path: '/ai-learning', label: t('nav.aiLearning'), icon: AILearningIcon }")
   })
 
   it('hands primary canvas navigation directly to the standalone app', () => {
@@ -168,7 +167,6 @@ describe('AppSidebar personal navigation order', () => {
       '/verification-records',
       '/quick-start',
       '/tools',
-      '/ai-learning',
       '/plan-catalog',
       '/subscriptions',
       '/purchase',

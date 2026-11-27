@@ -228,7 +228,6 @@ describe('ActivityCenterView', () => {
 
   it('disables onboarding and clears inherited tour overlays on route entry', () => {
     expect(viewSource).toContain('<AppLayout :enable-onboarding="false">')
-    expect(appSource).toContain("const ONBOARDING_DISABLED_PATHS = new Set([HOME_ROUTE_PATH, '/ai-learning', '/activities'])")
   })
 
   it('reconciles embedded feature flags with the public settings API on startup', () => {

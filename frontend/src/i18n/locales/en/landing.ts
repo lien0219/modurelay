@@ -173,7 +173,6 @@ export default {
     links: {
       title: 'Common destinations',
       apiKeys: { title: 'API Keys', description: 'Create, inspect, or revoke keys' },
-      learning: { title: 'AI Learning', description: 'Read platform and model basics' },
       usage: { title: 'Usage records', description: 'Check requests, tokens, and cost' },
       lookup: { title: 'Model query', description: 'Test URL and key together' }
     },
