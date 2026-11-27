@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import i18n, { loadLocaleMessages } from '@/i18n'
 import ArcadeView from '../ArcadeView.vue'
 import arcadeViewSource from '../ArcadeView.vue?raw'
 
 beforeEach(async () => {
   localStorage.clear()
+  i18n.global.locale.value = 'en'
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   await loadLocaleMessages('en')
 })
@@ -16,7 +18,7 @@ function mountArcade(attachTo?: HTMLElement) {
   return mount(ArcadeView, {
     attachTo,
     global: {
-      plugins: [i18n],
+      plugins: [createPinia(), i18n],
       stubs: {
         AppLayout: { template: '<div data-testid="app-layout-shell"><slot /></div>' },
         Icon: true
@@ -163,6 +165,52 @@ describe('arcade collection', () => {
       }
     } finally {
       wrapper.unmount()
+    }
+  })
+
+  it('switches locale in place while keeping the active game mounted', async () => {
+    const previousLocale = i18n.global.locale.value
+    await loadLocaleMessages('zh')
+    i18n.global.locale.value = 'zh'
+    const wrapper = mountArcade()
+
+    try {
+      expect(wrapper.get('h1').text()).toBe('\u6e38\u620f\u4e2d\u5fc3')
+      await wrapper.get('[data-testid="arcade-play-snake"]').trigger('click')
+      await vi.waitFor(() => expect(wrapper.get('[data-testid="arcade-game-snake"]').exists()).toBe(true))
+      expect(wrapper.get('#arcade-current-game').text()).toBe('\u8d2a\u5403\u86c7')
+      expect(wrapper.get('[data-testid="arcade-language-toggle"]').text()).toBe('EN')
+      expect(wrapper.get('[data-testid="arcade-language-toggle"]').attributes('aria-label')).toBe('\u5207\u6362\u5230\u82f1\u6587')
+      const snakeActions = wrapper.get('[data-testid="arcade-game-snake"] .snake-actions')
+      await snakeActions.find('button').trigger('click')
+      await snakeActions.find('button').trigger('click')
+
+      expect(wrapper.get('[data-testid="arcade-game-snake"] .snake-status').text()).toBe('\u6e38\u620f\u5df2\u6682\u505c')
+      await wrapper.get('[data-testid="arcade-language-toggle"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('h1').text()).toBe('Arcade')
+      expect(wrapper.get('#arcade-current-game').text()).toBe('Snake')
+      expect(wrapper.get('[data-testid="arcade-game-snake"] .snake-status').text()).toBe('Game paused')
+      expect(wrapper.get('[data-testid="arcade-language-toggle"]').text()).toBe('\u4e2d\u6587')
+      expect(wrapper.get('[data-testid="arcade-language-toggle"]').attributes('aria-label')).toBe('Switch to Chinese')
+      await vi.waitFor(() => expect((wrapper.get('[data-testid="arcade-language-toggle"]').element as HTMLButtonElement).disabled).toBe(false))
+      expect(localStorage.getItem('sub2api_locale')).toBe('en')
+      expect(document.documentElement.lang).toBe('en')
+
+      await wrapper.get('[data-testid="arcade-language-toggle"]').trigger('click')
+      await flushPromises()
+      await vi.waitFor(() => expect((wrapper.get('[data-testid="arcade-language-toggle"]').element as HTMLButtonElement).disabled).toBe(false))
+
+      expect(wrapper.get('#arcade-current-game').text()).toBe('\u8d2a\u5403\u86c7')
+      expect(wrapper.get('[data-testid="arcade-game-snake"] .snake-status').text()).toBe('\u6e38\u620f\u5df2\u6682\u505c')
+      expect(wrapper.get('[data-testid="arcade-language-toggle"]').text()).toBe('EN')
+      expect(localStorage.getItem('sub2api_locale')).toBe('zh')
+      expect(document.documentElement.lang).toBe('zh')
+    } finally {
+      wrapper.unmount()
+      i18n.global.locale.value = previousLocale
+      document.documentElement.setAttribute('lang', previousLocale)
     }
   })
 

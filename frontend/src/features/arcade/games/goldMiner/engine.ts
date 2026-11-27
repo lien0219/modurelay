@@ -1,6 +1,6 @@
 export const GOLD_MINER_WIDTH = 800
 export const GOLD_MINER_HEIGHT = 460
-export const GOLD_MINER_LEVEL_COUNT = 5
+export const GOLD_MINER_LEVEL_COUNT = 10
 export const GOLD_MINER_SWING_LIMIT = 1.1
 export const GOLD_MINER_SWING_SPEED = 1.2
 
@@ -104,6 +104,61 @@ const LEVELS: GoldMinerLevel[] = [
       { id: 'l5-diamond-2', kind: 'diamond', x: 650, y: 220, radius: 18, value: 400, weight: 0.6 },
       { id: 'l5-rock-1', kind: 'rock', x: 190, y: 410, radius: 42, value: 15, weight: 3.2 },
       { id: 'l5-gold-3', kind: 'gold', x: 405, y: 405, radius: 32, value: 280, weight: 1.6 }
+    ]
+  },
+  {
+    targetScore: 1050,
+    items: [
+      { id: 'l6-diamond-1', kind: 'diamond', x: 181, y: 170, radius: 20, value: 460, weight: 0.6 },
+      { id: 'l6-gold-1', kind: 'gold', x: 200, y: 280, radius: 28, value: 320, weight: 1.4 },
+      { id: 'l6-gold-2', kind: 'gold', x: 309, y: 388, radius: 34, value: 300, weight: 1.8 },
+      { id: 'l6-diamond-2', kind: 'diamond', x: 460, y: 324, radius: 18, value: 480, weight: 0.6 },
+      { id: 'l6-gold-3', kind: 'gold', x: 598, y: 319, radius: 30, value: 290, weight: 1.5 },
+      { id: 'l6-rock-1', kind: 'rock', x: 669, y: 203, radius: 38, value: 15, weight: 3.2 }
+    ]
+  },
+  {
+    targetScore: 1150,
+    items: [
+      { id: 'l7-diamond-1', kind: 'diamond', x: 145, y: 213, radius: 18, value: 480, weight: 0.6 },
+      { id: 'l7-gold-1', kind: 'gold', x: 209, y: 323, radius: 32, value: 330, weight: 1.6 },
+      { id: 'l7-gold-2', kind: 'gold', x: 342, y: 388, radius: 36, value: 320, weight: 1.8 },
+      { id: 'l7-diamond-2', kind: 'diamond', x: 513, y: 340, radius: 18, value: 500, weight: 0.6 },
+      { id: 'l7-gold-3', kind: 'gold', x: 652, y: 301, radius: 34, value: 310, weight: 1.7 },
+      { id: 'l7-rock-1', kind: 'rock', x: 672, y: 185, radius: 40, value: 15, weight: 3.2 }
+    ]
+  },
+  {
+    targetScore: 1250,
+    items: [
+      { id: 'l8-diamond-1', kind: 'diamond', x: 138, y: 177, radius: 18, value: 500, weight: 0.6 },
+      { id: 'l8-gold-1', kind: 'gold', x: 164, y: 300, radius: 30, value: 350, weight: 1.6 },
+      { id: 'l8-gold-2', kind: 'gold', x: 280, y: 389, radius: 36, value: 340, weight: 1.8 },
+      { id: 'l8-diamond-2', kind: 'diamond', x: 441, y: 368, radius: 18, value: 520, weight: 0.6 },
+      { id: 'l8-gold-3', kind: 'gold', x: 604, y: 362, radius: 34, value: 330, weight: 1.7 },
+      { id: 'l8-rock-1', kind: 'rock', x: 655, y: 213, radius: 40, value: 15, weight: 3.2 }
+    ]
+  },
+  {
+    targetScore: 1350,
+    items: [
+      { id: 'l9-diamond-1', kind: 'diamond', x: 126, y: 247, radius: 16, value: 520, weight: 0.6 },
+      { id: 'l9-gold-1', kind: 'gold', x: 218, y: 363, radius: 34, value: 370, weight: 1.8 },
+      { id: 'l9-gold-2', kind: 'gold', x: 369, y: 409, radius: 40, value: 360, weight: 1.8 },
+      { id: 'l9-diamond-2', kind: 'diamond', x: 496, y: 366, radius: 18, value: 540, weight: 0.6 },
+      { id: 'l9-gold-3', kind: 'gold', x: 658, y: 336, radius: 36, value: 350, weight: 1.8 },
+      { id: 'l9-rock-1', kind: 'rock', x: 654, y: 177, radius: 40, value: 15, weight: 3.2 }
+    ]
+  },
+  {
+    targetScore: 1450,
+    items: [
+      { id: 'l10-diamond-1', kind: 'diamond', x: 75, y: 229, radius: 18, value: 550, weight: 0.6 },
+      { id: 'l10-gold-1', kind: 'gold', x: 167, y: 350, radius: 34, value: 390, weight: 1.8 },
+      { id: 'l10-gold-2', kind: 'gold', x: 323, y: 412, radius: 38, value: 380, weight: 1.8 },
+      { id: 'l10-diamond-2', kind: 'diamond', x: 466, y: 397, radius: 16, value: 580, weight: 0.6 },
+      { id: 'l10-gold-3', kind: 'gold', x: 622, y: 339, radius: 36, value: 370, weight: 1.8 },
+      { id: 'l10-rock-1', kind: 'rock', x: 694, y: 219, radius: 42, value: 15, weight: 3.2 }
     ]
   }
 ]

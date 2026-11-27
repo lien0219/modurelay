@@ -8,17 +8,30 @@
             <h1>{{ t('arcade.title') }}</h1>
           </div>
         </div>
-        <button
-          type="button"
-          class="arcade-theme-toggle"
-          data-testid="arcade-theme-toggle"
-          :aria-label="theme === 'dark' ? t('arcade.switchToLight') : t('arcade.switchToDark')"
-          :title="theme === 'dark' ? t('arcade.switchToLight') : t('arcade.switchToDark')"
-          @click="toggleTheme"
-        >
-          <Icon :name="theme === 'dark' ? 'sun' : 'moon'" size="sm" aria-hidden="true" />
-          <span>{{ theme === 'dark' ? t('arcade.themeDark') : t('arcade.themeLight') }}</span>
-        </button>
+        <div class="arcade-header-actions">
+          <button
+            type="button"
+            class="arcade-language-toggle"
+            data-testid="arcade-language-toggle"
+            :disabled="localeSwitching"
+            :aria-label="t(localeSwitchLabelKey)"
+            :title="t(localeSwitchLabelKey)"
+            @click="toggleLocale"
+          >
+            <span>{{ t(localeNameKey) }}</span>
+          </button>
+          <button
+            type="button"
+            class="arcade-theme-toggle"
+            data-testid="arcade-theme-toggle"
+            :aria-label="theme === 'dark' ? t('arcade.switchToLight') : t('arcade.switchToDark')"
+            :title="theme === 'dark' ? t('arcade.switchToLight') : t('arcade.switchToDark')"
+            @click="toggleTheme"
+          >
+            <Icon :name="theme === 'dark' ? 'sun' : 'moon'" size="sm" aria-hidden="true" />
+            <span>{{ theme === 'dark' ? t('arcade.themeDark') : t('arcade.themeLight') }}</span>
+          </button>
+        </div>
       </header>
 
       <section v-if="!selectedGame" key="catalog" ref="catalog" class="arcade-catalog" data-testid="arcade-catalog" aria-labelledby="arcade-catalog-title">
@@ -104,11 +117,16 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import type { ArcadeGameId, ArcadeResult } from '@/features/arcade/records'
 import { readArcadeRecords, saveArcadeResult } from '@/features/arcade/records'
+import { setLocale } from '@/i18n'
 
 type ArcadeTheme = 'dark' | 'light'
 
 const THEME_KEY = 'modurelay.arcade.theme.v1'
 const { t, locale } = useI18n()
+const targetLocale = computed(() => locale.value === 'zh' ? 'en' : 'zh')
+const localeNameKey = computed(() => targetLocale.value === 'en' ? 'arcade.languageEnglish' : 'arcade.languageChinese')
+const localeSwitchLabelKey = computed(() => targetLocale.value === 'en' ? 'arcade.switchToEnglish' : 'arcade.switchToChinese')
+const localeSwitching = ref(false)
 
 function readTheme(): ArcadeTheme {
   try {
@@ -160,6 +178,16 @@ function formatDuration(durationMs: number): string {
   const minutes = Math.floor(totalSeconds / 60)
   const seconds = totalSeconds % 60
   return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+async function toggleLocale() {
+  if (localeSwitching.value) return
+  localeSwitching.value = true
+  try {
+    await setLocale(targetLocale.value)
+  } finally {
+    localeSwitching.value = false
+  }
 }
 
 function toggleTheme() {
@@ -287,12 +315,14 @@ function handleGameRecord(result: ArcadeResult) {
 .arcade-brand-mark { display: grid; width: 3.25rem; height: 3.25rem; flex: 0 0 auto; place-items: center; border: 1px solid var(--arcade-border); border-radius: 1rem; color: var(--arcade-accent); background: var(--arcade-panel); box-shadow: inset 0 1px rgb(255 255 255 / 18%), var(--arcade-shadow); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
 .arcade-brand-copy { min-width: 0; }
 .arcade-brand h1 { margin: 0; font-size: clamp(1.5rem, 2.5vw, 1.75rem); line-height: 1.2; font-weight: 700; }
-.arcade-theme-toggle, .arcade-back-button { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.55rem; border: 1px solid var(--arcade-border); border-radius: 0.9rem; color: var(--arcade-text); background: var(--arcade-panel); cursor: pointer; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease; }
-.arcade-theme-toggle { min-height: 2.75rem; padding: 0.55rem 0.8rem; }
+.arcade-header-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 0.55rem; }
+.arcade-theme-toggle, .arcade-language-toggle, .arcade-back-button { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.55rem; border: 1px solid var(--arcade-border); border-radius: 0.9rem; color: var(--arcade-text); background: var(--arcade-panel); cursor: pointer; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease; }
+.arcade-theme-toggle, .arcade-language-toggle { padding: 0.55rem 0.8rem; }
+.arcade-language-toggle:disabled { cursor: wait; opacity: 0.7; }
 .arcade-page[data-theme='light'] .arcade-play-button { color: #ffffff; }
 .arcade-theme-toggle svg { color: var(--arcade-warm); }
-.arcade-theme-toggle:hover, .arcade-back-button:hover { border-color: var(--arcade-accent); transform: translateY(-1px); }
-.arcade-theme-toggle:focus-visible, .arcade-play-button:focus-visible, .arcade-back-button:focus-visible { outline: 3px solid var(--arcade-focus); outline-offset: 3px; }
+.arcade-theme-toggle:hover, .arcade-language-toggle:hover, .arcade-back-button:hover { border-color: var(--arcade-accent); transform: translateY(-1px); }
+.arcade-theme-toggle:focus-visible, .arcade-language-toggle:focus-visible, .arcade-play-button:focus-visible, .arcade-back-button:focus-visible { outline: 3px solid var(--arcade-focus); outline-offset: 3px; }
 .arcade-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
 .arcade-section-heading h2 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
 .arcade-game-count { color: var(--arcade-muted); font-size: 0.84rem; font-variant-numeric: tabular-nums; }
@@ -349,7 +379,7 @@ function handleGameRecord(result: ArcadeResult) {
   .arcade-header { align-items: flex-start; gap: 0.75rem; margin-bottom: 1.75rem; }
   .arcade-brand { gap: 0.7rem; }
   .arcade-brand-mark { width: 2.75rem; height: 2.75rem; border-radius: 0.85rem; }
-  .arcade-theme-toggle { min-width: 2.75rem; padding: 0.6rem; }
+  .arcade-theme-toggle, .arcade-language-toggle { min-width: 2.75rem; padding: 0.6rem; }
   .arcade-theme-toggle span { display: none; }
   .arcade-game-grid { grid-template-columns: 1fr; gap: 0.8rem; }
   .arcade-card-art { min-height: 8.5rem; }
@@ -365,11 +395,11 @@ function handleGameRecord(result: ArcadeResult) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arcade-page, .arcade-theme-toggle, .arcade-back-button, .arcade-play-button, .arcade-game-card { transition: none; }
-  .arcade-theme-toggle:hover, .arcade-back-button:hover, .arcade-play-button:hover { transform: none; }
+  .arcade-page, .arcade-theme-toggle, .arcade-language-toggle, .arcade-back-button, .arcade-play-button, .arcade-game-card { transition: none; }
+  .arcade-theme-toggle:hover, .arcade-language-toggle:hover, .arcade-back-button:hover, .arcade-play-button:hover { transform: none; }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .arcade-brand-mark, .arcade-theme-toggle, .arcade-game-card, .arcade-card-icon, .arcade-play-button { background-color: var(--arcade-panel-strong); }
+  .arcade-brand-mark, .arcade-theme-toggle, .arcade-language-toggle, .arcade-game-card, .arcade-card-icon, .arcade-play-button { background-color: var(--arcade-panel-strong); }
 }
 </style>
