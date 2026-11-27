@@ -158,6 +158,7 @@ func TestHandleStreamingResponse_CacheTokens(t *testing.T) {
 	_ = pr.Close()
 	require.NoError(t, err)
 	require.NotNil(t, result)
+	require.NotNil(t, result.firstTokenMs, "upstream TTFT records first non-DONE SSE data even when it is metadata only")
 	require.NotNil(t, result.usage)
 	require.Equal(t, 10, result.usage.InputTokens)
 	require.Equal(t, 15, result.usage.OutputTokens)

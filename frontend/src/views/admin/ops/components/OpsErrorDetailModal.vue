@@ -28,17 +28,24 @@
           </div>
         </div>
 
-        <div class="rounded-xl bg-[var(--color-surface-soft)] p-4">
+        <div
+          v-if="!isUpstreamError(detail) || (errorType !== 'upstream' && (detail.user_email || detail.user_id != null))"
+          class="rounded-xl bg-[var(--color-surface-soft)] p-4"
+        >
           <div class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-            {{ isUpstreamError(detail) ? t('admin.ops.errorDetail.account') : t('admin.ops.errorDetail.user') }}
+            {{ t('admin.ops.errorDetail.user') }}
           </div>
           <div class="mt-1 text-sm font-medium text-[var(--color-text-primary)]">
-            <template v-if="isUpstreamError(detail)">
-              {{ detail.account_name || (detail.account_id != null ? String(detail.account_id) : '—') }}
-            </template>
-            <template v-else>
-              {{ detail.user_email || (detail.user_id != null ? String(detail.user_id) : '—') }}
-            </template>
+            {{ detail.user_email || (detail.user_id != null ? String(detail.user_id) : '\u2014') }}
+          </div>
+        </div>
+
+        <div v-if="isUpstreamError(detail)" class="rounded-xl bg-[var(--color-surface-soft)] p-4">
+          <div class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+            {{ t('admin.ops.errorDetail.account') }}
+          </div>
+          <div class="mt-1 text-sm font-medium text-[var(--color-text-primary)]">
+            {{ detail.account_name || (detail.account_id != null ? String(detail.account_id) : '\u2014') }}
           </div>
         </div>
 
