@@ -50,6 +50,21 @@ describe('gold miner engine', () => {
     expect(first.items).toEqual(second.items)
   })
 
+  it('advances through ten levels before the campaign ends', () => {
+    let level = createGoldMinerGame()
+
+    for (let expectedLevel = 2; expectedLevel <= 10; expectedLevel += 1) {
+      const previousLevel = level
+      level = nextGoldMinerLevel({ ...level, status: 'level-won' })
+
+      expect(level.level).toBe(expectedLevel)
+      expect(level.status).toBe('playing')
+      expect(level.turnsRemaining).toBe(level.maxTurns)
+      expect(level.targetScore).toBeGreaterThan(previousLevel.targetScore)
+      expect(level.items.map(item => item.id)).not.toEqual(previousLevel.items.map(item => item.id))
+    }
+  })
+
   it('keeps every fixed level achievable within its throw budget', () => {
     let level = createGoldMinerGame()
 

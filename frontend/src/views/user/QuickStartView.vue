@@ -130,7 +130,6 @@ const steps = [
 
 const quickLinks = [
   { id: 'apiKeys', route: '/keys', icon: 'key' as const },
-  { id: 'learning', route: '/ai-learning', icon: 'book' as const },
   { id: 'usage', route: '/usage', icon: 'chart' as const },
   { id: 'lookup', route: '/quick-start#model-lookup', icon: 'search' as const },
 ]

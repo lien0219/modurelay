@@ -173,7 +173,6 @@ export default {
     links: {
       title: '常用入口',
       apiKeys: { title: 'API 密钥', description: '创建、查看和撤销密钥' },
-      learning: { title: 'AI 学习', description: '阅读平台与模型基础说明' },
       usage: { title: '使用记录', description: '核对请求、Token 与费用' },
       lookup: { title: '模型查询', description: '同时测试 URL 和 Key' }
     },

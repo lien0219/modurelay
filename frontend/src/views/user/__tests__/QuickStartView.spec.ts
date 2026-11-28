@@ -70,6 +70,7 @@ describe('QuickStartView', () => {
     for (const text of ['Create an API key', 'Configure Codex', 'Import into CC Switch', '~/.codex/config.toml', '%USERPROFILE%\\.codex\\config.toml', 'No file needs manual editing', '[model_providers.modurelay]', 'env_key = "MODURELAY_API_KEY"']) expect(wrapper.text()).toContain(text)
     expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(0)
     expect(wrapper.text()).not.toContain('Available channels')
+    expect(wrapper.find('a[href="/ai-learning"]').exists()).toBe(false)
     for (const id of ['client-guides', 'codex-guide', 'ccswitch-guide', 'model-lookup', 'quick-start-api-url', 'quick-start-api-key']) expect(wrapper.find(`#${id}`).exists()).toBe(true)
   })
   it.each(['https://api.production.example.com/', 'https://api.production.example.com/v1/'])(

@@ -4,7 +4,11 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -484,4 +488,80 @@ func TestUpdateServiceSourceBuildPropagatesHistoryFetchError(t *testing.T) {
 func TestNormalizeSemanticVersionFromDockerBuildIdentifier(t *testing.T) {
 	require.Equal(t, "0.3.0", normalizeSemanticVersion("main-v0.3.0-81a2f23b25fb"))
 	require.Equal(t, [3]int{0, 3, 0}, parseVersion("main-v0.3.0-81a2f23b25fb"))
+}
+
+type updateServiceChecksumClientStub struct {
+	updateServiceGitHubClientStub
+	checksumData []byte
+	checksumErr  error
+}
+
+func (s *updateServiceChecksumClientStub) FetchChecksumFile(context.Context, string) ([]byte, error) {
+	return s.checksumData, s.checksumErr
+}
+
+func writeChecksumTestArchive(t *testing.T) (string, string) {
+	t.Helper()
+	content := []byte("fake archive content")
+	path := filepath.Join(t.TempDir(), "sub2api_0.2.9_linux_amd64.tar.gz")
+	require.NoError(t, os.WriteFile(path, content, 0o600))
+	sum := sha256.Sum256(content)
+	return path, hex.EncodeToString(sum[:])
+}
+
+func TestUpdateServiceApplyReleaseAssetsRejectsMissingChecksumFile(t *testing.T) {
+	svc := NewUpdateService(&updateServiceCacheStub{}, &updateServiceGitHubClientStub{}, "0.1.0", "release", DeploymentModeBinary)
+	archive := svc.getArchiveName() + ".tar.gz"
+	assets := []Asset{{
+		Name:        archive,
+		DownloadURL: "https://github.com/Wei-Shaw/sub2api/releases/download/v0.2.9/" + archive,
+	}}
+
+	err := svc.applyReleaseAssets(context.Background(), assets)
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "checksums.txt")
+}
+
+func TestUpdateServiceVerifyChecksumRejectsUnlistedAsset(t *testing.T) {
+	path, _ := writeChecksumTestArchive(t)
+	client := &updateServiceChecksumClientStub{checksumData: []byte("deadbeef  other_file.tar.gz\n")}
+	svc := NewUpdateService(&updateServiceCacheStub{}, client, "0.1.0", "release", DeploymentModeBinary)
+
+	err := svc.verifyChecksum(context.Background(), path, "https://github.com/x/checksums.txt")
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "checksum not found")
+}
+
+func TestUpdateServiceVerifyChecksumRejectsMismatch(t *testing.T) {
+	path, _ := writeChecksumTestArchive(t)
+	client := &updateServiceChecksumClientStub{checksumData: []byte("deadbeef  " + filepath.Base(path) + "\n")}
+	svc := NewUpdateService(&updateServiceCacheStub{}, client, "0.1.0", "release", DeploymentModeBinary)
+
+	err := svc.verifyChecksum(context.Background(), path, "https://github.com/x/checksums.txt")
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "checksum mismatch")
+}
+
+func TestUpdateServiceVerifyChecksumRejectsFetchError(t *testing.T) {
+	path, _ := writeChecksumTestArchive(t)
+	client := &updateServiceChecksumClientStub{checksumErr: errors.New("network down")}
+	svc := NewUpdateService(&updateServiceCacheStub{}, client, "0.1.0", "release", DeploymentModeBinary)
+
+	err := svc.verifyChecksum(context.Background(), path, "https://github.com/x/checksums.txt")
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "failed to download checksums")
+}
+
+func TestUpdateServiceVerifyChecksumAcceptsMatch(t *testing.T) {
+	path, hash := writeChecksumTestArchive(t)
+	client := &updateServiceChecksumClientStub{checksumData: []byte(hash + "  " + filepath.Base(path) + "\n")}
+	svc := NewUpdateService(&updateServiceCacheStub{}, client, "0.1.0", "release", DeploymentModeBinary)
+
+	err := svc.verifyChecksum(context.Background(), path, "https://github.com/x/checksums.txt")
+
+	require.NoError(t, err)
 }

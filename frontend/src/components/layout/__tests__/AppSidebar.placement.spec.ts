@@ -85,6 +85,11 @@ afterEach(() => {
 })
 
 describe('official console navigation placement', () => {
+  it.each(['user', 'admin'] as const)('does not render the retired AI learning link in %s navigation', async role => {
+    const { wrapper } = await mountSidebar('left', role)
+    expect(wrapper.find('.sidebar-nav a[href="/ai-learning"]').exists()).toBe(false)
+  })
+
   it.each(['user', 'admin'] as const)('keeps the configured Telegram contact reactive in %s navigation across placements and themes', async role => {
     const { wrapper, app, router } = await mountSidebar('left', role)
     app.cachedPublicSettings = { telegram_support_username: '  @King_kkmomo  ' } as NonNullable<typeof app.cachedPublicSettings>

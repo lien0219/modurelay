@@ -479,7 +479,7 @@ function handleSidebarKeydown(event: KeyboardEvent) {
 
 function navigationSection(path: string): string {
   if (/^\/(?:tickets|telegram-support)$/.test(path)) return 'support'
-  if (/^\/(?:quick-start|tools|ai-learning)$/.test(path)) return 'tools'
+  if (/^\/(?:quick-start|tools)$/.test(path)) return 'tools'
   if (/^\/(?:plan-catalog|subscriptions|purchase|recharge|orders|invoices)$/.test(path)) return 'billing'
   if (/^\/(?:activities|resource-center|redeem|affiliate|distribution)$/.test(path)) return 'community'
   if (/^\/(?:profile|settings|custom)(?:\/|$)/.test(path)) return 'account'
@@ -992,26 +992,6 @@ const ResourceCenterIcon = {
     ),
 }
 
-const AILearningIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M8.25 5.25A3.75 3.75 0 0112 3a3.75 3.75 0 013.75 2.25A3.75 3.75 0 0119.5 9a3.75 3.75 0 01-1.25 2.792A3.75 3.75 0 0119.5 15a3.75 3.75 0 01-3.75 3.75A3.75 3.75 0 0112 21a3.75 3.75 0 01-3.75-2.25A3.75 3.75 0 014.5 15a3.75 3.75 0 011.25-3.208A3.75 3.75 0 014.5 9a3.75 3.75 0 013.75-3.75z',
-        }),
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M12 7.5v9m-3-6h6m-3-3h.008v.008H12V7.5zm0 9h.008v.008H12V16.5z',
-        }),
-      ],
-    ),
-}
-
 const ChevronDownIcon = {
   render: () =>
     h(
@@ -1092,7 +1072,6 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/verification-records', label: t('nav.verificationRecords'), icon: OrderIcon, hideInSimpleMode: true },
     { path: '/quick-start', label: t('nav.quickStart'), icon: QuickStartIcon },
     { path: '/tools', label: t('nav.tools'), icon: PluginIcon, featureFlag: flagToolCenter },
-    { path: '/ai-learning', label: t('nav.aiLearning'), icon: AILearningIcon },
     { path: '/plan-catalog', label: t('nav.planCatalog'), icon: CreditCardIcon, featureFlag: flagPlanCatalog },
     { path: '/subscriptions', label: t('nav.mySubscriptions'), icon: CreditCardIcon, hideInSimpleMode: true, featureFlag: flagSubscription },
     { path: '/purchase', label: purchaseNavLabel.value, icon: RechargeSubscriptionIcon, hideInSimpleMode: true, featureFlag: flagPayment },

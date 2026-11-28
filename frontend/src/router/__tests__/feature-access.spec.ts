@@ -9,6 +9,7 @@ type NavigationGuard = (
 const routerHarness = vi.hoisted(() => ({
   guard: null as NavigationGuard | null,
   routes: [] as Array<Record<string, any>>,
+  resolve: null as null | ((path: string) => { name: unknown; matched: unknown[] }),
 }))
 
 const authStore = vi.hoisted(() => ({
@@ -36,19 +37,27 @@ const appStore = vi.hoisted(() => ({
   fetchPublicSettings: vi.fn(),
 }))
 
-vi.mock('vue-router', () => ({
-  createWebHistory: vi.fn(() => ({})),
-  createRouter: vi.fn((options: { routes: Array<Record<string, any>> }) => {
-    routerHarness.routes = options.routes
-    return {
-      beforeEach: vi.fn((guard: NavigationGuard) => {
-        routerHarness.guard = guard
-      }),
-      afterEach: vi.fn(),
-      onError: vi.fn(),
-    }
-  }),
-}))
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...actual,
+    createWebHistory: vi.fn(() => actual.createMemoryHistory()),
+    createRouter: vi.fn((options: { routes: Array<Record<string, any>> }) => {
+      routerHarness.routes = options.routes
+      const router = actual.createRouter({ ...options, history: actual.createMemoryHistory() })
+      routerHarness.resolve = (path) => {
+        const resolved = router.resolve(path)
+        return { name: resolved.name, matched: resolved.matched }
+      }
+      const beforeEach = router.beforeEach.bind(router)
+      router.beforeEach = (guard) => {
+        routerHarness.guard = guard as NavigationGuard
+        return beforeEach(guard)
+      }
+      return router
+    }),
+  }
+})
 
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => authStore,
@@ -126,6 +135,10 @@ describe('feature route guard', () => {
     appStore.publicSettingsLoaded = false
     appStore.cachedPublicSettings = null
     appStore.fetchPublicSettings.mockReset()
+  })
+
+  it('routes the removed AI learning URL to the existing 404 page', () => {
+    expect(routerHarness.resolve?.('/ai-learning').name).toBe('NotFound')
   })
 
   it('keeps invoice history reachable when new applications and payments are disabled', async () => {

@@ -49,7 +49,6 @@ describe('shared rendering stability', () => {
 
   it('keeps transform-driven and sticky content surfaces free of live blur', () => {
     const stableSources = [
-      readSource('views/AILearningView.vue'),
       readSource('views/KeyUsageView.vue'),
       readSource('components/user/monitor/MonitorCard.vue'),
       readSource('components/user/dashboard/UserDashboardCharts.vue'),

@@ -39,7 +39,7 @@ useConsoleThemeScope(() => ({
 }))
 const routeStageRef = ref<HTMLElement | null>(null)
 const HOME_ROUTE_PATH = '/home'
-const ONBOARDING_DISABLED_PATHS = new Set([HOME_ROUTE_PATH, '/ai-learning', '/activities'])
+const ONBOARDING_DISABLED_PATHS = new Set([HOME_ROUTE_PATH, '/activities'])
 let homeOverlayObserver: MutationObserver | null = null
 let homeOverlayCleanupFrame = 0
 
