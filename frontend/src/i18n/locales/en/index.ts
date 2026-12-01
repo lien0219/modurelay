@@ -14,6 +14,7 @@ import tools from './tools'
 import invoices from './invoices'
 import billingCenter from './billingCenter'
 import tickets from './tickets'
+import cryptoRecharge from './cryptoRecharge'
 
 export default {
   adminAccessKeys,
@@ -31,6 +32,7 @@ export default {
   ...tools,
   invoices,
   billingCenter,
+  cryptoRecharge,
   ...tickets,
   nav: {
     ...common.nav,

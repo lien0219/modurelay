@@ -1064,19 +1064,6 @@ watch(endpointDistributionSource, () => {
   overflow-wrap: anywhere;
 }
 
-.console-usage-page :deep(.usage-cache-tooltip) {
-  right: -8px;
-  left: auto;
-  width: 224px;
-  max-width: calc(100vw - 48px);
-  transform: none;
-  border-color: var(--color-border);
-  border-radius: 12px;
-  color: var(--color-text-secondary);
-  background: var(--color-surface-overlay);
-  box-shadow: var(--shadow-overlay);
-}
-
 .usage-charts {
   display: grid;
   min-width: 0;

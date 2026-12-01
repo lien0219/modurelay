@@ -826,6 +826,8 @@ export default {
         configGuide: 'Configuration Guide',
         enabled: 'Enable Payment',
         enabledHint: 'Enable or disable the payment system',
+        cryptoRechargeEnabled: 'On-chain recharge',
+        cryptoRechargeEnabledHint: 'Applies after saving. The collection channel controls ordering. Turning the entry off stops new orders without interrupting reconciliation.',
         enabledPaymentTypes: 'Enabled Providers',
         enabledPaymentTypesHint: 'Disabling a provider will also disable its instances.',
         findProvider: 'Looking for a suitable EasyPay provider?',

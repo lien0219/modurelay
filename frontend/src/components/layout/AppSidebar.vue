@@ -480,7 +480,7 @@ function handleSidebarKeydown(event: KeyboardEvent) {
 function navigationSection(path: string): string {
   if (/^\/(?:tickets|telegram-support)$/.test(path)) return 'support'
   if (/^\/(?:quick-start|tools)$/.test(path)) return 'tools'
-  if (/^\/(?:plan-catalog|subscriptions|purchase|recharge|orders|invoices)$/.test(path)) return 'billing'
+  if (/^\/(?:plan-catalog|subscriptions|crypto-recharge|purchase|recharge|orders|invoices)$/.test(path)) return 'billing'
   if (/^\/(?:activities|resource-center|redeem|affiliate|distribution)$/.test(path)) return 'community'
   if (/^\/(?:profile|settings|custom)(?:\/|$)/.test(path)) return 'account'
   return 'workspace'
@@ -1013,6 +1013,7 @@ const ChevronDownIcon = {
 const flagChannelMonitor = makeSidebarFlag(FeatureFlags.channelMonitor)
 const flagPayment = makeSidebarFlag(FeatureFlags.payment)
 const flagInvoices = makeSidebarFlag(FeatureFlags.invoices)
+const flagCryptoRecharge = makeSidebarFlag(FeatureFlags.cryptoRecharge)
 const flagRechargeCenter = makeSidebarFlag(FeatureFlags.rechargeCenter)
 const flagAvailableChannels = makeSidebarFlag(FeatureFlags.availableChannels)
 const flagSmsService = makeSidebarFlag(FeatureFlags.smsService)
@@ -1074,9 +1075,10 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/tools', label: t('nav.tools'), icon: PluginIcon, featureFlag: flagToolCenter },
     { path: '/plan-catalog', label: t('nav.planCatalog'), icon: CreditCardIcon, featureFlag: flagPlanCatalog },
     { path: '/subscriptions', label: t('nav.mySubscriptions'), icon: CreditCardIcon, hideInSimpleMode: true, featureFlag: flagSubscription },
+    { path: '/crypto-recharge', label: t('cryptoRecharge.nav'), icon: RechargeSubscriptionIcon, featureFlag: flagCryptoRecharge },
     { path: '/purchase', label: purchaseNavLabel.value, icon: RechargeSubscriptionIcon, hideInSimpleMode: true, featureFlag: flagPayment },
     { path: '/recharge', label: t('nav.rechargeCenter'), icon: RechargeSubscriptionIcon, featureFlag: flagRechargeCenter },
-    { path: '/orders', label: t('nav.myOrders'), icon: OrderListIcon, hideInSimpleMode: true, featureFlag: flagPayment },
+    { path: '/orders', label: t('nav.myOrders'), icon: OrderListIcon, hideInSimpleMode: !flagCryptoRecharge() },
     { path: '/invoices', label: t('invoices.title'), icon: OrderIcon, featureFlag: flagInvoices },
     { path: '/activities', label: t('nav.activityCenter'), icon: CalendarIcon, featureFlag: flagActivityCenter },
     { path: '/resource-center', label: t('nav.resourceCenter'), icon: ResourceCenterIcon, featureFlag: flagResourceCenter },
@@ -1160,11 +1162,10 @@ const adminNavItems = computed((): NavItem[] => {
       icon: OrderIcon,
       hideInSimpleMode: true,
       expandOnly: true,
-      featureFlag: flagAdminPayment,
       children: [
         { path: '/admin/orders/dashboard', label: t('nav.paymentDashboard'), icon: ChartIcon },
         { path: '/admin/orders', label: t('nav.orderManagement'), icon: OrderIcon },
-        { path: '/admin/orders/plans', label: t('nav.paymentPlans'), icon: CreditCardIcon },
+        { path: '/admin/orders/plans', label: t('nav.paymentPlans'), icon: CreditCardIcon, featureFlag: flagAdminPayment },
       ],
     },
     { path: '/admin/invoices', label: t('invoices.adminTitle'), icon: OrderIcon },

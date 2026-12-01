@@ -749,6 +749,7 @@ export default {
       rateMultiplier: '费率倍数',
       dashboardTitle: '支付概览',
       dashboardDesc: '充值订单统计与分析',
+      overviewPeriod: '统计周期',
       daySuffix: '天',
       paymentConfigTitle: '支付配置',
       paymentConfigDesc: '管理支付服务商与相关设置',

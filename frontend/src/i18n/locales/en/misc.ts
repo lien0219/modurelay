@@ -730,6 +730,7 @@ export default {
       rateMultiplier: 'Rate Multiplier',
       dashboardTitle: 'Payment Dashboard',
       dashboardDesc: 'Recharge order analytics and insights',
+      overviewPeriod: 'Reporting period',
       daySuffix: 'd',
       paymentConfigTitle: 'Payment Config',
       paymentConfigDesc: 'Configure payment providers and settings',

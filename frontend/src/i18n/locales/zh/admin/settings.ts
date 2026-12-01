@@ -821,6 +821,8 @@ export default {
         configGuide: '支付配置指南',
         enabled: '启用支付',
         enabledHint: '启用或禁用支付系统',
+        cryptoRechargeEnabled: '链上充值',
+        cryptoRechargeEnabledHint: '保存后生效。是否接单由收款通道决定；关闭入口后停止新单，已有订单继续对账。',
         enabledPaymentTypes: '启用的服务商',
         enabledPaymentTypesHint: '禁用服务商将同时禁用对应的实例。',
         findProvider: '正在寻找合适的易支付服务商？',

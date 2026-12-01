@@ -95,6 +95,14 @@ describe('locale key completeness', () => {
     expect(missingKeys(usedKeys, zhKeys), 'Chinese locale is missing referenced keys').toEqual([])
   })
 
+  it('uses a consistent on-chain recharge name in the navigation, page, and settings', () => {
+    const keys = ['cryptoRecharge.nav', 'cryptoRecharge.title', 'admin.settings.payment.cryptoRechargeEnabled']
+    for (const key of keys) {
+      expect(localeValue(zh, key)).toBe('链上充值')
+      expect(String(localeValue(en, key)).toLowerCase()).toBe('on-chain recharge')
+    }
+  })
+
   it('uses clear knowledge organization wording in English and Chinese', () => {
     const visibleCopy = [
       localeValue(en, 'about.services.knowledgeOrganization.title'),

@@ -36,6 +36,19 @@ func RegisterAdminRoutes(
 	{
 		// 部署与运营合规确认
 		registerAdminComplianceRoutes(admin, h)
+		if h.CryptoRecharge != nil {
+			chain := admin.Group("/crypto-recharge")
+			chain.GET("", h.CryptoRecharge.AdminState)
+			chain.GET("/orders", h.CryptoRecharge.AdminOrders)
+			chain.GET("/orders/history", h.CryptoRecharge.AdminOrderHistory)
+			chain.GET("/orders/:id", h.CryptoRecharge.AdminOrderDetail)
+			chain.POST("/orders/:id/reconcile", h.CryptoRecharge.ReconcileOrder)
+			chain.GET("/dashboard", h.CryptoRecharge.AdminDashboard)
+			chain.POST("/profiles", h.CryptoRecharge.SaveProfile)
+			chain.POST("/profiles/:profile/verify", h.CryptoRecharge.VerifyProfile)
+			chain.POST("/profiles/:profile/adopt-okx", h.CryptoRecharge.AdoptLegacyOKX)
+			chain.PUT("/admission", h.CryptoRecharge.SetAdmission)
+		}
 
 		// 仪表盘
 		registerDashboardRoutes(admin, h)

@@ -434,6 +434,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.BackendModeEnabled != after.BackendModeEnabled {
 		changed = append(changed, "backend_mode_enabled")
 	}
+	if req.CryptoRechargeEnabled != nil && before.CryptoRechargeEnabled != after.CryptoRechargeEnabled {
+		changed = append(changed, service.SettingKeyCryptoRechargeEnabled)
+	}
 	if before.PurchaseSubscriptionEnabled != after.PurchaseSubscriptionEnabled {
 		changed = append(changed, "purchase_subscription_enabled")
 	}

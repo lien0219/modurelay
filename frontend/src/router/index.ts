@@ -487,6 +487,19 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: false, title: 'Plans', titleKey: 'nav.planCatalog' }
   },
   {
+    path: '/crypto-recharge',
+    name: 'CryptoRecharge',
+    component: () => import('@/views/user/CryptoRechargeView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      requiresCryptoRecharge: true,
+      title: 'On-chain Recharge',
+      titleKey: 'cryptoRecharge.nav',
+      descriptionKey: 'cryptoRecharge.description',
+    },
+  },
+  {
     path: '/purchase',
     name: 'PurchaseSubscription',
     component: () => import('@/views/user/PaymentView.vue'),
@@ -525,8 +538,7 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: true,
       requiresAdmin: false,
       title: 'My Orders',
-      titleKey: 'nav.myOrders',
-      requiresPayment: true
+      titleKey: 'nav.myOrders'
     }
   },
   {
@@ -1048,8 +1060,7 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: true,
       requiresAdmin: true,
       title: 'Payment Dashboard',
-      titleKey: 'nav.paymentDashboard',
-      requiresPayment: true
+      titleKey: 'nav.paymentDashboard'
     }
   },
   {
@@ -1060,8 +1071,7 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: true,
       requiresAdmin: true,
       title: 'Order Management',
-      titleKey: 'nav.orderManagement',
-      requiresPayment: true
+      titleKey: 'nav.orderManagement'
     }
   },
   {
@@ -1370,12 +1380,22 @@ router.beforeEach(async (to, _from, next) => {
   // 公共设置可能尚未加载（App.vue 的 onMounted 异步拉取晚于首次导航，且纯静态部署
   // 无 __APP_CONFIG__ 注入）。此时 cachedPublicSettings 为空会把 payment/risk_control
   // 误判为“未启用”而错误拦截，故这里先确保设置加载完成。
-  if ((to.meta.requiresPayment || to.meta.requiresRiskControl || to.meta.requiresSubscription) && !appStore.publicSettingsLoaded) {
+  // The order history stays accessible while checkout is off, but its
+  // available order types and checkout links still depend on these settings.
+  const isOrderWorkspace = to.name === 'OrderList' || to.name === 'AdminOrders' || to.name === 'AdminPaymentDashboard'
+  if ((isOrderWorkspace || to.meta.requiresPayment || to.meta.requiresCryptoRecharge || to.meta.requiresRiskControl || to.meta.requiresSubscription) && !appStore.publicSettingsLoaded) {
     try {
       await appStore.fetchPublicSettings()
     } catch (error) {
       console.warn('Failed to load public settings in route guard', error)
     }
+  }
+
+  // The new channel is opt-in. Its authenticated API also gates every request.
+  if (to.meta.requiresCryptoRecharge && appStore.publicSettingsLoaded &&
+    appStore.cachedPublicSettings?.crypto_recharge_enabled !== true) {
+    next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+    return
   }
 
   // Only an explicit value from successfully loaded settings can disable a route.

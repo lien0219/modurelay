@@ -1294,6 +1294,54 @@ describe("admin SettingsView payment visible method controls", () => {
     }
   });
 
+  it("groups chain recharge controls in the last card of the payment tab", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+
+    const section = wrapper.get('[data-testid="chain-recharge-settings"]');
+    expect(section.get('[data-testid="crypto-recharge-enabled"]').isVisible()).toBe(true);
+    expect(section.element.parentElement?.lastElementChild).toBe(section.element);
+    expect(wrapper.get('[data-testid="recharge-bonus-tier-add"]').element.compareDocumentPosition(section.element)
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wrapper.findAll('[data-testid="crypto-recharge-enabled"]')).toHaveLength(1);
+  });
+
+  it.each([true, false])("saves the crypto recharge switch as %s even with legacy payments off", async (enabled) => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      payment_enabled: false,
+      crypto_recharge_enabled: !enabled,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+
+    const toggle = wrapper.get('[data-testid="crypto-recharge-enabled"]');
+    expect(toggle.isVisible()).toBe(true);
+    expect((toggle.element as HTMLInputElement).checked).toBe(!enabled);
+    await toggle.setValue(enabled);
+    expect(updateSettings).not.toHaveBeenCalled();
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({
+      crypto_recharge_enabled: enabled,
+      payment_enabled: false,
+    }));
+    expect(fetchPublicSettings).toHaveBeenCalledWith(true);
+  });
+
+  it("does not overwrite the crypto recharge switch when saving unrelated settings", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, crypto_recharge_enabled: true });
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+    expect(updateSettings.mock.calls[0]?.[0]).not.toHaveProperty("crypto_recharge_enabled");
+  });
+
   it("does not submit legacy visible payment method settings", async () => {
     const wrapper = mountView();
 
