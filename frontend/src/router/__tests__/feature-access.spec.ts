@@ -27,6 +27,7 @@ const appStore = vi.hoisted(() => ({
   cachedPublicSettings: null as null | {
     tool_center_enabled?: boolean
     payment_enabled?: boolean
+    crypto_recharge_enabled?: boolean
     risk_control_enabled?: boolean
     activity_center_enabled?: boolean
     canvas_enabled?: boolean
@@ -141,12 +142,45 @@ describe('feature route guard', () => {
     expect(routerHarness.resolve?.('/ai-learning').name).toBe('NotFound')
   })
 
+  it.each([true, false])('gates crypto recharge independently of legacy payment (%s)', async (enabled) => {
+    appStore.cachedPublicSettings = { payment_enabled: false, crypto_recharge_enabled: enabled }
+    appStore.publicSettingsLoaded = true
+    const route = routerHarness.routes.find(item => item.path === '/crypto-recharge')
+    expect(route?.meta.requiresAuth).toBe(true)
+    expect(route?.meta.requiresPayment).toBeUndefined()
+    const { navigation, next } = runGuard({ ...route?.meta, titleKey: undefined }, '/crypto-recharge')
+    await navigation
+    if (enabled) expect(next).toHaveBeenCalledWith()
+    else expect(next).toHaveBeenCalledWith('/dashboard')
+  })
+
+  it.each([true, false])('keeps order history reachable with legacy payments off and on-chain entry %s', async (enabled) => {
+    appStore.cachedPublicSettings = { payment_enabled: false, crypto_recharge_enabled: enabled }
+    appStore.publicSettingsLoaded = true
+    const route = routerHarness.routes.find(item => item.path === '/orders')
+    expect(route?.meta.requiresAuth).toBe(true)
+    const { navigation, next } = runGuard({ ...route?.meta, titleKey: undefined }, '/orders')
+    await navigation
+    expect(next).toHaveBeenCalledWith()
+  })
+
   it('keeps invoice history reachable when new applications and payments are disabled', async () => {
     appStore.cachedPublicSettings = { invoice_enabled: false, payment_enabled: false }
     appStore.publicSettingsLoaded = true
     const route = routerHarness.routes.find(item => item.path === '/invoices')
     expect(route?.meta.requiresAuth).toBe(true)
     const { navigation, next } = runGuard({ ...route?.meta, titleKey: undefined }, '/invoices')
+    await navigation
+    expect(next).toHaveBeenCalledWith()
+  })
+
+  it.each(['/admin/orders', '/admin/orders/dashboard'])('keeps %s available to administrators during payment shutdown', async path => {
+    authStore.isAdmin = true
+    appStore.cachedPublicSettings = { payment_enabled: false, crypto_recharge_enabled: false }
+    appStore.publicSettingsLoaded = true
+    const route = routerHarness.routes.find(item => item.path === path)
+    expect(route?.meta.requiresAdmin).toBe(true)
+    const { navigation, next } = runGuard({ ...route?.meta, titleKey: undefined }, path)
     await navigation
     expect(next).toHaveBeenCalledWith()
   })

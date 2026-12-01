@@ -68,6 +68,7 @@ type Handlers struct {
 	Totp                *TotpHandler
 	Passkey             *PasskeyHandler
 	Payment             *PaymentHandler
+	CryptoRecharge      *CryptoRechargeHandler
 	PaymentWebhook      *PaymentWebhookHandler
 	AvailableChannel    *AvailableChannelHandler
 	ModelPlaza          *ModelPlazaHandler

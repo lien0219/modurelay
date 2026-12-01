@@ -8,6 +8,7 @@ Sub2API has a built-in payment system that enables user self-service top-up with
 
 - [Supported Payment Methods](#supported-payment-methods)
 - [Quick Start](#quick-start)
+- [On-chain USDT recharge](#on-chain-usdt-recharge)
 - [System Settings](#system-settings)
 - [Provider Configuration](#provider-configuration)
 - [Provider Instance Management](#provider-instance-management)
@@ -44,6 +45,27 @@ Sub2API has a built-in payment system that enables user self-service top-up with
 3. Configure basic parameters (amount range, timeout, etc.)
 4. Add at least one provider instance in **Provider Management**
 5. Users can now top up from the frontend
+
+---
+
+## On-chain USDT recharge
+
+This is a separate **on-chain USDT** balance recharge at `/crypto-recharge`. It does not change `/purchase`, subscriptions, legacy payment reports, or refunds. Apply migrations `299` through `303` and leave order admission stopped while setting up. If an earlier chain checkout was deployed, pause admission, back up the database and platform key, and coordinate all reconciliation workers before enabling additional networks. Do not mix pre-302 and multi-network workers or roll back to a TRC20-only worker with multi-network orders in the ledger. The site-wide balance-recharge switch also stops new on-chain quotes and orders; existing orders remain readable and reconcilable. Closed or ineligible checkout pages do not request market refreshes.
+
+1. At the bottom of **Settings → Payment Settings**, enable **Show the user recharge entry** in the **On-chain recharge** card and save the page. This switch does not change the collection mode.
+2. Under **On-chain recharge → Collection settings**, select **Add channel configuration** and save a CoinPayments draft with the account's instance, Client ID, Client Secret, selected USDT networks, pilot user IDs and CNY limits. The CoinGecko Demo key is optional. The backend uses the existing fixed installation encryption key (`totp.encryption_key` in protected server configuration is supported). It does not require new recharge environment variables. Do not change an existing platform key; all replicas need the same key. Do not put it in database backups.
+3. Verify the draft using the read-only check, then enable allowlisted orders. The buyer needs a real email in their profile for provider refund communications. The initial checkout amount is an estimate; transfer only the verified, exact amount on the created order. Configure any displayed webhook URL in the corresponding CoinPayments integration. Polling continues without webhooks.
+4. Confirm two independently settled same-value live orders on every selected network and the stop-and-drain drill in the target environment before opening public ordering. Each new profile revision needs its own verification and live evidence. Stop only rejects new orders; retain the original query credentials to drain earlier orders. Exceptions require operator review, never another balance write from a webhook.
+
+CoinPayments profiles support Tron (TRC20), Ethereum (ERC20), BNB Smart Chain (BEP20), Polygon PoS, Arbitrum One, and Solana (SPL) when the merchant instance allows payment and same-network settlement. An order retains its original network and configuration revision. Earlier native chain orders retain TRC20. EasyPay `usdt_trc20` orders remain under Online Payments.
+
+**My Orders → On-chain Recharge** provides paginated history and filters for all native chain orders, including historical OKX and CoinPayments records. Users can resume an eligible order with **Continue payment**. History remains available when checkout is disabled.
+
+Administrators can look up orders, settlement evidence and review reasons under **Order Management → On-chain Recharge**. Rechecking an eligible submitted CoinPayments order requires step-up verification and schedules the existing reconciliation worker. **Payment Overview → On-chain Recharge** reports verified USDT receipts, merchant net settlement and USD balance credit separately.
+
+OKX is an alternative **read-only pilot only**. Use unused dedicated addresses, one address per order, never reuse even after expiry. If earlier OKX orders rely on server configuration, stop new orders and adopt them with the verified original account and addresses before removing legacy read-only credentials. CoinPayments and OKX do not fall back to one another. Reconciliation starts from the latest OKX receipts and stops at the time range required by the tracked orders. It still checks late deposits, and never credits against an incomplete scan. Unused addresses still require initial history verification.
+
+Local verification uses mock provider responses. Merchant approval, the exact live response contract and settlement must be checked before operating the channel.
 
 ---
 

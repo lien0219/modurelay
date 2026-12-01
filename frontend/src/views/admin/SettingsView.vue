@@ -8729,6 +8729,12 @@
             @toggle-type="handleToggleType"
             @reorder="handleReorderProviders"
           />
+
+          <ChainRechargeSettings
+            v-if="activeTab === 'payment'"
+            v-model:enabled="form.crypto_recharge_enabled"
+            :saving="saving"
+          />
         </div>
 
         <div v-show="activeTab === 'email'" class="space-y-6">
@@ -9280,6 +9286,7 @@ import {
 } from "@/utils/siteBillingMode";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import PaymentProviderList from "@/components/payment/PaymentProviderList.vue";
+import ChainRechargeSettings from "@/components/payment/ChainRechargeSettings.vue";
 import PaymentProviderDialog from "@/components/payment/PaymentProviderDialog.vue";
 import GroupBadge from "@/components/common/GroupBadge.vue";
 import GroupOptionItem from "@/components/common/GroupOptionItem.vue";
@@ -10040,6 +10047,7 @@ function platformQuotaRows(map: DefaultPlatformQuotasMap | undefined): string[] 
   return listPlatformIds().filter((platform) => !!map?.[platform]);
 }
 
+const savedCryptoRechargeEnabled = ref(false);
 const form = reactive<SettingsForm>({
   registration_enabled: true,
   email_verify_enabled: false,
@@ -10087,6 +10095,7 @@ const form = reactive<SettingsForm>({
   purchase_subscription_enabled: false,
   purchase_subscription_url: "",
   payment_enabled: false,
+  crypto_recharge_enabled: false,
   risk_control_enabled: false,
   cyber_policy_user_allowlist: "",
   cyber_session_block_enabled: false,
@@ -11343,6 +11352,8 @@ async function loadSettings() {
   loadFailed.value = false;
   try {
     const settings = await adminAPI.settings.getSettings();
+    savedCryptoRechargeEnabled.value = settings.crypto_recharge_enabled === true;
+    form.crypto_recharge_enabled = savedCryptoRechargeEnabled.value;
     settings.payment_load_balance_strategy =
       settings.payment_load_balance_strategy || "round-robin";
     // Only assign non-null values from backend (null means unconfigured, keep defaults)
@@ -12018,6 +12029,10 @@ async function saveSettings() {
       ),
       // Payment configuration
       payment_enabled: form.payment_enabled,
+      // An unrelated save from a stale tab must not reopen this channel.
+      ...(form.crypto_recharge_enabled !== savedCryptoRechargeEnabled.value
+        ? { crypto_recharge_enabled: form.crypto_recharge_enabled }
+        : {}),
       risk_control_enabled: form.risk_control_enabled,
       cyber_policy_user_allowlist: form.cyber_policy_user_allowlist,
       cyber_session_block_enabled: form.cyber_session_block_enabled,
@@ -12192,6 +12207,8 @@ async function saveSettings() {
         (form as Record<string, unknown>)[key] = value;
       }
     }
+    savedCryptoRechargeEnabled.value = updated.crypto_recharge_enabled === true;
+    form.crypto_recharge_enabled = savedCryptoRechargeEnabled.value;
     if (updated.openai_oauth_scheduling_rate_multiplier === null) {
       form.openai_oauth_scheduling_rate_multiplier = null;
     }

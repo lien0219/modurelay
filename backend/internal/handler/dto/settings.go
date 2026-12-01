@@ -270,6 +270,7 @@ type SystemSettings struct {
 	OpenAIAdvancedSchedulerEffectiveWeightSessionSticky    string   `json:"openai_advanced_scheduler_effective_weight_session_sticky"`
 
 	// Payment configuration
+	CryptoRechargeEnabled            bool     `json:"crypto_recharge_enabled"`
 	PaymentEnabled                   bool     `json:"payment_enabled"`
 	PaymentMinAmount                 float64  `json:"payment_min_amount"`
 	PaymentMaxAmount                 float64  `json:"payment_max_amount"`
@@ -547,6 +548,7 @@ type PublicSettings struct {
 	MCPEnabled                           bool                     `json:"mcp_enabled"`
 	PaymentEnabled                       bool                     `json:"payment_enabled"`
 	PaymentBalanceDisabled               bool                     `json:"payment_balance_disabled"`
+	CryptoRechargeEnabled                bool                     `json:"crypto_recharge_enabled,omitempty"`
 	Version                              string                   `json:"version"`
 	ServerTimezone                       string                   `json:"server_timezone"`
 	ServerUTCOffset                      string                   `json:"server_utc_offset"`

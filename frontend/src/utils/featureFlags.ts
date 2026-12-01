@@ -140,6 +140,11 @@ export const FeatureFlags = {
     mode: 'opt-out',
     label: 'Payment',
   }),
+  cryptoRecharge: defineFlag({
+    key: 'crypto_recharge_enabled',
+    mode: 'opt-in',
+    label: 'On-chain Recharge',
+  }),
   rechargeCenter: defineFlag({
     key: 'purchase_subscription_enabled',
     mode: 'opt-in',

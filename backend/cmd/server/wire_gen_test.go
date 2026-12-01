@@ -104,6 +104,7 @@ func minimalTestCleanup(t *testing.T, collector *service.OpsMetricsCollector, us
 		nil, // scheduledTestRunner
 		nil, // backupSvc
 		nil, // paymentOrderExpiry
+		nil, // cryptoRecharge
 		nil, // channelMonitorRunner
 		nil, // channelMonitorV2Aggregator
 		nil, // quotaFlusher

@@ -87,6 +87,7 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 		ResourceCenterEnabled:               settings.ResourceCenterEnabled,
 		ActivityCenterEnabled:               settings.ActivityCenterEnabled,
 		PaymentBalanceDisabled:              settings.PaymentBalanceDisabled,
+		CryptoRechargeEnabled:               settings.CryptoRechargeEnabled,
 		DingTalkOAuthEnabled:                settings.DingTalkOAuthEnabled,
 		LinuxDoOAuthEnabled:                 settings.LinuxDoOAuthEnabled,
 		WeChatOAuthEnabled:                  settings.WeChatOAuthEnabled,

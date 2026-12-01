@@ -40,6 +40,9 @@ const (
 	OrderStatusRefundFailed      = "REFUND_FAILED"
 )
 
+// BalancePayDisabledSettingKey is shared by the online and on-chain recharge paths.
+const BalancePayDisabledSettingKey = "BALANCE_PAYMENT_DISABLED"
+
 // Order types distinguish balance recharges from subscription purchases.
 const (
 	OrderTypeBalance      = "balance"

@@ -1431,3 +1431,11 @@ image_storage:
   presign_expiry_hours: 24
   # 当上游返回的是图片 url 时，下载该图片再转存的字节上限（默认 32MB）
   max_download_bytes: 33554432
+
+
+# Manage new on-chain recharge profiles in Settings -> Payment Settings.
+# Legacy OKX credentials, if already in use, are read only for old orders.
+# Adopt those orders with the verified original account before removing them.
+crypto_recharge:
+  # Legacy default for the entry before its admin switch has been saved.
+  enabled: false
