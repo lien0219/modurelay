@@ -239,7 +239,7 @@ func (c *Control) dueMerchant(ctx context.Context) ([]merchantOrder, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var result []merchantOrder
 	for rows.Next() {
 		m, err := scanMerchant(rows)
@@ -307,7 +307,7 @@ func (c *Control) deferMerchant(ctx context.Context, m merchantOrder, cause erro
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	// Only a direct 404 for a bound, expired order can be isolated. The
 	// payout endpoint is reached only after validating the Completed invoice.
 	var reason string
@@ -358,7 +358,7 @@ func (c *Control) flushCredits(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type entry struct {
 		id   uuid.UUID
 		user int64
@@ -374,7 +374,7 @@ func (c *Control) flushCredits(ctx context.Context) error {
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	rows.Close()
+	_ = rows.Close()
 	for _, e := range due {
 		call, cancel := context.WithTimeout(ctx, 2*time.Second)
 		err = c.invalidate(call, e.user)
@@ -472,7 +472,7 @@ func (c *Control) AdoptLegacyOKX(ctx context.Context, actor int64, id uuid.UUID)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var mode string
 	if err = tx.QueryRowContext(ctx, `SELECT mode FROM crypto_recharge_admission WHERE id=1 FOR UPDATE`).Scan(&mode); err != nil {
 		return err

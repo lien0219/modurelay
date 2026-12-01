@@ -40,7 +40,7 @@ func (s store) saveOKXBatch(ctx context.Context, scope string, p okxScanProgress
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	// Store the page and its cursor atomically. A stale worker cannot commit
 	// receipts or overwrite progress after another worker has moved ahead.
 	res, err := tx.ExecContext(ctx, `INSERT INTO crypto_recharge_okx_scan_progress AS current
@@ -143,7 +143,7 @@ func (s store) refreshOldOKXDeposits(ctx context.Context, source *sources, cutof
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var pending []deposit
 	for rows.Next() {
 		var d deposit
@@ -155,7 +155,7 @@ func (s store) refreshOldOKXDeposits(ctx context.Context, source *sources, cutof
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	rows.Close()
+	_ = rows.Close()
 	lookup, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	for _, d := range pending {

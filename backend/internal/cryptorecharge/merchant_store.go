@@ -66,7 +66,7 @@ func (c *Control) userOrders(ctx context.Context, user int64) ([]Order, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var orders []Order
 	for rows.Next() {
 		m, err := scanMerchant(rows)
@@ -183,7 +183,7 @@ func (c *Control) reserve(ctx context.Context, s store, p profile, user int64, r
 	if err != nil {
 		return Order{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var status, email string
 	err = tx.QueryRowContext(ctx, `SELECT status,email FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, user).Scan(&status, &email)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -255,7 +255,7 @@ func (c *Control) claimSubmission(ctx context.Context, s store, id uuid.UUID) (s
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	m, err := scanMerchant(tx.QueryRowContext(ctx, `SELECT `+merchantColumns+` FROM crypto_recharge_merchant_orders WHERE id=$1`, id))
 	if err != nil {
 		return "", err
@@ -333,7 +333,7 @@ func (c *Control) publishInstructions(ctx context.Context, m merchantOrder, addr
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err = lockAddress(ctx, tx, address); err != nil {
 		return err
 	}
@@ -370,7 +370,7 @@ func (c *Control) credit(ctx context.Context, m merchantOrder, r merchantReceipt
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var active bool
 	err = tx.QueryRowContext(ctx, `SELECT status='active' AND deleted_at IS NULL FROM users WHERE id=$1 FOR UPDATE`, m.userID).Scan(&active)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

@@ -55,7 +55,7 @@ func (s *sources) getJSON(req *http.Request, out any) error {
 	if err != nil {
 		return errProviderNetwork
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%w (HTTP %d)", errProviderNetwork, resp.StatusCode)
 	}

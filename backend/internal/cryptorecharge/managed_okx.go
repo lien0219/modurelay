@@ -44,16 +44,16 @@ func (c *Control) reconcileOKX(ctx context.Context, s *Service, active profile, 
 	for rows.Next() {
 		var id uuid.UUID
 		if err = rows.Scan(&id); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		ids = append(ids, id)
 	}
 	if err = rows.Err(); err != nil {
-		rows.Close()
+		_ = rows.Close()
 		return err
 	}
-	rows.Close()
+	_ = rows.Close()
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			return ctx.Err()

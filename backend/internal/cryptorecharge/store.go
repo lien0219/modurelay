@@ -153,7 +153,7 @@ func (s store) userOrders(ctx context.Context, userID int64) ([]Order, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	result := make([]Order, 0)
 	for rows.Next() {
 		order, err := scanOrder(rows)
@@ -189,7 +189,7 @@ func (s store) create(ctx context.Context, userID int64, requestID uuid.UUID, qu
 	if err != nil {
 		return Order{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	// Serialize all order creation attempts for this user, not just the exact
 	// idempotency key. Settlement also takes the user lock first.
@@ -308,7 +308,7 @@ func (s store) trackedAddresses(ctx context.Context, pool []string, poolSince, n
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var address, status string
 		var created time.Time
@@ -344,7 +344,7 @@ func (s store) recordDeposits(ctx context.Context, deposits []deposit) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err := recordOKXDeposits(ctx, tx, deposits); err != nil {
 		return err
 	}
@@ -391,7 +391,7 @@ func (s store) candidates(ctx context.Context) ([]settlementCandidate, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var result []settlementCandidate
 	for rows.Next() {
 		var c settlementCandidate
@@ -408,7 +408,7 @@ func (s store) settle(ctx context.Context, c settlementCandidate) (credited bool
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var active bool
 	err = tx.QueryRowContext(ctx, `SELECT (status='active' AND deleted_at IS NULL) FROM users WHERE id=$1 FOR UPDATE`, c.userID).Scan(&active)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -430,16 +430,16 @@ func (s store) settle(ctx context.Context, c settlementCandidate) (credited bool
 	for rows.Next() {
 		var d deposit
 		if err := rows.Scan(&d.ID, &d.Units, &d.State, &d.Time, &d.TxID); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return false, err
 		}
 		items = append(items, d)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
+		_ = rows.Close()
 		return false, err
 	}
-	rows.Close()
+	_ = rows.Close()
 
 	if o.Status == StatusCompleted {
 		if len(items) < 2 {

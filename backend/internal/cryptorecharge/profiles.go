@@ -314,7 +314,7 @@ func (c *Control) AdminState(ctx context.Context) (AdminState, error) {
 	if err != nil {
 		return AdminState{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		p, err := scanProfile(rows)
 		if err != nil {
@@ -326,7 +326,7 @@ func (c *Control) AdminState(ctx context.Context) (AdminState, error) {
 	if err := rows.Err(); err != nil {
 		return AdminState{}, err
 	}
-	rows.Close()
+	_ = rows.Close()
 	err = c.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE status IN ('preparing','pending','confirming')),
 		count(*) FILTER (WHERE status='needs_review'), count(*) FILTER (WHERE profile_id IS NULL) FROM (
 		SELECT status,profile_id FROM crypto_recharge_merchant_orders UNION ALL SELECT status,profile_id FROM crypto_recharge_orders) o`).Scan(&result.PendingOrders, &result.ReviewOrders, &result.LegacyOrders)
@@ -388,7 +388,7 @@ func (c *Control) SaveProfile(ctx context.Context, actor int64, in ProfileInput)
 	if err != nil {
 		return ProfileSummary{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	err = tx.QueryRowContext(ctx, `INSERT INTO crypto_recharge_profiles(id,provider,name,region,sealed,pilot_users,min_cents,max_cents,daily_cents,webhook_origin,networks)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING created_at`, p.ID, p.Provider, p.Name, p.Region, sealed, pq.Array(p.PilotUserIDs), p.minCents, p.maxCents, p.dailyCents, p.origin, pq.Array(p.Networks)).Scan(&p.CreatedAt)
 	if err != nil {
@@ -485,7 +485,7 @@ func (c *Control) SetAdmission(ctx context.Context, actor int64, id uuid.UUID, m
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var current uuid.NullUUID
 	if err := tx.QueryRowContext(ctx, `SELECT profile_id FROM crypto_recharge_admission WHERE id=1 FOR UPDATE`).Scan(&current); err != nil {
 		return err

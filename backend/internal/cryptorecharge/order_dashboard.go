@@ -93,7 +93,7 @@ func (c *Control) Dashboard(ctx context.Context, days int, userTZ string) (Dashb
 	if err != nil {
 		return Dashboard{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var day, net sql.NullString
 		var user sql.NullInt64

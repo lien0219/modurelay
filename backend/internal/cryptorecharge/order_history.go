@@ -90,7 +90,7 @@ func historyPage[T any](ctx context.Context, db *sql.DB, columns, from string, a
 	if err != nil {
 		return nil, 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var total int64
 	if err = tx.QueryRowContext(ctx, `SELECT count(*)`+from, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -105,7 +105,7 @@ func historyPage[T any](ctx context.Context, db *sql.DB, columns, from string, a
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	data := make([]T, 0, f.PageSize)
 	for rows.Next() {
 		o, e := scan(rows)
@@ -149,7 +149,7 @@ func (s *Service) CheckoutOrders(ctx context.Context, user int64, selected uuid.
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	data := make([]Order, 0, 2)
 	for rows.Next() {
 		var h historyRow
@@ -255,7 +255,7 @@ func (c *Control) AdminOrderDetail(ctx context.Context, id uuid.UUID) (AdminOrde
 	if err != nil {
 		return AdminOrder{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var e OrderEvent
 		if err = rows.Scan(&e.Actor, &e.Action, &e.At); err != nil {
@@ -271,7 +271,7 @@ func (c *Control) ScheduleReconcile(ctx context.Context, actor int64, id uuid.UU
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var profile uuid.UUID
 	err = tx.QueryRowContext(ctx, `UPDATE crypto_recharge_merchant_orders SET next_check=clock_timestamp()
         WHERE id=$1 AND submitted_at IS NOT NULL AND (status IN ('preparing','pending','confirming') OR (status='expired' AND expires_at<=now()))

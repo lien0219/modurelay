@@ -93,7 +93,7 @@ func (c coinPayments) request(ctx context.Context, method, path string, query ur
 	if err != nil {
 		return errProviderNetwork
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return cpHTTPError{status: resp.StatusCode}
 	}
