@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 
 import UsageStatsCards from '../UsageStatsCards.vue'
 
@@ -52,6 +53,7 @@ describe('UsageStatsCards', () => {
       global: {
         stubs: {
           Icon: true,
+          Teleport: true,
         },
       },
     })
@@ -73,17 +75,40 @@ describe('UsageStatsCards', () => {
       global: {
         stubs: {
           Icon: true,
+          Teleport: true,
         },
       },
     })
 
-    const tooltip = wrapper.findAll('span').find((el) => el.classes().includes('group-hover:block'))
+    // 浮层挂到 body 且默认 display: none，固定宽度不会撑宽窄屏页面
+    const tooltip = wrapper.get('[role="tooltip"]')
+    expect(tooltip.isVisible()).toBe(false)
+  })
 
-    expect(tooltip).toBeDefined()
-    // `opacity-0` hides the tooltip visually but keeps it in the layout, so its
-    // fixed width still widens the document and causes horizontal scrolling on
-    // narrow screens. `hidden` (display: none) takes it out of the flow.
-    expect(tooltip?.classes()).toContain('hidden')
-    expect(tooltip?.classes()).not.toContain('opacity-0')
+  it('opens the body-mounted cache breakdown on keyboard focus and closes it on blur', async () => {
+    const wrapper = mount(UsageStatsCards, {
+      attachTo: document.body,
+      props: { stats },
+      global: { stubs: { Icon: true } },
+    })
+
+    try {
+      const trigger = wrapper.get<HTMLElement>('.usage-stat--tokens [tabindex="0"]')
+      const tooltip = document.body.querySelector<HTMLElement>('[role="tooltip"]')
+      expect(tooltip?.parentElement).toBe(document.body)
+      expect(tooltip?.style.display).toBe('none')
+
+      trigger.element.focus()
+      await nextTick()
+      expect(document.activeElement).toBe(trigger.element)
+      expect(tooltip?.style.display).not.toBe('none')
+      expect(tooltip?.textContent).toContain('Cache Token Breakdown')
+
+      trigger.element.blur()
+      await nextTick()
+      expect(tooltip?.style.display).toBe('none')
+    } finally {
+      wrapper.unmount()
+    }
   })
 })

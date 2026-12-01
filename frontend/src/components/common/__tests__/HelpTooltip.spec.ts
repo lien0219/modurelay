@@ -178,6 +178,25 @@ describe('HelpTooltip', () => {
     expect(tooltip.classList.contains('help-tooltip-below')).toBe(true)
   })
 
+  it('keeps the tooltip inside a narrow mobile viewport', async () => {
+    vi.stubGlobal('visualViewport', undefined)
+    vi.stubGlobal('innerWidth', 375)
+    vi.stubGlobal('innerHeight', 667)
+    const wrapper = mount(HelpTooltip, { attachTo: document.body, props: { content: 'mobile edge details' } })
+    const trigger = wrapper.get('.group')
+    const tooltip = getTooltipElement()
+    vi.spyOn(trigger.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 40, 16, 16))
+    vi.spyOn(tooltip, 'offsetWidth', 'get').mockReturnValue(256)
+    vi.spyOn(tooltip, 'offsetHeight', 'get').mockReturnValue(80)
+
+    await trigger.trigger('mouseenter')
+    await nextTick()
+
+    expect(tooltip.style.left).toBe('8px')
+    expect(tooltip.style.top).toBe('64px')
+    expect(tooltip.classList.contains('help-tooltip-below')).toBe(true)
+  })
+
   it('keeps closed instances free of global viewport listeners and cleans an open instance', async () => {
     const add = vi.spyOn(window, 'addEventListener')
     const remove = vi.spyOn(window, 'removeEventListener')
