@@ -126,7 +126,7 @@ func NewPasskeyService(
 	instance, err := webauthn.New(&webauthn.Config{
 		RPDisplayName: cfg.WebAuthn.RPDisplayName,
 		RPID:          cfg.WebAuthn.RPID,
-		RPOrigins:     cfg.WebAuthn.RPOrigins,
+		RPOrigins:     cfg.WebAuthn.AllowedOrigins(),
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
 			ResidentKey:      protocol.ResidentKeyRequirementRequired,
 			UserVerification: protocol.VerificationRequired,

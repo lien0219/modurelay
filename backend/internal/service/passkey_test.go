@@ -110,3 +110,20 @@ func TestPasskeyEnrollmentAndRevocationRequireAccountPassword(t *testing.T) {
 	require.NoError(t, svc.Delete(context.Background(), user.ID, 1, "correct-password"))
 	require.True(t, repo.deleteCalled)
 }
+
+func TestPasskeyRelatedOriginsKeepConfiguredRPID(t *testing.T) {
+	cfg := &config.Config{WebAuthn: config.WebAuthnConfig{
+		Enabled:        true,
+		RPDisplayName:  "ModuRelay",
+		RPID:           "auth.example.com",
+		RPOrigins:      []string{"https://auth.example.com"},
+		RelatedOrigins: []string{"https://signin.example.net"},
+	}}
+	svc, err := NewPasskeyService(cfg, nil, &passkeyPwSessionStoreStub{}, nil)
+	require.NoError(t, err)
+
+	assertion, _, err := svc.BeginLogin(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, "auth.example.com", assertion.Response.RelyingPartyID)
+	require.Equal(t, []string{"https://auth.example.com", "https://signin.example.net"}, svc.webAuthn.Config.RPOrigins)
+}

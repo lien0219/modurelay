@@ -795,13 +795,14 @@ type CORSConfig struct {
 }
 
 // WebAuthnConfig configures this deployment as a WebAuthn relying party.
-// RPID and RPOrigins are security boundaries and must never be inferred from
-// untrusted request Host or Origin headers.
+// The RP ID and all allowed origins are security boundaries and must never be
+// inferred from untrusted request Host or Origin headers.
 type WebAuthnConfig struct {
-	Enabled       bool     `mapstructure:"enabled"`
-	RPDisplayName string   `mapstructure:"rp_display_name"`
-	RPID          string   `mapstructure:"rp_id"`
-	RPOrigins     []string `mapstructure:"rp_origins"`
+	Enabled        bool     `mapstructure:"enabled"`
+	RPDisplayName  string   `mapstructure:"rp_display_name"`
+	RPID           string   `mapstructure:"rp_id"`
+	RPOrigins      []string `mapstructure:"rp_origins"`
+	RelatedOrigins []string `mapstructure:"related_origins"`
 }
 
 const MaxForwardedClientIPHeaders = 16
@@ -2317,6 +2318,7 @@ func setDefaults() {
 	viper.SetDefault("webauthn.rp_display_name", "Sub2API")
 	viper.SetDefault("webauthn.rp_id", "")
 	viper.SetDefault("webauthn.rp_origins", []string{})
+	viper.SetDefault("webauthn.related_origins", []string{})
 
 	// Security
 	viper.SetDefault("security.url_allowlist.enabled", false)
@@ -3203,6 +3205,13 @@ func (c *Config) Validate() error {
 				return fmt.Errorf("webauthn.rp_origins entry %q is not within relying party ID %q", origin, c.WebAuthn.RPID)
 			}
 			c.WebAuthn.RPOrigins[i] = u.Scheme + "://" + u.Host
+		}
+		for i, origin := range c.WebAuthn.RelatedOrigins {
+			normalized, err := normalizeWebAuthnRelatedOrigin(origin)
+			if err != nil {
+				return fmt.Errorf("webauthn.related_origins entry %d: %w", i+1, err)
+			}
+			c.WebAuthn.RelatedOrigins[i] = normalized
 		}
 	}
 	if c.JWT.ExpireHour <= 0 {

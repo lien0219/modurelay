@@ -94,6 +94,12 @@ webauthn:
   rp_id: ""
   # Example / 示例: ["https://sub2api.example.com"]
   rp_origins: []
+  # Optional exact HTTPS origins (no path or wildcard). Only include trusted sites
+  # also listed in the RP ID host's /.well-known/webauthn JSON. Keep rp_id unchanged
+  # to reuse existing credentials in browsers that support Related Origin Requests.
+  # 关联域名需在 rp_id 域名的 /.well-known/webauthn 中声明；保持 rp_id 不变以复用旧凭据。
+  # Example / 示例: ["https://signin.example.net"]
+  related_origins: []
 
 # =============================================================================
 # Run Mode Configuration

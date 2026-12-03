@@ -225,7 +225,7 @@ func (s *SettingService) PasskeyConfiguration() (configured bool, rpID string, o
 	if s == nil || s.cfg == nil {
 		return false, "", []string{}
 	}
-	origins = append([]string{}, s.cfg.WebAuthn.RPOrigins...)
+	origins = s.cfg.WebAuthn.AllowedOrigins()
 	return s.cfg.WebAuthn.Enabled,
 		strings.TrimSpace(s.cfg.WebAuthn.RPID),
 		origins
