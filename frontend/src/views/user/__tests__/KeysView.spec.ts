@@ -6,6 +6,10 @@ import type { ApiKey } from '@/types'
 import { keysAPI } from '@/api'
 import KeysView from '../KeysView.vue'
 
+vi.mock('@/api/siteConcurrency', () => ({
+  getSiteConcurrency: vi.fn().mockResolvedValue({ enabled: false, available: false, value: null, refresh_interval_seconds: 5 }),
+}))
+
 const {
   listKeys,
   updateKey,

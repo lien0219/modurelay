@@ -139,6 +139,7 @@
             :loading="loading"
             :columns="visibleColumns"
             :server-side-sort="true"
+            :use-display-first-token="true"
             :default-sort-key="'created_at'"
             :default-sort-order="'desc'"
             @sort="handleSort"

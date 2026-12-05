@@ -115,6 +115,7 @@ func minimalTestCleanup(t *testing.T, collector *service.OpsMetricsCollector, us
 		nil, // openAIAutoReset
 		nil, // promptAudit
 		nil, // pluginManager
+		nil, // settingService
 	)
 
 	return cleanup

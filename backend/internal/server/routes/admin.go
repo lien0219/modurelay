@@ -731,6 +731,9 @@ func registerPromoCodeRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 
 func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
 	adminSettings := admin.Group("/settings")
+	adminSettings.GET("/site-concurrency", h.Admin.Setting.GetSiteConcurrencySettings)
+	adminSettings.PUT("/site-concurrency", h.Admin.Setting.UpdateSiteConcurrencySettings)
+	adminSettings.POST("/site-concurrency/preview", h.Admin.Setting.PreviewSiteConcurrency)
 	registerScopedAdminKeyRoutes(adminSettings, h, stepUpAuth)
 	{
 		adminSettings.GET("", h.Admin.Setting.GetSettings)

@@ -12,6 +12,10 @@ import zhCommon from "@/i18n/locales/zh/common";
 import zhSettings from "@/i18n/locales/zh/admin/settings";
 import SettingsView from "../SettingsView.vue";
 
+vi.mock('@/components/admin/settings/SiteConcurrencySettings.vue', () => ({
+  default: { props: ['active'], template: '<section data-test="site-concurrency-settings" />' },
+}));
+
 const settingsViewSource = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../SettingsView.vue"), "utf8");
 
 const {

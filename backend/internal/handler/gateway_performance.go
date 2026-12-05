@@ -16,6 +16,8 @@ import (
 // on every public gateway alias. It only observes existing writes and flushes.
 func GatewayPerformanceMiddleware(settings *service.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		finishUsage := scopeGatewayLiveUsage(c, settings.SiteConcurrencyCounter())
+		defer finishUsage()
 		path := strings.TrimRight(c.Request.URL.Path, "/")
 		generation := strings.HasSuffix(path, "/responses") ||
 			strings.HasSuffix(path, "/chat/completions") || strings.HasSuffix(path, "/messages") ||

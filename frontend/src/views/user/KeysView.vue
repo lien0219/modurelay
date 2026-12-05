@@ -494,6 +494,7 @@
       @close="closeModals"
     >
       <form id="key-form" @submit.prevent="handleSubmit" class="keys-form">
+        <SiteConcurrency :active="showCreateModal && !showEditModal" />
         <div>
           <label class="input-label">{{ t('keys.nameLabel') }}</label>
           <input
@@ -1075,6 +1076,7 @@ import KeyGroupSelect from '@/components/keys/KeyGroupSelect.vue'
 	import DataTable from '@/components/common/DataTable.vue'
 	import Pagination from '@/components/common/Pagination.vue'
 	import BaseDialog from '@/components/common/BaseDialog.vue'
+import SiteConcurrency from '@/components/keys/SiteConcurrency.vue'
 	import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 	import EmptyState from '@/components/common/EmptyState.vue'
 	import Select from '@/components/common/Select.vue'

@@ -140,10 +140,12 @@ func provideCleanup(
 	openAIAutoReset *service.OpenAIQuotaAutoResetService,
 	promptAudit *securityaudit.PromptService,
 	pluginManager *service.PluginManager,
+	settingService *service.SettingService,
 ) func(context.Context) error {
 	return func(ctx context.Context) error {
 		// Stop producers before draining their queues, then close infrastructure.
 		parallelSteps := []cleanupStep{
+			{"SiteConcurrency", func() error { settingService.StopSiteConcurrency(); return nil }},
 			{"ContentModerationService", func() error {
 				if contentModerationService != nil {
 					contentModerationService.Stop()

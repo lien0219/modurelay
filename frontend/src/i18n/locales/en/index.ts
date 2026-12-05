@@ -1,3 +1,4 @@
+import siteConcurrency from './siteConcurrency'
 import adminAccessKeys from './adminAccessKeys'
 import mcp from './mcp'
 import landing from './landing'
@@ -19,6 +20,7 @@ import publicSupport from './publicSupport'
 import supportChat from './supportChat'
 
 export default {
+  siteConcurrency,
   adminAccessKeys,
   mcp,
   ...landing,
