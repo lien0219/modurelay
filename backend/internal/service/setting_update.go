@@ -346,6 +346,7 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 		return nil, fmt.Errorf("invalid telegram_support_username: %w", err)
 	}
 	updates[SettingKeyTelegramSupportUsername] = telegramSupportUsername
+	updates[SettingKeySupportEntryEnabled] = strconv.FormatBool(settings.SupportEntryEnabled)
 	updates[SettingKeyDocURL] = settings.DocURL
 	updates[SettingKeyHomeContent] = settings.HomeContent
 	updates[SettingKeyCompactHomeEnabled] = strconv.FormatBool(settings.CompactHomeEnabled)

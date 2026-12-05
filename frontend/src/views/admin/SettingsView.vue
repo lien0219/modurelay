@@ -6441,6 +6441,7 @@
 
         <!-- Tab: General -->
         <div v-show="activeTab === 'general'" class="space-y-6">
+          <SiteConcurrencySettings :active="activeTab === 'general'" />
           <!-- Site Settings -->
           <div class="card">
             <div
@@ -6701,6 +6702,24 @@
                   </svg>
                   {{ t("admin.settings.site.customEndpoints.add") }}
                 </button>
+              </div>
+
+              <div class="flex items-center justify-between gap-4">
+                <div class="min-w-0">
+                  <label for="support-entry-enabled" class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    {{ t("admin.settings.site.supportEntryEnabled") }}
+                  </label>
+                  <p id="support-entry-hint" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t("admin.settings.site.supportEntryEnabledHint") }}
+                  </p>
+                </div>
+                <Toggle
+                  id="support-entry-enabled"
+                  v-model="form.support_entry_enabled"
+                  data-testid="support-entry-toggle"
+                  :label="t('admin.settings.site.supportEntryEnabled')"
+                  aria-describedby="support-entry-hint"
+                />
               </div>
 
               <!-- Contact Info -->
@@ -9314,6 +9333,7 @@ import {
   stepUpBlockReason,
 } from "@/composables/useStepUp";
 import AdminAccessKeysSettings from "@/components/admin/settings/AdminAccessKeysSettings.vue";
+import SiteConcurrencySettings from "@/components/admin/settings/SiteConcurrencySettings.vue";
 import TotpStepUpDialog from "@/components/auth/TotpStepUpDialog.vue";
 import { affiliatesAPI, type AffiliateAdminEntry, type SimpleUser as AffiliateSimpleUser } from "@/api/admin/affiliates";
 import { extractApiErrorMessage, extractI18nErrorMessage } from "@/utils/apiError";
@@ -10087,6 +10107,7 @@ const form = reactive<SettingsForm>({
   api_base_url: "",
   contact_info: "",
   telegram_support_username: "King_kkmomo",
+  support_entry_enabled: true,
   doc_url: "",
   home_content: "",
   compact_home_enabled: false,
@@ -11844,6 +11865,7 @@ async function saveSettings() {
       api_base_url: form.api_base_url,
       contact_info: form.contact_info,
       telegram_support_username: form.telegram_support_username,
+      support_entry_enabled: form.support_entry_enabled,
       doc_url: form.doc_url,
       home_content: form.home_content,
       compact_home_enabled: form.compact_home_enabled,

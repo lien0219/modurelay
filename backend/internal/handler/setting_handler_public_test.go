@@ -53,6 +53,23 @@ func (s *settingHandlerPublicRepoStub) Delete(ctx context.Context, key string) e
 	panic("unexpected Delete call")
 }
 
+func TestSettingHandler_GetPublicSettings_SupportEntryVisibility(t *testing.T) {
+	for _, value := range []string{"", "true", "false"} {
+		t.Run("stored_"+value, func(t *testing.T) {
+			repo := &settingHandlerPublicRepoStub{values: map[string]string{service.SettingKeySupportEntryEnabled: value}}
+			h := NewSettingHandler(service.NewSettingService(repo, &config.Config{}), "test")
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/settings/public", nil)
+			h.GetPublicSettings(c)
+			require.Equal(t, http.StatusOK, recorder.Code)
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+			require.Equal(t, value != "false", body["data"].(map[string]any)["support_entry_enabled"])
+		})
+	}
+}
+
 func TestSettingHandler_GetPublicSettings_ExposesForceEmailOnThirdPartySignup(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

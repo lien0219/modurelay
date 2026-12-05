@@ -228,7 +228,9 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 		// 避免大体积导入请求被完整复制进内存两次。
 		var bodyRedacted string
 		_, omitMembers := auditMemberListOmittedRoutes[routeKey]
-		if _, omit := auditBodyOmittedRoutes[routeKey]; omit {
+		if routeKey == "POST /api/v1/admin/support-chat/:id/messages" {
+			bodyRedacted = "<private chat message omitted>"
+		} else if _, omit := auditBodyOmittedRoutes[routeKey]; omit {
 			bodyRedacted = "<credential-bearing body omitted>"
 		} else if omitMembers {
 			bodyRedacted = "<member list omitted; see audit metadata>"

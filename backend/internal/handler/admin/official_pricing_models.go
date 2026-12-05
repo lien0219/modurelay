@@ -3,6 +3,7 @@ package admin
 import (
 	"strings"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -50,7 +51,7 @@ func (h *OfficialPricingHandler) DiscoverModels(c *gin.Context) {
 	}
 	known := make(map[string]struct{})
 	if h != nil && h.pricing != nil {
-		for _, id := range h.pricing.ListModelNamesByProvider(provider) {
+		for _, id := range h.pricing.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: provider}) {
 			known[strings.ToLower(id)] = struct{}{}
 		}
 	}

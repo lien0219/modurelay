@@ -98,7 +98,8 @@ vi.mock('@/stores/app', () => ({
   }),
 }))
 
-vi.mock('@/utils/format', () => ({
+vi.mock('@/utils/format', async () => ({
+  ...await vi.importActual<typeof import('@/utils/format')>('@/utils/format'),
   formatReasoningEffort: (value: string | null | undefined) => value ?? '-',
 }))
 
@@ -166,10 +167,14 @@ const GroupDistributionChartStub = {
   `,
 }
 
-const mountRouteFilteredUsageView = () => mount(UsageView, {
+const mountRouteFilteredUsageView = (renderUsageTable = false) => mount(UsageView, {
   global: { stubs: {
     AppLayout: AppLayoutStub, UsageStatsCards: true, UsageFilters: UsageFiltersStub,
-    UsageTable: true, UsageExportProgress: true, UsageCleanupDialog: true,
+    UsageTable: !renderUsageTable, UsageExportProgress: true, UsageCleanupDialog: true,
+    ...(renderUsageTable ? { DataTable: {
+      props: ['data'],
+      template: '<div><div v-for="row in data" :key="row.id" data-test="latency"><slot name="cell-latency" :row="row" /></div></div>',
+    } } : {}),
     UserBalanceHistoryModal: true, Pagination: true, Select: true,
     DateRangePicker: true, Icon: true, TokenUsageTrend: true,
     ModelDistributionChart: true, GroupDistributionChart: true,
@@ -778,7 +783,7 @@ describe('admin UsageView ranking tab', () => {
   })
 })
 
-describe('admin UsageView model audit export', () => {
+describe('admin UsageView Excel export', () => {
 	beforeEach(() => {
 		vi.useFakeTimers()
 		list.mockReset().mockResolvedValue({ items: [], total: 0, pages: 0 })
@@ -844,6 +849,29 @@ describe('admin UsageView model audit export', () => {
 		expect(row.slice(5, 9)).toEqual(['gpt-5.6-sol', 'gpt-5.5', 'gpt-5.4', 'Yes'])
 		expect(saveAs).toHaveBeenCalledTimes(1)
 	})
+
+	it('exports numeric cost components for image and text-only requests', async () => {
+		exportList.mockResolvedValueOnce({
+			items: [
+				{ input_cost: 0.001, image_input_cost: 0.020, image_output_cost: 0.120, total_cost: 0.141 },
+				{ output_cost: 0.003, cache_read_cost: 0.002, cache_creation_cost: 0.004, total_cost: 0.009 },
+			],
+			total: 2,
+		})
+		const wrapper = mountRouteFilteredUsageView()
+		await (wrapper.vm as any).exportToExcel()
+
+		const headers = aoaToSheet.mock.calls[0][0][0]
+		const rows = sheetAddAoa.mock.calls[0][1]
+		const costColumns = [
+			'admin.usage.inputCost', 'admin.usage.outputCost', 'usage.imageInputCost',
+			'usage.imageOutputCost', 'admin.usage.cacheReadCost', 'admin.usage.cacheCreationCost',
+		].map(header => headers.indexOf(header))
+		expect(rows.map(row => costColumns.map(column => row[column]))).toEqual([
+			[0.001, 0, 0.020, 0.120, 0, 0],
+			[0, 0.003, 0, 0, 0.002, 0.004],
+		])
+	})
 })
 
 describe('admin UsageView performance diagnostics', () => {
@@ -869,6 +897,29 @@ describe('admin UsageView performance diagnostics', () => {
   afterEach(() => {
     vi.clearAllTimers()
     vi.useRealTimers()
+  })
+
+  it.each([
+    ['fast headers', 4350, 'fast_header', '4.35s', 'emerald'],
+    ['switch off at request time', 26160, 'original', '26.16s', 'amber'],
+    ['unavailable headers', 26160, 'original_fallback', '26.16s', 'amber'],
+    ['historical row', null, null, '26.16s', 'amber'],
+    ['zero display value', 0, 'fast_header', '0ms', 'emerald'],
+  ])('renders administrator latency and color from the stored display value: %s', async (_name, display, source, text, color) => {
+    const row = { ...timingRow, first_token_ms: 26160, display_first_token_ms: display, ttft_display_source: source }
+    list.mockResolvedValue({ items: [row], total: 1, pages: 1 })
+    const wrapper = mountRouteFilteredUsageView(true)
+    try {
+      await flushPromises()
+      const cell = wrapper.get('[data-test="latency"]')
+      const firstToken = cell.get('.grid .font-medium')
+      expect(firstToken.text()).toBe(text)
+      expect(firstToken.classes()).toContain(`text-${color}-600`)
+      expect(cell.get('.bg-gradient-to-b').classes()).toContain(color === 'amber' ? 'from-amber-400' : 'from-emerald-500')
+      expect(row.first_token_ms).toBe(26160)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('shows the five sortable metrics directly in the existing administrator list', async () => {

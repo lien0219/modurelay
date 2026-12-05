@@ -159,6 +159,7 @@ type UpdateSettingsRequest struct {
 	APIBaseURL                  string                `json:"api_base_url"`
 	ContactInfo                 string                `json:"contact_info"`
 	TelegramSupportUsername     string                `json:"telegram_support_username"`
+	SupportEntryEnabled         *bool                 `json:"support_entry_enabled"`
 	DocURL                      string                `json:"doc_url"`
 	HomeContent                 string                `json:"home_content"`
 	CompactHomeEnabled          bool                  `json:"compact_home_enabled"`
@@ -1677,6 +1678,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		APIBaseURL:                             req.APIBaseURL,
 		ContactInfo:                            req.ContactInfo,
 		TelegramSupportUsername:                req.TelegramSupportUsername,
+		SupportEntryEnabled:                    boolValueOrDefault(req.SupportEntryEnabled, previousSettings.SupportEntryEnabled),
 		DocURL:                                 req.DocURL,
 		HomeContent:                            req.HomeContent,
 		CompactHomeEnabled:                     req.CompactHomeEnabled,
@@ -2400,6 +2402,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		APIBaseURL:                                             updatedSettings.APIBaseURL,
 		ContactInfo:                                            updatedSettings.ContactInfo,
 		TelegramSupportUsername:                                updatedSettings.TelegramSupportUsername,
+		SupportEntryEnabled:                                    updatedSettings.SupportEntryEnabled,
 		DocURL:                                                 updatedSettings.DocURL,
 		HomeContent:                                            updatedSettings.HomeContent,
 		CompactHomeEnabled:                                     updatedSettings.CompactHomeEnabled,

@@ -32,3 +32,15 @@ describe('admin tickets route', () => {
     expect(record?.meta.requiresAdmin).toBe(true)
   })
 })
+
+
+describe('admin live support route', () => {
+  it('keeps the workbench behind the administrator guard', async () => {
+    const { default: router } = await import('@/router')
+    const record = router.getRoutes().find(route => route.name === 'AdminSupportChat')
+
+    expect(record?.path).toBe('/admin/support-chat')
+    expect(record?.meta.requiresAuth).toBe(true)
+    expect(record?.meta.requiresAdmin).toBe(true)
+  })
+})

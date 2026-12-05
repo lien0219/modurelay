@@ -155,6 +155,7 @@ type SystemSettings struct {
 	APIBaseURL                  string
 	ContactInfo                 string
 	TelegramSupportUsername     string
+	SupportEntryEnabled         bool
 	DocURL                      string
 	HomeContent                 string
 	CompactHomeEnabled          bool
@@ -373,6 +374,7 @@ type PublicSettings struct {
 	APIBaseURL                          string
 	ContactInfo                         string
 	TelegramSupportUsername             string
+	SupportEntryEnabled                 bool
 	DocURL                              string
 	HomeContent                         string
 	CompactHomeEnabled                  bool

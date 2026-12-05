@@ -120,12 +120,14 @@ func ProvideGatewayHandler(
 	settingService *service.SettingService,
 	coordinator *securityaudit.Coordinator,
 	geminiCachedContentService *service.GeminiCachedContentService,
+	openAIHandler *OpenAIGatewayHandler,
 ) *GatewayHandler {
 	h := NewGatewayHandler(gatewayService, openAIGatewayService, geminiCompatService, antigravityGatewayService,
 		userService, concurrencyService, billingCacheService, usageService, apiKeyService, usageRecordWorkerPool,
 		errorPassthroughService, contentModerationService, userMsgQueueService, cfg, settingService)
 	h.securityAuditCoordinator = coordinator
 	h.geminiCachedContentService = geminiCachedContentService
+	h.openAIHandler = openAIHandler
 	return h
 }
 
@@ -223,6 +225,7 @@ func ProvideHandlers(
 	emailHandler *EmailHandler,
 	verificationRecordHandler *VerificationRecordHandler,
 	supportTicketHandler *SupportTicketHandler,
+	supportChatHandler *SupportChatHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
@@ -260,6 +263,7 @@ func ProvideHandlers(
 		Email:               emailHandler,
 		VerificationRecords: verificationRecordHandler,
 		SupportTickets:      supportTicketHandler,
+		SupportChat:         supportChatHandler,
 	}
 }
 
@@ -297,6 +301,7 @@ var ProviderSet = wire.NewSet(
 	NewEmailHandler,
 	NewVerificationRecordHandler,
 	NewSupportTicketHandler,
+	NewSupportChatHandler,
 
 	// Admin handlers
 	admin.NewDashboardHandler,

@@ -126,6 +126,7 @@ func RegisterAdminRoutes(
 
 		// 使用记录管理
 		registerUsageRoutes(admin, h)
+		registerAdminSupportChatRoutes(admin, h.SupportChat)
 		if h.SupportTickets != nil {
 			admin.GET("/tickets", h.SupportTickets.ListAdmin)
 			admin.GET("/tickets/:id", h.SupportTickets.GetAdmin)
@@ -302,6 +303,7 @@ func registerContentModerationRoutes(admin *gin.RouterGroup, h *handler.Handlers
 	{
 		risk.GET("/config", h.Admin.ContentModeration.GetConfig)
 		risk.PUT("/config", h.Admin.ContentModeration.UpdateConfig)
+		risk.GET("/accounts/search", h.Admin.ContentModeration.SearchAccounts)
 		risk.POST("/api-keys/test", h.Admin.ContentModeration.TestAPIKeys)
 		risk.GET("/status", h.Admin.ContentModeration.GetStatus)
 		risk.GET("/logs", h.Admin.ContentModeration.ListLogs)
@@ -729,6 +731,9 @@ func registerPromoCodeRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 
 func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
 	adminSettings := admin.Group("/settings")
+	adminSettings.GET("/site-concurrency", h.Admin.Setting.GetSiteConcurrencySettings)
+	adminSettings.PUT("/site-concurrency", h.Admin.Setting.UpdateSiteConcurrencySettings)
+	adminSettings.POST("/site-concurrency/preview", h.Admin.Setting.PreviewSiteConcurrency)
 	registerScopedAdminKeyRoutes(adminSettings, h, stepUpAuth)
 	{
 		adminSettings.GET("", h.Admin.Setting.GetSettings)

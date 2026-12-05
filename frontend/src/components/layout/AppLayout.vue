@@ -32,6 +32,7 @@
         </div>
       </main>
     </div>
+    <PublicSupport v-if="showConsoleSupport" :key="route.path" mode="console" />
   </div>
 </template>
 
@@ -39,7 +40,7 @@
 import '@/styles/onboarding.css'
 import '@/styles/layout-fixes.css'
 import '@/styles/console-shell.css'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAdminSettingsStore, useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
@@ -50,6 +51,8 @@ import { observeHeaderHeight } from '@/utils/observeHeaderHeight'
 import { isConsoleThemeRoute } from '@/composables/useConsoleThemeScope'
 import AppSidebar from './AppSidebar.vue'
 import AppHeader from './AppHeader.vue'
+
+const PublicSupport = defineAsyncComponent(() => import('@/components/support/PublicSupport.vue'))
 
 const props = withDefaults(defineProps<{
   enableOnboarding?: boolean
@@ -72,6 +75,10 @@ const consoleTheme = computed(() => isConsoleThemeRoute({
     ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
   ],
 }))
+// Keep custom iframes and the staff inbox clear of the visitor launcher.
+const showConsoleSupport = computed(() => authStore.isAuthenticated && consoleTheme.value &&
+  !!appStore.cachedPublicSettings && appStore.cachedPublicSettings.support_entry_enabled !== false &&
+  !props.workspace && route.name !== 'CustomPage' && route.name !== 'AdminSupportChat')
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const isAdmin = computed(() => authStore.user?.role === 'admin')
 const mainColumnRef = ref<HTMLElement | null>(null)

@@ -92,6 +92,7 @@ var ProviderSet = wire.NewSet(
 	NewUsageCleanupRepository,
 	NewDashboardAggregationRepository,
 	NewSettingRepository,
+	NewSiteConcurrencyCache,
 	NewInvoiceRepository,
 	NewScopedAdminKeyRepository,
 	NewOpsRepository,
@@ -117,6 +118,8 @@ var ProviderSet = wire.NewSet(
 	NewCanvasRepository,
 	NewPlanCatalogRepository,
 	NewSupportTicketRepository,
+	NewSupportChatRepository,
+	NewSupportChatPresenceStore,
 	NewDetectionReportRepository,
 	wire.Bind(new(detection.DetectionReportStore), new(*DetectionReportRepository)),
 

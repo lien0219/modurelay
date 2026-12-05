@@ -877,6 +877,21 @@ func TestSettingService_UpdateSettings_RejectsInvalidPaymentVisibleMethodSource(
 	require.Nil(t, repo.updates)
 }
 
+func TestSettingService_PasskeyConfigurationIncludesRelatedOrigins(t *testing.T) {
+	cfg := &config.Config{WebAuthn: config.WebAuthnConfig{
+		Enabled:        true,
+		RPID:           "auth.example.com",
+		RPOrigins:      []string{"https://auth.example.com"},
+		RelatedOrigins: []string{"https://signin.example.net"},
+	}}
+	svc := NewSettingService(nil, cfg)
+
+	configured, rpID, origins := svc.PasskeyConfiguration()
+	require.True(t, configured)
+	require.Equal(t, "auth.example.com", rpID)
+	require.Equal(t, []string{"https://auth.example.com", "https://signin.example.net"}, origins)
+}
+
 func TestSettingService_PasskeySwitchPersistsAndDefaultsToConfigured(t *testing.T) {
 	cfg := &config.Config{WebAuthn: config.WebAuthnConfig{
 		Enabled:   true,

@@ -58,6 +58,8 @@ third_party/infinite-canvas/web/test-results/
 node_modules/
 frontend/node_modules/
 frontend/dist/
+# 全站并发展示功能的本地验证构建产物
+/frontend/.site-concurrency-build/
 *.local
 *.tsbuildinfo
 vite.config.d.ts
@@ -181,6 +183,7 @@ docs/*
 !docs/BRANCHING.md
 !docs/UI_REFACTOR_PLAN.md
 !docs/ASYNC_IMAGE_TASKS.md
+!docs/SUPPORT_CHAT.md
 !docs/OPENAI_IMAGES_CODEX.md
 !docs/BATCH_IMAGE_MVP.md
 !docs/COMPOSITE_GROUPS.md

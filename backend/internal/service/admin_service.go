@@ -740,6 +740,7 @@ type adminServiceImpl struct {
 	compositeResolver     *CompositeRouteResolver
 	secretEncryptor       SecretEncryptor
 	secretKeyConfigured   bool
+	billingService        *BillingService
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	// 分组平台变更后用来失效渠道缓存；可为 nil（缓存会在 TTL 到期后自然重建）
 	channelCacheInvalidator ChannelCacheInvalidator
@@ -785,6 +786,7 @@ func NewAdminService(
 	compositeResolver *CompositeRouteResolver,
 	channelCacheInvalidator ChannelCacheInvalidator,
 	secretEncryptor SecretEncryptor,
+	billingService *BillingService,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
 ) AdminService {
 	secretKeyConfigured := cfg != nil && cfg.Totp.EncryptionKeyConfigured
@@ -817,6 +819,7 @@ func NewAdminService(
 		compositeResolver:    compositeResolver,
 		secretEncryptor:      secretEncryptor,
 		secretKeyConfigured:  secretKeyConfigured,
+		billingService:       billingService,
 
 		channelCacheInvalidator: channelCacheInvalidator,
 		userPlatformQuotaRepo:   userPlatformQuotaRepo,
