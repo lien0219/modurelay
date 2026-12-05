@@ -82,6 +82,7 @@ type Handlers struct {
 	Email               *EmailHandler
 	VerificationRecords *VerificationRecordHandler
 	SupportTickets      *SupportTicketHandler
+	SupportChat         *SupportChatHandler
 }
 
 // BuildInfo contains build-time information

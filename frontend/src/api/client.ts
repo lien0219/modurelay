@@ -16,6 +16,32 @@ import { refreshAuthTokens } from './tokenRefresh'
 import { getAPIBaseURL } from './url'
 export { buildApiUrl, buildGatewayUrl } from './url'
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** Opt-in identity binding for operations that must not follow a new login. */
+    authSessionUserID?: number | null
+  }
+}
+
+function storedUserID(): number | null {
+  try {
+    const id: unknown = JSON.parse(localStorage.getItem('auth_user') ?? 'null')?.id
+    return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null
+  } catch { return null }
+}
+
+export function bindAuthSession(userID: number | null = storedUserID()) {
+  // Capture synchronously at the API call, before Axios dispatches interceptors.
+  return { authSessionUserID: userID }
+}
+
+function assertAuthSession(config?: { authSessionUserID?: number | null }) {
+  if (config?.authSessionUserID === undefined) return
+  if (config.authSessionUserID === null || config.authSessionUserID !== storedUserID() || !localStorage.getItem('auth_token')) {
+    throw Object.assign(new Error('Authentication session changed.'), { status: 401, code: 'AUTH_SESSION_CHANGED' })
+  }
+}
+
 // ==================== Axios Instance Configuration ====================
 
 export const apiClient: AxiosInstance = axios.create({
@@ -40,6 +66,7 @@ const getUserTimezone = (): string => {
 
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    assertAuthSession(config)
     // Attach token from localStorage
     const token = localStorage.getItem('auth_token')
     if (token && config.headers) {
@@ -87,6 +114,7 @@ const parseRetryAfterSeconds = (headers: unknown): number | undefined => {
 
 apiClient.interceptors.response.use(
   (response: AxiosResponse) => {
+    assertAuthSession(response.config)
     // Unwrap standard API response format { code, message, data }
     const apiResponse = response.data as ApiResponse<unknown>
     if (apiResponse && typeof apiResponse === 'object' && 'code' in apiResponse) {
@@ -108,6 +136,7 @@ apiClient.interceptors.response.use(
     return response
   },
   async (error: AxiosError<ApiResponse<unknown>>) => {
+    if (error.code === 'AUTH_SESSION_CHANGED') return Promise.reject(error)
     // Request cancellation: keep the original axios cancellation error so callers can ignore it.
     // Otherwise we'd misclassify it as a generic "network error".
     if (error.code === 'ERR_CANCELED' || axios.isCancel(error)) {
@@ -115,6 +144,7 @@ apiClient.interceptors.response.use(
     }
 
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
+    assertAuthSession(originalRequest)
 
     // Handle common errors
     if (error.response) {

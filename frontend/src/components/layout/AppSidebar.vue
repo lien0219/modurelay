@@ -148,9 +148,13 @@
               v-else
               :to="item.path"
               class="sidebar-link mb-1"
-              :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCompact }"
-              :title="sidebarCompact || bottomNavigation ? item.label : undefined"
-              :aria-label="item.label"
+              :class="{
+                'sidebar-link-active': isActive(item.path),
+                'sidebar-link-collapsed': sidebarCompact,
+                'sidebar-link-has-unread': item.path === SUPPORT_CHAT_PATH && supportChatUnreadLabel
+              }"
+              :title="sidebarCompact || bottomNavigation ? adminNavLabel(item) : undefined"
+              :aria-label="adminNavLabel(item)"
               :aria-current="isActive(item.path) ? 'page' : undefined"
               :id="
                 item.path === '/admin/accounts'
@@ -166,6 +170,12 @@
               <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
               <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
               <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCompact }" :aria-hidden="sidebarCompact ? 'true' : 'false'">{{ item.label }}</span>
+              <span
+                v-if="item.path === SUPPORT_CHAT_PATH && supportChatUnreadLabel"
+                class="sidebar-support-unread"
+                aria-hidden="true"
+                data-testid="support-chat-unread-count"
+              >{{ supportChatUnreadLabel }}</span>
             </router-link>
           </template>
         </div>
@@ -357,6 +367,10 @@ import { useThemeMode } from '@/composables/useThemeMode'
 import { usePrefersReducedMotion } from '@/composables/usePrefersReducedMotion'
 import { listenToMediaQuery } from '@/utils/mediaQuery'
 import { buildTelegramSupportUrl } from '@/utils/telegramSupport'
+import { adminSupportChatAPI } from '@/api/supportChat'
+import { useSupportChatPolling } from '@/components/support/useSupportChatThread'
+
+const SUPPORT_CHAT_PATH = '/admin/support-chat'
 
 interface NavItem {
   path: string
@@ -412,6 +426,29 @@ const isAdmin = computed(() => authStore.isAdmin)
 const sidebarNavRef = ref<HTMLElement | null>(null)
 const sidebarRef = ref<HTMLElement | null>(null)
 const consoleTheme = computed(() => isConsoleThemeRoute(route))
+const canShowSupportUnread = computed(() => consoleTheme.value && isAdmin.value && authStore.isAuthenticated)
+const supportChatUnreadCount = ref(0)
+const supportChatUnreadLabel = computed(() => {
+  const count = supportChatUnreadCount.value
+  if (!canShowSupportUnread.value || count <= 0) return ''
+  return count > 99 ? '99+' : String(count)
+})
+
+useSupportChatPolling(() => canShowSupportUnread.value, async signal => {
+  // The polling scheduler backs off failures while retaining the known count.
+  const count = await adminSupportChatAPI.unreadCount(signal)
+  if (!signal.aborted) supportChatUnreadCount.value = count
+}, 5_000)
+watch(canShowSupportUnread, enabled => {
+  if (!enabled) supportChatUnreadCount.value = 0
+}, { flush: 'sync' })
+
+function adminNavLabel(item: NavItem) {
+  return item.path === SUPPORT_CHAT_PATH && supportChatUnreadLabel.value
+    ? t('supportChat.unreadNavigation', { title: item.label, count: supportChatUnreadLabel.value })
+    : item.label
+}
+
 const navigationPlacement = computed(() => appStore.navigationPlacement)
 const bottomNavigation = computed(() => consoleTheme.value && navigationPlacement.value === 'bottom')
 const desktopQuery = window.matchMedia('(min-width: 1024px)')
@@ -1137,6 +1174,7 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/detection-center', label: t('nav.detectionCenter'), icon: SignalIcon },
     { path: '/admin/official-pricing', label: t('nav.officialPricing'), icon: PriceTagIcon },
     { path: '/admin/users', label: t('nav.users'), icon: UsersIcon, hideInSimpleMode: true },
+    { path: SUPPORT_CHAT_PATH, label: t('supportChat.title'), icon: MessageIcon },
     { path: '/admin/tickets', label: t('admin.tickets.title'), icon: MessageIcon },
     { path: '/admin/groups', label: t('nav.groups'), icon: FolderIcon },
     {

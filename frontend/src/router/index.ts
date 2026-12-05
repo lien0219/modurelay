@@ -713,6 +713,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/support-chat',
+    name: 'AdminSupportChat',
+    component: () => import('@/views/admin/SupportChatView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Live support',
+      titleKey: 'supportChat.title',
+      descriptionKey: 'supportChat.adminDescription'
+    }
+  },
+  {
     path: '/admin/tickets',
     name: 'AdminTickets',
     component: () => import('@/views/admin/TicketsView.vue'),

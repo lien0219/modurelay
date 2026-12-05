@@ -1044,6 +1044,7 @@ var ProviderSet = wire.NewSet(
 	NewEmailVerificationService,
 	NewVerificationRecordService,
 	NewSupportTicketService,
+	NewSupportChatService,
 	ProvideEmailVerificationWorker,
 	NewUsageBillingLaneCombiner,
 	ProvideUsageBillingRepository,

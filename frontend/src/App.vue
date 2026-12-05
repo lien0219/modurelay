@@ -6,6 +6,7 @@ import WorkspaceModeTransition from '@/components/common/WorkspaceModeTransition
 import { resolveRouteDocumentTitle } from '@/router/title'
 import { brand } from '@/config/brand'
 import { useAppStore, useAuthStore, useSubscriptionStore, useAnnouncementStore, useAdminComplianceStore, useAdminSettingsStore, useOnboardingStore } from '@/stores'
+import { provideSupportChatAcceptance } from '@/components/support/useSupportChatAvailability'
 import { getSetupStatus } from '@/api/setup'
 import { updateFavicon } from '@/utils/branding'
 import { disposeOnboardingTour, removeOnboardingArtifacts } from '@/utils/onboardingCleanup'
@@ -20,11 +21,18 @@ import { useConsoleThemeScope } from '@/composables/useConsoleThemeScope'
 const Toast = defineAsyncComponent(() => import('@/components/common/Toast.vue'))
 const AnnouncementPopup = defineAsyncComponent(() => import('@/components/common/AnnouncementPopup.vue'))
 const AdminComplianceDialog = defineAsyncComponent(() => import('@/components/admin/AdminComplianceDialog.vue'))
+const PublicSupport = defineAsyncComponent(() => import('@/components/support/PublicSupport.vue'))
 
 const router = useRouter()
 const route = useRoute()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+provideSupportChatAcceptance(() => {
+  const userID = authStore.user?.id
+  return authStore.isAuthenticated && authStore.isAdmin && userID && authStore.token
+    ? { userID, token: authStore.token }
+    : null
+})
 const subscriptionStore = useSubscriptionStore()
 const announcementStore = useAnnouncementStore()
 const adminComplianceStore = useAdminComplianceStore()
@@ -39,6 +47,16 @@ useConsoleThemeScope(() => ({
 }))
 const routeStageRef = ref<HTMLElement | null>(null)
 const HOME_ROUTE_PATH = '/home'
+const PUBLIC_SUPPORT_AUTH_ROUTES = new Set(['Login', 'Register', 'EmailVerify', 'ForgotPassword', 'ResetPassword'])
+const showPublicSupport = computed(() => {
+  if (appStore.backendModeEnabled || !appStore.cachedPublicSettings || appStore.cachedPublicSettings.support_entry_enabled === false) return false
+  if (route.name === 'Home') {
+    const settings = appStore.cachedPublicSettings
+    // Wait for the public settings so alternate home modes never flash the launcher.
+    return Boolean(settings && !settings.home_content?.trim() && settings.compact_home_enabled !== true)
+  }
+  return typeof route.name === 'string' && PUBLIC_SUPPORT_AUTH_ROUTES.has(route.name)
+})
 const ONBOARDING_DISABLED_PATHS = new Set([HOME_ROUTE_PATH, '/activities'])
 let homeOverlayObserver: MutationObserver | null = null
 let homeOverlayCleanupFrame = 0
@@ -281,6 +299,7 @@ onMounted(async () => {
     <RouterView />
   </div>
   <WorkspaceModeTransition :route-stage="routeStageRef" />
+  <PublicSupport v-if="showPublicSupport" :key="route.path" :mode="route.name === 'Home' ? 'home' : 'auth'" />
   <Toast />
   <AnnouncementPopup v-if="authStore.isAuthenticated" />
   <AdminComplianceDialog v-if="authStore.isAuthenticated && authStore.isAdmin" />

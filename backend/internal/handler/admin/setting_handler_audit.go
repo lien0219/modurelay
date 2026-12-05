@@ -332,6 +332,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.ContactInfo != after.ContactInfo {
 		changed = append(changed, "contact_info")
 	}
+	if before.SupportEntryEnabled != after.SupportEntryEnabled {
+		changed = append(changed, "support_entry_enabled")
+	}
 	if before.TelegramSupportUsername != after.TelegramSupportUsername {
 		changed = append(changed, "telegram_support_username")
 	}

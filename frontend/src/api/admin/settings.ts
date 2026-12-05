@@ -488,6 +488,7 @@ export interface SystemSettings {
   api_base_url: string;
   contact_info: string;
   telegram_support_username: string;
+  support_entry_enabled: boolean;
   doc_url: string;
   home_content: string;
   compact_home_enabled: boolean;
@@ -853,6 +854,7 @@ export interface UpdateSettingsRequest {
   api_base_url?: string;
   contact_info?: string;
   telegram_support_username?: string;
+  support_entry_enabled?: boolean;
   doc_url?: string;
   home_content?: string;
   compact_home_enabled?: boolean;

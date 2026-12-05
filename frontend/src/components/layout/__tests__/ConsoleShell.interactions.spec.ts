@@ -1,13 +1,16 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, type Component } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAdminSettingsStore, useAppStore, useAuthStore } from '@/stores'
 import i18n, { loadLocaleMessages } from '@/i18n'
+import { adminSupportChatAPI } from '@/api/supportChat'
 import AppHeader from '../AppHeader.vue'
 import AppSidebar from '../AppSidebar.vue'
 import AppLayout from '../AppLayout.vue'
+
+vi.mock('@/api/supportChat', () => ({ adminSupportChatAPI: { unreadCount: vi.fn() } }))
 
 vi.mock('@/composables/useOnboardingTour', () => ({ useOnboardingTour: () => ({ replayTour: vi.fn() }) }))
 
@@ -74,6 +77,48 @@ afterEach(() => {
   localStorage.removeItem('theme')
   localStorage.removeItem('modurelay-navigation-placement')
   vi.restoreAllMocks()
+  vi.mocked(adminSupportChatAPI.unreadCount).mockReset()
+  vi.useRealTimers()
+})
+
+describe('online support unread navigation badge', () => {
+  const badge = '[data-testid="support-chat-unread-count"]'
+  const link = 'a[href="/admin/support-chat"]'
+
+  it('shows only for authenticated administrators, caps at 99+, and clears after polling', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const count = vi.mocked(adminSupportChatAPI.unreadCount)
+    count.mockResolvedValueOnce(99).mockResolvedValueOnce(100).mockResolvedValue(0)
+    const { wrapper, app } = await mountShell(AppSidebar, '/admin/support-chat', 'admin')
+    expect(wrapper.find(badge).exists()).toBe(false)
+    expect(count).not.toHaveBeenCalled()
+
+    useAuthStore().token = 'test-admin'
+    await flushPromises()
+    expect(wrapper.get(badge).text()).toBe('99')
+    expect(wrapper.get(link).attributes('aria-label')).toContain('Unread messages: 99')
+    expect(wrapper.get(link).attributes('aria-current')).toBe('page')
+
+    app.sidebarCollapsed = true
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(wrapper.get(badge).text()).toBe('99+')
+    expect(wrapper.get(link).attributes('aria-label')).toContain('Unread messages: 99+')
+    app.setNavigationPlacement('bottom')
+    await nextTick()
+    expect(wrapper.get(badge).text()).toBe('99+')
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(wrapper.find(badge).exists()).toBe(false)
+    expect(wrapper.get(link).attributes('aria-label')).toBe('Live support')
+  })
+
+  it('does not fetch the admin count for a normal signed-in user', async () => {
+    const { wrapper } = await mountShell(AppSidebar)
+    useAuthStore().token = 'test-user'
+    await flushPromises()
+    expect(wrapper.find(link).exists()).toBe(false)
+    expect(adminSupportChatAPI.unreadCount).not.toHaveBeenCalled()
+  })
 })
 
 describe('official console shell interaction', () => {

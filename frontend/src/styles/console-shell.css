@@ -247,6 +247,50 @@ html.mr-console-theme .console-sidebar .sidebar-link-active::after {
   background: currentColor;
 }
 
+html.mr-console-theme .console-sidebar .sidebar-support-unread {
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-width: 20px;
+  min-height: 20px;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: auto;
+  padding-inline: 5px;
+  border-radius: 999px;
+  color: var(--color-on-action);
+  background: var(--color-action);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+html.mr-console-theme .console-sidebar .sidebar-link-has-unread.sidebar-link-active::after {
+  display: none;
+}
+
+html.mr-console-theme .console-sidebar--compact .sidebar-link.sidebar-link-has-unread {
+  gap: 2px;
+}
+
+html.mr-console-theme .console-sidebar--compact .sidebar-support-unread {
+  margin-inline-start: 0;
+  padding-inline: 3px;
+}
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-link-has-unread > svg {
+  margin-inline-end: 16px;
+}
+
+html.mr-console-theme .console-sidebar--bottom .sidebar-support-unread {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  min-height: 16px;
+  padding-inline: 3px;
+}
+
 html.mr-console-theme .console-sidebar .console-nav-break {
   margin-top: 0;
 }
@@ -809,6 +853,11 @@ html.mr-console-theme :is(.console-navigation-menu-enter-from, .console-navigati
     color: HighlightText;
     border-color: Highlight;
     background: Highlight;
+  }
+  html.mr-console-theme .console-sidebar .sidebar-support-unread {
+    color: CanvasText;
+    background: Canvas;
+    border: 1px solid CanvasText;
   }
   html.mr-console-theme .console-toolbar .app-header-avatar {
     color: ButtonText;

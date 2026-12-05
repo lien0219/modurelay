@@ -117,6 +117,8 @@ var ProviderSet = wire.NewSet(
 	NewCanvasRepository,
 	NewPlanCatalogRepository,
 	NewSupportTicketRepository,
+	NewSupportChatRepository,
+	NewSupportChatPresenceStore,
 	NewDetectionReportRepository,
 	wire.Bind(new(detection.DetectionReportStore), new(*DetectionReportRepository)),
 

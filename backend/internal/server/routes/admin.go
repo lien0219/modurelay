@@ -126,6 +126,7 @@ func RegisterAdminRoutes(
 
 		// 使用记录管理
 		registerUsageRoutes(admin, h)
+		registerAdminSupportChatRoutes(admin, h.SupportChat)
 		if h.SupportTickets != nil {
 			admin.GET("/tickets", h.SupportTickets.ListAdmin)
 			admin.GET("/tickets/:id", h.SupportTickets.GetAdmin)

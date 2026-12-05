@@ -6703,6 +6703,24 @@
                 </button>
               </div>
 
+              <div class="flex items-center justify-between gap-4">
+                <div class="min-w-0">
+                  <label for="support-entry-enabled" class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    {{ t("admin.settings.site.supportEntryEnabled") }}
+                  </label>
+                  <p id="support-entry-hint" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t("admin.settings.site.supportEntryEnabledHint") }}
+                  </p>
+                </div>
+                <Toggle
+                  id="support-entry-enabled"
+                  v-model="form.support_entry_enabled"
+                  data-testid="support-entry-toggle"
+                  :label="t('admin.settings.site.supportEntryEnabled')"
+                  aria-describedby="support-entry-hint"
+                />
+              </div>
+
               <!-- Contact Info -->
               <div>
                 <label
@@ -10087,6 +10105,7 @@ const form = reactive<SettingsForm>({
   api_base_url: "",
   contact_info: "",
   telegram_support_username: "King_kkmomo",
+  support_entry_enabled: true,
   doc_url: "",
   home_content: "",
   compact_home_enabled: false,
@@ -11844,6 +11863,7 @@ async function saveSettings() {
       api_base_url: form.api_base_url,
       contact_info: form.contact_info,
       telegram_support_username: form.telegram_support_username,
+      support_entry_enabled: form.support_entry_enabled,
       doc_url: form.doc_url,
       home_content: form.home_content,
       compact_home_enabled: form.compact_home_enabled,

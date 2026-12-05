@@ -839,6 +839,19 @@ describe("admin SettingsView payment visible method controls", () => {
     wrapper.unmount();
   });
 
+  it.each([true, false])("loads and saves support entry visibility from %s", async enabled => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, support_entry_enabled: enabled });
+    const wrapper = mountView();
+    await flushPromises();
+    const toggle = wrapper.get<HTMLInputElement>('[data-testid="support-entry-toggle"]');
+    expect(toggle.element.checked).toBe(enabled);
+    await toggle.setValue(!enabled);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({ support_entry_enabled: !enabled }));
+    wrapper.unmount();
+  });
+
   it("loads and submits the dedicated Telegram support username", async () => {
     getSettings.mockResolvedValue({
       ...baseSettingsResponse,

@@ -15,6 +15,8 @@ import invoices from './invoices'
 import billingCenter from './billingCenter'
 import tickets from './tickets'
 import cryptoRecharge from './cryptoRecharge'
+import publicSupport from './publicSupport'
+import supportChat from './supportChat'
 
 export default {
   adminAccessKeys,
@@ -33,6 +35,8 @@ export default {
   invoices,
   billingCenter,
   cryptoRecharge,
+  publicSupport,
+  supportChat,
   ...tickets,
   nav: {
     ...common.nav,
