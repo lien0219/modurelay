@@ -21,7 +21,8 @@ func TestSchedulerCacheIncrementalWritesUseClusterKeys(t *testing.T) {
 		},
 	})
 	t.Cleanup(func() { _ = client.Close() })
-	cache := NewSchedulerCache(client).(*schedulerCache)
+	cache, ok := NewSchedulerCache(client).(*schedulerCache)
+	require.True(t, ok)
 	ctx := context.Background()
 	accounts := []service.Account{{ID: 901, Name: "before", Platform: service.PlatformOpenAI}}
 	_, err := cache.writeAccountIDs(ctx, accounts)
