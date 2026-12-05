@@ -146,6 +146,7 @@ describe('ChannelsView Bedrock CC persistence', () => {
         features_config: {
           ...original.features_config,
           bedrock_cc_compat: enabled,
+          expose_response_model: false,
           // Every supported platform now saves its effective value explicitly.
           web_search_emulation: { anthropic: true, openai: openAIWebSearch ?? false }
         }

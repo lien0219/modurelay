@@ -100,7 +100,7 @@ importers:
         specifier: ^0.6.1
         version: 0.6.1(@types/sortablejs@1.15.9)
       vue-i18n:
-        specifier: ^11.4.19
+        specifier: ^11.4.25
         version: 11.4.25(vue@3.5.43(typescript@5.6.3))
       vue-router:
         specifier: ^4.2.5
