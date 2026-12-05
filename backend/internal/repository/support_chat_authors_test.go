@@ -27,7 +27,7 @@ func TestSupportChatMessageAuthors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db, mock, err := sqlmock.New()
 			require.NoError(t, err)
-			defer db.Close()
+			defer func() { _ = db.Close() }()
 			stamp := time.Now().UTC()
 			mock.ExpectBegin()
 			columns := []string{"id", "status", "updated_at", "latest_message", "unread", "admin_read_through", "participant_type", "account_user_id"}
@@ -71,11 +71,12 @@ func TestSupportChatMessageAuthors(t *testing.T) {
 			mock.ExpectCommit()
 			repo := NewSupportChatRepository(db)
 			var detail *service.SupportChatDetail
-			if tc.name == "guest" {
+			switch tc.name {
+			case "guest":
 				detail, err = repo.GetVisitor(context.Background(), []byte("visitor hash"), 0, 0)
-			} else if tc.name == "account" {
+			case "account":
 				detail, err = repo.GetAccount(context.Background(), 42, 0, 0)
-			} else {
+			default:
 				detail, err = repo.GetAdmin(context.Background(), 17, tc.after, tc.before)
 			}
 			require.NoError(t, err)

@@ -61,7 +61,7 @@ func (r *supportChatRepository) getDetail(ctx context.Context, predicate string,
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	selection := "SELECT " + chatConversationColumns + " FROM support_chat_conversations"
 	if !customer {
 		selection = chatAdminSelect
@@ -103,7 +103,7 @@ func (r *supportChatRepository) getDetail(ctx context.Context, predicate string,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var m service.SupportChatMessage
 		var authorID sql.NullInt64
@@ -179,7 +179,7 @@ func (r *supportChatRepository) ListAdmin(ctx context.Context, filter string, pa
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	result := &service.SupportChatList{Items: make([]service.SupportChatConversation, 0)}
 	for rows.Next() {
 		item, err := scanChatConversation(rows, true)
@@ -218,7 +218,7 @@ func (r *supportChatRepository) SendVisitor(ctx context.Context, hash []byte, id
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if id == 0 {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO support_chat_conversations (visitor_hash, visitor_expires_at)
             VALUES ($1, NOW() + $2 * INTERVAL '1 day') ON CONFLICT (visitor_hash) DO NOTHING`, hash, service.SupportChatSessionDays); err != nil {
@@ -249,7 +249,7 @@ func (r *supportChatRepository) StartAccount(ctx context.Context, userID, previo
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var owner int64
 	err = tx.QueryRowContext(ctx, "SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE", userID).Scan(&owner)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -285,7 +285,7 @@ func (r *supportChatRepository) SendAccount(ctx context.Context, userID, id int6
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var status string
 	err = tx.QueryRowContext(ctx, "SELECT status FROM support_chat_conversations WHERE id = $1 AND account_user_id = $2 FOR UPDATE", id, userID).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -305,7 +305,7 @@ func (r *supportChatRepository) SendAdmin(ctx context.Context, id, adminID int64
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	state, err := lockSupportChatForAdmin(ctx, tx, id)
 	if err != nil {
 		return nil, err
@@ -409,7 +409,7 @@ func (r *supportChatRepository) CloseAdmin(ctx context.Context, id, adminID int6
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	state, err := lockSupportChatForAdmin(ctx, tx, id)
 	if err != nil {
 		return err

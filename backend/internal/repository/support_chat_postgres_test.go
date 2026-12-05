@@ -35,7 +35,7 @@ func TestSupportChatPostgres(t *testing.T) {
 	defer cancel()
 	bootstrap, err := sql.Open("postgres", conn.String())
 	require.NoError(t, err)
-	defer bootstrap.Close()
+	defer func() { _ = bootstrap.Close() }()
 	namespace := fmt.Sprintf("modurelay_chat_case_%d", time.Now().UnixNano())
 	schema := pq.QuoteIdentifier(namespace)
 	_, err = bootstrap.ExecContext(ctx, "CREATE SCHEMA "+schema)
@@ -49,7 +49,7 @@ func TestSupportChatPostgres(t *testing.T) {
 	conn.RawQuery = params.Encode()
 	db, err := sql.Open("postgres", conn.String())
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	_, err = db.ExecContext(ctx, `CREATE TABLE users (
 		id BIGINT PRIMARY KEY, role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active',
 		username TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', deleted_at TIMESTAMPTZ

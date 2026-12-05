@@ -12,7 +12,7 @@ import (
 func TestSupportChatRejectsRepliesToExpiredVisitors(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT status, assignee_admin_id").WithArgs(int64(17)).WillReturnRows(sqlmock.NewRows([]string{"status", "assignee", "orphaned", "expired"}).AddRow("active", 9, false, true))
 	mock.ExpectRollback()

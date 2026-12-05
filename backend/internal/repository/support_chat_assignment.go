@@ -48,7 +48,7 @@ func (r *supportChatRepository) ListAssignees(ctx context.Context, adminID int64
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	staff := make([]service.SupportChatAssignee, 0)
 	for rows.Next() {
 		var assignee service.SupportChatAssignee
@@ -65,7 +65,7 @@ func (r *supportChatRepository) ChangeAssignment(ctx context.Context, id, adminI
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	state, err := lockSupportChatForAdmin(ctx, tx, id)
 	if err != nil {
 		return nil, err
