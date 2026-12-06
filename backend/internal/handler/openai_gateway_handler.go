@@ -3133,16 +3133,41 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			return
 		}
 		if decision.Matched {
+			if strings.TrimSpace(decision.TargetPlatform) == "" && len(decision.CandidatePlatforms) > 0 {
+				wsCandidates := make([]string, 0, len(decision.CandidatePlatforms))
+				for _, candidate := range decision.CandidatePlatforms {
+					if isResponsesWebSocketCompositePlatform(candidate) {
+						wsCandidates = append(wsCandidates, candidate)
+					}
+				}
+				if len(wsCandidates) == 0 {
+					closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "Responses WebSocket API only supports OpenAI-compatible models for composite groups")
+					return
+				}
+				if len(wsCandidates) == 1 {
+					decision.Source = service.CompositeRouteSourceAccount
+					decision.TargetPlatform = wsCandidates[0]
+					decision.CandidatePlatforms = nil
+					if strings.TrimSpace(decision.UpstreamModel) == "" {
+						decision.UpstreamModel = decision.PublicModel
+					}
+				} else {
+					decision.CandidatePlatforms = wsCandidates
+				}
+			}
 			c.Request = c.Request.WithContext(service.WithCompositeRouteDecision(c.Request.Context(), decision))
-			wsRouteModel = decision.UpstreamModel
+			if upstreamModel := strings.TrimSpace(decision.UpstreamModel); upstreamModel != "" {
+				wsRouteModel = upstreamModel
+			}
 		}
 	}
 	ctx = c.Request.Context()
 	if apiKey.Group != nil && apiKey.Group.Platform == service.PlatformComposite {
-		platform, ok := service.ResolvedTargetPlatformFromContext(ctx)
-		if !ok || !isResponsesWebSocketCompositePlatform(platform) {
-			closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "Responses WebSocket API only supports OpenAI-compatible models for composite groups")
-			return
+		if _, isPool := compositeAccountPoolCandidates(c); !isPool {
+			if platform, ok := service.ResolvedTargetPlatformFromContext(ctx); !ok || !isResponsesWebSocketCompositePlatform(platform) {
+				closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "Responses WebSocket API only supports OpenAI-compatible models for composite groups")
+				return
+			}
 		}
 	}
 	previousResponseID := strings.TrimSpace(gjson.GetBytes(firstMessage, "previous_response_id").String())
@@ -3201,6 +3226,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 
 	// 解析渠道级模型映射
 	channelMappingWS, _ := h.gatewayService.ResolveChannelMappingAndRestrict(ctx, apiKey.GroupID, wsRouteModel)
+	if compositePoolAttemptPolicyApplies(c, apiKey) {
+		channelMappingWS = service.ChannelMappingResult{MappedModel: wsRouteModel}
+	}
 	wsForwardModel := openAIChannelForwardModel(channelMappingWS, wsRouteModel)
 
 	var currentUserRelease func()
@@ -3277,9 +3305,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	// Recheck invocation authorization after turn-slot/account-selection waits.
 	// This memory-only check applies in every mode. Keep additional billing/RPM
 	// checks restricted to their original opt-in mode to avoid double charging.
-	checkTurnAdmission := func() error {
+	checkTurnAdmission := func(turnBillingCtx context.Context) error {
 		if h.apiKeyService != nil {
-			if err := h.apiKeyService.CheckGroupUserWhitelist(ctx, apiKey); err != nil {
+			if err := h.apiKeyService.CheckGroupUserWhitelist(turnBillingCtx, apiKey); err != nil {
 				status, reason := openAIWSAdmissionCloseDetails(err)
 				return service.NewOpenAIWSClientCloseError(status, reason, err)
 			}
@@ -3287,7 +3315,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		if h.cfg == nil || h.cfg.RunMode != config.RunModeSimple || !h.cfg.SimpleModeKeyRateLimitEnabled {
 			return nil
 		}
-		if err := h.billingCacheService.CheckBillingEligibility(ctx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(ctx, apiKey)); err != nil {
+		if err := h.billingCacheService.CheckBillingEligibility(turnBillingCtx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(turnBillingCtx, apiKey)); err != nil {
 			status, reason := openAIWSAdmissionCloseDetails(err)
 			return service.NewOpenAIWSClientCloseError(status, reason, err)
 		}
@@ -3383,6 +3411,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	// 建连时刻只用于选号/准入，不作为任何 turn 的计费定价时刻。
 	wsPricingCtx, _ := h.gatewayService.WithOpenAIRequestPricingContext(ctx, apiKey.GroupID)
 	ctx = wsPricingCtx
+	wsPoolDenials := newCompositePoolPlatformDenials()
+	wsSelectionCtx := ctx
 
 	for {
 		if ctx.Err() != nil {
@@ -3395,7 +3425,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		schedulePreviousResponseCanMove := previousResponseCanMove && !strictPreviousResponseAffinity
 		reqLog.Debug("openai.websocket_account_selecting", zap.Int("excluded_account_count", len(failedAccountIDs)))
 		selection, scheduleDecision, err := h.gatewayService.SelectAccountWithSchedulerForCapability(
-			ctx,
+			wsSelectionCtx,
 			apiKey.GroupID,
 			previousResponseID,
 			sessionHash,
@@ -3430,6 +3460,30 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		}
 
 		account := selection.Account
+		wsAttemptCtx := ctx
+		if compositePoolAttemptPolicyApplies(c, apiKey) {
+			attemptPolicyWS := evaluateCompositePoolAttemptPolicy(
+				ctx, h.billingCacheService, h.gatewayService, apiKey, subscription, account, wsRouteModel, false)
+			wsAttemptCtx = attemptPolicyWS.AttemptCtx
+			if attemptPolicyWS.Failure.denied() {
+				releaseCompositePoolSelection(selection)
+				if attemptPolicyWS.Failure.deniesPlatform() {
+					wsPoolDenials.deny(account.Platform)
+				}
+				failedAccountIDs[account.ID] = struct{}{}
+				retryCtx, ok := compositePoolSelectionRetryContext(ctx, wsPoolDenials)
+				if !ok {
+					if attemptPolicyWS.Failure.QuotaErr != nil {
+						closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+					} else {
+						closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "no available account")
+					}
+					return
+				}
+				wsSelectionCtx = retryCtx
+				continue
+			}
+		}
 		if strictPreviousResponseAffinity && !scheduleDecision.StickyPreviousHit {
 			if selection.ReleaseFunc != nil {
 				selection.ReleaseFunc()
@@ -3579,7 +3633,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		// 已打开的连接生效。
 		var turnBillingAPIKeys openAIWSTurnBillingAPIKeys
 		// Passthrough ingress does not invoke BeforeTurn for the first frame.
-		if err := checkTurnAdmission(); err != nil {
+		if err := checkTurnAdmission(wsAttemptCtx); err != nil {
 			var closeErr *service.OpenAIWSClientCloseError
 			if errors.As(err, &closeErr) {
 				closeOpenAIClientWS(wsConn, closeErr.StatusCode(), closeErr.Reason())
@@ -3670,7 +3724,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					}
 					routeModel = wsRouteModel
 				}
-				mapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(ctx, apiKey.GroupID, routeModel)
+				mapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(wsAttemptCtx, apiKey.GroupID, routeModel)
 				mappedModelUnchanged := false
 				if previous := turnChannelMapping.Load(); previous != nil && previous.turn < turn {
 					mappedModelUnchanged = strings.TrimSpace(previous.mapping.MappedModel) == strings.TrimSpace(mapping.MappedModel)
@@ -3692,7 +3746,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				// 长连接跨峰谷/倍率刷新防护：每个 turn 按当前时刻重装门并复核
 				// 当前账号，越线即要求客户端重连重选（连接绑定单一上游账号，
 				// 无法中途换号）。本 turn 的准入与计费共用同一 pricingAt。
-				turnBillingCtx := turnBillingAPIKeys.begin(ctx, h.apiKeyService, turn, apiKey)
+				turnBillingCtx := turnBillingAPIKeys.begin(wsAttemptCtx, h.apiKeyService, turn, apiKey)
 				turnCtx, turnAt := h.gatewayService.WithOpenAITurnPricingContext(turnBillingCtx, apiKey.GroupID)
 				if _, vetoed, reason := h.gatewayService.ProfitControlVetoLatest(turnCtx, account); vetoed {
 					reqLog.Info("openai.websocket_turn_profit_vetoed",
@@ -3730,7 +3784,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				currentUserRelease = wrapReleaseOnDone(ctx, userReleaseFunc)
 				currentAccountRelease = wrapReleaseOnDone(ctx, accountReleaseFunc)
-				return checkTurnAdmission()
+				return checkTurnAdmission(wsAttemptCtx)
 			},
 			AfterTurnForwarded: func(int) { finishDrainTurn() },
 			AfterTurn: func(turn int, result *service.OpenAIForwardResult, turnErr error) {
@@ -3807,7 +3861,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				h.gatewayService.ReportOpenAIAccountScheduleResult(account, scheduleModel, openAIForwardSucceededForScheduling(result), result.FirstTokenMs)
 				inboundEndpoint := GetInboundEndpoint(c)
 				upstreamEndpoint := resolveOpenAIUpstreamEndpoint(c, account, result)
-				quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+				quotaPlatform := service.QuotaPlatform(wsAttemptCtx, apiKey)
 				sessionID := service.ExtractClientSessionID(c)
 				turnRecordPricingAt := turnPricing.currentOr(turnStart)
 				turnBillingAPIKey := turnBillingAPIKeys.forTurn(turn, apiKey)
@@ -3845,13 +3899,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 
 		// WebSocket 首包可能很大，hash 必须在 hooks 外算成字符串，避免 AfterTurn 闭包保活请求体。
 		requestPayloadHash = service.HashUsageRequestPayload(wsFirstMessage)
-		if preemptCtx, cleanupPreempt, armed := h.gatewayService.BeginOpenAIWSIngressSessionPreemptionWithClient(ctx, c, account, wsFirstMessage, wsConn); armed {
-			ctx = preemptCtx
+		if preemptCtx, cleanupPreempt, armed := h.gatewayService.BeginOpenAIWSIngressSessionPreemptionWithClient(wsAttemptCtx, c, account, wsFirstMessage, wsConn); armed {
+			wsAttemptCtx = preemptCtx
 			defer cleanupPreempt()
 		}
 
 		for {
-			err := h.gatewayService.ProxyResponsesWebSocketFromClient(ctx, c, wsConn, account, token, wsFirstMessage, hooks)
+			err := h.gatewayService.ProxyResponsesWebSocketFromClient(wsAttemptCtx, c, wsConn, account, token, wsFirstMessage, hooks)
 			if drainClosed.Load() || errors.Is(err, errWSDraining) || errors.Is(context.Cause(ctx), lifecycle.ErrForcedShutdown) {
 				if !errors.Is(context.Cause(ctx), lifecycle.ErrForcedShutdown) {
 					closeForDrain()
