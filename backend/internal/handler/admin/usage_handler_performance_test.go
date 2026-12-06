@@ -62,3 +62,20 @@ func TestUsagePerformanceStatsCacheKeyIsDistinct(t *testing.T) {
 		require.NotEqual(t, usageStatsCacheKey(base), usageStatsCacheKey(changed))
 	}
 }
+
+func TestAdminUsageCurrentAndHistoricalFastSourcesPassThrough(t *testing.T) {
+	for _, source := range []string{"fast_first_byte", "fast_header"} {
+		for _, path := range []string{"/admin/usage", "/admin/usage/stats"} {
+			repo := &adminUsageRepoCapture{}
+			router := newAdminUsageRequestTypeTestRouter(repo)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path+"?nocache=true&ttft_display_source="+source, nil))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			filters := repo.listFilters
+			if path == "/admin/usage/stats" {
+				filters = repo.statsFilters
+			}
+			require.Equal(t, source, filters.TTFTDisplaySource)
+		}
+	}
+}

@@ -614,6 +614,7 @@ export default {
         allSources: '全部显示来源',
         sourceOriginal: '原始计时',
         sourceFastHeader: '快速响应头',
+        sourceFastFirstByte: '快速首响应字节',
         sourceOriginalFallback: '回退原始计时',
         exportDisplayFirstToken: '显示首字耗时（ms）',
         exportUpstreamInternalTtft: '上游内部 TTFT（ms）',

@@ -403,6 +403,7 @@ const performanceMetricOptions = computed<SelectOption[]>(() => [
 const displaySourceOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.performance.allSources') },
   { value: 'original', label: t('admin.usage.performance.sourceOriginal') },
+  { value: 'fast_first_byte', label: t('admin.usage.performance.sourceFastFirstByte') },
   { value: 'fast_header', label: t('admin.usage.performance.sourceFastHeader') },
   { value: 'original_fallback', label: t('admin.usage.performance.sourceOriginalFallback') },
 ])

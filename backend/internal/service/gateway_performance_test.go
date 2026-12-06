@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,10 @@ func TestGatewayPerformancePreservesOriginalAndSnapshotsDisplay(t *testing.T) {
 				start := time.Now().Add(-20 * time.Second)
 				p := NewGatewayPerformance(start, fast)
 				attempt := p.beginAttempt()
+				if fast {
+					p.responseWait.wroteRequest(httptrace.WroteRequestInfo{}, start.Add(2*time.Second))
+					p.responseWait.firstResponseByte(start.Add(2250 * time.Millisecond))
+				}
 				p.observeHeaders(attempt, &http.Response{StatusCode: 200}, nil, start.Add(2350*time.Millisecond))
 				p.ObserveFlush(start.Add(15180 * time.Millisecond))
 				ctx := WithGatewayPerformance(context.Background(), p)
@@ -41,8 +46,8 @@ func TestGatewayPerformancePreservesOriginalAndSnapshotsDisplay(t *testing.T) {
 				require.NotNil(t, usage.GatewayDurationMs)
 				require.GreaterOrEqual(t, *usage.GatewayDurationMs, 20000)
 				if fast {
-					require.Equal(t, 2350, *usage.DisplayFirstTokenMs)
-					require.Equal(t, "fast_header", *usage.TTFTDisplaySource)
+					require.Equal(t, 250, *usage.DisplayFirstTokenMs)
+					require.Equal(t, "fast_first_byte", *usage.TTFTDisplaySource)
 				} else {
 					require.Equal(t, raw, *usage.DisplayFirstTokenMs)
 					require.Equal(t, "original", *usage.TTFTDisplaySource)
@@ -170,7 +175,14 @@ func TestGatewayPerformanceHTTPUpstreamAllProtocolPaths(t *testing.T) {
 				req, err := http.NewRequestWithContext(ctx, "POST", "https://example.test"+path, nil)
 				require.NoError(t, err)
 				upstream := instrumentGatewayHTTPUpstream(gatewayPerformanceTestUpstream{fn: func(r *http.Request) (*http.Response, error) {
-					require.Same(t, req, r, "instrumentation cannot change request/signature/body")
+					require.Equal(t, req.Method, r.Method)
+					require.Same(t, req.URL, r.URL)
+					require.Equal(t, req.Header, r.Header)
+					require.Equal(t, req.Body, r.Body, "instrumentation cannot change request/signature/body")
+					trace := httptrace.ContextClientTrace(r.Context())
+					require.NotNil(t, trace)
+					trace.WroteRequest(httptrace.WroteRequestInfo{})
+					trace.GotFirstResponseByte()
 					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("unchanged"))}, nil
 				}})
 				var resp *http.Response
@@ -184,6 +196,7 @@ func TestGatewayPerformanceHTTPUpstreamAllProtocolPaths(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, "unchanged", string(body))
 				require.NotNil(t, p.snapshot(time.Now()).headerMs)
+				require.NotNil(t, p.snapshot(time.Now()).responseWaitMs)
 			})
 		}
 	}
