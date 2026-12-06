@@ -2138,7 +2138,7 @@ export interface CodexSessionImportResult {
 export type RedeemCodeType = 'balance' | 'concurrency' | 'subscription' | 'invitation'
 export type UsageRequestType = 'unknown' | 'sync' | 'stream' | 'ws_v2' | 'cyber' | 'live'
 export type UsagePerformanceMetric = 'display_first_token_ms' | 'first_token_ms' | 'upstream_internal_ttft_ms' | 'first_output_ms' | 'upstream_header_ms' | 'gateway_duration_ms' | 'duration_ms'
-export type TTFTDisplaySource = 'original' | 'fast_header' | 'original_fallback'
+export type TTFTDisplaySource = 'original' | 'fast_first_byte' | 'fast_header' | 'original_fallback'
 export type ImageSizeSource = 'output' | 'input' | 'default' | 'legacy'
 export type ImageSizeBreakdown = Record<string, number>
 

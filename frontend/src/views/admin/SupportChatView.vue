@@ -29,7 +29,7 @@
           </header>
           <div class="support-chat-desk__list">
             <p v-if="listFailed" class="support-chat-desk__notice is-error" role="alert">{{ t('supportChat.syncFailed') }}</p>
-            <p v-else-if="listLoading" class="support-chat-desk__notice" role="status">{{ t('common.loading') }}</p>
+            <p v-else-if="listLoading" class="support-chat-desk__notice text-center" role="status">{{ t('common.loading') }}</p>
             <div v-else-if="!items.length" class="support-chat-desk__list-empty">
               <Icon name="inbox" size="lg" aria-hidden="true" />
               <p class="support-chat-desk__notice">{{ t('supportChat.emptyInbox') }}</p>

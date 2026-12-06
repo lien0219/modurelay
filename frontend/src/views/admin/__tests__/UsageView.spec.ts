@@ -901,6 +901,7 @@ describe('admin UsageView performance diagnostics', () => {
 
   it.each([
     ['fast headers', 4350, 'fast_header', '4.35s', 'emerald'],
+    ['fast response wait', 250, 'fast_first_byte', '250ms', 'emerald'],
     ['switch off at request time', 26160, 'original', '26.16s', 'amber'],
     ['unavailable headers', 26160, 'original_fallback', '26.16s', 'amber'],
     ['historical row', null, null, '26.16s', 'amber'],

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"net/http/httptrace"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ type GatewayPerformance struct {
 	attempt                             uint64
 	headerMs, firstOutputMs, internalMs *int
 	internalSource                      *string
+	responseWait                        *gatewayResponseWait
 	failed                              bool
 }
 
@@ -34,6 +36,7 @@ type gatewayPerformanceSnapshot struct {
 	fastDisplay                         bool
 	headerMs, firstOutputMs, internalMs *int
 	internalSource                      *string
+	responseWaitMs                      *int
 	durationMs                          int
 	failed                              bool
 }
@@ -59,6 +62,9 @@ func (p *GatewayPerformance) beginAttempt() uint64 {
 	defer p.mu.Unlock()
 	p.attempt++
 	p.headerMs, p.internalMs, p.internalSource = nil, nil, nil
+	if p.fastDisplay {
+		p.responseWait = &gatewayResponseWait{}
+	}
 	p.failed = false
 	return p.attempt
 }
@@ -115,7 +121,8 @@ func (p *GatewayPerformance) snapshot(at time.Time) gatewayPerformanceSnapshot {
 	}
 	return gatewayPerformanceSnapshot{fastDisplay: p.fastDisplay, headerMs: p.headerMs,
 		firstOutputMs: p.firstOutputMs, internalMs: p.internalMs, internalSource: p.internalSource,
-		durationMs: duration, failed: p.failed}
+		responseWaitMs: p.responseWait.elapsedMs(),
+		durationMs:     duration, failed: p.failed}
 }
 
 // FreezeGatewayPerformanceContext fixes the completed forwarding observations
@@ -175,10 +182,87 @@ func applyGatewayPerformanceToUsageLog(ctx context.Context, usage *UsageLog, acc
 	if ms, origin := configuredUpstreamInternalTTFT(account, headers); ms != nil && snapshot.headerMs != nil {
 		usage.UpstreamInternalTTFTMs, usage.UpstreamTTFTSource = ms, origin
 	}
-	if snapshot.fastDisplay && snapshot.headerMs != nil && snapshot.firstOutputMs != nil && !snapshot.failed {
-		usage.DisplayFirstTokenMs = snapshot.headerMs
-		source = "fast_header"
+	if snapshot.fastDisplay && snapshot.responseWaitMs != nil && snapshot.headerMs != nil && snapshot.firstOutputMs != nil && !snapshot.failed {
+		usage.DisplayFirstTokenMs = snapshot.responseWaitMs
+		source = "fast_first_byte"
 	}
+}
+
+// gatewayResponseWait belongs to one forwarding attempt. A fresh collector on
+// failover prevents late trace callbacks from changing a newer attempt.
+type gatewayResponseWait struct {
+	mu                     sync.Mutex
+	writtenAt, firstByteAt time.Time
+	connections, writes    int
+	invalid                bool
+}
+
+func (w *gatewayResponseWait) wroteRequest(info httptrace.WroteRequestInfo, at time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.writes++
+	w.writtenAt = at
+	if info.Err != nil || w.writes > 1 {
+		w.invalid = true
+	}
+}
+
+func (w *gatewayResponseWait) firstResponseByte(at time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.firstByteAt.IsZero() {
+		w.firstByteAt = at
+	}
+}
+
+func (w *gatewayResponseWait) elapsedMs() *int {
+	if w == nil {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.invalid || w.writes != 1 {
+		return nil
+	}
+	// Early responses can arrive before the request body finishes writing.
+	// Missing or reversed events are unavailable, never a fabricated zero.
+	return gatewayElapsedMs(w.writtenAt, w.firstByteAt)
+}
+
+func (p *GatewayPerformance) traceResponseWait(req *http.Request, attempt uint64) *http.Request {
+	if p == nil {
+		return req
+	}
+	p.mu.Lock()
+	if attempt != p.attempt {
+		p.mu.Unlock()
+		return req
+	}
+	w := p.responseWait
+	p.mu.Unlock()
+	if w == nil {
+		return req
+	}
+	trace := &httptrace.ClientTrace{
+		GotConn: func(httptrace.GotConnInfo) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			w.connections++
+			// A transport retry or redirect has no single pair of trace events.
+			// Fall back rather than combine callbacks from different exchanges.
+			if w.connections > 1 {
+				w.invalid = true
+			}
+		},
+		WroteRequest:         func(info httptrace.WroteRequestInfo) { w.wroteRequest(info, time.Now()) },
+		GotFirstResponseByte: func() { w.firstResponseByte(time.Now()) },
+	}
+	// Do not install Got1xxResponse: that hook disables the transport's
+	// cumulative informational-header limit. This measures the first response
+	// byte (possibly informational), not the start of generated model output.
+	// WithClientTrace composes existing hooks; the shallow request copy keeps
+	// the body, headers, URL and cancellation semantics unchanged.
+	return req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 }
 
 // GatewayStreamPayloadHasOutput reuses the existing protocol predicates while
@@ -287,6 +371,7 @@ func instrumentGatewayHTTPUpstream(base HTTPUpstream) HTTPUpstream {
 
 func (s *gatewayPerformanceHTTPUpstream) Do(req *http.Request, proxy string, accountID int64, concurrency int) (*http.Response, error) {
 	p, attempt := beginGatewayHTTPAttempt(req)
+	req = p.traceResponseWait(req, attempt)
 	resp, err := s.base.Do(req, proxy, accountID, concurrency)
 	if p != nil {
 		p.observeHeaders(attempt, resp, err, time.Now())
@@ -296,6 +381,7 @@ func (s *gatewayPerformanceHTTPUpstream) Do(req *http.Request, proxy string, acc
 
 func (s *gatewayPerformanceHTTPUpstream) DoWithTLS(req *http.Request, proxy string, accountID int64, concurrency int, profile *tlsfingerprint.Profile) (*http.Response, error) {
 	p, attempt := beginGatewayHTTPAttempt(req)
+	req = p.traceResponseWait(req, attempt)
 	resp, err := s.base.DoWithTLS(req, proxy, accountID, concurrency, profile)
 	if p != nil {
 		p.observeHeaders(attempt, resp, err, time.Now())

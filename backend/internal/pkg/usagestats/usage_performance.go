@@ -13,7 +13,7 @@ func IsValidPerformanceMetric(metric string) bool {
 
 func IsValidTTFTDisplaySource(source string) bool {
 	switch source {
-	case "original", "fast_header", "original_fallback":
+	case "original", "fast_first_byte", "fast_header", "original_fallback":
 		return true
 	default:
 		return false

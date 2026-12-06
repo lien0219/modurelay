@@ -617,6 +617,7 @@ export default {
         allSources: 'All display sources',
         sourceOriginal: 'Original',
         sourceFastHeader: 'Fast upstream headers',
+        sourceFastFirstByte: 'Fast first response byte',
         sourceOriginalFallback: 'Original fallback',
         exportDisplayFirstToken: 'Display first token (ms)',
         exportUpstreamInternalTtft: 'Upstream internal TTFT (ms)',

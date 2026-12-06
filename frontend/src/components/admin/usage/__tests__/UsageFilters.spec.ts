@@ -120,7 +120,7 @@ function deferred<T>() {
 }
 
 describe('UsageFilters performance controls', () => {
-  it('offers all seven server metrics and only the three recorded display sources', async () => {
+  it('offers all seven server metrics and both current and historical display sources', async () => {
     const SelectStub = {
       props: ['modelValue', 'options'],
       template: '<div />',
@@ -135,7 +135,7 @@ describe('UsageFilters performance controls', () => {
       null, 'display_first_token_ms', 'first_token_ms', 'upstream_internal_ttft_ms', 'first_output_ms', 'upstream_header_ms', 'gateway_duration_ms', 'duration_ms',
     ])
     const sourceSelect = selects.find(select => select.props('options').some((option: { value: unknown }) => option.value === 'fast_header'))
-    expect(sourceSelect?.props('options').map((option: { value: unknown }) => option.value)).toEqual([null, 'original', 'fast_header', 'original_fallback'])
+    expect(sourceSelect?.props('options').map((option: { value: unknown }) => option.value)).toEqual([null, 'original', 'fast_first_byte', 'fast_header', 'original_fallback'])
     await metricSelect!.vm.$emit('update:modelValue', 'gateway_duration_ms')
     await metricSelect!.vm.$emit('change', 'gateway_duration_ms')
     expect(wrapper.props('modelValue').performance_metric).toBe('gateway_duration_ms')
