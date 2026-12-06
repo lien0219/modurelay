@@ -130,7 +130,7 @@ func TestGatewayPerformanceFastDisplayUsesResponseWait(t *testing.T) {
 				upstream := instrumentGatewayHTTPUpstream(gatewayPerformanceTestUpstream{fn: server.Client().Do})
 				resp, err := upstream.Do(req, "", 1, 1)
 				require.NoError(t, err)
-				defer resp.Body.Close()
+				defer func() { _ = resp.Body.Close() }()
 				require.Equal(t, map[bool]int{false: 1, true: 2}[h2], resp.ProtoMajor)
 				body, err := io.ReadAll(resp.Body)
 				require.NoError(t, err)
@@ -171,7 +171,9 @@ func TestGatewayPerformanceTracePreservesResponseHeaderLimit(t *testing.T) {
 				server.StartTLS()
 				defer server.Close()
 				client := server.Client()
-				transport := client.Transport.(*http.Transport).Clone()
+				baseTransport, ok := client.Transport.(*http.Transport)
+				require.True(t, ok, "test server client must use an HTTP transport")
+				transport := baseTransport.Clone()
 				transport.MaxResponseHeaderBytes = 1024
 				defer transport.CloseIdleConnections()
 				client.Transport = transport
