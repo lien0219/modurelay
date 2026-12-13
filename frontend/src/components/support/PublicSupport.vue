@@ -17,6 +17,7 @@
         :style="triggerStyle"
         type="button"
         :aria-label="t('publicSupport.title')"
+        :aria-describedby="hasUnreadSupportReply ? replyNoticeId : undefined"
         :aria-expanded="isOpen"
         :aria-controls="isOpen ? panelId : undefined"
         aria-haspopup="dialog"
@@ -31,21 +32,30 @@
       >
         <SupportMascot class="public-support__mascot" data-testid="public-support-mascot" />
         <span class="public-support__trigger-label">{{ t('publicSupport.title') }}</span>
+        <span v-if="showReplyBadge" class="public-support__reply-dot" data-testid="public-support-reply-dot" aria-hidden="true" />
         <span
-          v-if="speech"
+          v-if="showReplyBubble"
+          class="public-support__reply-notice"
+          :class="{ 'is-aligned-end': replyNoticeAlignEnd }"
+          data-testid="public-support-reply-notice"
+          aria-hidden="true"
+        >{{ t('publicSupport.replyNotification') }}</span>
+        <span
+          v-else-if="speech && !hasUnreadSupportReply"
           class="public-support__speech"
           :class="{ 'is-below': speech.below, 'is-aligned-end': speech.alignEnd }"
           data-testid="public-support-speech"
           aria-hidden="true"
         >{{ speechText }}</span>
       </button>
+      <span v-if="hasUnreadSupportReply" :id="replyNoticeId" class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="public-support-reply-status">{{ t('publicSupport.replyNotification') }}</span>
     </div>
 
     <section
       v-if="isOpen"
       :id="panelId"
       class="public-support__panel"
-      :class="{ 'public-support__panel--chat': activeView === 'chat' }"
+      :class="{ 'public-support__panel--chat': activeView === 'chat', 'public-support__panel--chat-ended': activeView === 'chat' && chatEnded }"
       :style="panelStyle"
       role="dialog"
       :aria-labelledby="titleId"
@@ -70,6 +80,7 @@
         <div v-if="chatEnabled" class="public-support__views" role="group" :aria-label="t('publicSupport.title')">
           <button type="button" :aria-pressed="activeView === 'chat'" data-testid="public-support-chat-view" @click="view = 'chat'">
             <Icon name="chat" size="sm" aria-hidden="true" />{{ t('supportChat.title') }}
+            <span v-if="hasUnreadSupportReply && activeView === 'faq'" class="public-support__view-unread" data-testid="public-support-chat-unread" aria-hidden="true" />
           </button>
           <button type="button" :aria-pressed="activeView === 'faq'" data-testid="public-support-faq-view" @click="view = 'faq'">
             <Icon name="book" size="sm" aria-hidden="true" />{{ t('publicSupport.faqTitle') }}
@@ -82,6 +93,8 @@
         :account-id="chatAccountId"
         :access-token="authStore.token ?? undefined"
         :state="chatDraft"
+        @closed-state-change="chatEnded = $event"
+        @latest-reply-visible="recordVisibleReply"
       />
       <div v-else class="public-support__content">
         <div class="public-support__search">
@@ -169,6 +182,8 @@ import SupportLiveChat from './SupportLiveChat.vue'
 import { createSupportChatDraft } from './supportChatDraft'
 import SupportChatAvailabilityBadge from './SupportChatAvailabilityBadge.vue'
 import { useVisitorSupportAvailability } from './useSupportChatAvailability'
+import { useSupportChatPolling } from './useSupportChatThread'
+import { accountSupportChatAPI, visitorSupportChatAPI, type SupportChatDetail } from '@/api/supportChat'
 import { useSupportLauncher, type SupportLauncherMode } from './useSupportLauncher'
 import '@/styles/public-gateway.css'
 
@@ -177,6 +192,7 @@ const props = defineProps<{ mode: SupportLauncherMode }>()
 const FAQ_IDS = ['apiKey', 'baseUrl', 'pricing', 'access', 'payment'] as const
 const id = useId()
 const panelId = `public-support-panel-${id}`
+const replyNoticeId = `public-support-reply-notice-${id}`
 const titleId = `public-support-title-${id}`
 const searchId = `public-support-search-${id}`
 const quietHintId = `public-support-quiet-hint-${id}`
@@ -208,7 +224,16 @@ const chatEnabled = computed(() => !appStore.backendModeEnabled)
 const activeView = computed(() => chatEnabled.value ? view.value : 'faq')
 const chatAccountId = computed(() => authStore.isAuthenticated ? authStore.user?.id : undefined)
 const chatDraft = ref(createSupportChatDraft())
-watch(chatAccountId, () => { chatDraft.value = createSupportChatDraft() }, { flush: 'sync' })
+const chatEnded = ref(false)
+const unreadSupportReply = ref<{ conversationID: number; messageID: number } | null>(null)
+let visibleConversationID: number | null = null
+let lastVisibleAdminReplyID = 0
+watch(chatAccountId, () => {
+  chatDraft.value = createSupportChatDraft()
+  unreadSupportReply.value = null
+  visibleConversationID = null
+  lastVisibleAdminReplyID = 0
+}, { flush: 'sync' })
 const availability = useVisitorSupportAvailability(() => isOpen.value && activeView.value === 'chat')
 const descriptionKey = computed(() => activeView.value === 'faq' ? 'publicSupport.description' :
   availability.value === 'offline' ? 'supportChat.offlineDescription' : 'supportChat.visitorDescription')
@@ -220,6 +245,78 @@ const {
   dragging, patrolling, paused, triggerStyle, panelStyle, speech, onPointerDown, onPointerMove,
   onPointerEnd, onPointerLeave, acceptsClick, showQuietMode, quietMode, setQuietMode
 } = useSupportLauncher(dock, trigger, isOpen, props.mode, () => void closePanel(false))
+const replyNoticeAlignEnd = ref(false)
+const hasUnreadSupportReply = computed(() => unreadSupportReply.value !== null && !(isOpen.value && activeView.value === 'chat'))
+const showReplyBadge = computed(() => hasUnreadSupportReply.value && !isOpen.value)
+const showReplyBubble = computed(() => showReplyBadge.value && !quietMode.value)
+
+function alignReplyNotice() {
+  const rect = trigger.value?.getBoundingClientRect()
+  const viewportWidth = window.visualViewport?.width ?? window.innerWidth
+  if (rect) replyNoticeAlignEnd.value = rect.left + rect.width / 2 > viewportWidth / 2
+}
+
+watch(triggerStyle, () => { void nextTick(alignReplyNotice) }, { flush: 'post' })
+
+function recordVisibleReply(cursor: { conversationID: number | null; messageID: number | null }) {
+  if (cursor.conversationID === null) return
+  if (visibleConversationID !== cursor.conversationID) {
+    visibleConversationID = cursor.conversationID
+    lastVisibleAdminReplyID = cursor.messageID ?? 0
+    unreadSupportReply.value = null
+    return
+  }
+  if (cursor.messageID !== null) {
+    lastVisibleAdminReplyID = Math.max(lastVisibleAdminReplyID, cursor.messageID)
+    if (unreadSupportReply.value?.conversationID === cursor.conversationID && unreadSupportReply.value.messageID <= lastVisibleAdminReplyID) {
+      unreadSupportReply.value = null
+    }
+  }
+}
+
+async function pollForSupportReply(signal: AbortSignal) {
+  const accountId = chatAccountId.value
+  let detail: SupportChatDetail | null
+  if (accountId) {
+    const token = authStore.token
+    if (!token) return { idle: true }
+    detail = await accountSupportChatAPI.get(token, {}, signal)
+    if (signal.aborted) return
+    if (detail && (detail.conversation.participant_type !== 'account' || detail.conversation.account_user_id !== accountId)) return { idle: true }
+  } else {
+    detail = await visitorSupportChatAPI.get({}, signal)
+    if (signal.aborted) return
+  }
+
+  if (!detail) {
+    chatDraft.value.conversationID = null
+    visibleConversationID = null
+    lastVisibleAdminReplyID = 0
+    unreadSupportReply.value = null
+    return { idle: true }
+  }
+
+  const conversationID = detail.conversation.id
+  if (chatDraft.value.conversationID !== conversationID) chatDraft.value.conversationID = conversationID
+  const latestAdminReply = detail.messages.slice().reverse().find(message => message.sender === 'admin')
+  if (visibleConversationID !== conversationID) {
+    visibleConversationID = conversationID
+    lastVisibleAdminReplyID = latestAdminReply?.id ?? 0
+    unreadSupportReply.value = null
+    return { idle: false }
+  }
+  if (latestAdminReply && latestAdminReply.id > lastVisibleAdminReplyID) {
+    unreadSupportReply.value = { conversationID, messageID: latestAdminReply.id }
+    void nextTick(alignReplyNotice)
+  }
+  return { idle: false }
+}
+
+useSupportChatPolling(
+  () => chatDraft.value.conversationID !== null && chatEnabled.value && (!isOpen.value || activeView.value !== 'chat'),
+  pollForSupportReply,
+  15_000
+)
 
 const speechText = computed(() => {
   if (!speech.value) return ''
@@ -345,6 +442,53 @@ function handleEscape(event: KeyboardEvent) {
   filter: drop-shadow(0 4px 5px var(--prism-shadow-color));
 }
 
+.public-support__reply-dot {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--prism-panel);
+  border-radius: 50%;
+  background: var(--color-danger);
+}
+
+.public-support__reply-notice {
+  --speech-tip-edge: 1.25rem;
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 0;
+  width: max-content;
+  max-width: min(16rem, calc(100vw - 2rem));
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.625rem;
+  background: var(--color-surface-overlay);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: start;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.public-support__reply-notice.is-aligned-end { right: 0; left: auto; }
+
+.public-support__reply-notice::after {
+  position: absolute;
+  left: var(--speech-tip-edge);
+  bottom: -4px;
+  width: 7px;
+  height: 7px;
+  border-right: 1px solid var(--color-border-strong);
+  border-bottom: 1px solid var(--color-border-strong);
+  background: inherit;
+  content: '';
+  transform: rotate(45deg);
+}
+.public-support__reply-notice.is-aligned-end::after { right: var(--speech-tip-edge); left: auto; }
+
 .public-support__trigger-label {
   border: 1px solid var(--color-border);
   border-radius: 999px;
@@ -446,8 +590,9 @@ function handleEscape(event: KeyboardEvent) {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-
+.public-support__panel--chat-ended { height: auto; }
 .public-support__panel--chat :deep(.support-live-chat) { min-height: 11rem; }
+.public-support__panel--chat-ended :deep(.support-live-chat) { flex: 0 1 auto; min-height: 0; }
 
 .public-support__chrome,
 .public-support__footer { flex-shrink: 0; }
@@ -470,6 +615,7 @@ function handleEscape(event: KeyboardEvent) {
 }
 
 .public-support__views button {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 2.25rem;
@@ -484,6 +630,16 @@ function handleEscape(event: KeyboardEvent) {
   overflow-wrap: anywhere;
 }
 .public-support__views button > svg { flex-shrink: 0; }
+.public-support__view-unread {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.5rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--color-surface-overlay);
+  border-radius: 50%;
+  background: var(--color-danger);
+}
 .public-support__views button:hover { color: var(--color-text-primary); }
 .public-support__views button[aria-pressed='true'] {
   background: var(--color-surface-overlay);

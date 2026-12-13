@@ -154,6 +154,63 @@ describe('official public help entry', () => {
     expect(wrapper.find(trigger).exists()).toBe(false)
   })
 
+  it('fits a closed conversation panel to its transcript and keeps the restart action visible', async () => {
+    readGuest.mockResolvedValueOnce({
+      conversation: { id: 72, status: 'closed', updated_at: '2026-12-04T00:00:00Z', unread: false },
+      messages: [{ id: 91, sender: 'admin', content: 'Your issue is resolved.', created_at: '2026-12-04T00:00:00Z' }],
+      has_older: false
+    })
+    const { wrapper } = await mountRoute()
+    const help = await openSupport(wrapper)
+
+    expect(help.classes()).toContain('public-support__panel--chat-ended')
+    expect(help.get('.support-live-chat').classes()).toContain('is-closed')
+    expect(help.get('.support-live-chat__actions .support-live-chat__new').exists()).toBe(true)
+  })
+
+  it('shows a live unread reply notice while the chat is closed and clears it after the reply is visible', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const waiting: SupportChatDetail = {
+      conversation: { id: 82, status: 'waiting', updated_at: '2026-12-04T00:00:00Z', unread: false },
+      messages: [{ id: 90, sender: 'visitor', content: 'Can you help?', created_at: '2026-12-04T00:00:00Z' }],
+      has_older: false
+    }
+    const replied: SupportChatDetail = {
+      ...waiting,
+      conversation: { ...waiting.conversation, status: 'active' },
+      messages: [...waiting.messages, { id: 91, sender: 'admin', content: 'I can help with that.', created_at: '2026-12-04T00:01:00Z' }]
+    }
+    readGuest.mockReset().mockResolvedValueOnce(waiting).mockResolvedValueOnce(waiting).mockResolvedValue(replied)
+    const { wrapper } = await mountRoute()
+    try {
+      const chat = await openSupport(wrapper)
+      await chat.get('[data-testid="public-support-faq-view"]').trigger('click')
+      await flushPromises()
+      await chat.get('.public-support__close').trigger('click')
+      await flushPromises()
+      expect(readGuest).toHaveBeenCalledTimes(2)
+
+      await vi.advanceTimersByTimeAsync(15_000)
+      await flushPromises()
+      expect(wrapper.get('[data-testid="public-support-reply-dot"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="public-support-reply-notice"]').text()).toBe('Support has replied. Click to view the conversation.')
+      expect(wrapper.get('[data-testid="public-support-reply-status"]').attributes('aria-atomic')).toBe('true')
+
+      const faq = await openSupport(wrapper)
+      expect(faq.find('[data-testid="public-support-reply-notice"]').exists()).toBe(false)
+      expect(faq.get('[data-testid="public-support-chat-unread"]').exists()).toBe(true)
+      await faq.get('[data-testid="public-support-chat-view"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="public-support-reply-dot"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="public-support-reply-notice"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="public-support-chat-unread"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+      readGuest.mockReset().mockResolvedValue(null)
+    }
+  })
+
   it.each(['faq', 'close'])('preserves the current customer draft after %s', async action => {
     const { wrapper } = await mountRoute()
     await openSupport(wrapper)

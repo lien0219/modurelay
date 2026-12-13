@@ -155,6 +155,18 @@ describe('shared support transcript', () => {
 })
 
 describe('live visitor chat', () => {
+  it('keeps the new-session action directly after the compact ended transcript', async () => {
+    vi.mocked(visitorSupportChatAPI.get).mockResolvedValue({
+      ...initial,
+      conversation: { ...initial.conversation, status: 'closed' }
+    })
+    const view = mount(SupportLiveChat, { global: { plugins: plugins() } })
+    await flushPromises()
+
+    expect(view.get('[data-testid="support-live-chat"]').classes()).toContain('is-closed')
+    expect(view.get('.support-live-chat__actions .support-live-chat__new').text()).toContain('Start a new conversation')
+  })
+
   it('starts a guest session, sends a real request and appends a human reply from polling', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     vi.mocked(visitorSupportChatAPI.get).mockResolvedValueOnce(null).mockResolvedValueOnce(initial).mockResolvedValue(withReply)
@@ -224,6 +236,19 @@ describe('signed-in support chat', () => {
 
 describe('admin live chat', () => {
   const mountAdmin = mountDesk
+
+  it('centers the initial loading state in the selected conversation viewport', async () => {
+    vi.mocked(adminSupportChatAPI.list).mockResolvedValue({ items: [initial.conversation], has_more: false })
+    vi.mocked(adminSupportChatAPI.get).mockImplementation(() => new Promise<SupportChatDetail>(() => undefined))
+    const view = mountAdmin()
+    await flushPromises()
+    await view.get('[data-testid="support-chat-conversation-17"]').trigger('click')
+
+    const history = view.get('.support-chat-desk__history')
+    expect(history.classes()).toContain('is-loading')
+    expect(history.attributes('aria-busy')).toBe('true')
+    expect(view.get('.support-chat-desk__loading').attributes('role')).toBe('status')
+  })
 
   it('keeps verified acceptance across routes and hidden tabs, and releases on logout', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })

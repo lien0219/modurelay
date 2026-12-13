@@ -1,5 +1,6 @@
 export default {
   title: 'Help & support',
+  replyNotification: 'Support has replied. Click to view the conversation.',
   description: 'Find an answer or contact the site team.',
   search: 'Search common questions',
   faqTitle: 'Common questions',
