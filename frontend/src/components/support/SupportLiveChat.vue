@@ -1,5 +1,5 @@
 <template>
-  <div class="support-live-chat" data-testid="support-live-chat">
+  <div class="support-live-chat" :class="{ 'is-closed': conversation?.status === 'closed' }" data-testid="support-live-chat">
     <div v-if="conversation" class="support-live-chat__status" role="status">
       <SupportChatStatus :status="conversation.status" />
     </div>
@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, reactive, ref, toRef } from 'vue'
+import { onBeforeUnmount, reactive, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { accountSupportChatAPI, newSupportChatMessage, supportChatErrorKey, supportChatErrorStatus, visitorSupportChatAPI, type SupportChatConversation } from '@/api/supportChat'
 import { createSupportChatDraft, type SupportChatDraft } from './supportChatDraft'
@@ -35,6 +35,7 @@ import { useSupportChatThread } from './useSupportChatThread'
 import { useSupportChatSendCooldown } from './useSupportChatSendCooldown'
 
 const props = defineProps<{ accountId?: number; accessToken?: string; state?: SupportChatDraft }>()
+const emit = defineEmits<{ 'closed-state-change': [isClosed: boolean]; 'latest-reply-visible': [cursor: { conversationID: number | null; messageID: number | null }] }>()
 const { t } = useI18n()
 const sessionRejected = ref(false)
 const state = props.state ?? reactive(createSupportChatDraft())
@@ -80,6 +81,16 @@ const { conversation, messages, hasOlder, loadingOlder, loading, readFailed, loa
     state.conversationID = id
   },
   state
+)
+
+watch(() => conversation.value?.status === 'closed', isClosed => emit('closed-state-change', isClosed), { immediate: true })
+watch(
+  [
+    () => conversation.value?.id ?? null,
+    () => messages.value.slice().reverse().find(message => message.sender === 'admin')?.id ?? null
+  ],
+  ([conversationID, messageID]) => emit('latest-reply-visible', { conversationID, messageID }),
+  { immediate: true }
 )
 
 async function send(content: string) {
@@ -182,6 +193,8 @@ async function startNew() {
   padding: 0.5rem var(--support-chat-gutter, 1rem) 0.25rem;
 }
 .support-live-chat__history { flex: 1; }
+.support-live-chat.is-closed { flex: 0 1 auto; }
+.support-live-chat.is-closed .support-live-chat__history { flex: 0 1 auto; max-height: 20rem; }
 .support-live-chat__intro {
   display: grid;
   max-width: 18rem;
@@ -212,5 +225,5 @@ async function startNew() {
 }
 .support-live-chat__privacy { color: var(--color-text-secondary); font-size: 0.75rem; }
 .support-live-chat__error { color: var(--color-danger); font-size: 0.8125rem; }
-.support-live-chat__new { justify-self: start; min-height: 2.75rem; }
+.support-live-chat__new { justify-self: center; min-height: 2.75rem; }
 </style>

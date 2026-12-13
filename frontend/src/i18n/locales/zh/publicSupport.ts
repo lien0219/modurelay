@@ -1,5 +1,6 @@
 export default {
   title: '帮助与客服',
+  replyNotification: '客服有新回复，点击查看对话',
   description: '查找常见问题，或联系站方。',
   search: '搜索常见问题',
   faqTitle: '常见问题',

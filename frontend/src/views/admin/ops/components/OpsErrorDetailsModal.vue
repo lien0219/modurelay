@@ -220,8 +220,8 @@ watch(
     <div class="flex h-full min-h-0 flex-col">
       <!-- Filters -->
       <div class="mb-4 flex-shrink-0 border-b border-[var(--color-border)] pb-4">
-        <div class="grid grid-cols-2 gap-2 md:grid-cols-8">
-          <div class="col-span-2 compact-select">
+        <div class="ops-error-details__filters">
+          <div class="compact-select ops-error-details__search">
             <div class="relative group">
               <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
                 <svg
@@ -236,7 +236,7 @@ watch(
               <input
                 v-model="q"
                 type="text"
-                class="w-full rounded-lg border-[var(--color-border)] bg-[var(--color-surface-soft)] py-1.5 pl-9 pr-3 text-xs font-medium text-[var(--color-text-secondary)] transition-ui focus:border-primary-500 focus:bg-[var(--color-surface)] focus:ring-2 focus:ring-primary-500/10"
+                class="ops-error-details__search-input w-full rounded-lg border-[var(--color-border)] bg-[var(--color-surface-soft)] pl-9 pr-3 text-xs font-medium text-[var(--color-text-secondary)] transition-ui focus:border-primary-500 focus:bg-[var(--color-surface)] focus:ring-2 focus:ring-primary-500/10"
                 :placeholder="t('admin.ops.errorDetails.searchPlaceholder')"
               />
             </div>
@@ -254,14 +254,12 @@ watch(
             <Select :model-value="errorOwner" :options="ownerSelectOptions" @update:model-value="errorOwner = String($event ?? '')" />
           </div>
 
-
-
           <div class="compact-select">
             <Select :model-value="viewMode" :options="viewModeSelectOptions" @update:model-value="viewMode = $event as any" />
           </div>
 
-          <div class="flex items-center justify-end">
-            <button type="button" class="rounded-lg bg-[var(--color-surface-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-border-subtle)]" @click="resetFilters">
+          <div class="ops-error-details__reset-cell">
+            <button type="button" class="ops-error-details__reset rounded-lg bg-[var(--color-surface-soft)] text-xs font-semibold text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-border-subtle)]" @click="resetFilters">
               {{ t('common.reset') }}
             </button>
           </div>
@@ -294,8 +292,57 @@ watch(
   </BaseDialog>
 </template>
 
-<style>
-.compact-select .select-trigger {
-  @apply py-1.5 px-3 text-xs rounded-lg;
+<style scoped>
+.ops-error-details__filters {
+  display: grid;
+  grid-template-columns: minmax(15rem, 2fr) repeat(4, minmax(7rem, 1fr)) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ops-error-details__filters > * { min-width: 0; }
+.ops-error-details__search-input {
+  box-sizing: border-box;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding-block: 0;
+  line-height: 1rem;
+}
+.ops-error-details__filters .compact-select :deep(.select-trigger) {
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.ops-error-details__reset-cell { display: flex; align-items: center; justify-content: flex-end; }
+.ops-error-details__reset {
+  box-sizing: border-box;
+  display: inline-flex;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 63.99rem) {
+  .ops-error-details__filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ops-error-details__search { grid-column: 1 / -1; }
+  .ops-error-details__reset-cell { grid-column: 1 / -1; justify-self: end; }
+}
+
+@media (max-width: 40rem) {
+  .ops-error-details__filters { grid-template-columns: minmax(0, 1fr); }
+  .ops-error-details__search { grid-column: auto; }
+  .ops-error-details__search-input,
+  .ops-error-details__filters .compact-select :deep(.select-trigger),
+  .ops-error-details__reset { height: 2.75rem; min-height: 2.75rem; }
+  .ops-error-details__reset-cell { grid-column: auto; justify-self: stretch; }
+  .ops-error-details__reset { width: 100%; }
 }
 </style>

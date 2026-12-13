@@ -166,8 +166,8 @@
               </div>
             </header>
             <p v-if="isArchived && (errorKey || readFailed)" class="support-chat-desk__archive-alert support-chat-desk__notice is-error" role="alert">{{ t(errorKey || 'supportChat.syncFailed') }}</p>
-            <SupportChatTranscript :key="selected" ref="transcript" class="support-chat-desk__history" self="admin" conversation-layout keep-latest-on-resize :messages="messages" :customer-label="currentConversation ? selectedCustomer : undefined" :has-older="hasOlder" :loading-older="loadingOlder" @older="loadOlder" @read-through="markVisibleRead" @pending="newMessages = $event">
-              <p v-if="loading" class="support-chat-desk__notice" role="status">{{ t('common.loading') }}</p>
+            <SupportChatTranscript :key="selected" ref="transcript" class="support-chat-desk__history" :class="{ 'is-loading': loading && messages.length === 0 }" :aria-busy="loading && messages.length === 0" self="admin" conversation-layout keep-latest-on-resize :messages="messages" :customer-label="currentConversation ? selectedCustomer : undefined" :has-older="hasOlder" :loading-older="loadingOlder" @older="loadOlder" @read-through="markVisibleRead" @pending="newMessages = $event">
+              <p v-if="loading && messages.length === 0" class="support-chat-desk__notice support-chat-desk__loading" role="status">{{ t('common.loading') }}</p>
             </SupportChatTranscript>
             <div v-if="newMessages" class="support-chat-desk__new-messages">
               <button class="btn btn-secondary" type="button" data-testid="support-chat-new-messages" @click="transcript?.scrollToLatest()">
@@ -755,6 +755,16 @@ async function assign(input: SupportChatAssignment) {
 .support-chat-desk__history, .support-chat-desk__empty { flex: 1; }
 /* Short threads start naturally at the top; long threads retain their own scroll viewport. */
 .support-chat-desk__history { background: var(--color-bg-subtle); }
+.support-chat-desk__history.is-loading { position: relative; }
+.support-chat-desk__history.is-loading :deep(.support-chat-desk__loading) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  pointer-events: none;
+  text-align: center;
+}
 .support-chat-desk__archive-state { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 0.125rem 0.5rem; color: var(--color-text-secondary); font-size: 0.75rem; }
 .support-chat-desk__archive-label { display: inline-flex; align-items: center; gap: 0.3125rem; padding: 0.1875rem 0.5rem; border-radius: 0.5rem; background: var(--color-surface-soft); font-weight: 600; }
 .support-chat-desk__archive-label svg { width: 0.875rem; height: 0.875rem; flex-shrink: 0; }
