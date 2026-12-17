@@ -9,4 +9,4 @@ configMapGenerator:
   - name: modurelay-config
     behavior: merge
     envs:
-      - cluster.env
+      - cluster.env.example

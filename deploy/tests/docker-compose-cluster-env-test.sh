@@ -29,7 +29,7 @@ expected = {
 }
 cluster_profile = dict(
     line.split("=", 1)
-    for line in Path("deploy/kubernetes/app/cluster/cluster.env").read_text().splitlines()
+    for line in Path("deploy/kubernetes/app/cluster/cluster.env.example").read_text(encoding="utf-8").splitlines()
     if line and not line.startswith("#")
 )
 for path in sorted(Path("deploy").glob("docker-compose*.yml")):

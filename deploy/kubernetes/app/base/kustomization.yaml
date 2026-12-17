@@ -6,7 +6,7 @@ resources:
 configMapGenerator:
   - name: modurelay-config
     envs:
-      - runtime.env
+      - runtime.env.example
 # The default image deliberately does not resolve. Set an immutable digest of
 # the build containing the deployment profile and the intended migrations.
 # images:

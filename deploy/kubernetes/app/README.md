@@ -12,7 +12,7 @@
 
 ## 部署顺序
 
-1. **选定依赖与镜像。** 使用包含迁移 310–313 的构建，在 `base/kustomization.yaml` 填写实际镜像和 digest。两个模板默认使用不可解析的占位地址。修改 `base/runtime.env` 的数据库主库入口、数据库名、Redis、应用 URL、实际可信代理 CIDR（不信任任意公网来源）和允许的上游域名。Redis 可用共享的 standalone 主入口或 `REDIS_MODE=cluster`；后者必须使用 DB 0，所有 Pod 能访问发现到的节点。生产库推荐 `verify-full`，私有 CA 要挂载到应用和 Bootstrap Job 并配置 `PGSSLROOTCERT`；Redis TLS 使用可被容器信任、与节点地址匹配的服务端证书。不能把报表副本入口当主库，也不能用 transaction pooling 替代 session 锁连接。
+1. **选定依赖与镜像。** 使用包含迁移 310–313 的构建，在 `base/kustomization.yaml` 填写实际镜像和 digest。两个模板默认使用不可解析的占位地址。在部署 overlay 中根据 `base/runtime.env.example` 设置数据库主库入口、数据库名、Redis、应用 URL、实际可信代理 CIDR（不信任任意公网来源）和允许的上游域名。Redis 可用共享的 standalone 主入口或 `REDIS_MODE=cluster`；后者必须使用 DB 0，所有 Pod 能访问发现到的节点。生产库推荐 `verify-full`，私有 CA 要挂载到应用和 Bootstrap Job 并配置 `PGSSLROOTCERT`；Redis TLS 使用可被容器信任、与节点地址匹配的服务端证书。不能把报表副本入口当主库，也不能用 transaction pooling 替代 session 锁连接。
 2. **通过现有 Secret 管理流程提供密钥。** 同一命名空间创建 `modurelay-runtime`，包含 `DATABASE_PASSWORD`、`REDIS_PASSWORD`、`JWT_SECRET`、`TOTP_ENCRYPTION_KEY`；集群另需 `modurelay-monitoring` 的 `metrics-token`。有 Redis ACL 用户名时配置 `REDIS_USERNAME`。迁移现有环境须沿用现有 TOTP/加密材料及数据库中的 JWT（启动仍遵循数据库已有 JWT）；不要在切换时生成替代密钥或假设改 Secret 即完成轮换。使用版本化 Secret 或经过审计的滚动流程，环境变量不会自动更新已经运行的进程。
 3. **初始化新站点或排空旧站点。** 空库先准备数据库、`modurelay-bootstrap-db` ConfigMap（Job 中列出的可写库连接参数）和独立的 `modurelay-initial-admin` Secret（`ADMIN_EMAIL`、`ADMIN_PASSWORD`），用 [Bootstrap Job 示例](bootstrap-job.example.yaml) 启动 `-bootstrap-db`，镜像和证书与应用一致。Job 成功后从常驻部署移除一次性管理员凭据；工作负载本身不运行安装向导，不持有初始密码。已有库升级无需执行建站 Job。**首次启用 cluster 模式必须先隔离旧入口、排空并停止同一资金范围的旧实例，核对未结项，不能滚动混用旧版、新版 default、cluster。**
 4. **先渲染再发布。** 本地可执行以下命令，均不访问目标集群。检查 ConfigMap 哈希引用、资源、探针、Secret 引用和预算，再经部署审批选择一个 profile 发布；不要在同一命名空间同时应用两套相同名称资源，也不要给同一站点在另一命名空间留一个未保护的入口。
