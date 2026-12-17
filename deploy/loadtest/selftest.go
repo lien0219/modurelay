@@ -139,7 +139,7 @@ func selftestCommand(args []string) error {
 			} else {
 				name += "-json"
 			}
-			r := runLoad(context.Background(), c, payload, key, key, defaultRunID(), "synthetic_local", nil)
+			r := runLoad(context.Background(), c, payload, []string{key}, key, defaultRunID(), "synthetic_local", nil)
 			if r.Summary.Failed > 0 || r.Summary.Succeeded != *requests {
 				suite.Status = "fail"
 			}

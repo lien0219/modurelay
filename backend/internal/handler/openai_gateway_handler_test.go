@@ -1959,6 +1959,8 @@ func newOpenAIWSHandlerTestServer(t *testing.T, h *OpenAIGatewayHandler, subject
 }
 
 type openAIResponsesWSUsageLogCase struct {
+	protectedBalance       service.UserRepository
+	protectedUsage         service.UsageBillingRepository
 	simpleModeRejectAtRead int64
 	compositeResolver      *service.CompositeRouteResolver
 	accountPlatform        string
@@ -3100,6 +3102,10 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 
 	cfg := &config.Config{}
 	cfg.RunMode = config.RunModeSimple
+	if tc.protectedBalance != nil {
+		cfg.RunMode = config.RunModeStandard
+		cfg.Billing.InflightReservation = config.InflightReservationConfig{Enabled: true, EnforceBalanceLimitOnFirstReservation: true, FailClosedOnUnpriced: true}
+	}
 	cfg.Default.RateMultiplier = 1
 	cfg.Security.URLAllowlist.Enabled = false
 	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
@@ -3133,12 +3139,12 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 		cfg.SimpleModeKeyRateLimitEnabled = true
 		keyRepo = &simpleModeWSRateLimitRepo{rejectAt: tc.simpleModeRejectAtRead}
 	}
-	billingCacheSvc := service.ProvideBillingCacheService(nil, nil, nil, keyRepo, nil, nil, cfg, nil, tc.groupWhitelist)
+	billingCacheSvc := service.ProvideBillingCacheService(nil, tc.protectedBalance, nil, keyRepo, nil, nil, cfg, nil, tc.groupWhitelist)
 	t.Cleanup(billingCacheSvc.Stop)
 	gatewaySvc := service.NewOpenAIGatewayService(
 		accountRepo,
 		usageRepo,
-		nil,
+		tc.protectedUsage,
 		nil,
 		nil,
 		nil,

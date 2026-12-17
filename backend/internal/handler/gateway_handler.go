@@ -511,6 +511,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
 			writerSizeBeforeForward := c.Writer.Size()
 			if account.Platform == service.PlatformAntigravity {
+				service.MarkInflightBalanceDispatched(c.Request.Context())
 				result, err = h.antigravityGatewayService.ForwardGemini(
 					requestCtx,
 					c,
@@ -523,6 +524,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					service.WithForwardGeminiSession(derefGroupID(apiKey.GroupID), sessionKey),
 				)
 			} else {
+				service.MarkInflightBalanceDispatched(c.Request.Context())
 				result, err = h.geminiCompatService.Forward(requestCtx, c, account, body)
 			}
 			if result != nil {
@@ -1093,6 +1095,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
 			writerSizeBeforeForward := c.Writer.Size()
 			if account.Platform == service.PlatformAntigravity && account.Type != service.AccountTypeAPIKey {
+				service.MarkInflightBalanceDispatched(c.Request.Context())
 				result, err = h.antigravityGatewayService.Forward(requestCtx, c, account, attemptBody, hasBoundSession)
 			} else if canCrossFamilyDispatch && account.Platform == service.PlatformGemini {
 				// Gemini 账号经 Gemini 兼容链转换（与非池 gemini 分支同一实现）；generic
@@ -1100,6 +1103,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				if h.geminiCompatService == nil {
 					err = errors.New("gemini compatibility service is not configured")
 				} else {
+					service.MarkInflightBalanceDispatched(c.Request.Context())
 					result, err = h.geminiCompatService.Forward(requestCtx, c, account, attemptBody)
 				}
 			} else if canCrossFamilyDispatch && compositePoolAccountDelegatesToOpenAI(account) {
@@ -1108,6 +1112,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				// failover 错误信封都由该链完成，错误信封已是 Anthropic 风格，不再二次包装。
 				// promptCacheKey 传 ""（内部按 cache_control / metadata 会话种子兜底）；
 				// defaultMappedModel 与 OpenAI handler Messages 路径同源。
+				service.MarkInflightBalanceDispatched(c.Request.Context())
 				openAIResult, delegateErr := h.openAIGatewayService.ForwardAsAnthropic(
 					requestCtx, c, account, attemptBody, "",
 					strings.TrimSpace(resolveOpenAIMessagesDispatchMappedModel(c, schedAPIKey, reqModel)))
@@ -1116,6 +1121,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				result = adaptOpenAIForwardResultToForwardResult(openAIResult)
 				err = delegateErr
 			} else {
+				service.MarkInflightBalanceDispatched(c.Request.Context())
 				result, err = h.gatewayService.Forward(requestCtx, c, account, attemptParsedReq)
 			}
 			if result != nil {
@@ -1266,6 +1272,20 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 						// 兜底重试按"直接请求兜底分组"处理：清除强制平台与原分组的 composite 路由/池上下文，允许按兜底分组调度
 						ctx := service.WithoutCompositeRouteContext(context.WithValue(c.Request.Context(), ctxkey.ForcePlatform, ""))
 						c.Request = c.Request.WithContext(ctx)
+						// A subscription request did not claim a balance hold. Its
+						// fallback is pay-as-you-go and must pass protected admission.
+						if h.billingCacheService.DurableBalanceReservationEnabled() && !service.InflightReservationFromContext(ctx).IsDurableBalance() {
+							fallbackDone, err := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, fallbackAPIKey, nil, tokenInflightEstimate(reqModel, body))
+							if err != nil {
+								status, code, message, retryAfter := billingErrorDetails(err)
+								if retryAfter > 0 {
+									c.Header("Retry-After", strconv.Itoa(retryAfter))
+								}
+								h.handleStreamingAwareError(c, status, code, message, streamStarted)
+								return
+							}
+							defer fallbackDone()
+						}
 						currentAPIKey = fallbackAPIKey
 						currentSubscription = nil
 						isPoolRequest = false
@@ -2788,6 +2808,9 @@ func extractQuotaResetSeconds(err error) int {
 }
 
 func billingErrorDetails(err error) (status int, code, message string, retryAfter int) {
+	if errors.Is(err, service.ErrBillingAdmissionBusy) {
+		return http.StatusTooManyRequests, "rate_limit_exceeded", pkgerrors.Message(err), 1
+	}
 	if errors.Is(err, service.ErrGroupWhitelistForbidden) {
 		return http.StatusForbidden, "permission_error", pkgerrors.Message(err), 0
 	}
@@ -2867,6 +2890,10 @@ func (h *GatewayHandler) submitUsageRecordTask(parent context.Context, task serv
 	if task == nil {
 		return
 	}
+	if service.InflightReservationFromContext(parent).IsDurableBalance() {
+		h.submitMandatoryUsageRecordTask(parent, task)
+		return
+	}
 	task, abandon := wrapUsageRecordTaskContext(parent, task)
 	if h.usageRecordWorkerPool != nil {
 		if mode := h.usageRecordWorkerPool.Submit(task); mode != service.UsageRecordSubmitModeDroppedStopped {
@@ -2898,6 +2925,9 @@ func (h *GatewayHandler) submitUsageRecordTask(parent context.Context, task serv
 // submitMandatoryUsageRecordTask never silently drops billing work on pool overflow.
 func (h *GatewayHandler) submitMandatoryUsageRecordTask(parent context.Context, task service.UsageRecordTask) {
 	if task == nil {
+		return
+	}
+	if runDurableUsageCapture(parent, task) {
 		return
 	}
 	task, _ = wrapUsageRecordTaskContext(parent, task)

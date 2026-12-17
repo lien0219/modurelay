@@ -112,7 +112,7 @@ func (m *handlerInflightCache) GetUserPlatformQuotaCache(context.Context, int64,
 	return nil, false, nil
 }
 
-func (m *handlerInflightCache) ReserveInflightBalance(_ context.Context, _ int64, id string, amount, balance float64, _ time.Duration) (bool, float64, error) {
+func (m *handlerInflightCache) ReserveInflightBalance(_ context.Context, _ int64, id string, amount, balance float64, _ time.Duration, _ service.InflightBalanceReservationPolicy) (bool, float64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	sum := 0.0

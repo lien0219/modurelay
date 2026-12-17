@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -215,6 +216,29 @@ func TestLoadServerTimingConfig(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, cfg.Server.EnableServerTiming)
 	})
+}
+
+func TestLoadBillingInflightRolloutFlags(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(strconv.FormatBool(enabled), func(t *testing.T) {
+			resetViperWithJWTSecret(t)
+			if enabled {
+				for _, key := range []string{
+					"BILLING_INFLIGHT_RESERVATION_AGGREGATE_COUNTER_ENABLED",
+					"BILLING_INFLIGHT_RESERVATION_ENFORCE_BALANCE_LIMIT_ON_FIRST_RESERVATION",
+					"BILLING_INFLIGHT_RESERVATION_FAIL_CLOSED_ON_BALANCE_RESERVATION_ERROR",
+				} {
+					t.Setenv(key, "true")
+				}
+			}
+			cfg, err := Load()
+			require.NoError(t, err)
+			require.True(t, cfg.Billing.InflightReservation.Enabled)
+			require.Equal(t, enabled, cfg.Billing.InflightReservation.AggregateCounterEnabled)
+			require.Equal(t, enabled, cfg.Billing.InflightReservation.EnforceBalanceLimitOnFirstReservation)
+			require.Equal(t, enabled, cfg.Billing.InflightReservation.FailClosedOnBalanceReservationError)
+		})
+	}
 }
 
 func TestLoadSimpleModeKeyRateLimitEnabledFromEnvironment(t *testing.T) {
@@ -2906,4 +2930,28 @@ func TestLoadSimpleModeAutoCreateDefaultGroups(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadDurableUsageSettlementRequiresStrictReservations(t *testing.T) {
+	t.Run("legacy remains default", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.False(t, cfg.Billing.DurableUsageSettlement.Enabled)
+	})
+	t.Run("no mixed authorities", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("BILLING_DURABLE_USAGE_SETTLEMENT_ENABLED", "true")
+		_, err := Load()
+		require.ErrorContains(t, err, "requires standard mode and strict balance reservations")
+	})
+	t.Run("opt-in", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("BILLING_DURABLE_USAGE_SETTLEMENT_ENABLED", "true")
+		t.Setenv("BILLING_INFLIGHT_RESERVATION_ENFORCE_BALANCE_LIMIT_ON_FIRST_RESERVATION", "true")
+		t.Setenv("BILLING_INFLIGHT_RESERVATION_FAIL_CLOSED_ON_UNPRICED", "true")
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.True(t, cfg.Billing.DurableUsageSettlement.Enabled)
+	})
 }

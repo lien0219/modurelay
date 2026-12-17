@@ -15,13 +15,20 @@ import (
 	"github.com/google/uuid"
 )
 
+// InflightBalanceReservationPolicy selects the hot-key algorithm and whether
+// the estimated cost must be covered even for the first reservation.
+type InflightBalanceReservationPolicy struct {
+	EnforceFirst     bool
+	AggregateCounter bool
+}
+
 // InflightBalanceReservationCache 余额在途预留的缓存能力（可选）。
 // BillingCache 的 Redis 实现同时实现此接口；未实现时在途预留自动关闭（fail-open）。
 type InflightBalanceReservationCache interface {
 	// ReserveInflightBalance 原子地：清理过期预留；若用户已有在途预留且
 	// balance - sum(在途) < amount 则拒绝；否则登记 requestID 的预留（ttl 后自动失效）。
 	// 返回是否放行以及登记前的在途合计。
-	ReserveInflightBalance(ctx context.Context, userID int64, requestID string, amount, balance float64, ttl time.Duration) (bool, float64, error)
+	ReserveInflightBalance(ctx context.Context, userID int64, requestID string, amount, balance float64, ttl time.Duration, policy InflightBalanceReservationPolicy) (bool, float64, error)
 	// ReleaseInflightBalance 释放 requestID 的预留（幂等）。
 	ReleaseInflightBalance(ctx context.Context, userID int64, requestID string) error
 }
@@ -52,25 +59,20 @@ const (
 	inflightUnpricedLogInterval        = time.Minute
 )
 
-// InflightReservation 一次请求的在途预留句柄。
-//
-// 生命周期（引用计数，归零时释放一次）：
-//   - 创建时持有 1 个「handler」引用，并启动续期协程（每 ttl/3 续期一次）。
-//   - handler 提交计费任务时通过 Acquire 再取一个引用，由计费任务在余额缓存
-//     实际扣减之后归还（任务被丢弃时由提交方立即归还）。
-//   - handler 返回时调用 HandlerDone：停止续期并归还 handler 引用。
-//
-// 因此预留会一直保持到「handler 结束 且 所有计费任务已完成扣减」，
-// 从而消除「handler 已返回、异步计费尚未落地」窗口内的透支。handler 结束后
-// 不再续期，所以最长持有时间受 TTL 约束（计费任务卡死时预留自动过期）。
-// 所有方法对 nil 接收者安全。
+// InflightReservation is the handler's in-flight balance handle.
+// Redis hints use task references and TTL. Durable holds do not expire: once a
+// request may have been sent upstream, only its proven accounting disposition
+// can reduce the total. Acquiring/returning a worker reference isn't proof.
+// All methods accept a nil receiver.
 type InflightReservation struct {
 	// cache 为 nil 表示未登记余额维度的预留。
-	cache     InflightBalanceReservationCache
-	userID    int64
-	requestID string
-	amount    float64
-	ttl       time.Duration
+	cache      InflightBalanceReservationCache
+	durable    DurableBalanceReservationStore
+	dispatched atomic.Bool
+	userID     int64
+	requestID  string
+	amount     float64
+	ttl        time.Duration
 	// scopes 是同一金额在订阅 / API Key 维度登记的预留（与余额维度共用 requestID），不续期。
 	scopeCache InflightScopeReservationCache
 	scopes     []string
@@ -131,6 +133,14 @@ func (r *InflightReservation) Release() {
 		r.refs.Store(0)
 		relCtx, relCancel := context.WithTimeout(context.Background(), inflightReservationReleaseTimeout)
 		defer relCancel()
+		if r.durable != nil && !r.dispatched.Load() {
+			// We know this handler never dispatched. For dispatched holds,
+			// only the ledger transaction may release them (no TTL fallback).
+			if err := r.durable.ReleaseDurableBalance(relCtx, r.userID, r.requestID); err != nil {
+				billingInflightCounters.releaseErrors.Add(1)
+				logger.LegacyPrintf("service.billing_cache", "non-dispatched durable hold retained (user_id=%d reservation_id=%s): %v", r.userID, r.requestID, err)
+			}
+		}
 		if r.cache != nil {
 			if err := r.cache.ReleaseInflightBalance(relCtx, r.userID, r.requestID); err != nil {
 				logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation release failed for user %d (expires by ttl): %v", r.userID, err)
@@ -199,6 +209,12 @@ func WithInflightReservation(ctx context.Context, r *InflightReservation) contex
 	return context.WithValue(ctx, inflightReservationCtxKey{}, r)
 }
 
+// WithoutInflightReservation preserves request metadata but prevents a later
+// logical request on the same WS connection from inheriting an earlier hold.
+func WithoutInflightReservation(ctx context.Context) context.Context {
+	return context.WithValue(ctx, inflightReservationCtxKey{}, (*InflightReservation)(nil))
+}
+
 // InflightReservationFromContext 读取 context 中的预留句柄（可能为 nil）。
 func InflightReservationFromContext(ctx context.Context) *InflightReservation {
 	if ctx == nil {
@@ -245,16 +261,10 @@ func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *
 	return r.Release, nil
 }
 
-// ReserveInflight 在余额模式下为本次请求登记在途预留。
-//
-// 必须在 CheckBillingEligibility 通过后调用。返回的句柄可能为 nil（未预留）；
-// 调用方须在 handler 结束时调用 HandlerDone（nil 安全）。
-//
-// 以下情况直接放行且不登记预留（fail-open，保持旧行为）：
-// 开关关闭 / 简易模式 / 订阅模式 / estimate <= 0 / 缓存不支持 / Redis 预留执行失败。
-// 主库余额读取失败或该用户的缓存失效未获确认时，返回 ErrBillingServiceUnavailable。
-// 主库余额不满足最低余额要求，或 Redis 判定 主库余额 - 在途合计 < estimate
-// （且已有在途请求）时，返回 ErrInsufficientBalance。
+// ReserveInflight reserves estimated spend after eligibility. Disabled,
+// subscription, and zero-estimate requests do not reserve balance. Protected
+// mode returns an error if the primary reservation cannot be confirmed.
+// The handler must call HandlerDone and mark the billable dispatch boundary.
 func (s *BillingCacheService) ReserveInflight(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64) (*InflightReservation, error) {
 	return s.reserveInflight(ctx, user, group, subscription, estimate, true, true)
 }
@@ -313,8 +323,15 @@ func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, g
 	if estimate <= 0 || math.IsNaN(estimate) || math.IsInf(estimate, 0) {
 		return nil, nil
 	}
+	if s.DurableBalanceReservationEnabled() {
+		return s.reserveDurableBalance(ctx, user.ID, estimate, nil)
+	}
 	rc, ok := s.cache.(InflightBalanceReservationCache)
+	failClosed := cfg.FailClosedOnBalanceReservationError
 	if !ok || rc == nil {
+		if failClosed {
+			return nil, ErrBillingServiceUnavailable
+		}
 		return nil, nil
 	}
 
@@ -333,19 +350,43 @@ func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, g
 	}
 	requestID := uuid.NewString()
 	reserveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), inflightReservationReserveTimeout)
-	allowed, inflight, err := rc.ReserveInflightBalance(reserveCtx, user.ID, requestID, estimate, balance, ttl)
+	billingInflightCounters.attempts.Add(1)
+	reserveStarted := time.Now()
+	allowed, _, err := rc.ReserveInflightBalance(
+		reserveCtx,
+		user.ID,
+		requestID,
+		estimate,
+		balance,
+		ttl,
+		InflightBalanceReservationPolicy{},
+	)
+	billingInflightCounters.durationNanos.Add(uint64(time.Since(reserveStarted).Nanoseconds()))
 	cancel()
 	if err != nil {
-		logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation failed for user %d (fail-open): %v", user.ID, err)
+		storeErrors := billingInflightCounters.storeErrors.Add(1)
+		// Preserve the legacy fail-closed boundary when neither the local
+		// projection repair nor the reservation store could be confirmed.
+		_, pending := s.balanceInvalidations.Load(user.ID)
+		failClosed = failClosed || pending
+		if storeErrors == 1 || storeErrors%1000 == 0 {
+			logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation store failed for user %d (error_count=%d fail_closed=%t): %v", user.ID, storeErrors, failClosed, err)
+		}
+		if failClosed {
+			return nil, ErrBillingServiceUnavailable.WithCause(err)
+		}
 		return nil, nil
 	}
 	if !allowed {
-		logger.LegacyPrintf("service.billing_cache", "inflight reservation rejected: user=%d balance=%.6f inflight=%.6f estimate=%.6f", user.ID, balance, inflight, estimate)
+		rejected := billingInflightCounters.rejected.Add(1)
+		if rejected == 1 || rejected%1000 == 0 {
+			logger.LegacyPrintf("service.billing_cache", "inflight reservation limit reached (user_id=%d rejected_count=%d)", user.ID, rejected)
+		}
 		return nil, ErrInsufficientBalance
 	}
-
 	r := &InflightReservation{cache: rc, userID: user.ID, requestID: requestID, amount: estimate, ttl: ttl}
 	r.refs.Store(1)
+	billingInflightCounters.admitted.Add(1)
 	if renewer, ok := s.cache.(InflightBalanceReservationRenewer); renew && ok && renewer != nil {
 		r.startRenewal(renewer)
 	}

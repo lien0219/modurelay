@@ -576,19 +576,24 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 		result, err := func() (*service.OpenAIForwardResult, error) {
 			defer releaseAccount()
 			if endpoint.IsSeedance() {
+				service.MarkInflightBalanceDispatched(c.Request.Context())
 				return h.gatewayService.ForwardSeedance(requestCtx, c, account, endpoint, requestID, body)
 			}
 			if strings.HasPrefix(strings.TrimSpace(requestID), "seedance:") ||
 				(selectedOfficialVideoTier && service.IsSeedanceVideoModel(canonicalVideoModel) &&
 					account.SupportsOpenAIEndpointCapability(service.OpenAIEndpointCapabilitySeedance)) {
+				service.MarkInflightBalanceDispatched(c.Request.Context())
 				return h.gatewayService.ForwardSeedanceCompatibleVideo(requestCtx, c, account, endpoint, requestID, body, contentType, canonicalVideoModel)
 			}
 			if strings.HasPrefix(strings.TrimSpace(requestID), "aistarslab:") || service.IsAIStarsLabOpenAPIAccount(account) {
+				service.MarkInflightBalanceDispatched(c.Request.Context())
 				return h.gatewayService.ForwardAIStarsLabOpenAPIVideo(requestCtx, c, account, endpoint, requestID, body, contentType, selectedRoutingModel)
 			}
 			if selectedCompatibleVideo {
+				service.MarkInflightBalanceDispatched(c.Request.Context())
 				return h.gatewayService.ForwardCompatibleVideo(requestCtx, c, account, endpoint, requestID, body, contentType, selectedRoutingModel)
 			}
+			service.MarkInflightBalanceDispatched(c.Request.Context())
 			return h.gatewayService.ForwardGrokMedia(requestCtx, c, account, endpoint, requestID, body, contentType)
 		}()
 
@@ -684,6 +689,9 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 
 		h.gatewayService.ReportOpenAIAccountScheduleResult(account, grokMediaScheduleModel(account, selectedRoutingModel, result), true, nil)
 		if isGrokVideoCreateEndpoint(endpoint) && strings.TrimSpace(result.ResponseID) != "" {
+			if err := service.BindDeferredVideoReservation(c.Request.Context(), apiKey.ID, result.ResponseID); err != nil {
+				reqLog.Error("grok_media.durable_video_reservation_bind_failed", zap.String("request_id", result.ResponseID), zap.Error(err))
+			}
 			if err := h.gatewayService.BindGrokMediaVideoRequestAccount(
 				requestCtx, apiKey.GroupID, result.ResponseID, subject.UserID, apiKey.ID, account.ID,
 			); err != nil {
@@ -766,18 +774,18 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 			(endpoint == service.GrokMediaEndpointVideoStatus || endpoint == service.GrokMediaEndpointVideoContent)
 		if endpoint == service.SeedanceEndpointStatus || seedanceCompatibleLookup {
 			if billResult := prepareSeedanceCompletionBilling(requestCtx, h, apiKey, subject, requestID, result); billResult != nil {
-				recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, billResult, billResult.Model, body, requestID)
+				recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, billResult, billResult.Model, body, requestID, true)
 			}
 		} else if endpoint == service.GrokMediaEndpointVideoStatus || endpoint == service.GrokMediaEndpointVideoContent {
 			taskID := strings.TrimSpace(requestID)
 			if billResult := prepareGrokVideoCompletionBilling(requestCtx, h, reqLog, apiKey, subject, taskID, result); billResult != nil {
-				recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, billResult, billResult.Model, body, taskID)
+				recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, billResult, billResult.Model, body, taskID, true)
 			}
 		} else if selectedCompatibleVideo && isGrokVideoCreateEndpoint(endpoint) && result != nil &&
 			strings.TrimSpace(result.ResponseID) == "" && result.VideoCount > 0 {
-			recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, requestID)
+			recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, requestID, false)
 		} else if shouldRecordGrokMediaUsage(endpoint, requestModel, result) {
-			recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, requestID)
+			recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, requestID, false)
 		}
 		reqLog.Debug("grok_media.request_completed",
 			zap.Int64("account_id", account.ID),
@@ -1023,6 +1031,7 @@ func recordGrokMediaUsage(
 	requestModel string,
 	body []byte,
 	requestID string,
+	deferredVideoSettlement bool,
 ) {
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := ip.GetClientIP(c)
@@ -1056,20 +1065,21 @@ func recordGrokMediaUsage(
 	requestPayloadHash := service.HashUsageRequestPayload(payloadForHash)
 	h.submitOpenAIUsageRecordTask(c.Request.Context(), result, func(ctx context.Context) {
 		if err := h.gatewayService.RecordUsage(ctx, &service.OpenAIRecordUsageInput{
-			Result:             result,
-			APIKey:             apiKey,
-			User:               apiKey.User,
-			Account:            account,
-			Subscription:       subscription,
-			InboundEndpoint:    inboundEndpoint,
-			UpstreamEndpoint:   upstreamEndpoint,
-			UserAgent:          userAgent,
-			IPAddress:          clientIP,
-			RequestPayloadHash: requestPayloadHash,
-			APIKeyService:      h.apiKeyService,
-			QuotaPlatform:      quotaPlatform,
-			SessionID:          sessionID,
-			ChannelUsageFields: channelUsageFields,
+			Result:                  result,
+			DeferredVideoSettlement: deferredVideoSettlement,
+			APIKey:                  apiKey,
+			User:                    apiKey.User,
+			Account:                 account,
+			Subscription:            subscription,
+			InboundEndpoint:         inboundEndpoint,
+			UpstreamEndpoint:        upstreamEndpoint,
+			UserAgent:               userAgent,
+			IPAddress:               clientIP,
+			RequestPayloadHash:      requestPayloadHash,
+			APIKeyService:           h.apiKeyService,
+			QuotaPlatform:           quotaPlatform,
+			SessionID:               sessionID,
+			ChannelUsageFields:      channelUsageFields,
 		}); err != nil {
 			if videoTaskID != "" {
 				if releaseErr := h.gatewayService.ReleaseGrokVideoBilling(ctx, videoTaskID, subject.UserID, apiKey.ID); releaseErr != nil {

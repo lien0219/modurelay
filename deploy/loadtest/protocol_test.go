@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -91,19 +93,46 @@ func testConfig(base string) Config {
 	return c
 }
 
+// Deliver the frames through an in-memory pipe so the virtual clock advances
+// between observable reads. With a real socket a busy client can first read
+// a heartbeat long after the server flushed it, collapsing the measured gap.
+type sseTimingTransport struct{}
+
+func (sseTimingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	time.Sleep(5 * time.Millisecond) // only headers can be observed after this
+	reader, writer := io.Pipe()
+	go func() {
+		defer writer.Close()
+		if _, err := io.WriteString(writer, ": keepalive\n\n"); err != nil {
+			return
+		}
+		time.Sleep(75 * time.Millisecond)
+		if _, err := io.WriteString(writer, "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\n"); err != nil {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+		_, _ = io.WriteString(writer, "data: [DONE]\n\n")
+	}()
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: reader}, nil
+}
+
 func TestFirstSemanticOutputIsLaterThanHeadersAndKeepalive(t *testing.T) {
-	server := httptest.NewServer(syntheticHandler("fixture", 75*time.Millisecond, 25*time.Millisecond))
-	defer server.Close()
-	c := testConfig(server.URL)
-	client := &http.Client{}
-	payload, _ := makePayload(c, "", 32)
-	o := request(context.Background(), client, c, payload, "fixture", "delayed", 1)
-	if o.Code != "" || !o.HasSemantic || !o.HasBody || !o.HasHeaders {
-		t.Fatalf("observation incomplete: %+v", o)
-	}
-	if o.SemanticTTFT-o.FirstBody < 60*time.Millisecond || o.Latency-o.SemanticTTFT < 15*time.Millisecond {
-		t.Fatalf("semantic=%v body=%v latency=%v", o.SemanticTTFT, o.FirstBody, o.Latency)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		c := testConfig("http://sse.example.test")
+		client := &http.Client{Transport: sseTimingTransport{}}
+		payload, err := makePayload(c, "", 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o := request(context.Background(), client, c, payload, "fixture", "delayed", 1)
+		if o.Code != "" || !o.HasSemantic || !o.HasBody || !o.HasHeaders || o.TerminalAt.IsZero() {
+			t.Fatalf("observation incomplete: %+v", o)
+		}
+		if o.Headers != 5*time.Millisecond || o.FirstBody != o.Headers ||
+			o.SemanticTTFT-o.FirstBody != 75*time.Millisecond || o.Latency-o.SemanticTTFT != 25*time.Millisecond {
+			t.Fatalf("headers=%v body=%v semantic=%v latency=%v", o.Headers, o.FirstBody, o.SemanticTTFT, o.Latency)
+		}
+	})
 }
 
 func TestAuthenticationHTTP200ErrorsAndNoRedirectCredentialLeak(t *testing.T) {
@@ -130,7 +159,7 @@ func TestAuthenticationHTTP200ErrorsAndNoRedirectCredentialLeak(t *testing.T) {
 			defer server.Close()
 			c := testConfig(server.URL)
 			c.Stream = false
-			r := runLoad(context.Background(), c, []byte(`{}`), "fixture", "", "errors", "synthetic_local", nil)
+			r := runLoad(context.Background(), c, []byte(`{}`), []string{"fixture"}, "", "errors", "synthetic_local", nil)
 			if r.Summary.Failed != c.Requests || r.Summary.Succeeded != 0 {
 				t.Fatalf("bad error accounting %+v", r.Summary)
 			}

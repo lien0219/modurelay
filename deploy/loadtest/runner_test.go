@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -57,12 +58,12 @@ func TestBoundedRateConcurrencyAndDurationCancellation(t *testing.T) {
 	c.Rate, c.Requests = 50, 12
 	c.LocalRequests = 12
 	payload, _ := makePayload(c, "", 32)
-	r := runLoad(context.Background(), c, payload, "fixture", "", "rate", "synthetic_local", nil)
+	r := runLoad(context.Background(), c, payload, []string{"fixture"}, "", "rate", "synthetic_local", nil)
 	if r.Summary.Attempted != 12 || r.Summary.Failed != 0 || r.Summary.PeakInFlight > int64(c.LocalConcurrency) || r.ElapsedSeconds < .19 {
 		t.Fatalf("bad rate/concurrency accounting: attempted=%d failed=%d peak=%d seconds=%f", r.Summary.Attempted, r.Summary.Failed, r.Summary.PeakInFlight, r.ElapsedSeconds)
 	}
 	c.Requests, c.LocalRequests, c.Duration, c.Timeout, c.Rate = 0, 0, 30*time.Millisecond, time.Second, 0
-	r = runLoad(context.Background(), c, payload, "fixture", "", "duration", "synthetic_local", nil)
+	r = runLoad(context.Background(), c, payload, []string{"fixture"}, "", "duration", "synthetic_local", nil)
 	if r.ElapsedSeconds > .5 || r.Summary.PeakInFlight > int64(c.LocalConcurrency) {
 		t.Fatal("duration/concurrency bound violated")
 	}
@@ -82,7 +83,7 @@ func TestResponseBodyAndAuditAreBoundedAndDoNotLeakSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := runLoad(context.Background(), c, []byte(`{}`), secret, "", "audit", "synthetic_local", audit)
+	r := runLoad(context.Background(), c, []byte(`{}`), []string{secret}, "", "audit", "synthetic_local", audit)
 	audit.Close()
 	if r.Summary.Errors["response_too_large"] != c.Requests {
 		t.Fatalf("missing body limit: %+v", r.Summary.Errors)
@@ -245,5 +246,129 @@ func TestRunAndMergeCommandsWithRealLocalHTTPAndDistinctShards(t *testing.T) {
 	var comparison Comparison
 	if json.Unmarshal(data, &comparison) != nil || comparison.BillingIntegrity != "unknown_external_database_audit_required" || comparison.Performance != "unknown" {
 		t.Fatal("comparison did not preserve unknown gates")
+	}
+}
+
+func TestRunLoadRotatesDistinctKeysWithoutWritingSecretsToReports(t *testing.T) {
+	var mu sync.Mutex
+	seen := make(map[string]struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		key := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
+		mu.Lock()
+		seen[key] = struct{}{}
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+	}))
+	defer server.Close()
+
+	c := testConfig(server.URL)
+	c.Stream = false
+	c.Concurrency, c.Requests, c.LocalRequests, c.LocalConcurrency = 4, 4, 4, 4
+	keys := []string{"credential-a", "credential-b", "credential-c", "credential-d"}
+	if err := validateAPIKeyPool(keys, c.Concurrency); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := makePayload(c, "", 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := runLoad(context.Background(), c, payload, keys, "", "key-rotation", "synthetic_local", nil)
+	if report.Summary.Failed != 0 || len(seen) != len(keys) || report.Config.APIKeyPoolSize != len(keys) {
+		t.Fatalf("credentials not distributed as expected: failed=%d seen=%d pool=%d", report.Summary.Failed, len(seen), report.Config.APIKeyPoolSize)
+	}
+	encoded, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range keys {
+		if strings.Contains(string(encoded), key) {
+			t.Fatal("API key leaked into report")
+		}
+	}
+}
+
+func TestRequestAuditCapturesSeparateGatewayBillingIdentity(t *testing.T) {
+	const gatewayID = "edge-request-12"
+	const billingID = "e5c1b856-b9e8-47bb-9463-7ebc5138d0ea"
+	const secret = "9b71253f-d5c7-41a0-8f8d-375db35d1514"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("X-Request-ID", gatewayID)
+		if req.Header.Get("X-Request-ID") == "loadtest-accounting-0-1" {
+			w.Header().Set("X-Client-Request-ID", billingID)
+		} else {
+			w.Header().Set("X-Client-Request-ID", secret)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+	}))
+	defer server.Close()
+	c := testConfig(server.URL)
+	c.Stream, c.AuditEnabled, c.LocalRequests = false, true, 2
+	audit, err := os.CreateTemp(t.TempDir(), "audit-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer audit.Close()
+	r := runLoad(context.Background(), c, []byte(`{}`), []string{secret}, "", "accounting", "synthetic_local", audit)
+	if r.Summary.Succeeded != 2 || r.Interrupted {
+		t.Fatalf("unexpected report %+v", r.Summary)
+	}
+	data, err := os.ReadFile(audit.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), secret) {
+		t.Fatal("credential leaked into audit")
+	}
+	var checked int
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var row struct {
+			RequestAudit
+			BillingID string `json:"billing_correlation_id"`
+		}
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			t.Fatal(err)
+		}
+		if row.GatewayRequestID != gatewayID || row.ClientRequestID != clientRequestID("accounting", 0, row.Sequence) {
+			t.Fatal("lost existing request correlation")
+		}
+		switch row.Sequence {
+		case 1:
+			if row.BillingID != billingID {
+				t.Fatal("missing gateway-generated billing correlation ID")
+			}
+		case 2:
+			if row.BillingID != "" {
+				t.Fatal("reflected auth key must not enter the audit")
+			}
+		default:
+			t.Fatal("unexpected request sequence")
+		}
+		checked++
+	}
+	if checked != 2 {
+		t.Fatalf("want 2 complete rows, got %d", checked)
+	}
+}
+
+func TestRequestAuditRejectsFinalWriteFailure(t *testing.T) {
+	server := httptest.NewServer(syntheticHandler("fixture", 0, 0))
+	defer server.Close()
+	c := testConfig(server.URL)
+	c.AuditEnabled, c.LocalRequests = true, 1
+	// This small audit fits entirely in the writer buffer. A final flush
+	// failure must still invalidate the run, even after a successful HTTP call.
+	audit, err := os.CreateTemp(t.TempDir(), "closed-audit-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.Close(); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := makePayload(c, "", 32)
+	r := runLoad(context.Background(), c, payload, []string{"fixture"}, "", "audit-fail", "synthetic_local", audit)
+	if r.Summary.Succeeded != 1 || !r.Interrupted || r.Summary.Errors["audit_write_error"] != 1 {
+		t.Fatalf("audit failure must invalidate the report without hiding HTTP success: %+v", r.Summary)
 	}
 }

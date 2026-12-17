@@ -30,8 +30,23 @@ jobs:
       # Per-test cleanup still runs; the hosted runner removes any leftovers.
       # This value must remain longer than timeout-minutes above.
       RYUK_RECONNECTION_TIMEOUT: 35m
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_PASSWORD: modurelay-ci-fixture
+          POSTGRES_DB: modurelay_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d modurelay_fixture"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v6
+      - name: Check app Docker build context
+        run: python3 deploy/tests/docker-build-context-test.py
       - name: Check Docker Compose simple mode environment
         run: /bin/sh deploy/tests/docker-compose-simple-mode-env-test.sh
       - name: Check Docker Compose cluster environment
@@ -55,7 +70,19 @@ jobs:
           command -v redis-cli
       - name: Unit tests
         working-directory: backend
+        env:
+          MODURELAY_REQUIRE_KUBECTL: "1"
         run: make test-unit
+      - name: Protected billing and admission against PostgreSQL
+        working-directory: backend
+        env:
+          MODURELAY_MONITORING_TEST_DSN: postgres://postgres:modurelay-ci-fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/modurelay_fixture?sslmode=disable&connect_timeout=5
+        run: >-
+          go test ./internal/repository -count=1 -v
+          -run 'Test(ProtectedBalance|DurableUsageSettlement|DurableUsageIsolation|GatewayAdmissionPostgres|MonitoringProductionMigrationsPostgres)'
+      - name: Capacity evidence tooling tests
+        working-directory: deploy/loadtest
+        run: go test ./...
       - name: Integration tests
         working-directory: backend
         run: make test-integration
@@ -116,6 +143,15 @@ jobs:
       - name: Infinite Canvas browser E2E
         working-directory: third_party/infinite-canvas/web
         run: bunx playwright test
+      - name: Infinite Canvas integrated release browser smoke
+        working-directory: third_party/infinite-canvas/web
+        env:
+          VITE_BASE: /infinite-canvas/
+          VITE_MODURELAY_INTEGRATION: "true"
+          E2E_EXPECT_MODURELAY_PROXY: "true"
+        run: |
+          bun run build
+          bunx playwright test --grep 'video generation can be canceled'
 
   golangci-lint:
     runs-on: ubuntu-latest

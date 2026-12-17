@@ -125,6 +125,15 @@ func (s *OpsService) InstancePoolCounters() map[string]float64 {
 		}
 	}
 	c.appendRedisPoolCounters(out)
+	for name, value := range durableUsageInstanceMetricSnapshot() {
+		out[name] = value
+	}
+	for name, value := range reservedUserSlotBatchMetrics() {
+		out[name] = value
+	}
+	for name, value := range billingInflightReservationMetricSnapshot() {
+		out[name] = value
+	}
 	return out
 }
 

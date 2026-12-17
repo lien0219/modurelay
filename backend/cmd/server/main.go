@@ -59,11 +59,22 @@ func main() {
 
 	// Parse command line flags
 	setupMode := flag.Bool("setup", false, "Run setup wizard in CLI mode")
+	bootstrapDB := flag.Bool("bootstrap-db", false, "Migrate the database and bootstrap its first admin without serving HTTP")
 	showVersion := flag.Bool("version", false, "Show version information")
 	flag.Parse()
 
 	if *showVersion {
 		log.Printf("Sub2API %s (commit: %s, built: %s)\n", Version, Commit, Date)
+		return
+	}
+
+	if *bootstrapDB {
+		if *setupMode {
+			log.Fatal("-bootstrap-db and -setup cannot be used together")
+		}
+		if err := setup.BootstrapDatabaseFromEnv(); err != nil {
+			log.Fatalf("Database bootstrap failed: %v", err)
+		}
 		return
 	}
 
@@ -137,6 +148,9 @@ func runSetupServer() {
 }
 
 func runMainServer() error {
+	ctx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopSignals()
+
 	cfg, err := config.LoadForBootstrap()
 	if err != nil {
 		log.Fatalf("Failed to load config: %v", err)
@@ -154,17 +168,25 @@ func runMainServer() error {
 		DeploymentMode: DeploymentMode,
 	}
 
-	app, err := initializeApplication(buildInfo)
+	app, err := initializeApplication(ctx, buildInfo)
 	if err != nil {
-		log.Fatalf("Failed to initialize application: %v", err)
+		return err
+	}
+	opts := shutdownOptionsFromConfig(cfg.Server)
+	cleanup := cleanupWithGatewayAdmission(app.GatewayAdmission, app.Cleanup)
+	if ctx.Err() != nil {
+		// A grant may have committed while SIGTERM was being delivered.
+		// Do not start the listener; return it through normal cleanup.
+		opts.drainDelay = 0
+		return shutdownServer(app.Server, cleanup, opts)
 	}
 	if app.PluginManager != nil {
-		if err := app.PluginManager.Start(context.Background()); err != nil {
+		if err := app.PluginManager.Start(context.WithoutCancel(ctx)); err != nil {
 			log.Printf("Plugin manager started in degraded state: %v", err)
 		}
 	}
 	if app.PromptAudit != nil {
-		if err := app.PromptAudit.Start(context.Background()); err != nil {
+		if err := app.PromptAudit.Start(context.WithoutCancel(ctx)); err != nil {
 			// Startup continues so unrelated APIs stay up. Fail-closed (unavailable)
 			// applies only when a persisted blocking policy was observed; without
 			// blocking intent, Prompt Audit stays ModeOff so the gateway remains
@@ -173,24 +195,25 @@ func runMainServer() error {
 		}
 	}
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(quit)
+	if ctx.Err() != nil {
+		opts.drainDelay = 0
+		return shutdownServer(app.Server, cleanup, opts)
+	}
 
 	serverErrors := make(chan error, 1)
 	go func() { serverErrors <- app.Server.ListenAndServe() }()
 	log.Printf("Server started on %s", app.Server.Addr)
 	var serveErr error
 	select {
-	case received := <-quit:
-		log.Printf("Shutdown requested: signal=%s", received)
+	case <-ctx.Done():
+		log.Printf("Shutdown requested: %v", context.Cause(ctx))
 	case err := <-serverErrors:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serveErr = err
 			log.Printf("Server stopped unexpectedly: %v", err)
 		}
 	}
-	shutdownErr := shutdownServer(app.Server, app.Cleanup, shutdownOptionsFromConfig(cfg.Server))
+	shutdownErr := shutdownServer(app.Server, cleanup, opts)
 	if err := errors.Join(serveErr, shutdownErr); err != nil {
 		return err
 	}

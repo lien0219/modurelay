@@ -24,17 +24,21 @@ const readReplicaRetryInterval = 30 * time.Second
 // a default driver or an SQL router. A nil reporting field disables replica reads.
 type primaryWithReadReplicaDriver struct {
 	*entsql.Driver
-	reporting         *reportingQueryer
-	closeLockPool     func() error
-	closeBillingPool  func() error
-	closeOnce         sync.Once
-	closeErr          error
-	unregisterReplica func()
+	reporting           *reportingQueryer
+	closeLockPool       func() error
+	closeBillingPool    func() error
+	closeSettlementPool func() error
+	closeOnce           sync.Once
+	closeErr            error
+	unregisterReplica   func()
 }
 
 func (d *primaryWithReadReplicaDriver) Close() error {
 	d.closeOnce.Do(func() {
-		var billingErr, lockErr, replicaErr error
+		var billingErr, settlementErr, lockErr, replicaErr error
+		if d.closeSettlementPool != nil {
+			settlementErr = d.closeSettlementPool()
+		}
 		if d.closeBillingPool != nil {
 			billingErr = d.closeBillingPool()
 		}
@@ -47,7 +51,7 @@ func (d *primaryWithReadReplicaDriver) Close() error {
 			}
 			replicaErr = d.reporting.replica.Close()
 		}
-		d.closeErr = errors.Join(billingErr, lockErr, replicaErr, d.Driver.Close())
+		d.closeErr = errors.Join(settlementErr, billingErr, lockErr, replicaErr, d.Driver.Close())
 	})
 	return d.closeErr
 }

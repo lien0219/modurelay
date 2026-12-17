@@ -1,0 +1,46 @@
+# For a NEW database only. Keep separate from either running workload profile.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: modurelay-bootstrap
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: bootstrap
+          image: registry.example.invalid/modurelay:configure-build
+          command: ["/app/sub2api", "-bootstrap-db"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+            readOnlyRootFilesystem: true
+          envFrom:
+            # DATABASE_HOST, DATABASE_PORT, DATABASE_DBNAME, DATABASE_USER,
+            # DATABASE_SSLMODE. Use the same writer as the app.
+            - configMapRef: {name: modurelay-bootstrap-db}
+          env:
+            - {name: DEPLOYMENT_PROFILE, value: default}
+            - {name: RUN_MODE, value: standard}
+            - {name: TZ, value: UTC}
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: modurelay-runtime, key: DATABASE_PASSWORD}
+            - name: ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef: {name: modurelay-initial-admin, key: ADMIN_EMAIL}
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: modurelay-initial-admin, key: ADMIN_PASSWORD}
+          resources:
+            requests: {cpu: 250m, memory: 128Mi}
+            limits: {memory: 512Mi}

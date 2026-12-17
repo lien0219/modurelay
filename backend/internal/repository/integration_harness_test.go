@@ -43,22 +43,34 @@ var (
 	redisNamespaceSeq uint64
 )
 
-func TestMain(m *testing.M) {
+func TestMain(m *testing.M) { os.Exit(runIntegrationTests(m)) }
+
+func runIntegrationTests(m *testing.M) (code int) {
 	ctx := context.Background()
+	// os.Exit bypasses defers. Run setup, the suite and bounded teardown in
+	// this helper so hot local/CI reruns do not depend on Ryuk's idle timeout.
+	cleanup := func(name string, terminate func(context.Context) error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := terminate(ctx); err != nil {
+			log.Printf("failed to remove integration %s fixture: %v", name, err)
+			code = 1
+		}
+	}
 
 	if err := timezone.Init("UTC"); err != nil {
 		log.Printf("failed to init timezone: %v", err)
-		os.Exit(1)
+		return 1
 	}
 
 	if !dockerIsAvailable(ctx) {
 		// In CI we expect Docker to be available so integration tests should fail loudly.
 		if os.Getenv("CI") != "" {
 			log.Printf("docker is not available (CI=true); failing integration tests")
-			os.Exit(1)
+			return 1
 		}
 		log.Printf("docker is not available; skipping integration tests (start Docker to enable)")
-		os.Exit(0)
+		return 0
 	}
 
 	postgresImage := selectDockerImage(ctx, postgresImageTag)
@@ -72,9 +84,9 @@ func TestMain(m *testing.M) {
 	)
 	if err != nil {
 		log.Printf("failed to start postgres container: %v", err)
-		os.Exit(1)
+		return 1
 	}
-	defer func() { _ = pgContainer.Terminate(ctx) }()
+	defer cleanup("PostgreSQL", func(ctx context.Context) error { return pgContainer.Terminate(ctx) })
 
 	redisContainer, err := tcredis.Run(
 		ctx,
@@ -82,25 +94,25 @@ func TestMain(m *testing.M) {
 	)
 	if err != nil {
 		log.Printf("failed to start redis container: %v", err)
-		os.Exit(1)
+		return 1
 	}
-	defer func() { _ = redisContainer.Terminate(ctx) }()
+	defer cleanup("Redis", func(ctx context.Context) error { return redisContainer.Terminate(ctx) })
 
 	dsn, err := pgContainer.ConnectionString(ctx, "sslmode=disable", "TimeZone=UTC")
 	if err != nil {
 		log.Printf("failed to get postgres dsn: %v", err)
-		os.Exit(1)
+		return 1
 	}
 
 	integrationDSN = dsn
 	integrationDB, err = openSQLWithRetry(ctx, dsn, 30*time.Second)
 	if err != nil {
 		log.Printf("failed to open sql db: %v", err)
-		os.Exit(1)
+		return 1
 	}
 	if err := ApplyMigrations(ctx, integrationDB); err != nil {
 		log.Printf("failed to apply db migrations: %v", err)
-		os.Exit(1)
+		return 1
 	}
 
 	// 创建 ent client 用于集成测试
@@ -110,12 +122,12 @@ func TestMain(m *testing.M) {
 	redisHost, err := redisContainer.Host(ctx)
 	if err != nil {
 		log.Printf("failed to get redis host: %v", err)
-		os.Exit(1)
+		return 1
 	}
 	redisPort, err := redisContainer.MappedPort(ctx, "6379/tcp")
 	if err != nil {
 		log.Printf("failed to get redis port: %v", err)
-		os.Exit(1)
+		return 1
 	}
 
 	integrationRedis = redisclient.NewClient(&redisclient.Options{
@@ -124,16 +136,16 @@ func TestMain(m *testing.M) {
 	})
 	if err := integrationRedis.Ping(ctx).Err(); err != nil {
 		log.Printf("failed to ping redis: %v", err)
-		os.Exit(1)
+		return 1
 	}
 
-	code := m.Run()
+	code = m.Run()
 
 	_ = integrationEntClient.Close()
 	_ = integrationRedis.Close()
 	_ = integrationDB.Close()
 
-	os.Exit(code)
+	return code
 }
 
 func dockerIsAvailable(ctx context.Context) bool {

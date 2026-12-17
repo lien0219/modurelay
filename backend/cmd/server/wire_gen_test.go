@@ -61,6 +61,7 @@ func minimalTestCleanup(t *testing.T, collector *service.OpsMetricsCollector, us
 		nil, // entClient
 		nil, // redis
 		collector,
+		nil, // concurrencyService
 		&service.OpsAggregationService{},
 		&service.OpsAlertEvaluatorService{},
 		&service.OpsCleanupService{},

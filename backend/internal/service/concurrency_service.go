@@ -239,7 +239,10 @@ const (
 
 // ConcurrencyService 管理账号和用户的并发限制。
 type ConcurrencyService struct {
-	cache ConcurrencyCache
+	cache             ConcurrencyCache
+	reservedUserSlots *reservedUserSlotBatch
+	slotCleanupCancel context.CancelFunc
+	slotCleanupDone   chan struct{}
 
 	accountLoadCacheTTL atomic.Int64
 	accountLoadCacheMu  sync.RWMutex
@@ -400,6 +403,17 @@ func (s *ConcurrencyService) AcquireUserSlot(ctx context.Context, userID int64, 
 	// Generate unique request ID for this slot
 	requestID := generateRequestID()
 
+	if batch := s.reservedUserSlots; batch != nil && batch.userID == userID {
+		acquired, err := batch.acquire(ctx, UserSlotBatchRequest{RequestID: requestID, Limit: maxConcurrency})
+		if err != nil {
+			return nil, err
+		}
+		result := &AcquireResult{Acquired: acquired}
+		if acquired {
+			result.ReleaseFunc = sync.OnceFunc(func() { batch.release(requestID) })
+		}
+		return result, nil
+	}
 	acquired, err := s.cache.AcquireUserSlot(ctx, userID, maxConcurrency, requestID)
 	if err != nil {
 		return nil, err
@@ -732,29 +746,49 @@ func (s *ConcurrencyService) CleanupExpiredAccountSlots(ctx context.Context, acc
 
 // StartSlotCleanupWorker starts a background cleanup worker for expired account slots.
 func (s *ConcurrencyService) StartSlotCleanupWorker(_ AccountRepository, interval time.Duration) {
-	if s == nil || s.cache == nil || interval <= 0 {
+	if s == nil || s.cache == nil || interval <= 0 || s.slotCleanupCancel != nil {
 		return
 	}
-
+	ctx, stop := context.WithCancel(context.Background())
+	s.slotCleanupCancel = stop
+	s.slotCleanupDone = make(chan struct{})
 	runCleanup := func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		cleanupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err := s.cache.CleanupExpiredAccountSlotKeys(cleanupCtx)
 		cancel()
-		if err != nil {
+		if err != nil && ctx.Err() == nil {
 			logger.LegacyPrintf("service.concurrency", "Warning: cleanup expired account slots failed: %v", err)
 			return
 		}
 	}
 
 	go func() {
+		defer close(s.slotCleanupDone)
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
-
-		runCleanup()
-		for range ticker.C {
+		for ctx.Err() == nil {
 			runCleanup()
+			select {
+			case <-ticker.C:
+			case <-ctx.Done():
+				return
+			}
 		}
 	}()
+}
+
+// Stop is called after request/connection drain and before Redis closes.
+func (s *ConcurrencyService) Stop() {
+	if s == nil {
+		return
+	}
+	if s.slotCleanupCancel != nil {
+		s.slotCleanupCancel()
+		<-s.slotCleanupDone
+	}
+	if s.reservedUserSlots != nil {
+		s.reservedUserSlots.stop()
+	}
 }
 
 // GetAccountConcurrencyBatch gets current concurrency counts for multiple accounts.

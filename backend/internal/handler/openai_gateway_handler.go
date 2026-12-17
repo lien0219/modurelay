@@ -92,7 +92,7 @@ func shouldReportOpenAIWSProxyAccountFailure(err error) bool {
 }
 
 func openAIWSAdmissionCloseDetails(err error) (coderws.StatusCode, string) {
-	if errors.Is(err, service.ErrGroupWhitelistUnavailable) {
+	if errors.Is(err, service.ErrGroupWhitelistUnavailable) || errors.Is(err, service.ErrBillingAdmissionBusy) || errors.Is(err, service.ErrBillingServiceUnavailable) {
 		return coderws.StatusTryAgainLater, infraerrors.Message(err)
 	}
 	if errors.Is(err, service.ErrGroupWhitelistForbidden) {
@@ -285,12 +285,12 @@ func usageRecordContext(parent context.Context, base context.Context) context.Co
 	if requestID, _ := parent.Value(ctxkey.RequestID).(string); strings.TrimSpace(requestID) != "" {
 		base = context.WithValue(base, ctxkey.RequestID, strings.TrimSpace(requestID))
 	}
-	return service.CopyGatewayPerformanceUsageContext(parent, base)
+	return service.CopyDurableUsageCapture(parent, service.CopyUsageBalanceReservation(parent, service.CopyGatewayPerformanceUsageContext(parent, base)))
 }
 
-// wrapUsageRecordTaskContext 包装计费任务：复制请求级 context 值，并接管请求的在途余额预留引用。
-// 返回的 abandon 在任务未被执行（被丢弃）时必须调用以归还预留引用；任务执行结束时（含 panic）
-// 自动归还，此时余额缓存已在计费路径中同步扣减。
+// wrapUsageRecordTaskContext transfers request metadata and hold ownership.
+// Abandon and task return only retire references; durable holds require proof
+// from the ledger and are never released just because a task returned.
 func wrapUsageRecordTaskContext(parent context.Context, task service.UsageRecordTask) (service.UsageRecordTask, func()) {
 	if task == nil {
 		return nil, func() {}
@@ -298,6 +298,7 @@ func wrapUsageRecordTaskContext(parent context.Context, task service.UsageRecord
 	parent = service.FreezeGatewayPerformanceContext(parent)
 	done := func() {}
 	if parent != nil {
+		service.MarkInflightBalanceDispatched(parent)
 		done = service.InflightReservationFromContext(parent).Acquire()
 	}
 	requestContext := usageRecordContext(parent, context.Background())
@@ -463,6 +464,12 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	if !h.ensureResponsesDependencies(c, reqLog) {
 		return
 	}
+
+	releaseAdmission, admitted := admitDurableUsageRequest(c, h.billingCacheService, apiKey, h.errorResponse)
+	if !admitted {
+		return
+	}
+	defer releaseAdmission()
 
 	// Read request body
 	body, err := readLenientJSONRequestBodyWithPrealloc(c.Request, h.cfg)
@@ -1008,6 +1015,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			if isPoolAttempt {
 				forwardCtx = attemptPolicy.AttemptCtx
 			}
+			service.MarkInflightBalanceDispatched(c.Request.Context())
 			return h.gatewayService.Forward(forwardCtx, c, account, attemptBody)
 		}()
 		if h.handleForwardRequestBodyMemoryOverload(c, err, streamStarted) {
@@ -1674,6 +1682,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			if isPoolAttemptMsg {
 				forwardCtx = attemptPolicyMsg.AttemptCtx
 			}
+			service.MarkInflightBalanceDispatched(c.Request.Context())
 			return h.gatewayService.ForwardAsAnthropic(forwardCtx, c, account, forwardBody, promptCacheKey, defaultMappedModel)
 		}()
 		var cyberBlockBodyMsg []byte
@@ -3293,16 +3302,30 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		return
 	}
 
-	// 余额模式在途预留（会话级）：按首帧估算一次，会话期间续期；每轮计费任务接管引用，
-	// 会话结束且所有轮次扣减落地后释放。
+	// Legacy Redis keeps its session hint; protected balance uses one durable
+	// hold per turn so earlier settlements cannot release later turns' funds.
 	inflightCtx, inflightDone, inflightErr := reserveInflightBalanceCtx(ctx, h.billingCacheService, h.gatewayService, apiKey, subscription, tokenInflightEstimate(reqModel, firstMessage))
 	if inflightErr != nil {
 		reqLog.Info("openai.websocket_inflight_reservation_rejected", zap.Error(inflightErr))
-		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+		status, reason := openAIWSAdmissionCloseDetails(inflightErr)
+		closeOpenAIClientWS(wsConn, status, reason)
 		return
 	}
 	defer inflightDone()
 	ctx = inflightCtx
+	guardedTurns := h.billingCacheService.DurableBalanceReservationEnabled()
+	initialProtectedAttempt := true
+	type heldTurn struct {
+		parent context.Context
+		done   func()
+	}
+	var turnHolds openAIWSBillingTurnState[heldTurn]
+	clearTurnHolds := func() {
+		for _, hold := range turnHolds.detach() {
+			hold.done()
+		}
+	}
+	defer clearTurnHolds()
 
 	// Recheck invocation authorization after turn-slot/account-selection waits.
 	// This memory-only check applies in every mode. Keep additional billing/RPM
@@ -3644,6 +3667,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			}
 			return
 		}
+		var turnEstimates openAIWSBillingTurnState[service.InflightEstimateRequest] // compact metadata only; never retain a WS payload
 		hooks := &service.OpenAIWSIngressHooks{
 			ClientLifecycleContext:      clientLifecycleCtx,
 			InitialRequestModel:         reqModel,
@@ -3708,6 +3732,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, model, payload, "subsequent_turn"); decision != nil && !decision.AllowNextStage {
 					writeSecurityAuditWSError(ctx, wsConn, decision)
 					return service.NewOpenAIWSClientCloseError(securityAuditWSCloseStatus(decision), securityAuditWSCloseReason(decision), nil)
+				}
+				if guardedTurns {
+					turnEstimates.store(turn, tokenInflightEstimate(model, payload))
 				}
 				return nil
 			},
@@ -3786,10 +3813,37 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				currentUserRelease = wrapReleaseOnDone(ctx, userReleaseFunc)
 				currentAccountRelease = wrapReleaseOnDone(ctx, accountReleaseFunc)
-				return checkTurnAdmission(wsAttemptCtx)
+				if err := checkTurnAdmission(wsAttemptCtx); err != nil {
+					return err
+				}
+				if !guardedTurns {
+					return nil
+				}
+				estimate, ok := turnEstimates.take(turn)
+				if !ok {
+					return service.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "turn billing admission unavailable", nil)
+				}
+				keyForTurn := turnBillingAPIKeys.forTurn(turn, apiKey)
+				parent, done, err := reserveInflightBalanceCtx(service.WithoutInflightReservation(turnCtx), h.billingCacheService,
+					h.gatewayService, keyForTurn, subscription, estimate)
+				if err != nil {
+					status, reason := openAIWSAdmissionCloseDetails(err)
+					return service.NewOpenAIWSClientCloseError(status, reason, err)
+				}
+				turnHolds.store(turn, heldTurn{parent, done})
+				service.MarkInflightBalanceDispatched(parent)
+				return nil
 			},
 			AfterTurnForwarded: func(int) { finishDrainTurn() },
 			AfterTurn: func(turn int, result *service.OpenAIForwardResult, turnErr error) {
+				recordParent := ctx
+				if guardedTurns {
+					recordParent = service.WithoutInflightReservation(ctx)
+					if hold, ok := turnHolds.take(turn); ok {
+						recordParent = hold.parent
+						defer hold.done()
+					}
+				}
 				turnStart := getTurnStart(turn)
 				cyberBlockBody := takeCyberTurnBody(turn)
 				// 每次 attempt 都清 cyber mark；failover 链结束前保留 recorded guard，
@@ -3868,7 +3922,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				turnRecordPricingAt := turnPricing.currentOr(turnStart)
 				turnBillingAPIKey := turnBillingAPIKeys.forTurn(turn, apiKey)
 				cyberBlocked := service.GetOpsCyberPolicy(c) != nil
-				h.submitOpenAIUsageRecordTask(ctx, result, func(taskCtx context.Context) {
+				h.submitOpenAIUsageRecordTask(recordParent, result, func(taskCtx context.Context) {
 					if err := h.gatewayService.RecordUsage(taskCtx, &service.OpenAIRecordUsageInput{
 						Result:             result,
 						APIKey:             turnBillingAPIKey,
@@ -3907,7 +3961,30 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		}
 
 		for {
+			if guardedTurns {
+				parent, done := inflightCtx, inflightDone
+				if !initialProtectedAttempt {
+					// Failover can restart a later logical turn as frame 1.
+					// Never use a reservation already dispatched by another attempt.
+					var err error
+					model := strings.TrimSpace(gjson.GetBytes(wsFirstMessage, "model").String())
+					if model == "" {
+						model = reqModel
+					}
+					parent, done, err = reserveInflightBalanceCtx(service.WithoutInflightReservation(wsAttemptCtx), h.billingCacheService,
+						h.gatewayService, apiKey, subscription, tokenInflightEstimate(model, wsFirstMessage))
+					if err != nil {
+						status, reason := openAIWSAdmissionCloseDetails(err)
+						closeOpenAIClientWS(wsConn, status, reason)
+						return
+					}
+				}
+				initialProtectedAttempt = false
+				turnHolds.store(1, heldTurn{parent, done})
+				service.MarkInflightBalanceDispatched(parent)
+			}
 			err := h.gatewayService.ProxyResponsesWebSocketFromClient(wsAttemptCtx, c, wsConn, account, token, wsFirstMessage, hooks)
+			clearTurnHolds()
 			if drainClosed.Load() || errors.Is(err, errWSDraining) || errors.Is(context.Cause(ctx), lifecycle.ErrForcedShutdown) {
 				if !errors.Is(context.Cause(ctx), lifecycle.ErrForcedShutdown) {
 					closeForDrain()
@@ -4167,6 +4244,10 @@ func (h *OpenAIGatewayHandler) submitUsageRecordTask(parent context.Context, tas
 	if task == nil {
 		return
 	}
+	if service.InflightReservationFromContext(parent).IsDurableBalance() {
+		h.submitMandatoryUsageRecordTask(parent, task)
+		return
+	}
 	task, abandon := wrapUsageRecordTaskContext(parent, task)
 	if h.usageRecordWorkerPool != nil {
 		if mode := h.usageRecordWorkerPool.Submit(task); mode != service.UsageRecordSubmitModeDroppedStopped {
@@ -4207,6 +4288,9 @@ func (h *OpenAIGatewayHandler) submitOpenAIUsageRecordTask(parent context.Contex
 
 func (h *OpenAIGatewayHandler) submitMandatoryUsageRecordTask(parent context.Context, task service.UsageRecordTask) {
 	if task == nil {
+		return
+	}
+	if runDurableUsageCapture(parent, task) {
 		return
 	}
 	task, _ = wrapUsageRecordTaskContext(parent, task)
@@ -4759,8 +4843,7 @@ func (h *OpenAIGatewayHandler) acquireOpenAIWSUserSlot(ctx context.Context, subj
 		return releaseFunc, true, nil
 	}
 	var concurrencyErr *ConcurrencyError
-	var queueFullErr *WaitQueueFullError
-	if errors.As(err, &concurrencyErr) || errors.As(err, &queueFullErr) || ctx.Err() != nil {
+	if errors.As(err, &concurrencyErr) || isConcurrencyQueueBusy(err) || ctx.Err() != nil {
 		return nil, false, nil
 	}
 	return nil, false, err

@@ -103,6 +103,11 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 		subject.Concurrency,
 	)
 	if err != nil {
+		if isConcurrencyQueueBusy(err) {
+			c.Header("Retry-After", "1")
+			h.errorResponse(c, http.StatusTooManyRequests, "rate_limit_error", "Too many pending requests, please retry later")
+			return
+		}
 		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Live concurrency unavailable")
 		return
 	}

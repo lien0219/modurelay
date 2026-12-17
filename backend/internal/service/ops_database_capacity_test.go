@@ -149,6 +149,8 @@ func TestPoolCountersAreProcessOwnedAndDoNotQueryDatabase(t *testing.T) {
 	values := svc.InstancePoolCounters()
 	require.Equal(t, float64(7), values["modurelay_db_pool_max_open_connections"])
 	require.Equal(t, float64(0), values["modurelay_db_pool_wait_total"])
+	require.Contains(t, values, "modurelay_billing_inflight_reservation_attempts_total")
+	require.Contains(t, values, "modurelay_billing_inflight_reservation_store_errors_total")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 func TestDatabaseCapacityAlertsRejectStaleOrUnknownSnapshots(t *testing.T) {

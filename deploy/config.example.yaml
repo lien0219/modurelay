@@ -6,6 +6,11 @@
 #
 # Documentation / 文档: https://github.com/Wei-Shaw/sub2api
 
+# Explicit deployment contract; independent of run_mode and replica count.
+# 单机默认不变。cluster 必须按 CLUSTER_DEPLOYMENT.md 排空旧实例后显式启用。
+deployment:
+  profile: default # default | cluster
+
 # =============================================================================
 # Server Configuration
 # 服务器配置
@@ -251,6 +256,19 @@ security:
 # 网关配置
 # =============================================================================
 gateway:
+  # Shared gateway budget across this PostgreSQL writer; startup claims disjoint
+  # per-instance slices. Independent of the existing user/key/upstream limits.
+  # Keep disabled until a drained rollout and resource validation (migration 312).
+  admission:
+    enabled: false
+    site_regular_limit: 0
+    site_reserved_limit: 0
+    reserved_user_id: 0
+    instance_regular_limit: 0
+    instance_reserved_limit: 0
+    regular_user_instance_limit: 0
+    # Opt in for one authorized cluster tenant. Still checks the shared Redis user/live slots.
+    reserved_user_slot_batch_enabled: false
   # Minimum max_output_tokens when converting Chat Completions or Anthropic requests to Responses (minimum 16, default 128)
   # Chat Completions 或 Anthropic 请求转换为 Responses 时的最小 max_output_tokens（最小 16，默认 128）
   min_output_tokens: 128
@@ -1004,6 +1022,9 @@ redis:
   # REDIS_CLUSTER_ADDRS accepts comma-separated bootstrap host:port addresses.
   # Cluster requires DB 0; all advertised node addresses must be reachable by every pod.
   cluster_addrs: []
+  # Redis Cluster only. Moves stats-only API key writes, not any admission lease.
+  # Upgrade all readers before enabling sharded writes.
+  shard_api_key_concurrency_stats: false
   # Redis host address
   # Redis 主机地址
   host: "localhost"
@@ -1019,10 +1040,13 @@ redis:
   # Database number (0-15)
   # 数据库编号（0-15）
   db: 0
-  # Connection pool size (max concurrent connections)
-  # 连接池大小（最大并发连接数）
+  # Base command pool size; with deployment.profile=cluster it is a hard cap
+  # per node. Size from the fleet budget, not the number of requests in flight.
+  # 命令连接基础池大小；cluster profile 下为每节点硬上限。
   pool_size: 1024
-  # Minimum number of idle connections (高并发场景建议 128+，保持足够热连接)
+  # 0 keeps the driver default. Cluster profile requires a positive bound.
+  pool_timeout_ms: 0
+  # Minimum idle connections; with many replicas, budget their aggregate too.
   # 最小空闲连接数
   min_idle_conns: 128
   # Enable TLS/SSL connection
@@ -1293,20 +1317,30 @@ billing:
   # Cache TTL (seconds) for per-user × per-platform quota records
   # 用户 × 平台 quota 缓存 TTL（秒），默认 86400=1天，覆盖典型 daily 窗口
   user_platform_quota_cache_ttl_seconds: 86400
-  # In-flight balance reservation (Redis): at admission, estimate per-request cost
-  # (input estimate + output price x max_tokens) and atomically require
-  # cached_balance - in-flight reservations >= estimate. Released when the request ends.
-  # The first in-flight request of a user is always admitted (same as before).
-  # Fails open when the estimate cannot be computed or Redis is unavailable.
-  # 余额模式在途预留：准入时估算单请求费用，要求 缓存余额 - 在途预留合计 >= 估算；
-  # 用户无在途请求时始终放行（与旧行为一致）；估算失败/Redis 不可用时 fail-open。
+  # Opt-in pilot for priced HTTP text usage with strict PostgreSQL holds.
+  # Requires migrations 310/311 and fail_closed_on_unpriced; see the rollout guide.
+  # These are per-process safety limits, not a measured cluster capacity.
+  durable_usage_settlement:
+    enabled: false
+    # Keep processing confirmed old jobs without sending new traffic to the journal.
+    drain_only: false
+    # Carved out of database.max_open_conns, not added to it.
+    # Requires workers+2 connections for consumers, publisher, and health.
+    # Cluster with a reserved tenant requires workers+3 for a separate publisher.
+    pool_max_open_conns: 8
+    workers: 2
+    batch_size: 64
+    max_in_flight: 2048
+    max_in_flight_per_user: 512
+    # An aged unresolved backlog only backpressures its own user.
+    max_pending_age_seconds: 60
+  # Estimated pay-as-you-go costs. Strict mode uses durable primary PostgreSQL
+  # holds. Defaults keep the legacy Redis behavior to permit a drained cutover.
+  # 余额估算预留默认兼容旧模式；严格模式使用主库持久预留，切换前要排空旧流量。
   inflight_reservation:
     enabled: true
-    # Reservation TTL. Renewed every ttl/3 while the request is running; after the
-    # handler returns it is held (not renewed) until the async billing task has
-    # deducted the cached balance, so a stuck billing task frees it after at most one TTL.
-    # 预留 TTL（秒）。请求进行中每 ttl/3 续期；请求结束后不再续期，保持到异步计费
-    # 扣减余额缓存后释放，计费任务卡死时最多一个 TTL 后自动失效
+    # TTL applies only to legacy Redis balance / subscription / Key hints.
+    # Durable balance holds do not expire without proof of settlement.
     ttl_seconds: 900
     # Output tokens assumed when the request has no max_tokens
     # 请求未携带 max_tokens 时假定的输出 token 数
@@ -1322,6 +1356,16 @@ billing:
     # billing model), reject it instead of admitting it without reservation.
     # 无法为请求定价（计费模型无基础/分组/渠道定价）时拒绝请求；默认 false 为放行不预留（节流告警日志）
     fail_closed_on_unpriced: false
+    # Applies to balance reservations, not subscription or API Key scopes.
+    fail_closed_on_balance_reservation_error: false
+    # Do not mix these modes for one balance. See loadtest/BILLING_CAPACITY_ROLLOUT.md.
+    # Deprecated compatibility alias: true also selects durable strict mode.
+    aggregate_counter_enabled: false
+    # Requires migration 310 and a controlled cutover. Fails closed on store errors.
+    enforce_balance_limit_on_first_reservation: false
+    # Opt in for the gateway reserved tenant only, with deployment.profile=cluster.
+    # Coalesce writer operations without caching or leasing funds to Pods.
+    reserved_user_batch_enabled: false
 
 # =============================================================================
 # Turnstile Configuration

@@ -18,8 +18,12 @@ backend/migrations/*.sql text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
 
-# Dockerfile
+# Docker and deployment inputs used by Linux/macOS checks
 Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+/.dockerignore text eol=lf
+/deploy/.env.example text eol=lf
+/deploy/Caddyfile text eol=lf
 
 # PDF cross-reference offsets require byte-exact storage.
 *.pdf binary

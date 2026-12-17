@@ -10,11 +10,13 @@ import (
 	"sync/atomic"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
 type usageBillingRepository struct {
+	settlementDB          *sql.DB
 	db                    *sql.DB
 	observeBilling        bool
 	observationRetryAfter atomic.Int64
@@ -23,10 +25,36 @@ type usageBillingRepository struct {
 	observationRegistered atomic.Bool
 	observationIdentity   sync.Once
 	observationInstance   string
+	usageSettlementCursor atomic.Int64
 }
 
 func NewUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB) service.UsageBillingBatchRepository {
 	return &usageBillingRepository{db: sqlDB, observeBilling: true}
+}
+
+// ProvideUsageBillingBatchRepository never silently falls back to the
+// business pool when journal isolation is enabled in production.
+func ProvideUsageBillingBatchRepository(_ *dbent.Client, primary *sql.DB, cfg *config.Config) (service.UsageBillingBatchRepository, error) {
+	r := &usageBillingRepository{db: primary, observeBilling: true}
+	if cfg.Billing.DurableUsageSettlement.PoolEnabled() {
+		p, ok := durableUsagePools.Load(primary)
+		if !ok {
+			return nil, errors.New("durable usage settlement pool is not registered")
+		}
+		pool, ok := p.(*sql.DB)
+		if !ok || pool == nil || pool == primary {
+			return nil, errors.New("invalid durable usage settlement pool registration")
+		}
+		r.settlementDB = pool
+	}
+	return r, nil
+}
+
+func (r *usageBillingRepository) durableUsageDB() *sql.DB {
+	if r.settlementDB != nil {
+		return r.settlementDB
+	}
+	return r.db // Direct repository fixtures; production opt-in requires registration.
 }
 
 func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBillingCommand) (_ *service.UsageBillingApplyResult, err error) {
@@ -62,12 +90,25 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 	if err != nil {
 		return nil, err
 	}
-	if !applied {
+	if !applied && cmd.BalanceReservationID == "" && !cmd.DeferredVideoSettlement {
 		return &service.UsageBillingApplyResult{Applied: false}, nil
 	}
 
-	result := &service.UsageBillingApplyResult{Applied: true}
-	if err := r.applyUsageBillingEffects(ctx, tx, cmd, result); err != nil {
+	result := &service.UsageBillingApplyResult{Applied: applied}
+	if applied {
+		if err := r.applyUsageBillingEffects(ctx, tx, cmd, result); err != nil {
+			return nil, err
+		}
+	}
+	var settledHolds []string
+	if cmd.BalanceReservationID != "" {
+		settledHolds = append(settledHolds, cmd.BalanceReservationID)
+	}
+	var settledJobs []usageBillingRequestKey
+	if cmd.DeferredVideoSettlement {
+		settledJobs = append(settledJobs, usageBillingRequestKey{requestID: cmd.RequestID, apiKeyID: cmd.APIKeyID})
+	}
+	if err := releaseDurableBalanceInTx(ctx, tx, cmd.UserID, settledHolds, settledJobs); err != nil {
 		return nil, err
 	}
 
@@ -142,6 +183,12 @@ func (r *usageBillingRepository) claimObservedUsageBillingRequest(ctx context.Co
 	if err == nil {
 		if strings.TrimSpace(archivedFingerprint) != strings.TrimSpace(requestFingerprint) {
 			return false, service.ErrUsageBillingRequestConflict
+		}
+		// A matching archived claim can now commit a hold release. Do not
+		// recreate the live dedup row merely because we are committing that
+		// release. Only the freshly inserted candidate is removed.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM usage_billing_dedup WHERE id = $1`, id); err != nil {
+			return false, err
 		}
 		return false, nil
 	}

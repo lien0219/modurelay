@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: modurelay
+  labels:
+    app: modurelay
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  progressDeadlineSeconds: 1800
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: modurelay
+  template:
+    metadata:
+      labels:
+        app: modurelay
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 960
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: modurelay
+          image: registry.example.invalid/modurelay:configure-build
+          command: ["/app/sub2api"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - configMapRef: {name: modurelay-config}
+          env:
+            - {name: SKIP_SETUP, value: "true"}
+            - {name: AUTO_SETUP, value: "false"}
+            - {name: DATA_DIR, value: /app/data}
+            - {name: TZ, value: UTC}
+            - name: POD_UID
+              valueFrom:
+                fieldRef: {fieldPath: metadata.uid}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: {fieldPath: metadata.namespace}
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: modurelay-runtime, key: DATABASE_PASSWORD}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: modurelay-runtime, key: REDIS_PASSWORD}
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef: {name: modurelay-runtime, key: JWT_SECRET}
+            - name: TOTP_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef: {name: modurelay-runtime, key: TOTP_ENCRYPTION_KEY}
+          startupProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 180
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 1
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
+            limits: {memory: 1Gi, ephemeral-storage: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /app/data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 512Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}

@@ -152,6 +152,10 @@ func (r *bodyReader) Read(p []byte) (int, error) {
 }
 
 func readSSE(r io.Reader, maxEvent int, onOutput func()) string {
+	return readSSEWithTerminal(r, maxEvent, onOutput, nil)
+}
+
+func readSSEWithTerminal(r io.Reader, maxEvent int, onOutput, onTerminal func()) string {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 4096), maxEvent)
 	var data bytes.Buffer
@@ -166,6 +170,9 @@ func readSSE(r io.Reader, maxEvent int, onOutput func()) string {
 		if output && !seenOutput {
 			onOutput()
 			seenOutput = true
+		}
+		if done && !terminal && onTerminal != nil {
+			onTerminal()
 		}
 		terminal = terminal || done
 		data.Reset()

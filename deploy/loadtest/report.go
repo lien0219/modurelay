@@ -36,6 +36,7 @@ type Config struct {
 	PayloadSHA256       string        `json:"payload_sha256"`
 	AuditEnabled        bool          `json:"request_audit_enabled"`
 	EnvironmentLabel    string        `json:"environment_label"`
+	APIKeyPoolSize      int           `json:"api_key_pool_size"`
 	MetricsTargets      []string      `json:"metrics_targets"`
 	StartAt             time.Time     `json:"scheduled_start_at,omitempty"`
 }
@@ -84,6 +85,7 @@ type Report struct {
 	Interrupted     bool                 `json:"interrupted"`
 	MergedShards    []int                `json:"merged_shards,omitempty"`
 	Summary         Summary              `json:"summary"`
+	SSEOverlap      *SSEOverlapSeries    `json:"sse_overlap,omitempty"`
 	Histograms      map[string]Histogram `json:"histograms"`
 	Generator       Generator            `json:"generator"`
 	ShardGenerators map[int]Generator    `json:"shard_generators,omitempty"`
@@ -180,6 +182,23 @@ func readReport(path string) (Report, error) {
 		r.Histograms["semantic_ttft"].Count > r.Summary.Attempted || r.Config.Shards < 1 || r.Config.Shards > 10000 ||
 		(r.Config.ShardIndex >= 0 && r.Config.ShardIndex >= r.Config.Shards) {
 		return r, errors.New("invalid_report_summary_or_window")
+	}
+	if o := r.SSEOverlap; o != nil {
+		if !r.Config.Stream || len(o.Counts) > maxSSEOverlapSeconds || o.FirstEpochSecond < ceilUnixSecond(r.StartedAt) ||
+			(len(o.Counts) > 0 && (o.FirstEpochSecond > r.FinishedAt.Unix() || int64(len(o.Counts)) > r.FinishedAt.Unix()-o.FirstEpochSecond)) {
+			return r, errors.New("invalid_sse_overlap_window")
+		}
+		o.Peak = 0
+		limit := r.Config.LocalConcurrency
+		if r.Config.ShardIndex < 0 {
+			limit = r.Config.Concurrency
+		}
+		for _, n := range o.Counts {
+			if n < 0 || n > int64(limit) || uint64(n) > r.Summary.Succeeded {
+				return r, errors.New("invalid_sse_overlap_counts")
+			}
+			o.Peak = max(o.Peak, n)
+		}
 	}
 	r.finalize() // Derive rates/quantiles from evidence, never trust saved summaries.
 	return r, nil

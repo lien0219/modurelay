@@ -218,7 +218,7 @@ func (m *memInflightCache) gc() {
 	}
 }
 
-func (m *memInflightCache) ReserveInflightBalance(_ context.Context, _ int64, id string, amount, balance float64, ttl time.Duration) (bool, float64, error) {
+func (m *memInflightCache) ReserveInflightBalance(_ context.Context, _ int64, id string, amount, balance float64, ttl time.Duration, policy InflightBalanceReservationPolicy) (bool, float64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.gc()
@@ -226,7 +226,7 @@ func (m *memInflightCache) ReserveInflightBalance(_ context.Context, _ int64, id
 	for _, v := range m.res {
 		sum += v
 	}
-	if len(m.res) > 0 && balance-sum < amount {
+	if (len(m.res) > 0 || policy.EnforceFirst) && balance-sum < amount {
 		return false, sum, nil
 	}
 	m.res[id] = amount

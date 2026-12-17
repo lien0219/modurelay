@@ -83,6 +83,31 @@ func (r *usageBillingRepository) ApplyBatch(ctx context.Context, cmds []*service
 		}
 	}()
 
+	outcomes, err := r.applyUsageBillingBatchInTx(ctx, tx, userID, cmds)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	tx = nil
+	return outcomes, nil
+}
+
+func (r *usageBillingRepository) applyUsageBillingBatchInTx(ctx context.Context, tx *sql.Tx, userID int64, cmds []*service.UsageBillingCommand) ([]service.UsageBillingBatchOutcome, error) {
+	outcomes, err := r.applyUsageBillingBatchEffectsInTx(ctx, tx, userID, cmds)
+	if err != nil {
+		return nil, err
+	}
+	if err := releaseUsageBillingBatchHoldsInTx(ctx, tx, userID, cmds, outcomes); err != nil {
+		return nil, err
+	}
+	return outcomes, nil
+}
+
+// Both paths use the same monetary/dedup effects. The durable queue adds its
+// usage projection and dequeue before taking the admission-side wallet lock.
+func (r *usageBillingRepository) applyUsageBillingBatchEffectsInTx(ctx context.Context, tx *sql.Tx, userID int64, cmds []*service.UsageBillingCommand) ([]service.UsageBillingBatchOutcome, error) {
 	outcomes := make([]service.UsageBillingBatchOutcome, len(cmds))
 	applied, err := claimUsageBillingBatch(ctx, tx, cmds, outcomes, r.observationInstance)
 	if err != nil {
@@ -107,11 +132,25 @@ func (r *usageBillingRepository) ApplyBatch(ctx context.Context, cmds []*service
 		return nil, err
 	}
 
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	tx = nil
 	return outcomes, nil
+}
+
+func releaseUsageBillingBatchHoldsInTx(ctx context.Context, tx *sql.Tx, userID int64, cmds []*service.UsageBillingCommand, outcomes []service.UsageBillingBatchOutcome) error {
+	// Matching duplicates are definitive too; conflicting fingerprints are not.
+	var settledHolds []string
+	var settledJobs []usageBillingRequestKey
+	for i, cmd := range cmds {
+		if outcomes[i].Err != nil || outcomes[i].Result == nil {
+			continue
+		}
+		if cmd.BalanceReservationID != "" {
+			settledHolds = append(settledHolds, cmd.BalanceReservationID)
+		}
+		if cmd.DeferredVideoSettlement {
+			settledJobs = append(settledJobs, usageBillingRequestKey{requestID: cmd.RequestID, apiKeyID: cmd.APIKeyID})
+		}
+	}
+	return releaseDurableBalanceInTx(ctx, tx, userID, settledHolds, settledJobs)
 }
 
 // validateUsageBillingBatch 规范化命令并校验：非空、request_id 非空、同一用户、(request_id, api_key_id) 互不相同。

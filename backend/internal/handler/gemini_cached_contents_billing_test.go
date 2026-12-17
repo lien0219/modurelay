@@ -640,7 +640,7 @@ func (c *cachedBillingReservationCache) reserveLocked(key, requestID string, amo
 	return others
 }
 
-func (c *cachedBillingReservationCache) ReserveInflightBalance(_ context.Context, userID int64, requestID string, amount, balance float64, _ time.Duration) (bool, float64, error) {
+func (c *cachedBillingReservationCache) ReserveInflightBalance(_ context.Context, userID int64, requestID string, amount, balance float64, _ time.Duration, _ service.InflightBalanceReservationPolicy) (bool, float64, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	key := fmt.Sprintf("user:%d", userID)

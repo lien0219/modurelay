@@ -157,7 +157,7 @@ func TestRedisClusterAtomicCaches(t *testing.T) {
 			wg.Add(1)
 			go func(i int) {
 				defer wg.Done()
-				ok, _, err := cache.ReserveInflightBalance(ctx, 71, fmt.Sprintf("request-%d", i), 1, 5, time.Minute)
+				ok, _, err := cache.ReserveInflightBalance(ctx, 71, fmt.Sprintf("request-%d", i), 1, 5, time.Minute, service.InflightBalanceReservationPolicy{AggregateCounter: true})
 				accepted <- ok
 				failures <- err
 			}(i)

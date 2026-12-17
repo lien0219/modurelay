@@ -9,6 +9,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/detection"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/redisutil"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/google/wire"
 	"github.com/redis/go-redis/v9"
@@ -25,7 +26,10 @@ func ProvideConcurrencyCache(rdb redis.UniversalClient, cfg *config.Config) serv
 	// Round up and leave one second for Redis TIME's integer-second precision.
 	// Every member must remain counted through its own handler wait deadline.
 	waitTTLSeconds := int((waitTimeout+time.Second-1)/time.Second) + 1
-	return NewConcurrencyCache(rdb, cfg.Gateway.ConcurrencySlotTTLMinutes, waitTTLSeconds)
+	cache := newConcurrencyCache(rdb, cfg.Gateway.ConcurrencySlotTTLMinutes, waitTTLSeconds)
+	cache.shardAPIKeyStats = cfg.Redis.ShardAPIKeyConcurrencyStats && redisutil.IsCluster(rdb)
+	cache.clusterReleaseFast = cfg.Deployment.IsCluster()
+	return cache
 }
 
 // ProvideGitHubReleaseClient 创建 GitHub Release 客户端
@@ -85,7 +89,8 @@ var ProviderSet = wire.NewSet(
 	NewAnnouncementReadRepository,
 	NewActivityRepository,
 	NewUsageLogRepository,
-	NewUsageBillingRepository,
+	ProvideUsageBillingBatchRepository,
+	ProvideGatewayAdmission,
 	NewBatchImageRepository,
 	NewGeminiCachedContentRepository,
 	NewIdempotencyRepository,

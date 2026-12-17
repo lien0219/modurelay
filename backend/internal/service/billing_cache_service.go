@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -22,10 +23,12 @@ import (
 // errBillingCacheUnavailable 内部哨兵：用于 quota 校验路径在 cache==nil 时
 // 与"Redis 故障"走同一条 fail-open + DB 一次性检查的分支。
 var errBillingCacheUnavailable = fmt.Errorf("billing cache unavailable")
+var errInvalidPrimaryBalance = errors.New("invalid user balance")
 
 var (
 	ErrSubscriptionInvalid       = infraerrors.Forbidden("SUBSCRIPTION_INVALID", "subscription is invalid or expired")
 	ErrBillingServiceUnavailable = infraerrors.ServiceUnavailable("BILLING_SERVICE_ERROR", "Billing service temporarily unavailable. Please retry later.")
+	ErrBillingAdmissionBusy      = infraerrors.TooManyRequests("BILLING_ADMISSION_BUSY", "Billing admission is busy. Please retry after a short delay.")
 	// RPM 超限错误。gateway_handler 负责映射为 HTTP 429。
 	ErrGroupRPMExceeded = infraerrors.TooManyRequests("GROUP_RPM_EXCEEDED", "group requests-per-minute limit exceeded")
 	ErrUserRPMExceeded  = infraerrors.TooManyRequests("USER_RPM_EXCEEDED", "user requests-per-minute limit exceeded")
@@ -106,16 +109,19 @@ type subscriptionCacheInvalidationPubSub interface {
 // BillingCacheService 计费缓存服务
 // 负责余额和订阅数据的缓存管理，提供高性能的计费资格检查
 type BillingCacheService struct {
-	groupWhitelist        *GroupWhitelistService
-	cache                 BillingCache
-	userRepo              UserRepository
-	subRepo               UserSubscriptionRepository
-	apiKeyRateLimitLoader apiKeyRateLimitLoader
-	userRPMCache          UserRPMCache
-	userGroupRateRepo     UserGroupRateRepository
-	cfg                   *config.Config
-	circuitBreaker        *billingCircuitBreaker
-	userPlatformQuotaRepo UserPlatformQuotaRepository
+	groupWhitelist          *GroupWhitelistService
+	cache                   BillingCache
+	userRepo                UserRepository
+	subRepo                 UserSubscriptionRepository
+	apiKeyRateLimitLoader   apiKeyRateLimitLoader
+	userRPMCache            UserRPMCache
+	userGroupRateRepo       UserGroupRateRepository
+	cfg                     *config.Config
+	circuitBreaker          *billingCircuitBreaker
+	durableUsage            *durableUsageRuntime
+	durableBalanceAdmission *durableBalanceAdmissionGate
+	reservedBalanceBatch    *reservedBalanceBatchLane
+	userPlatformQuotaRepo   UserPlatformQuotaRepository
 
 	cacheWriteChan     chan cacheWriteTask
 	cacheWriteWg       sync.WaitGroup
@@ -158,6 +164,14 @@ func NewBillingCacheService(
 		userPlatformQuotaRepo: userPlatformQuotaRepo,
 	}
 	svc.circuitBreaker = newBillingCircuitBreaker(cfg.Billing.CircuitBreaker)
+	svc.durableBalanceAdmission = newDurableBalanceAdmissionGate(cfg.PrimaryBusinessMaxOpenConns())
+	if cfg.Billing.InflightReservation.ReservedUserBatchEnabled {
+		if store, ok := userRepo.(DurableBalanceBatchStore); ok {
+			a := cfg.Gateway.Admission
+			svc.reservedBalanceBatch = newReservedBalanceBatchLane(svc, store, a.ReservedUserID, a.InstanceReservedLimit)
+			svc.reservedBalanceBatch.start()
+		}
+	}
 	svc.startCacheWriteWorkers()
 	return svc
 }
@@ -166,6 +180,9 @@ func NewBillingCacheService(
 func (s *BillingCacheService) Stop() {
 	s.cacheWriteStopOnce.Do(func() {
 		s.stopped.Store(true)
+		if s.reservedBalanceBatch != nil {
+			s.reservedBalanceBatch.stop()
+		}
 
 		s.cacheWriteMu.Lock()
 		ch := s.cacheWriteChan
@@ -404,9 +421,9 @@ type userBalanceReader interface {
 // including after the writer crashes. Do not singleflight these reads across
 // requests: a read started before a commit may return the pre-debit balance.
 func (s *BillingCacheService) getUserBalanceForAdmission(ctx context.Context, userID int64) (float64, error) {
-	if err := s.confirmPendingBalanceInvalidation(ctx, userID); err != nil {
-		return 0, err
-	}
+	// Admission reads the authoritative primary directly. A pending cache
+	// invalidation must not reject a spend decision based on that same primary.
+	// Cache-only readers remain fenced by confirmPendingBalanceInvalidation.
 	return s.readPrimaryBalance(ctx, userID)
 }
 
@@ -418,7 +435,7 @@ func (s *BillingCacheService) readPrimaryBalance(ctx context.Context, userID int
 		return 0, err
 	}
 	if math.IsNaN(balance) || math.IsInf(balance, 0) {
-		return 0, fmt.Errorf("invalid user balance")
+		return 0, errInvalidPrimaryBalance
 	}
 	return balance, nil
 }
@@ -463,6 +480,21 @@ func (s *BillingCacheService) QueueDeductBalance(userID int64, amount float64) {
 
 // InvalidateUserBalance 失效用户余额缓存
 func (s *BillingCacheService) InvalidateUserBalance(ctx context.Context, userID int64) error {
+	return s.trackUserBalanceInvalidation(userID, func() error {
+		return retryUserBalanceCacheInvalidation(ctx, s.cache, userID)
+	})
+}
+
+// The durable writer must not spend multiple seconds retrying a display
+// cache outage between financial batches. Retain the usual local safety
+// marker on failure; a balance read can verify invalidation later.
+func (s *BillingCacheService) invalidateJournalBalanceOnce(ctx context.Context, userID int64) error {
+	return s.trackUserBalanceInvalidation(userID, func() error {
+		return s.cache.InvalidateUserBalance(ctx, userID)
+	})
+}
+
+func (s *BillingCacheService) trackUserBalanceInvalidation(userID int64, invalidate func() error) error {
 	if s.cache == nil || userID <= 0 {
 		return nil
 	}
@@ -470,7 +502,7 @@ func (s *BillingCacheService) InvalidateUserBalance(ctx context.Context, userID 
 	// clear a newer failed invalidation for the same user.
 	attempt := &balanceInvalidation{userID: userID}
 	s.balanceInvalidations.Store(userID, attempt)
-	if err := retryUserBalanceCacheInvalidation(ctx, s.cache, userID); err != nil {
+	if err := invalidate(); err != nil {
 		return err
 	}
 	s.balanceInvalidations.CompareAndDelete(userID, attempt)
@@ -880,7 +912,7 @@ func (s *BillingCacheService) ReserveFixedCharge(ctx context.Context, user *User
 		return nil, nil
 	}
 	subscriptionBill := group != nil && group.IsSubscriptionType() && subscription != nil
-	if !subscriptionBill {
+	if !subscriptionBill && !s.DurableBalanceReservationEnabled() {
 		balance, err := s.getUserBalanceForAdmission(ctx, user.ID)
 		if err != nil {
 			return nil, ErrBillingServiceUnavailable.WithCause(err)
@@ -889,7 +921,15 @@ func (s *BillingCacheService) ReserveFixedCharge(ctx context.Context, user *User
 			return nil, ErrInsufficientBalance
 		}
 	}
-	res, err := s.reserveInflight(ctx, user, group, subscription, amount, false, false)
+	var res *InflightReservation
+	var err error
+	current := InflightReservationFromContext(ctx)
+	reusing := !subscriptionBill && s.DurableBalanceReservationEnabled() && current.IsDurableBalance() && current.userID == user.ID
+	if reusing {
+		res, err = s.reserveDurableBalance(ctx, user.ID, amount, current)
+	} else {
+		res, err = s.reserveInflight(ctx, user, group, subscription, amount, false, false)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -907,7 +947,9 @@ func (s *BillingCacheService) ReserveFixedCharge(ctx context.Context, user *User
 		err = s.checkFixedChargeAPIKey(ctx, apiKey, amount+apiKeyPending)
 	}
 	if err != nil {
-		res.Release()
+		if !reusing {
+			res.Release()
+		}
 		return nil, err
 	}
 	return res, nil
@@ -1098,26 +1140,61 @@ func (s *BillingCacheService) balanceBelowEligibilityThreshold(balance float64) 
 	return minimumReserve > 0 && balance < minimumReserve
 }
 
-// checkBalanceEligibility 检查余额模式资格
+// checkBalanceEligibility never trusts a display cache for spending.
 func (s *BillingCacheService) checkBalanceEligibility(ctx context.Context, userID int64) error {
-	// A per-user invalidation failure must not trip the shared dependency
-	// breaker or consume its limited half-open probes for other users.
-	if err := s.confirmPendingBalanceInvalidation(ctx, userID); err != nil {
-		return ErrBillingServiceUnavailable.WithCause(err)
+	if s.DurableBalanceReservationEnabled() {
+		if s.usesReservedBalanceBatch(userID) {
+			readCtx, cancel := context.WithTimeout(ctx, balanceLoadTimeout)
+			defer cancel()
+			_, err := s.reservedBalanceBatch.submit(readCtx, DurableBalanceBatchItem{})
+			switch {
+			case billingInflightCounters.countStoreBusy(err):
+				return ErrBillingAdmissionBusy
+			case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+				return ErrBillingServiceUnavailable.WithCause(err)
+			}
+			return err
+		}
+		permit, err := s.acquireDurableBalanceAdmission(ctx, userID)
+		if err != nil {
+			return err
+		}
+		defer permit.release()
 	}
-	if s.circuitBreaker != nil && !s.circuitBreaker.Allow() {
-		return ErrBillingServiceUnavailable
+	return s.checkPrimaryBalanceEligibility(ctx, userID, ctx.Err)
+}
+
+func (s *BillingCacheService) checkPrimaryBalanceEligibility(ctx context.Context, userID int64, callerDone func() error) error {
+	permit, err := s.circuitBreaker.begin(ctx)
+	if err != nil {
+		return err
 	}
 	balance, err := s.readPrimaryBalance(ctx, userID)
-	if err != nil {
-		if s.circuitBreaker != nil {
-			s.circuitBreaker.OnFailure(err)
+	callerErr := callerDone()
+	missing := errors.Is(err, ErrUserNotFound)
+	invalid := err == errInvalidPrimaryBalance
+	if missing || invalid {
+		// A deleted user or a corrupt wallet is user data, not a failing
+		// database connection. Deny this user without opening the breaker.
+		permit.finish(nil, callerErr)
+	} else {
+		permit.finish(err, callerErr)
+	}
+	if callerErr != nil {
+		return ErrBillingServiceUnavailable.WithCause(callerErr)
+	}
+	if missing {
+		return ErrInsufficientBalance
+	}
+	if invalid {
+		if n := billingInflightCounters.invalidBalanceReads.Add(1); n == 1 || n%1000 == 0 {
+			logger.LegacyPrintf("service.billing_cache", "ALERT: primary returned an invalid balance (user_id=%d count=%d)", userID, n)
 		}
-		logger.LegacyPrintf("service.billing_cache", "ALERT: billing balance check failed for user %d: %v", userID, err)
 		return ErrBillingServiceUnavailable.WithCause(err)
 	}
-	if s.circuitBreaker != nil {
-		s.circuitBreaker.OnSuccess()
+	if err != nil {
+		logger.LegacyPrintf("service.billing_cache", "ALERT: billing balance check failed for user %d: %v", userID, err)
+		return ErrBillingServiceUnavailable.WithCause(err)
 	}
 
 	if s.balanceBelowEligibilityThreshold(balance) {
@@ -1129,20 +1206,19 @@ func (s *BillingCacheService) checkBalanceEligibility(ctx context.Context, userI
 
 // checkSubscriptionEligibility 检查订阅模式资格
 func (s *BillingCacheService) checkSubscriptionEligibility(ctx context.Context, userID int64, group *Group, subscription *UserSubscription) error {
-	if s.circuitBreaker != nil && !s.circuitBreaker.Allow() {
-		return ErrBillingServiceUnavailable
-	}
-	// 获取订阅缓存数据
-	subData, err := s.GetSubscriptionStatus(ctx, userID, group.ID)
+	permit, err := s.circuitBreaker.begin(ctx)
 	if err != nil {
-		if s.circuitBreaker != nil {
-			s.circuitBreaker.OnFailure(err)
-		}
+		return err
+	}
+	subData, err := s.GetSubscriptionStatus(ctx, userID, group.ID)
+	callerErr := ctx.Err()
+	permit.finish(err, callerErr)
+	if callerErr != nil {
+		return ErrBillingServiceUnavailable.WithCause(callerErr)
+	}
+	if err != nil {
 		logger.LegacyPrintf("service.billing_cache", "ALERT: billing subscription check failed for user %d group %d: %v", userID, group.ID, err)
 		return ErrBillingServiceUnavailable.WithCause(err)
-	}
-	if s.circuitBreaker != nil {
-		s.circuitBreaker.OnSuccess()
 	}
 
 	// 检查订阅状态
@@ -1188,6 +1264,7 @@ type billingCircuitBreaker struct {
 	resetTimeout      time.Duration
 	halfOpenRequests  int
 	halfOpenRemaining int
+	generation        uint64
 }
 
 func newBillingCircuitBreaker(cfg config.CircuitBreakerConfig) *billingCircuitBreaker {
@@ -1214,91 +1291,87 @@ func newBillingCircuitBreaker(cfg config.CircuitBreakerConfig) *billingCircuitBr
 	}
 }
 
-func (b *billingCircuitBreaker) Allow() bool {
+// A permit attributes a dependency result to the breaker generation that
+// admitted it. Late results from an earlier state cannot close a newly opened
+// circuit or refill the next generation's half-open probes.
+type billingCircuitPermit struct {
+	breaker    *billingCircuitBreaker
+	generation uint64
+}
+
+func (b *billingCircuitBreaker) begin(ctx context.Context) (billingCircuitPermit, error) {
+	if err := ctx.Err(); err != nil {
+		return billingCircuitPermit{}, ErrBillingServiceUnavailable.WithCause(err)
+	}
+	if b == nil {
+		return billingCircuitPermit{}, nil
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	switch b.state {
-	case billingCircuitClosed:
-		return true
-	case billingCircuitOpen:
+	if b.state == billingCircuitOpen {
 		if time.Since(b.openedAt) < b.resetTimeout {
-			return false
+			return billingCircuitPermit{}, ErrBillingServiceUnavailable
 		}
 		b.state = billingCircuitHalfOpen
+		b.generation++
 		b.halfOpenRemaining = b.halfOpenRequests
 		logger.LegacyPrintf("service.billing_cache", "ALERT: billing circuit breaker entering half-open state")
-		fallthrough
-	case billingCircuitHalfOpen:
+	}
+	if b.state == billingCircuitHalfOpen {
 		if b.halfOpenRemaining <= 0 {
-			return false
+			return billingCircuitPermit{}, ErrBillingServiceUnavailable
 		}
 		b.halfOpenRemaining--
-		return true
-	default:
-		return false
 	}
+	return billingCircuitPermit{breaker: b, generation: b.generation}, nil
 }
 
-func (b *billingCircuitBreaker) OnFailure(err error) {
+func (p billingCircuitPermit) finish(dependencyErr, callerErr error) {
+	b := p.breaker
 	if b == nil {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-
-	switch b.state {
-	case billingCircuitOpen:
+	if p.generation != b.generation {
 		return
-	case billingCircuitHalfOpen:
+	}
+
+	// The caller's context is checked separately: the database driver can
+	// return a driver error rather than a wrapped context cancellation. An
+	// internal dependency timeout with a live caller still counts as failure.
+	if callerErr != nil {
+		if b.state == billingCircuitHalfOpen {
+			b.halfOpenRemaining++
+		}
+		return
+	}
+	if dependencyErr == nil {
+		if b.state == billingCircuitHalfOpen {
+			b.state = billingCircuitClosed
+			b.generation++
+			b.halfOpenRemaining = 0
+			logger.LegacyPrintf("service.billing_cache", "ALERT: billing circuit breaker closed (was half-open)")
+		} else if b.failures > 0 {
+			logger.LegacyPrintf("service.billing_cache", "INFO: billing circuit breaker failures reset from %d", b.failures)
+		}
+		b.failures = 0
+		return
+	}
+
+	b.failures++
+	if b.state == billingCircuitHalfOpen || b.failures >= b.failureThreshold {
+		wasHalfOpen := b.state == billingCircuitHalfOpen
 		b.state = billingCircuitOpen
+		b.generation++
 		b.openedAt = time.Now()
 		b.halfOpenRemaining = 0
-		logger.LegacyPrintf("service.billing_cache", "ALERT: billing circuit breaker opened after half-open failure: %v", err)
-		return
-	default:
-		b.failures++
-		if b.failures >= b.failureThreshold {
-			b.state = billingCircuitOpen
-			b.openedAt = time.Now()
-			b.halfOpenRemaining = 0
-			logger.LegacyPrintf("service.billing_cache", "ALERT: billing circuit breaker opened after %d failures: %v", b.failures, err)
+		if wasHalfOpen {
+			logger.LegacyPrintf("service.billing_cache", "ALERT: billing circuit breaker opened after half-open failure: %v", dependencyErr)
+		} else {
+			logger.LegacyPrintf("service.billing_cache", "ALERT: billing circuit breaker opened after %d failures: %v", b.failures, dependencyErr)
 		}
-	}
-}
-
-func (b *billingCircuitBreaker) OnSuccess() {
-	if b == nil {
-		return
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	previousState := b.state
-	previousFailures := b.failures
-
-	b.state = billingCircuitClosed
-	b.failures = 0
-	b.halfOpenRemaining = 0
-
-	// 只有状态真正发生变化时才记录日志
-	if previousState != billingCircuitClosed {
-		logger.LegacyPrintf("service.billing_cache", "ALERT: billing circuit breaker closed (was %s)", circuitStateString(previousState))
-	} else if previousFailures > 0 {
-		logger.LegacyPrintf("service.billing_cache", "INFO: billing circuit breaker failures reset from %d", previousFailures)
-	}
-}
-
-func circuitStateString(state billingCircuitBreakerState) string {
-	switch state {
-	case billingCircuitClosed:
-		return "closed"
-	case billingCircuitOpen:
-		return "open"
-	case billingCircuitHalfOpen:
-		return "half-open"
-	default:
-		return "unknown"
 	}
 }
 

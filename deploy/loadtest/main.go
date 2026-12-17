@@ -170,6 +170,7 @@ func runCommand(args []string) error {
 	var metrics stringList
 	f.Var(&metrics, "metrics-url", "repeat for each direct Pod/exporter scrape URL")
 	apiKeyEnv := f.String("api-key-env", "LOADTEST_API_KEY", "environment variable holding gateway key")
+	apiKeyFile := f.String("api-key-file", "", "restricted one-API-key-per-line file; requires at least one unique key per concurrent request")
 	metricsKeyEnv := f.String("metrics-token-env", "LOADTEST_METRICS_TOKEN", "environment variable holding metrics bearer token")
 	out := f.String("out", "-", "JSON report file (must not exist), or - for stdout")
 	auditPath := f.String("audit-log", "", "optional new NDJSON request audit file")
@@ -198,9 +199,14 @@ func runCommand(args []string) error {
 	if err := validate(&c); err != nil {
 		return err
 	}
-	key := os.Getenv(*apiKeyEnv)
-	if strings.TrimSpace(key) == "" || strings.ContainsAny(key, "\r\n") {
-		return errors.New("gateway_api_key_environment_variable_missing_or_invalid")
+	apiKeys, err := loadAPIKeyPool(os.Getenv(*apiKeyEnv), *apiKeyFile)
+	if err != nil {
+		return err
+	}
+	if *apiKeyFile != "" {
+		if err := validateAPIKeyPool(apiKeys, c.Concurrency); err != nil {
+			return err
+		}
 	}
 	payload, err := makePayload(c, *payloadFile, *maxTokens)
 	if err != nil {
@@ -226,7 +232,7 @@ func runCommand(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	report := runLoad(ctx, c, payload, key, os.Getenv(*metricsKeyEnv), *runID, "authenticated_gateway", audit)
+	report := runLoad(ctx, c, payload, apiKeys, os.Getenv(*metricsKeyEnv), *runID, "authenticated_gateway", audit)
 	if audit != nil && audit.Sync() != nil {
 		report.Summary.Errors["audit_sync_error"]++
 		report.Interrupted = true
@@ -251,6 +257,10 @@ const help = `ModuRelay capacity harness (Go standard library)
 Commands:
   run       Authenticated gateway SSE/JSON load; API key only from environment.
   merge     Merge --in shard.json (repeat) into --out cluster.json.
+  check-mixed-sse  --ordinary ordinary.json --reserved reserved.json
+                   --window-start 2026-12-16T09:10:00Z --hold 10m --out overlap.json
+                   Defaults: --site-min 400000 --ordinary-min 340000 --reserved-min 60000
+                   --require-no-errors also checks both full runs (including ramp and drain).
   compare   --baseline a.json --candidate b.json --out comparison.json
             [--billing-audit external-audit.json]
   selftest  Local authenticated synthetic server, six API/mode cases.
@@ -294,6 +304,8 @@ func main() {
 		err = runCommand(os.Args[2:])
 	case "merge":
 		err = mergeCommand(os.Args[2:])
+	case "check-mixed-sse":
+		err = checkMixedSSECommand(os.Args[2:])
 	case "compare":
 		err = compareCommand(os.Args[2:])
 	case "selftest":

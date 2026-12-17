@@ -92,7 +92,8 @@ type postUsageBillingParams struct {
 	// notification dedup. It is set from the billing command so replays of the
 	// same deduction keep one notification key, while a later deduction that
 	// crosses the threshold again gets its own key.
-	DeductionKey string
+	DeductionKey            string
+	DeferredVideoSettlement bool
 }
 
 var ErrSimpleModeKeyRateLimitBillingUnavailable = errors.New("simple mode api key rate-limit billing unavailable")
@@ -368,9 +369,19 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 
 	cmd := buildUsageBillingCommand(requestID, usageLog, p)
 	if cmd != nil {
+		// A synthetic zero-cost fallback (for example missing settlement
+		// pricing) is not proof that estimated funds can be freed.
+		if !p.IsSubscriptionBill && !p.SimpleModeKeyRateLimitOnly && validCost(p.Cost.ActualCost) {
+			cmd.BalanceReservationID = usageBalanceReservationID(ctx)
+			cmd.DeferredVideoSettlement = p.DeferredVideoSettlement
+		}
 		p.DeductionKey = balanceNotifyDeductionKey(cmd.APIKeyID, cmd.RequestID)
 	}
 	if cmd == nil || cmd.RequestID == "" || repo == nil {
+		if usageBalanceReservationID(ctx) != "" {
+			// Never bypass normal deduplicated settlement for a durable hold.
+			return false, ErrBillingServiceUnavailable
+		}
 		if p.SimpleModeKeyRateLimitOnly {
 			return false, ErrSimpleModeKeyRateLimitBillingUnavailable
 		}
@@ -921,7 +932,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	}
 
 	requestID := usageLog.RequestID
-	_, billingErr := applyUsageBilling(ctx, requestID, usageLog, &postUsageBillingParams{
+	params := &postUsageBillingParams{
 		Cost:                       cost,
 		User:                       user,
 		APIKey:                     apiKey,
@@ -933,7 +944,12 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		APIKeyService:              input.APIKeyService,
 		Platform:                   quotaPlatform,
 		SimpleModeKeyRateLimitOnly: simpleModeKeyRateLimitOnly,
-	}, s.billingDeps(), s.usageBillingRepo)
+	}
+	deps := s.billingDeps()
+	if handled, err := tryCaptureDurableUsage(ctx, usageLog, params, deps); handled {
+		return err
+	}
+	_, billingErr := applyUsageBilling(ctx, requestID, usageLog, params, deps, s.usageBillingRepo)
 
 	if billingErr != nil {
 		usageLog.ActualCost = 0

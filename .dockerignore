@@ -2,6 +2,29 @@
 # Docker Ignore File for Sub2API
 # =============================================================================
 
+# Only send source inputs used by the repository app Dockerfiles. In
+# particular never send workspace screenshots, evidence, load-test output or
+# operator state merely because they are outside a known cache directory.
+*
+!Dockerfile
+!Dockerfile.goreleaser
+!sub2api
+!backend/
+!frontend/
+!deploy/
+deploy/*
+!deploy/Dockerfile
+!deploy/DOCKER.md
+!deploy/docker-entrypoint.sh
+!docs/
+!third_party/
+third_party/*
+!third_party/infinite-canvas/
+third_party/infinite-canvas/*
+!third_party/infinite-canvas/web/
+!third_party/infinite-canvas/VERSION
+!third_party/infinite-canvas/CHANGELOG.md
+
 # Git
 .git
 .gitignore
@@ -18,6 +41,7 @@ docs/*
 # docs/legal/*.md?raw into the frontend bundle; keep that subtree in the
 # Docker build context even though docs/ is otherwise excluded.
 !docs/legal/
+docs/legal/*
 !docs/legal/*.md
 
 # IDE
@@ -51,10 +75,9 @@ backend/vendor/
 coverage/
 .nyc_output/
 
-# Environment files
-.env
-.env.*
-!.env.example
+# Environment files, including nested frontend overrides
+**/.env
+**/.env.*
 
 # 本地闭源插件目录可能包含发布签名私钥，绝不能进入 Docker 构建上下文。
 /plugins/
@@ -90,6 +113,9 @@ temp/
 /.tmp-email-gocache/
 /backend/.tmp-email-gocache/
 frontend/.canvas-*
+/frontend/.site-concurrency-build/
+/backend/outputs/
+/backend/*.test.exe
 /backend/data/
 
 # Local build caches and generated binaries (never needed in the runtime image)

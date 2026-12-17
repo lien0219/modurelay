@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"time"
 
@@ -472,8 +473,17 @@ func ProvideDeferredService(accountRepo AccountRepository, timingWheel *TimingWh
 }
 
 // ProvideConcurrencyService creates ConcurrencyService and starts slot cleanup worker.
-func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountRepository, cfg *config.Config) *ConcurrencyService {
+func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountRepository, cfg *config.Config) (*ConcurrencyService, error) {
 	svc := NewConcurrencyService(cache)
+	if cfg != nil && cfg.Gateway.Admission.ReservedUserSlotBatchEnabled {
+		store, ok := cache.(UserSlotBatchCache)
+		if !ok {
+			return nil, errors.New("reserved user slot batching requires a shared Redis batch cache")
+		}
+		admission := cfg.Gateway.Admission
+		svc.reservedUserSlots = newReservedUserSlotBatch(store, admission.ReservedUserID, admission.InstanceReservedLimit)
+		go svc.reservedUserSlots.run()
+	}
 	if err := svc.CleanupStaleProcessSlots(context.Background()); err != nil {
 		logger.LegacyPrintf("service.concurrency", "Warning: startup cleanup stale process slots failed: %v", err)
 	}
@@ -481,7 +491,7 @@ func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountReposi
 		svc.SetAccountLoadBatchCacheTTL(time.Duration(cfg.Gateway.Scheduling.LoadBatchCacheTTLMS) * time.Millisecond)
 		svc.StartSlotCleanupWorker(accountRepo, cfg.Gateway.Scheduling.SlotCleanupInterval)
 	}
-	return svc
+	return svc, nil
 }
 
 // ProvideUserMessageQueueService 创建用户消息串行队列服务并启动清理 worker
@@ -1048,7 +1058,7 @@ var ProviderSet = wire.NewSet(
 	NewSupportTicketService,
 	NewSupportChatService,
 	ProvideEmailVerificationWorker,
-	NewUsageBillingLaneCombiner,
+	ProvideUsageBillingLaneCombiner,
 	ProvideUsageBillingRepository,
 )
 
@@ -1059,6 +1069,26 @@ func ProvideEmailVerificationWorker(service *EmailVerificationService, sms *SMSS
 	worker := NewEmailVerificationWorker(service, sms, db, lockCache)
 	worker.Start()
 	return worker
+}
+
+// ProvideUsageBillingLaneCombiner owns the optional worker on both Compose
+// and multi-pod deployments; shutdown drains process-local usage before it.
+func ProvideUsageBillingLaneCombiner(repo UsageBillingBatchRepository, cfg *config.Config, cache *BillingCacheService,
+	users UserRepository, deferred *DeferredService, notify *BalanceNotifyService) (*UsageBillingLaneCombiner, error) {
+	c := NewUsageBillingLaneCombiner(repo)
+	setting := cfg.Billing.DurableUsageSettlement
+	if !setting.Enabled && !setting.DrainOnly {
+		return c, nil
+	}
+	store, ok := repo.(DurableUsageSettlementStore)
+	if !ok {
+		return nil, errors.New("durable usage settlement requires a primary journal repository")
+	}
+	runtime := newDurableUsageRuntime(store, cfg, cache, users, deferred, notify)
+	cache.durableUsage = runtime
+	c.durableUsage = runtime
+	runtime.start()
+	return c, nil
 }
 
 // ProvideUsageBillingRepository 以按用户合并结算的通道作为各服务使用的计费仓储。

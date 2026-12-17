@@ -65,16 +65,22 @@ func (r *usageBillingRepository) beginBillingObservation(requestID string, apiKe
 	return ids[0]
 }
 
+func (r *usageBillingRepository) ensureBillingObservationIdentity() {
+	if r.observeBilling {
+		r.observationIdentity.Do(func() {
+			r.observationInstance = uuid.NewString()
+			billingobserve.Register(r.observationInstance, r.db)
+		})
+	}
+}
+
 // The separate transaction survives a later settlement rollback. One bounded
 // statement records the entire batch without holding any settlement locks.
 func (r *usageBillingRepository) beginBillingObservations(inputs []billingObservationInput) []int64 {
 	if !r.observeBilling || len(inputs) == 0 {
 		return nil
 	}
-	r.observationIdentity.Do(func() {
-		r.observationInstance = uuid.NewString()
-		billingobserve.Register(r.observationInstance, r.db)
-	})
+	r.ensureBillingObservationIdentity()
 	if retryAt := r.observationRetryAfter.Load(); retryAt > 0 {
 		if time.Now().UnixNano() < retryAt || !r.observationProbe.CompareAndSwap(false, true) {
 			for range inputs {

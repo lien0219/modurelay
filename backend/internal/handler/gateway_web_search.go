@@ -193,8 +193,10 @@ func (h *GatewayHandler) WebSearch(c *gin.Context) {
 		accountReleaseFunc = release
 
 		if isXSearch {
+			service.MarkInflightBalanceDispatched(c.Request.Context())
 			nativeResp, providerName, err = h.doGrokNativeXSearch(c.Request.Context(), c, account, req, searchModel, maxResults)
 		} else {
+			service.MarkInflightBalanceDispatched(c.Request.Context())
 			nativeResp, providerName, err = h.doGrokNativeWebSearch(c.Request.Context(), c, account, req.Query, maxResults, searchModel)
 		}
 		if err == nil {

@@ -1,0 +1,222 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/lib/pq"
+	"github.com/shopspring/decimal"
+)
+
+var _ service.DurableBalanceReservationStore = (*userRepository)(nil)
+
+// Only a balance mutation/hold release in the same transaction may reduce the
+// pending total. Read committed and a separate statement AFTER getting this
+// lock are necessary: a snapshot taken before the lock could observe the old
+// balance without the already-released hold.
+const billingBalanceHoldLock = `hashtextextended('billing-balance-reservations:' || $1::text, 0)`
+
+// PostgreSQL numeric orders NaN above ordinary balances. Compare the numeric
+// sentinels explicitly: neither a corrupted balance nor reservation total
+// authorizes a hold or counts as normal insufficient funds.
+const invalidDurableWalletSQL = `(balance IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric)
+    OR reserved IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric))`
+
+var errInvalidDurableWallet = errors.New("invalid durable balance or reservation total")
+
+func (r *userRepository) ReserveDurableBalance(ctx context.Context, userID int64, id, requestID string, amount, minimum decimal.Decimal, resize bool) (bool, error) {
+	db, ok := r.sql.(*sql.DB)
+	if !ok || db == nil {
+		return false, errors.New("primary database for balance reservations is unavailable")
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Require a synchronous commit for protected money even if a database
+	// default was tuned for non-financial writes. Standby durability still
+	// depends on the server's replication and promotion policy.
+	var locked bool
+	var commitMode string
+	if err := tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock(`+billingBalanceHoldLock+`), set_config('synchronous_commit', 'on', true)`, userID).Scan(&locked, &commitMode); err != nil {
+		return false, err
+	}
+	if !locked {
+		return false, service.ErrDurableBalanceWalletLockBusy
+	}
+
+	// Maintain an exact O(1) counter, never sum the user's active requests on
+	// admission. The resize operation replaces a Gemini estimate in place;
+	// a failed resize leaves the old hold intact for the input-only charge.
+	var allowed, blocked, invalidWallet bool
+	args := []any{userID, id, requestID, amount, minimum, resize}
+	pressure := `SELECT false AS busy`
+	if seconds := service.DurableUsagePendingAgeLimit(ctx); seconds > 0 {
+		// Keep the new table out of the non-enrolled path. Only this user's
+		// aged ready/retry jobs can block their new reservations.
+		pressure = `SELECT EXISTS (SELECT 1 FROM billing_usage_settlement_jobs
+			WHERE user_id=$1 AND review_reason IS NULL AND created_at < now()-($7::int * interval '1 second')) AS busy`
+		args = append(args, seconds)
+	}
+	err = tx.QueryRowContext(ctx, `
+WITH pressure AS (`+pressure+`), prior AS (
+    SELECT amount_usd FROM billing_balance_reservations
+    WHERE user_id = $1 AND reservation_id = $2 AND $6::boolean
+), wallet AS MATERIALIZED (
+    SELECT w.*, `+invalidDurableWalletSQL+` AS invalid_wallet
+    FROM (
+        SELECT u.id AS user_id, u.balance, COALESCE(t.reserved_usd, 0) AS reserved
+        FROM users u LEFT JOIN billing_balance_reservation_totals t ON t.user_id = u.id
+        WHERE u.id = $1 AND u.deleted_at IS NULL
+    ) w
+), candidate AS (
+    SELECT w.user_id, COALESCE(prior.amount_usd, 0) AS old_amount
+    FROM wallet w LEFT JOIN prior ON true
+    WHERE NOT (SELECT busy FROM pressure) AND NOT w.invalid_wallet AND w.balance > 0
+      AND w.balance >= $5::numeric
+      AND CASE WHEN $6::boolean THEN prior.amount_usd IS NOT NULL AND w.reserved >= prior.amount_usd ELSE true END
+      AND w.balance >= w.reserved - COALESCE(prior.amount_usd, 0) + $4::numeric
+), created AS (
+    INSERT INTO billing_balance_reservations (user_id, reservation_id, gateway_request_id, amount_usd)
+    SELECT user_id, $2, left($3, 255), $4 FROM candidate WHERE NOT $6::boolean
+    RETURNING user_id
+), resized AS (
+    UPDATE billing_balance_reservations b SET amount_usd = $4::numeric FROM candidate c
+    WHERE $6::boolean AND b.user_id = c.user_id AND b.reservation_id = $2
+    RETURNING b.user_id
+), updated AS (
+    INSERT INTO billing_balance_reservation_totals AS totals (user_id, reserved_usd)
+    SELECT c.user_id, $4::numeric FROM candidate c
+    JOIN (SELECT user_id FROM created UNION ALL SELECT user_id FROM resized) changed USING (user_id)
+    ON CONFLICT (user_id) DO UPDATE SET reserved_usd = totals.reserved_usd + EXCLUDED.reserved_usd - (SELECT old_amount FROM candidate)
+    RETURNING user_id
+)
+SELECT EXISTS (SELECT 1 FROM updated), (SELECT busy FROM pressure),
+       EXISTS (SELECT 1 FROM wallet WHERE invalid_wallet)`, args...).Scan(&allowed, &blocked, &invalidWallet)
+	if err != nil {
+		return false, err
+	}
+	if invalidWallet {
+		return false, errInvalidDurableWallet
+	}
+	if blocked {
+		return false, service.ErrDurableBalanceSettlementBacklog
+	}
+	if !allowed {
+		return false, nil
+	}
+	if err := tx.Commit(); err != nil {
+		// An unknown commit may leave an orphan hold, but must not let the
+		// request reach the provider or retry with a different hold.
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *userRepository) ReleaseDurableBalance(ctx context.Context, userID int64, id string) error {
+	return r.releaseDurableBalances(ctx, userID, []string{id})
+}
+
+func (r *userRepository) releaseDurableBalances(ctx context.Context, userID int64, ids []string) error {
+	db, ok := r.sql.(*sql.DB)
+	if !ok || db == nil {
+		return errors.New("primary database for balance reservations is unavailable")
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := releaseDurableBalanceInTx(ctx, tx, userID, ids, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *userRepository) BindDeferredVideoReservation(ctx context.Context, userID int64, id string, apiKeyID int64, requestID string) error {
+	if apiKeyID <= 0 || requestID == "" || len(requestID) > 255 {
+		return errors.New("invalid deferred video reservation key")
+	}
+	// An association cannot be substituted with another task. The update
+	// only touches the hold, not its amount or the balance aggregate.
+	result, err := r.sql.ExecContext(ctx, `
+UPDATE billing_balance_reservations
+SET deferred_api_key_id = $3, deferred_request_id = $4
+WHERE user_id = $1 AND reservation_id = $2
+  AND (deferred_request_id IS NULL OR (deferred_api_key_id = $3 AND deferred_request_id = $4))`, userID, id, apiKeyID, requestID)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errors.New("deferred video reservation was not associated")
+	}
+	return nil
+}
+
+// Caller must supply either proof of non-dispatch, or a successful/identical
+// usage claim on THIS transaction. This method does not debit a balance.
+func releaseDurableBalanceInTx(ctx context.Context, tx *sql.Tx, userID int64, ids []string, jobs []usageBillingRequestKey) error {
+	if len(ids) == 0 && len(jobs) == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(`+billingBalanceHoldLock+`), set_config('synchronous_commit', 'on', true)`, userID); err != nil {
+		return err
+	}
+	if len(jobs) > 0 {
+		jobIDs := make([]string, len(jobs))
+		keyIDs := make([]int64, len(jobs))
+		for i, key := range jobs {
+			jobIDs[i], keyIDs[i] = key.requestID, key.apiKeyID
+		}
+		rows, err := tx.QueryContext(ctx, `
+SELECT b.reservation_id FROM billing_balance_reservations b
+JOIN unnest($2::text[], $3::bigint[]) AS j(request_id, api_key_id)
+  ON b.deferred_request_id = j.request_id AND b.deferred_api_key_id = j.api_key_id
+WHERE b.user_id = $1`, userID, pq.Array(jobIDs), pq.Array(keyIDs))
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var consistent bool
+	err := tx.QueryRowContext(ctx, `
+WITH removed AS (
+    DELETE FROM billing_balance_reservations WHERE user_id = $1 AND reservation_id = ANY($2::uuid[])
+    RETURNING amount_usd
+), delta AS (
+    SELECT sum(amount_usd) AS amount FROM removed
+), adjusted AS (
+    UPDATE billing_balance_reservation_totals t SET reserved_usd = t.reserved_usd - delta.amount
+    FROM delta WHERE t.user_id = $1 AND t.reserved_usd >= delta.amount
+    RETURNING t.user_id
+)
+SELECT NOT EXISTS (SELECT 1 FROM removed) OR EXISTS (SELECT 1 FROM adjusted)`, userID, pq.Array(ids)).Scan(&consistent)
+	if err != nil {
+		return err
+	}
+	if !consistent {
+		return errors.New("durable balance reservation total is inconsistent")
+	}
+	return nil
+}
