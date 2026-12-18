@@ -10,6 +10,8 @@
 `cluster` 是部署契约，不会让 311 覆盖尚未支持的订阅、Key/平台限额、媒体或 WebSocket 等路径。具体范围见 [账务和容量验收](../../loadtest/BILLING_CAPACITY_ROLLOUT.md)。
 为已授权保留租户验收时可分别灰度批量余额准入（`BILLING_INFLIGHT_RESERVATION_RESERVED_USER_BATCH_ENABLED`）和 Redis 用户槽合批（`GATEWAY_ADMISSION_RESERVED_USER_SLOT_BATCH_ENABLED`），均默认关闭。两者不改变全站配额、原用户上限或账本，不能替代目标 Redis、数据库和上游容量验证。
 
+不想维护专用用户 ID 的部署，可分别灰度**自适应合批**和**共享高并发容量**；这些是可选的、默认关闭的设置，不改变普通模式。变量、边界和回退见[运行手册](../../loadtest/BILLING_CAPACITY_ROLLOUT.md#不绑定用户-id-的集群调度)。本节的基础样例不自动开启它们。
+
 ## 部署顺序
 
 1. **选定依赖与镜像。** 使用包含迁移 310–313 的构建，在 `base/kustomization.yaml` 填写实际镜像和 digest。两个模板默认使用不可解析的占位地址。在部署 overlay 中根据 `base/runtime.env.example` 设置数据库主库入口、数据库名、Redis、应用 URL、实际可信代理 CIDR（不信任任意公网来源）和允许的上游域名。Redis 可用共享的 standalone 主入口或 `REDIS_MODE=cluster`；后者必须使用 DB 0，所有 Pod 能访问发现到的节点。生产库推荐 `verify-full`，私有 CA 要挂载到应用和 Bootstrap Job 并配置 `PGSSLROOTCERT`；Redis TLS 使用可被容器信任、与节点地址匹配的服务端证书。不能把报表副本入口当主库，也不能用 transaction pooling 替代 session 锁连接。

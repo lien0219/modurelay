@@ -30,6 +30,22 @@ func (s *BillingCacheService) usesReservedBalanceBatch(userID int64) bool {
 	return s.cfg != nil && s.cfg.Billing.InflightReservation.ReservedUserBatchEnabled && userID > 0 && userID == s.cfg.Gateway.Admission.ReservedUserID
 }
 
+func (s *BillingCacheService) usesAdaptiveBalanceBatch() bool {
+	return s.cfg != nil && s.cfg.Billing.InflightReservation.AdaptiveBatchEnabled
+}
+
+func (s *BillingCacheService) submitBalanceBatch(ctx context.Context, userID int64, item DurableBalanceBatchItem) (*durableBalanceBatchExecutor, bool, error) {
+	if s.usesReservedBalanceBatch(userID) && s.reservedBalanceBatch != nil {
+		allowed, err := s.reservedBalanceBatch.submit(ctx, item)
+		return s.reservedBalanceBatch.durableBalanceBatchExecutor, allowed, err
+	}
+	if s.usesAdaptiveBalanceBatch() && s.adaptiveBalanceBatch != nil {
+		allowed, err := s.adaptiveBalanceBatch.submit(ctx, userID, item)
+		return s.adaptiveBalanceBatch.durableBalanceBatchExecutor, allowed, err
+	}
+	return nil, false, ErrBillingServiceUnavailable
+}
+
 func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID int64, estimate float64, current *InflightReservation) (*InflightReservation, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, ErrBillingServiceUnavailable.WithCause(err)
@@ -43,7 +59,7 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 	defer func() { billingInflightCounters.durationNanos.Add(uint64(time.Since(admissionStarted).Nanoseconds())) }()
 	reserveCtx, cancel := context.WithTimeout(ctx, inflightReservationReserveTimeout)
 	defer cancel()
-	batched := current == nil && s.usesReservedBalanceBatch(userID)
+	batched := current == nil && (s.usesReservedBalanceBatch(userID) || s.usesAdaptiveBalanceBatch())
 	if !batched {
 		permit, err := s.acquireDurableBalanceAdmission(reserveCtx, userID)
 		if err != nil {
@@ -64,42 +80,32 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 	}
 	gatewayRequestID, _ := ctx.Value(ctxkey.RequestID).(string)
 	amount := decimal.NewFromFloat(estimate).RoundCeil(UsageBillingMonetaryScale)
+	item := DurableBalanceBatchItem{ReservationID: id, GatewayRequestID: gatewayRequestID, Amount: amount, MaxPendingAgeSeconds: DurableUsagePendingAgeLimit(ctx)}
 	var allowed bool
 	var err error
 	if batched {
-		allowed, err = s.reservedBalanceBatch.submit(reserveCtx, DurableBalanceBatchItem{
-			ReservationID: id, GatewayRequestID: gatewayRequestID, Amount: amount, MaxPendingAgeSeconds: DurableUsagePendingAgeLimit(ctx),
-		})
+		var executor *durableBalanceBatchExecutor
+		executor, allowed, err = s.submitBalanceBatch(reserveCtx, userID, item)
 		if callerErr := reserveCtx.Err(); callerErr != nil {
 			if allowed {
 				// Cancellation raced the ownership handoff. The caller, not
 				// the lane, now owns this confirmed non-dispatched hold.
-				s.reservedBalanceBatch.releaseAbandoned([]string{id})
+				executor.releaseAbandoned(userID, []string{id})
 			}
 			return nil, ErrBillingServiceUnavailable.WithCause(callerErr)
 		}
 	} else {
 		minAmount := decimal.NewFromFloat(minimum).RoundCeil(UsageBillingMonetaryScale)
-		allowed, err = store.ReserveDurableBalance(reserveCtx, userID, id, gatewayRequestID, amount, minAmount, current != nil)
-		// Exact store sentinel: this miss occurred before any hold write.
-		// Do not retry an unknown error even if a wrapper mentions this cause.
-		// The local permit stays charged, but PostgreSQL has no transaction or
-		// connection allocated to this request during the short handoff.
-		if err == ErrDurableBalanceWalletLockBusy && current == nil && s.canRetryDurableWalletLock(reserveCtx, userID) {
-			if err := waitForDurableWalletHandoff(reserveCtx, 3*time.Millisecond, 2*time.Millisecond); err != nil {
-				return nil, ErrBillingServiceUnavailable.WithCause(err)
-			}
-			billingInflightCounters.walletRetryAttempts.Add(1)
-			allowed, err = store.ReserveDurableBalance(reserveCtx, userID, id, gatewayRequestID, amount, minAmount, false)
-			if allowed && err == nil {
-				billingInflightCounters.walletRetryAdmitted.Add(1)
-			}
-		}
+		allowed, err = s.writeDurableBalanceSingle(reserveCtx, store, userID, item, minAmount, current != nil)
 	}
 	if billingInflightCounters.countStoreBusy(err) {
 		return nil, ErrBillingAdmissionBusy
 	}
 	if err != nil {
+		// A canceled pre-write lock handoff was not a failed store call.
+		if errors.Is(err, ErrBillingServiceUnavailable) {
+			return nil, err
+		}
 		if n := billingInflightCounters.storeErrors.Add(1); n == 1 || n%1000 == 0 {
 			logger.LegacyPrintf("service.billing_cache", "durable balance reservation failed (user_id=%d reservation_id=%s count=%d): %v", userID, id, n, err)
 		}
@@ -122,6 +128,24 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 	}
 	r.refs.Store(1)
 	return r, nil
+}
+
+func (s *BillingCacheService) writeDurableBalanceSingle(ctx context.Context, store DurableBalanceReservationStore, userID int64, item DurableBalanceBatchItem, minimum decimal.Decimal, resize bool) (bool, error) {
+	allowed, err := store.ReserveDurableBalance(ctx, userID, item.ReservationID, item.GatewayRequestID, item.Amount, minimum, resize)
+	// Only an exact pre-write miss is retryable. The local permit stays
+	// charged, but no PG connection is held during the short handoff.
+	if err != ErrDurableBalanceWalletLockBusy || resize || !s.canRetryDurableWalletLock(ctx, userID) {
+		return allowed, err
+	}
+	if err := waitForDurableWalletHandoff(ctx, 3*time.Millisecond, 2*time.Millisecond); err != nil {
+		return false, ErrBillingServiceUnavailable.WithCause(err)
+	}
+	billingInflightCounters.walletRetryAttempts.Add(1)
+	allowed, err = store.ReserveDurableBalance(ctx, userID, item.ReservationID, item.GatewayRequestID, item.Amount, minimum, false)
+	if allowed && err == nil {
+		billingInflightCounters.walletRetryAdmitted.Add(1)
+	}
+	return allowed, err
 }
 
 func (s *BillingCacheService) canRetryDurableWalletLock(ctx context.Context, userID int64) bool {

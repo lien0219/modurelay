@@ -2363,10 +2363,21 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 	if s.cfg != nil && s.cfg.Gateway.MaxLineSize > 0 {
 		maxLineSize = s.cfg.Gateway.MaxLineSize
 	}
-	scanBuf := getSSEScannerBuf64K()
-	scanner.Buffer(scanBuf[:0], maxLineSize)
+	if maxLineSize >= sseScannerBuf64KSize {
+		buf, ok := openAIPassthroughSSEScannerPool.Get().(*openAIPassthroughSSEScannerBuffer)
+		if !ok || buf == nil {
+			buf = new(openAIPassthroughSSEScannerBuffer)
+		}
+		scanner.Buffer(buf[:0], maxLineSize)
+		defer openAIPassthroughSSEScannerPool.Put(buf)
+	} else {
+		// Scanner's effective limit also depends on the initial capacity.
+		// Preserve the legacy behavior when a smaller MaxLineSize is configured.
+		buf := getSSEScannerBuf64K()
+		scanner.Buffer(buf[:0], maxLineSize)
+		defer putSSEScannerBuf64K(buf)
+	}
 	scanner.Split(newBoundedSSESplit(s.cfg, maxLineSize, nil))
-	defer putSSEScannerBuf64K(scanBuf)
 	documentScanner := newOpenAISSEJSONDocumentScanner(scanner)
 
 	needModelReplace := strings.TrimSpace(originalModel) != "" && strings.TrimSpace(mappedModel) != "" && strings.TrimSpace(originalModel) != strings.TrimSpace(mappedModel)

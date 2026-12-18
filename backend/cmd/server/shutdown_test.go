@@ -241,7 +241,7 @@ func TestGatewayAdmissionGrantReturnedOnlyAfterSSEDrains(t *testing.T) {
 	endStream := func() { finish.Do(func() { close(release) }) }
 	defer endStream()
 	srv, manager, url := startShutdownTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		done, err := gate.Acquire(1)
+		done, err := gate.Acquire(1, 0)
 		if err != nil {
 			http.Error(w, "admission failed", http.StatusServiceUnavailable)
 			return

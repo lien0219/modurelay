@@ -18,7 +18,7 @@ func GatewayAdmissionGuard(gate *service.GatewayAdmission) gin.HandlerFunc {
 	}
 	return func(c *gin.Context) {
 		subject, _ := GetAuthSubjectFromContext(c)
-		release, err := gate.Acquire(subject.UserID)
+		release, err := gate.Acquire(subject.UserID, subject.Concurrency)
 		if err != nil {
 			status, typ, message := http.StatusTooManyRequests, "rate_limit_error", "Gateway capacity is busy. Retry after a short delay."
 			if errors.Is(err, service.ErrGatewayAdmissionTenantBusy) {

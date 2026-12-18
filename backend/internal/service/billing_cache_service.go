@@ -121,6 +121,7 @@ type BillingCacheService struct {
 	durableUsage            *durableUsageRuntime
 	durableBalanceAdmission *durableBalanceAdmissionGate
 	reservedBalanceBatch    *reservedBalanceBatchLane
+	adaptiveBalanceBatch    *adaptiveBalanceBatch
 	userPlatformQuotaRepo   UserPlatformQuotaRepository
 
 	cacheWriteChan     chan cacheWriteTask
@@ -171,6 +172,10 @@ func NewBillingCacheService(
 			svc.reservedBalanceBatch = newReservedBalanceBatchLane(svc, store, a.ReservedUserID, a.InstanceReservedLimit)
 			svc.reservedBalanceBatch.start()
 		}
+	} else if cfg.Billing.InflightReservation.AdaptiveBatchEnabled {
+		if store, ok := userRepo.(DurableBalanceBatchStore); ok {
+			svc.adaptiveBalanceBatch = newAdaptiveBalanceBatch(svc, store)
+		}
 	}
 	svc.startCacheWriteWorkers()
 	return svc
@@ -182,6 +187,9 @@ func (s *BillingCacheService) Stop() {
 		s.stopped.Store(true)
 		if s.reservedBalanceBatch != nil {
 			s.reservedBalanceBatch.stop()
+		}
+		if s.adaptiveBalanceBatch != nil {
+			s.adaptiveBalanceBatch.stop()
 		}
 
 		s.cacheWriteMu.Lock()
@@ -1143,10 +1151,10 @@ func (s *BillingCacheService) balanceBelowEligibilityThreshold(balance float64) 
 // checkBalanceEligibility never trusts a display cache for spending.
 func (s *BillingCacheService) checkBalanceEligibility(ctx context.Context, userID int64) error {
 	if s.DurableBalanceReservationEnabled() {
-		if s.usesReservedBalanceBatch(userID) {
+		if s.usesReservedBalanceBatch(userID) || s.usesAdaptiveBalanceBatch() {
 			readCtx, cancel := context.WithTimeout(ctx, balanceLoadTimeout)
 			defer cancel()
-			_, err := s.reservedBalanceBatch.submit(readCtx, DurableBalanceBatchItem{})
+			_, _, err := s.submitBalanceBatch(readCtx, userID, DurableBalanceBatchItem{})
 			switch {
 			case billingInflightCounters.countStoreBusy(err):
 				return ErrBillingAdmissionBusy
@@ -1183,10 +1191,15 @@ func (s *BillingCacheService) checkPrimaryBalanceEligibility(ctx context.Context
 	if callerErr != nil {
 		return ErrBillingServiceUnavailable.WithCause(callerErr)
 	}
-	if missing {
+	return s.primaryBalanceDecision(userID, balance, err)
+}
+
+func (s *BillingCacheService) primaryBalanceDecision(userID int64, balance float64, err error) error {
+	if errors.Is(err, ErrUserNotFound) {
 		return ErrInsufficientBalance
 	}
-	if invalid {
+	if err == errInvalidPrimaryBalance || math.IsNaN(balance) || math.IsInf(balance, 0) {
+		err = errInvalidPrimaryBalance
 		if n := billingInflightCounters.invalidBalanceReads.Add(1); n == 1 || n%1000 == 0 {
 			logger.LegacyPrintf("service.billing_cache", "ALERT: primary returned an invalid balance (user_id=%d count=%d)", userID, n)
 		}

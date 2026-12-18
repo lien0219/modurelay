@@ -43,18 +43,20 @@ type GatewayAdmission struct {
 	returned bool
 	regular  atomic.Int64
 	reserved atomic.Int64
+	burst    atomic.Int64
 	users    [64]admissionUserShard
 
 	regularBusy  atomic.Uint64
 	reservedBusy atomic.Uint64
+	burstBusy    atomic.Uint64
 	tenantBusy   atomic.Uint64
 }
 
 type GatewayAdmissionSnapshot struct {
-	RegularLimit, ReservedLimit   int
-	RegularActive, ReservedActive int64
-	RegularBusy, ReservedBusy     uint64
-	TenantBusy                    uint64
+	RegularLimit, ReservedLimit, BurstLimit    int
+	RegularActive, ReservedActive, BurstActive int64
+	RegularBusy, ReservedBusy, BurstBusy       uint64
+	TenantBusy                                 uint64
 }
 
 func NewGatewayAdmission(ctx context.Context, cfg config.GatewayAdmissionConfig, store GatewayAdmissionStore, ownerLabel string) (*GatewayAdmission, error) {
@@ -78,16 +80,17 @@ func (g *GatewayAdmission) GrantID() string { return g.id }
 
 func (g *GatewayAdmission) Snapshot() GatewayAdmissionSnapshot {
 	return GatewayAdmissionSnapshot{
-		RegularLimit: g.cfg.InstanceRegularLimit, ReservedLimit: g.cfg.InstanceReservedLimit,
-		RegularActive: g.regular.Load(), ReservedActive: g.reserved.Load(),
-		RegularBusy: g.regularBusy.Load(), ReservedBusy: g.reservedBusy.Load(), TenantBusy: g.tenantBusy.Load(),
+		RegularLimit:  g.cfg.InstanceRegularLimit - g.cfg.InstanceBurstLimit,
+		ReservedLimit: g.cfg.InstanceReservedLimit, BurstLimit: g.cfg.InstanceBurstLimit,
+		RegularActive: g.regular.Load(), ReservedActive: g.reserved.Load(), BurstActive: g.burst.Load(),
+		RegularBusy: g.regularBusy.Load(), ReservedBusy: g.reservedBusy.Load(), BurstBusy: g.burstBusy.Load(), TenantBusy: g.tenantBusy.Load(),
 	}
 }
 
 // Acquire is queue-free and purely local. One admission covers the complete
 // HTTP handler or upgraded session, including any cancellation finalization.
 // Existing user/key/account limits still apply and must not be bypassed.
-func (g *GatewayAdmission) Acquire(userID int64) (func(), error) {
+func (g *GatewayAdmission) Acquire(userID int64, userConcurrency int) (func(), error) {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 	if g.closed || userID <= 0 {
@@ -100,15 +103,21 @@ func (g *GatewayAdmission) Acquire(userID int64) (func(), error) {
 		}
 		return sync.OnceFunc(func() { g.reserved.Add(-1) }), nil
 	}
+	active, busy := &g.regular, &g.regularBusy
+	limit, userLimit := g.cfg.InstanceRegularLimit-g.cfg.InstanceBurstLimit, g.cfg.RegularUserInstanceLimit
+	if g.cfg.UsesBurstLane(userConcurrency) {
+		active, busy = &g.burst, &g.burstBusy
+		limit, userLimit = g.cfg.InstanceBurstLimit, g.cfg.BurstUserInstanceLimit
+	}
 	shard := &g.users[uint64(userID)%uint64(len(g.users))]
 	shard.mu.Lock()
 	defer shard.mu.Unlock()
-	if shard.users[userID] >= g.cfg.RegularUserInstanceLimit {
+	if shard.users[userID] >= userLimit {
 		g.tenantBusy.Add(1)
 		return nil, ErrGatewayAdmissionTenantBusy
 	}
-	if !takeGatewayAdmissionSlot(&g.regular, g.cfg.InstanceRegularLimit) {
-		g.regularBusy.Add(1)
+	if !takeGatewayAdmissionSlot(active, limit) {
+		busy.Add(1)
 		return nil, ErrGatewayAdmissionBusy
 	}
 	if shard.users == nil {
@@ -122,7 +131,7 @@ func (g *GatewayAdmission) Acquire(userID int64) (func(), error) {
 		} else {
 			shard.users[userID]--
 		}
-		g.regular.Add(-1)
+		active.Add(-1)
 		shard.mu.Unlock()
 	}), nil
 }
@@ -146,7 +155,7 @@ func (g *GatewayAdmission) Close(ctx context.Context) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.closed = true
-	if g.regular.Load() != 0 || g.reserved.Load() != 0 {
+	if g.regular.Load() != 0 || g.reserved.Load() != 0 || g.burst.Load() != 0 {
 		return ErrGatewayAdmissionNotDrained
 	}
 	if g.returned {

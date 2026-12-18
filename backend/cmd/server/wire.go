@@ -191,6 +191,10 @@ func provideCleanup(
 				}
 				return nil
 			}},
+			{"APIKeyLastUsedBatch", func() error {
+				apiKeyService.StopLastUsedBatch()
+				return nil
+			}},
 			{"AuthCacheInvalidationSubscriber", func() error {
 				if apiKeyService != nil {
 					apiKeyService.StopAuthCacheInvalidationSubscriber()

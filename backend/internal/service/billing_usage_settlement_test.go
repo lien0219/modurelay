@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -290,6 +291,153 @@ func (s *journalProjectionTestStore) SettleDurableUsageBatch(ctx context.Context
 		case <-ctx.Done():
 			return DurableUsageBatchResult{}, ctx.Err()
 		}
+	}
+	return DurableUsageBatchResult{}, nil
+}
+
+func TestDurableUsageSettlementSharedBurstProtectsOrdinaryPublisher(t *testing.T) {
+	cfg := &config.Config{Deployment: config.DeploymentConfig{Profile: config.DeploymentProfileCluster}}
+	cfg.Gateway.Admission = config.GatewayAdmissionConfig{Enabled: true, InstanceRegularLimit: 6, InstanceBurstLimit: 4, RegularUserInstanceLimit: 1, BurstUserInstanceLimit: 3}
+	cfg.Billing.DurableUsageSettlement = config.DurableUsageSettlementConfig{Enabled: true, MaxInFlight: 6, MaxInFlightPerUser: 4}
+	s := NewBillingCacheService(nil, nil, nil, nil, nil, nil, cfg, nil)
+	t.Cleanup(s.Stop)
+	r := newDurableUsageRuntime(nil, cfg, s, nil, nil, nil)
+	s.durableUsage = r
+	r.health.Store(&durableUsageHealth{checkedAt: time.Now()})
+	for _, id := range []int64{8, 8, 8, 9} {
+		_, done, err := s.AdmitDurableUsage(t.Context(), &APIKey{User: &User{ID: id, Concurrency: 20}})
+		require.NoError(t, err)
+		defer done()
+	}
+	_, _, err := s.AdmitDurableUsage(t.Context(), &APIKey{User: &User{ID: 10, Concurrency: 20}})
+	require.ErrorIs(t, err, ErrBillingAdmissionBusy)
+	for _, id := range []int64{4, 5} {
+		_, done, err := s.AdmitDurableUsage(t.Context(), &APIKey{User: &User{ID: id, Concurrency: 1}})
+		require.NoError(t, err)
+		defer done()
+	}
+	require.EqualValues(t, 4, r.reservedPublisher.active.Load())
+	require.EqualValues(t, 2, r.regularPublisher.active.Load())
+}
+
+type reconnectJournalFixture struct {
+	journalLaneTestStore
+	attempts     atomic.Int32
+	first        *DurableUsageEvent
+	beforeCommit bool
+}
+
+func (s *reconnectJournalFixture) EnqueueDurableUsageBatch(_ context.Context, events []DurableUsageEvent) ([]error, error) {
+	if len(events) != 1 {
+		return nil, errors.New("unexpected cohort size")
+	}
+	if s.attempts.Add(1) == 1 {
+		first := events[0]
+		s.first = &first
+		if s.beforeCommit {
+			return nil, ErrDurableUsageAppendBeforeCommit
+		}
+		return nil, errors.New("commit outcome unknown")
+	}
+	if !reflect.DeepEqual(*s.first, events[0]) {
+		return nil, errors.New("append retry changed the priced event")
+	}
+	return []error{nil}, nil
+}
+
+func TestDurableUsagePublisherRecoversOnlyBeforeCommit(t *testing.T) {
+	for _, before := range []bool{true, false} {
+		name := "known_no_commit"
+		if !before {
+			name = "unconfirmed_commit"
+		}
+		t.Run(name, func(t *testing.T) {
+			store := &reconnectJournalFixture{beforeCommit: before}
+			s, r := newClusterJournalFixture(t, store)
+			ctx, done, err := admitJournalTestUser(s, 43)
+			require.NoError(t, err)
+			defer done()
+			err = r.capture(ctx, DurableUsageEvent{Command: UsageBillingCommand{UserID: 43, RequestID: "same", BalanceReservationID: uuid.NewString(), BalanceCost: .2}})
+			if before {
+				require.NoError(t, err)
+				require.EqualValues(t, 2, store.attempts.Load())
+			} else {
+				require.ErrorContains(t, err, "commit outcome unknown")
+				require.EqualValues(t, 1, store.attempts.Load())
+			}
+		})
+	}
+}
+
+// The producer's durability window and maximum cohort are independent from
+// how many already-persisted jobs a consumer can debit in one transaction.
+func TestDurableUsageAutomaticBatchSizesKeepPublicationBounded(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		cluster, adaptive bool
+		configured        int
+		publish, settle   int
+	}{
+		{name: "standalone", publish: 64, settle: 64},
+		{name: "legacy_cluster", cluster: true, publish: 64, settle: 64},
+		{name: "adaptive_cluster", cluster: true, adaptive: true, publish: 64, settle: 128},
+		{name: "explicit_override", cluster: true, adaptive: true, configured: 8, publish: 8, settle: 8},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &config.Config{}
+			if tc.cluster {
+				cfg.Deployment.Profile = config.DeploymentProfileCluster
+			}
+			cfg.Billing.InflightReservation.AdaptiveBatchEnabled = tc.adaptive
+			cfg.Billing.DurableUsageSettlement = config.DurableUsageSettlementConfig{Enabled: true, Workers: 1, BatchSize: tc.configured, MaxInFlight: 129}
+			store := &journalBatchSizeProbe{published: make(chan int, 1), settled: make(chan int, 1)}
+			r := newDurableUsageRuntime(store, cfg, nil, nil, nil, nil)
+			// Preload without competing with the coalescing timer.
+			for i := 0; i < tc.publish+1; i++ {
+				ticket := &durableUsageTicket{putBack: func() {}}
+				ticket.refs.Store(1)
+				r.regularPublisher.queue <- &durableUsageCapture{ticket: ticket, ack: make(chan error, 1)}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			var workers sync.WaitGroup
+			workers.Go(func() { r.publish(ctx, r.regularPublisher) })
+			workers.Go(func() { r.consume(ctx) })
+			defer func() { cancel(); workers.Wait() }()
+			select {
+			case got := <-store.published:
+				require.Equal(t, tc.publish, got)
+			case <-ctx.Done():
+				t.Fatal("publisher did not submit a batch")
+			}
+			select {
+			case got := <-store.settled:
+				require.Equal(t, tc.settle, got)
+			case <-ctx.Done():
+				t.Fatal("consumer did not request a batch")
+			}
+		})
+	}
+}
+
+type journalBatchSizeProbe struct {
+	DurableUsageSettlementStore
+	published, settled chan int
+}
+
+func (s *journalBatchSizeProbe) EnqueueDurableUsageBatch(ctx context.Context, events []DurableUsageEvent) ([]error, error) {
+	select {
+	case s.published <- len(events):
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return make([]error, len(events)), nil
+}
+
+func (s *journalBatchSizeProbe) SettleDurableUsageBatch(ctx context.Context, limit int) (DurableUsageBatchResult, error) {
+	select {
+	case s.settled <- limit:
+	case <-ctx.Done():
+		return DurableUsageBatchResult{}, ctx.Err()
 	}
 	return DurableUsageBatchResult{}, nil
 }

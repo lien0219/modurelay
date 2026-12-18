@@ -19,7 +19,7 @@ var _ service.DurableBalanceBatchStore = (*userRepository)(nil)
 // lock as ordinary reservations and settlement. Return individual successes
 // only after the transaction is acknowledged. No schema or ledger fork.
 func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID int64, minimum decimal.Decimal, items []service.DurableBalanceBatchItem) ([]service.DurableBalanceBatchDecision, error) {
-	if userID <= 0 || len(items) == 0 || len(items) > service.DurableBalanceBatchMaxItems || minimum.IsNegative() {
+	if userID <= 0 || len(items) == 0 || len(items) > service.DurableAdaptiveBalanceBatchMaxItems || minimum.IsNegative() {
 		return nil, errors.New("invalid durable balance batch")
 	}
 	withPressure := false
@@ -44,12 +44,10 @@ func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID 
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	// Small contention budget, once per batch. Only known pre-write lock
-	// contention maps to a retryable capacity refusal, NOT an unknown commit.
-	if _, err := tx.ExecContext(ctx, `SET LOCAL lock_timeout = '20ms'; SET LOCAL synchronous_commit = on`); err != nil {
-		return nil, err
-	}
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(`+billingBalanceHoldLock+`)`, userID); err != nil {
+	// Apply the transaction-local lock timeout and sync mode before waiting
+	// for the wallet, in one round trip. Only a pre-write lock miss is safe
+	// for the caller to retry with the same reservation IDs.
+	if _, err := tx.ExecContext(ctx, lockDurableBalanceBatchWalletSQL, userID); err != nil {
 		var pgErr *pq.Error
 		if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
 			return nil, service.ErrDurableBalanceWalletLockBusy
@@ -109,6 +107,13 @@ func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID 
 	}
 	return decisions, nil
 }
+
+// Materialize the GUC changes before executing the lock function. The
+// separate next statement must still take a fresh READ COMMITTED snapshot.
+const lockDurableBalanceBatchWalletSQL = `WITH settings AS MATERIALIZED (
+    SELECT set_config('lock_timeout', '20ms', true), set_config('synchronous_commit', 'on', true)
+)
+SELECT pg_advisory_xact_lock(` + billingBalanceHoldLock + `) FROM settings`
 
 var reserveDurableBalanceBatchSQL = buildReserveDurableBalanceBatchSQL(`0::double precision`)
 var reserveDurableBalanceBatchPressureSQL = buildReserveDurableBalanceBatchSQL(`COALESCE((
@@ -170,7 +175,7 @@ FROM decisions d LEFT JOIN persisted p ON p.reservation_id=d.id ORDER BY d.posit
 
 // Only for acknowledged reservations that were never handed to a handler.
 func (r *userRepository) ReleaseDurableBalanceBatch(ctx context.Context, userID int64, ids []string) error {
-	if userID <= 0 || len(ids) == 0 || len(ids) > service.DurableBalanceBatchMaxItems {
+	if userID <= 0 || len(ids) == 0 || len(ids) > service.DurableAdaptiveBalanceBatchMaxItems {
 		return errors.New("invalid durable balance batch release")
 	}
 	return r.releaseDurableBalances(ctx, userID, ids)

@@ -84,7 +84,9 @@ capacity-loadtest check-mixed-sse --ordinary ordinary.json --reserved reserved.j
 
 比较要求配置完全相同（允许 run-id、分片索引及计划启动时间不同），校验发生器 OS/架构/CPU 数/GOMAXPROCS/Go 版本。它不能自动验证上游账号、物理硬件或数据库内容相同。每分位数默认至少 10,000 样本；`--min-samples` 最低 100 仅供工具自测或探索，减少样本不能证明 1% 回归目标。门槛为成功 QPS 降幅 ≤1%、API P99 增幅 ≤1%、SSE 语义 TTFT P99 或非流式成功 P99 增幅 ≤1%，并要求两次运行均无错误/中断。JSON 保留每个门槛及分数变化；失败、样本不足、配置不一致或缺少外部计费审计时进程非零退出，报告仍是完整 JSON。
 
-`--audit-log` 记录每个请求的客户端 ID、网关 `X-Request-ID`、分片/序号、完成时间、状态和固定错误分类。若响应携带合法 UUID 形式的 `X-Client-Request-ID`，另记为 `billing_correlation_id`，不和客户端自填 ID 混用。普通受保护文本请求可用 `client:<billing_correlation_id>` 对应用量及去重记录，并用 `gateway_request_id` 对应预留；强制使用事件 ID 的路径须按各自协议对账。响应头只提供关联线索，不替代数据库核对。每分片以 64 KiB 有界缓冲写入，结束后刷新并检查错误；被强杀或写入失败时不可把残缺审计当作合格证据。开启审计会增加本地 I/O，基线/候选必须一致。禁止把 Request ID/API Key/邮箱加入 Prometheus 标签。
+`--audit-log` 记录每个请求的客户端 ID、网关 `X-Request-ID`、分片/序号、完成时间、状态和固定错误分类。若响应携带合法 UUID 形式的 `X-Client-Request-ID`，另记为 `billing_correlation_id`，不和客户端自填 ID 混用。普通受保护文本请求可用 `client:<billing_correlation_id>` 对应用量及去重记录，并用 `gateway_request_id` 对应预留；强制使用事件 ID 的路径须按各自协议对账。响应头只提供关联线索，不替代数据库核对。SSE 读取到首个语义输出时另外写入 `semantic_at`（UTC）和 `semantic_ttft_us`（从发请求到首个语义输出的单调耗时，微秒）；只收到响应头、心跳或流结构事件时不写这两个字段。分析成功请求的长尾时，先按 `success` 和 `semantic_at` 筛选窗口，再以关联 ID 匹配网关阶段耗时；不能用整条流的完成时间替代首包时间。每分片以 64 KiB 有界缓冲写入，结束后刷新并检查错误；被强杀或写入失败时不可把残缺审计当作合格证据。开启审计会增加本地 I/O，基线/候选必须一致。禁止把 Request ID/API Key/邮箱加入 Prometheus 标签。
+
+`run --drain-file <本分片可见的本地路径>` 可接入外部资源保护。使用独立、可读的测试目录及区别于 `--out`/`--audit-log` 的新路径；需要停压时创建空普通文件。发生器约每 100 ms 检查一次，观察到后不再准入新请求，已准入的 SSE/JSON 请求继续使用原有超时并写出回执；启动前文件已存在则不发请求。不存在或失去访问权限的上级目录、非普通文件都会停止发压并记录 `drain_file_unavailable`。不把路径写入报告。`--duration` 及 SIGINT/SIGTERM 仍是硬停止，内存跌至紧急线时外部控制器仍需执行硬停止。软停压报告标记 `interrupted: true`（正常标记原因 `drain_requested`）并非零退出，可做逐笔对账，不可用作容量通过证据。多分片要在每个发生器可见的路径发出停压信号。
 
 真实计费核验独立在**隔离数据库**中，以 `(request_id, api_key_id)` 及测试窗口对照 dedup 当前表和 archive、usage_logs、余额流水、订阅/配额、intents、compensation outbox 和 recording gaps。不能仅把日志成功或网关 200 当结算成功。取消、超时、断连的请求也要核查，因为它们可能已经结算。等待现有补偿/对账完成后逐请求核对期望价格、余额/订阅变化、归档去重与异常保留；不同 API Key 的同 Request ID 应分别正确计费，同 Key 的重放必须幂等。归档数据与完整性证据不足时保留未知和人工告警。
 

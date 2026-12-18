@@ -3,9 +3,12 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
@@ -76,11 +79,11 @@ func (r *usageBillingRepository) EnqueueDurableUsageBatch(ctx context.Context, e
 	}
 	tx, err := r.durableUsageDB().BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
-		return nil, err
+		return nil, durableUsagePreCommitError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SET LOCAL synchronous_commit = on`); err != nil {
-		return nil, err
+		return nil, durableUsagePreCommitError(err)
 	}
 	// RETURNING confirms the normal insert path in one round trip. Rows that
 	// did not insert still need a new READ COMMITTED statement: ON CONFLICT
@@ -96,11 +99,11 @@ ON CONFLICT (reservation_id) DO NOTHING
 RETURNING reservation_id,user_id,api_key_id,request_id,fingerprint`,
 		pq.Array(ids), pq.Array(userIDs), pq.Array(requestIDs), pq.Array(keyIDs), pq.Array(fingerprints), pq.Array(bodies))
 	if err != nil {
-		return nil, err
+		return nil, durableUsagePreCommitError(err)
 	}
 	stored := make(map[string]service.UsageBillingCommand, len(ids))
 	if err := readDurableUsageBindings(rows, stored); err != nil {
-		return nil, err
+		return nil, durableUsagePreCommitError(err)
 	}
 	if len(stored) != len(ids) {
 		var unresolved []string
@@ -113,10 +116,10 @@ RETURNING reservation_id,user_id,api_key_id,request_id,fingerprint`,
 			rows, err := tx.QueryContext(ctx, `SELECT reservation_id,user_id,api_key_id,request_id,fingerprint
  FROM billing_usage_settlement_jobs WHERE reservation_id=ANY($1::uuid[])`, pq.Array(unresolved))
 			if err != nil {
-				return nil, err
+				return nil, durableUsagePreCommitError(err)
 			}
 			if err := readDurableUsageBindings(rows, stored); err != nil {
-				return nil, err
+				return nil, durableUsagePreCommitError(err)
 			}
 		}
 	}
@@ -135,6 +138,28 @@ RETURNING reservation_id,user_id,api_key_id,request_id,fingerprint`,
 		return nil, err
 	}
 	return outcomes, nil
+}
+
+// Nothing in an append transaction publishes an independent write before
+// Commit. Classify errors at that boundary, not at the call site where an
+// identical network error could mean the COMMIT acknowledgement was lost.
+func durableUsagePreCommitError(err error) error {
+	var op *net.OpError
+	var pg *pq.Error
+	if errors.Is(err, driver.ErrBadConn) || errors.Is(err, sql.ErrConnDone) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &op) {
+		return errors.Join(service.ErrDurableUsageAppendBeforeCommit, err)
+	}
+	if errors.As(err, &pg) {
+		switch pg.Code {
+		case "57P01", "57P02", "57P03", "25006", "53300", "40001":
+			return errors.Join(service.ErrDurableUsageAppendBeforeCommit, err)
+		}
+		if pg.Code.Class() == "08" {
+			return errors.Join(service.ErrDurableUsageAppendBeforeCommit, err)
+		}
+	}
+	return err
 }
 
 func readDurableUsageBindings(rows *sql.Rows, stored map[string]service.UsageBillingCommand) error {
@@ -180,8 +205,9 @@ func (r *usageBillingRepository) SettleDurableUsageBatch(ctx context.Context, li
 	var userID int64
 	var locked bool
 	var mode string
-	// Pick and try-lock exactly one user in one round trip. The following
-	// job read still takes a fresh READ COMMITTED snapshot after the lock.
+	// If the first user is locked by a peer, try at most one more ready
+	// user in the same round trip. A busy result still backs off; only the
+	// chosen user can be locked. Read its jobs in a fresh snapshot afterward.
 	err = tx.QueryRowContext(ctx, `WITH candidate AS MATERIALIZED (SELECT COALESCE((
  SELECT user_id FROM billing_usage_settlement_jobs
  WHERE user_id>$1 AND review_reason IS NULL AND available_at<=now()
@@ -190,10 +216,29 @@ func (r *usageBillingRepository) SettleDurableUsageBatch(ctx context.Context, li
  SELECT user_id FROM billing_usage_settlement_jobs
  WHERE user_id<=$1 AND review_reason IS NULL AND available_at<=now()
  ORDER BY user_id,available_at,id LIMIT 1
-),0) AS user_id)
-SELECT user_id, CASE WHEN user_id > 0 THEN
- pg_try_advisory_xact_lock(hashtextextended('billing-usage-settlement:' || user_id::text, 0)) ELSE false END,
- set_config('synchronous_commit','on',true) FROM candidate`, r.usageSettlementCursor.Load()).Scan(&userID, &locked, &mode)
+),0) AS user_id
+), first_claim AS MATERIALIZED (
+ SELECT user_id, CASE WHEN user_id > 0 THEN
+  pg_try_advisory_xact_lock(hashtextextended('billing-usage-settlement:' || user_id::text, 0)) ELSE false END AS locked
+ FROM candidate
+), peer_candidate AS MATERIALIZED (
+ SELECT COALESCE((
+  SELECT j.user_id FROM billing_usage_settlement_jobs j
+  WHERE j.user_id>f.user_id AND j.review_reason IS NULL AND j.available_at<=now()
+  ORDER BY j.user_id,j.available_at,j.id LIMIT 1
+ ),(
+  SELECT j.user_id FROM billing_usage_settlement_jobs j
+  WHERE j.user_id<f.user_id AND j.review_reason IS NULL AND j.available_at<=now()
+  ORDER BY j.user_id,j.available_at,j.id LIMIT 1
+ ),0) AS user_id
+ FROM first_claim f WHERE f.user_id>0 AND NOT f.locked
+), peer_claim AS MATERIALIZED (
+ SELECT user_id, pg_try_advisory_xact_lock(hashtextextended('billing-usage-settlement:' || user_id::text, 0)) AS locked
+ FROM peer_candidate WHERE user_id>0
+)
+ SELECT COALESCE(p.user_id,f.user_id), COALESCE(p.locked,f.locked),
+  set_config('synchronous_commit','on',true) FROM first_claim f LEFT JOIN peer_claim p ON true`,
+		r.usageSettlementCursor.Load()).Scan(&userID, &locked, &mode)
 	if err != nil || userID == 0 {
 		return result, err
 	}

@@ -39,6 +39,7 @@ type Config struct {
 	APIKeyPoolSize      int           `json:"api_key_pool_size"`
 	MetricsTargets      []string      `json:"metrics_targets"`
 	StartAt             time.Time     `json:"scheduled_start_at,omitempty"`
+	DrainFile           string        `json:"-"` // local control path, never shared in reports
 }
 
 type Generator struct {
@@ -83,6 +84,7 @@ type Report struct {
 	FinishedAt      time.Time            `json:"finished_at"`
 	ElapsedSeconds  float64              `json:"elapsed_seconds"`
 	Interrupted     bool                 `json:"interrupted"`
+	StopReason      string               `json:"stop_reason,omitempty"`
 	MergedShards    []int                `json:"merged_shards,omitempty"`
 	Summary         Summary              `json:"summary"`
 	SSEOverlap      *SSEOverlapSeries    `json:"sse_overlap,omitempty"`

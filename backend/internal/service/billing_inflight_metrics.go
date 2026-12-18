@@ -15,6 +15,7 @@ const (
 	ErrDurableBalanceWalletLockBusy    durableBalanceBusyCause = "durable balance wallet lock is contended"
 	ErrDurableBalanceSettlementBacklog durableBalanceBusyCause = "durable balance settlement backlog is aged"
 	errDurableBalanceReservedQueue     durableBalanceBusyCause = "durable balance reserved lane is busy"
+	errDurableBalanceAdaptiveQueue     durableBalanceBusyCause = "durable balance adaptive queue is busy"
 )
 
 func (e durableBalanceBusyCause) Error() string        { return string(e) }
@@ -65,6 +66,8 @@ func (c *billingInflightReservationCounters) countStoreBusy(err error) bool {
 		c.busyWalletLock.Add(1)
 	case errors.Is(err, ErrDurableBalanceSettlementBacklog):
 		c.busySettlementBacklog.Add(1)
+	case errors.Is(err, errDurableBalanceAdaptiveQueue):
+		c.busyLocalCapacity.Add(1)
 	case errors.Is(err, errDurableBalanceReservedQueue):
 		c.busyReservedQueue.Add(1)
 	case errors.Is(err, ErrBillingAdmissionBusy):

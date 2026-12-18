@@ -45,16 +45,16 @@ type DurableBalanceBatchStore interface {
 	ReleaseDurableBalanceBatch(context.Context, int64, []string) error
 }
 
-type reservedBalanceBatchJob struct {
+type durableBalanceBatchJob struct {
 	ctx     context.Context
 	hold    DurableBalanceBatchItem // zero value for read-only eligibility
-	done    chan reservedBalanceBatchResult
+	done    chan durableBalanceBatchResult
 	retried bool
 	// The worker or the queue timeout may claim this item, never both.
 	claimed atomic.Bool
 }
 
-type reservedBalanceBatchResult struct {
+type durableBalanceBatchResult struct {
 	allowed bool
 	err     error
 }
@@ -63,14 +63,11 @@ type reservedBalanceBatchResult struct {
 // one SQL operation is outstanding on this lane per process. New eligibility
 // traffic cannot use up the queue slots of requests already writing a hold.
 type reservedBalanceBatchLane struct {
-	service     *BillingCacheService
-	store       DurableBalanceBatchStore
+	*durableBalanceBatchExecutor
 	userID      int64
-	minimum     decimal.Decimal
-	reads       chan *reservedBalanceBatchJob
-	holds       chan *reservedBalanceBatchJob
+	reads       chan *durableBalanceBatchJob
+	holds       chan *durableBalanceBatchJob
 	holdTickets atomic.Int64 // outstanding hold callers, including wallet backoff
-	ctx         context.Context
 	cancel      context.CancelFunc
 	wg          sync.WaitGroup
 }
@@ -79,10 +76,9 @@ func newReservedBalanceBatchLane(svc *BillingCacheService, store DurableBalanceB
 	ctx, cancel := context.WithCancel(context.Background())
 	depth := min(durableBalanceBatchQueueMax, max(1, queueDepth))
 	return &reservedBalanceBatchLane{
-		service: svc, store: store, userID: userID,
-		minimum: decimal.NewFromFloat(svc.minimumBalanceReserve()).RoundCeil(UsageBillingMonetaryScale),
-		reads:   make(chan *reservedBalanceBatchJob, depth), holds: make(chan *reservedBalanceBatchJob, depth),
-		ctx: ctx, cancel: cancel,
+		durableBalanceBatchExecutor: newDurableBalanceBatchExecutor(ctx, svc, store), userID: userID,
+		reads: make(chan *durableBalanceBatchJob, depth), holds: make(chan *durableBalanceBatchJob, depth),
+		cancel: cancel,
 	}
 }
 
@@ -126,14 +122,14 @@ func (l *reservedBalanceBatchLane) submit(ctx context.Context, hold DurableBalan
 	return allowed, err
 }
 
-func (l *reservedBalanceBatchLane) submitAttempt(ctx context.Context, q chan<- *reservedBalanceBatchJob, hold DurableBalanceBatchItem, retried bool) (bool, error) {
+func (l *reservedBalanceBatchLane) submitAttempt(ctx context.Context, q chan<- *durableBalanceBatchJob, hold DurableBalanceBatchItem, retried bool) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
 	if l.ctx.Err() != nil {
 		return false, ErrBillingServiceUnavailable
 	}
-	job := &reservedBalanceBatchJob{ctx: ctx, hold: hold, done: make(chan reservedBalanceBatchResult), retried: retried}
+	job := &durableBalanceBatchJob{ctx: ctx, hold: hold, done: make(chan durableBalanceBatchResult), retried: retried}
 	select {
 	case q <- job:
 	case <-ctx.Done():
@@ -144,6 +140,10 @@ func (l *reservedBalanceBatchLane) submitAttempt(ctx context.Context, q chan<- *
 		billingInflightCounters.batchQueueBusy.Add(1)
 		return false, errDurableBalanceReservedQueue
 	}
+	return awaitDurableBalanceBatch(l.ctx, job, errDurableBalanceReservedQueue)
+}
+
+func awaitDurableBalanceBatch(lifecycle context.Context, job *durableBalanceBatchJob, busy durableBalanceBusyCause) (bool, error) {
 	timer := time.NewTimer(durableBalanceBatchQueueWait)
 	defer timer.Stop()
 	waiting := timer.C
@@ -151,14 +151,14 @@ func (l *reservedBalanceBatchLane) submitAttempt(ctx context.Context, q chan<- *
 		select {
 		case result := <-job.done:
 			return result.allowed, result.err
-		case <-ctx.Done():
-			return false, ctx.Err()
-		case <-l.ctx.Done():
+		case <-job.ctx.Done():
+			return false, job.ctx.Err()
+		case <-lifecycle.Done():
 			return false, ErrBillingServiceUnavailable
 		case <-waiting:
 			if job.claimed.CompareAndSwap(false, true) {
 				billingInflightCounters.batchQueueBusy.Add(1)
-				return false, errDurableBalanceReservedQueue
+				return false, busy
 			}
 			waiting = nil // already executing; retain the dependency deadline
 		}
@@ -166,10 +166,10 @@ func (l *reservedBalanceBatchLane) submitAttempt(ctx context.Context, q chan<- *
 }
 
 func (l *reservedBalanceBatchLane) run() {
-	var work [DurableBalanceBatchMaxItems]*reservedBalanceBatchJob
+	var work [DurableBalanceBatchMaxItems]*durableBalanceBatchJob
 	for l.ctx.Err() == nil {
-		var first *reservedBalanceBatchJob
-		var q <-chan *reservedBalanceBatchJob
+		var first *durableBalanceBatchJob
+		var q <-chan *durableBalanceBatchJob
 		select {
 		case first = <-l.reads:
 			q = l.reads
@@ -192,16 +192,16 @@ func (l *reservedBalanceBatchLane) run() {
 		}
 		if len(live) > 0 {
 			if q == l.reads {
-				l.checkEligibility(live)
+				l.checkEligibility(l.userID, live)
 			} else {
-				l.writeHolds(live)
+				l.writeHolds(l.userID, live)
 			}
 		}
 		clear(collected)
 	}
 }
 
-func (l *reservedBalanceBatchLane) coalesce(jobs *[]*reservedBalanceBatchJob, q <-chan *reservedBalanceBatchJob) {
+func (l *reservedBalanceBatchLane) coalesce(jobs *[]*durableBalanceBatchJob, q <-chan *durableBalanceBatchJob) {
 	// Drain work already queued. Start a short timer only after catching up;
 	// under sustained load a full batch incurs no coalescing timer delay.
 	var timer *time.Timer
@@ -233,12 +233,25 @@ func (l *reservedBalanceBatchLane) coalesce(jobs *[]*reservedBalanceBatchJob, q 
 	}
 }
 
-func (l *reservedBalanceBatchLane) checkEligibility(jobs []*reservedBalanceBatchJob) {
+// Both schedulers use the same store calls and exact ownership transfer.
+type durableBalanceBatchExecutor struct {
+	ctx     context.Context
+	service *BillingCacheService
+	store   DurableBalanceBatchStore
+	minimum decimal.Decimal
+}
+
+func newDurableBalanceBatchExecutor(ctx context.Context, svc *BillingCacheService, store DurableBalanceBatchStore) *durableBalanceBatchExecutor {
+	return &durableBalanceBatchExecutor{ctx: ctx, service: svc, store: store,
+		minimum: decimal.NewFromFloat(svc.minimumBalanceReserve()).RoundCeil(UsageBillingMonetaryScale)}
+}
+
+func (l *durableBalanceBatchExecutor) checkEligibility(userID int64, jobs []*durableBalanceBatchJob) {
 	billingInflightCounters.batchEligibilityGroups.Add(1)
 	billingInflightCounters.batchEligibilityItems.Add(uint64(len(jobs)))
 	// No per-request breaker permits. One failed dependency operation remains
 	// one failure, and an entirely canceled cohort does not open the breaker.
-	err := l.service.checkPrimaryBalanceEligibility(l.ctx, l.userID, func() error {
+	err := l.service.checkPrimaryBalanceEligibility(l.ctx, userID, func() error {
 		if err := l.ctx.Err(); err != nil {
 			return err
 		}
@@ -250,11 +263,11 @@ func (l *reservedBalanceBatchLane) checkEligibility(jobs []*reservedBalanceBatch
 		return context.Canceled
 	})
 	for _, job := range jobs {
-		l.deliver(job, reservedBalanceBatchResult{allowed: err == nil, err: err})
+		l.deliver(job, durableBalanceBatchResult{allowed: err == nil, err: err})
 	}
 }
 
-func (l *reservedBalanceBatchLane) writeHolds(jobs []*reservedBalanceBatchJob) {
+func (l *durableBalanceBatchExecutor) writeHolds(userID int64, jobs []*durableBalanceBatchJob) {
 	items := make([]DurableBalanceBatchItem, len(jobs))
 	cutoff := time.Now().Add(inflightReservationReserveTimeout)
 	var latest time.Time
@@ -277,7 +290,7 @@ func (l *reservedBalanceBatchLane) writeHolds(jobs []*reservedBalanceBatchJob) {
 	if retried {
 		billingInflightCounters.batchWalletRetryAttempts.Add(1)
 	}
-	results, batchErr := l.store.ReserveDurableBalanceBatch(writeCtx, l.userID, l.minimum, items)
+	results, batchErr := l.store.ReserveDurableBalanceBatch(writeCtx, userID, l.minimum, items)
 	cancel()
 	if batchErr == nil && len(results) != len(jobs) {
 		batchErr = errors.New("durable balance batch returned incomplete decisions")
@@ -291,7 +304,7 @@ func (l *reservedBalanceBatchLane) writeHolds(jobs []*reservedBalanceBatchJob) {
 	var abandoned []string
 	var retryAdmitted uint64
 	for i, job := range jobs {
-		result := reservedBalanceBatchResult{err: batchErr}
+		result := durableBalanceBatchResult{err: batchErr}
 		if batchErr == nil {
 			switch results[i] {
 			case DurableBalanceBatchAdmitted:
@@ -314,12 +327,12 @@ func (l *reservedBalanceBatchLane) writeHolds(jobs []*reservedBalanceBatchJob) {
 	if retryAdmitted != 0 {
 		billingInflightCounters.batchWalletRetryAdmitted.Add(retryAdmitted)
 	}
-	l.releaseAbandoned(abandoned)
+	l.releaseAbandoned(userID, abandoned)
 }
 
 // The unbuffered delivery transfers ownership. A waiter that chose cancellation
 // cannot also receive a grant, and the worker knows the request never dispatched.
-func (l *reservedBalanceBatchLane) deliver(job *reservedBalanceBatchJob, result reservedBalanceBatchResult) bool {
+func (l *durableBalanceBatchExecutor) deliver(job *durableBalanceBatchJob, result durableBalanceBatchResult) bool {
 	if job.ctx.Err() != nil || l.ctx.Err() != nil {
 		return false
 	}
@@ -333,17 +346,17 @@ func (l *reservedBalanceBatchLane) deliver(job *reservedBalanceBatchJob, result 
 	}
 }
 
-func (l *reservedBalanceBatchLane) releaseAbandoned(ids []string) {
+func (l *durableBalanceBatchExecutor) releaseAbandoned(userID int64, ids []string) {
 	if len(ids) == 0 {
 		return
 	}
 	releaseCtx, cancel := context.WithTimeout(context.Background(), inflightReservationReleaseTimeout)
-	err := l.store.ReleaseDurableBalanceBatch(releaseCtx, l.userID, ids)
+	err := l.store.ReleaseDurableBalanceBatch(releaseCtx, userID, ids)
 	cancel()
 	if err != nil {
 		n := billingInflightCounters.releaseErrors.Add(uint64(len(ids)))
 		if n == uint64(len(ids)) || n%1000 < uint64(len(ids)) {
-			slog.Warn("undelivered durable balance holds retained", "user_id", l.userID, "reservation_ids", ids, "error", err)
+			slog.Warn("undelivered durable balance holds retained", "user_id", userID, "reservation_ids", ids, "error", err)
 		}
 		return
 	}

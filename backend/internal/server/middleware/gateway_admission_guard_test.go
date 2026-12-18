@@ -56,3 +56,39 @@ func TestGatewayAdmissionGuardDoesNotFreeCanceledWorkUntilHandlerReturns(t *test
 	}
 	require.NoError(t, g.Close(context.Background()))
 }
+
+func TestGatewayAdmissionGuardUsesServerEntitlementNotHeadersForBurst(t *testing.T) {
+	ctx := t.Context()
+	g, err := service.NewGatewayAdmission(ctx, config.GatewayAdmissionConfig{Enabled: true,
+		SiteRegularLimit: 5, InstanceRegularLimit: 5, RegularUserInstanceLimit: 1, InstanceBurstLimit: 3, BurstUserInstanceLimit: 3}, admissionGuardTestStore{}, "test")
+	require.NoError(t, err)
+	defer func() { require.NoError(t, g.Close(ctx)) }()
+	for range 3 {
+		done, err := g.Acquire(42, 10)
+		require.NoError(t, err)
+		defer done()
+	}
+	router := gin.New()
+	router.POST("/v1/responses", func(c *gin.Context) {
+		subject := AuthSubject{UserID: 43, Concurrency: 10}
+		if c.GetHeader("Authorization") == "Bearer ordinary-test" {
+			subject = AuthSubject{UserID: 44, Concurrency: 1}
+		}
+		c.Set(string(ContextKeyUser), subject)
+		c.Next()
+	}, GatewayAdmissionGuard(g), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	for _, tc := range []struct {
+		key, claimed string
+		code         int
+	}{
+		{"Bearer high-test", "1", http.StatusTooManyRequests},
+		{"Bearer ordinary-test", "1000", http.StatusNoContent},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+		req.Header.Set("Authorization", tc.key)
+		req.Header.Set("X-User-Concurrency", tc.claimed)
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		require.Equal(t, tc.code, res.Code, res.Body.String())
+	}
+}

@@ -284,3 +284,60 @@ func TestProtectedBalanceBatchRetriesRealWalletLockWithoutDuplicateHolds(t *test
 	hold.HandlerDone() // confirmed never sent upstream
 	assertProtectedBalanceState(t, db, "1", "0", 0, 0)
 }
+
+func TestProtectedBalanceBatchAppliesTransactionLocalWalletSettingsPostgres(t *testing.T) {
+	db := durableReservationTestDB(t)
+	db.SetMaxOpenConns(1) // use the same session for the defaults and the reservation
+	ctx := t.Context()
+	_, err := db.ExecContext(ctx, `SET synchronous_commit = remote_apply; SET lock_timeout = '1s';
+ CREATE FUNCTION check_wallet_settings() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+   IF current_setting('synchronous_commit') <> 'on' OR current_setting('lock_timeout') <> '20ms' THEN
+     RAISE EXCEPTION 'reservation lost its transaction-local settings';
+   END IF;
+   RETURN NEW;
+ END $$;
+ CREATE TRIGGER check_wallet_settings BEFORE INSERT ON billing_balance_reservations
+ FOR EACH ROW EXECUTE FUNCTION check_wallet_settings()`)
+	require.NoError(t, err)
+	r := &userRepository{sql: db}
+	items := []service.DurableBalanceBatchItem{holdBatchItem("0.1"), holdBatchItem("0.2")}
+	decisions, err := r.ReserveDurableBalanceBatch(ctx, 42, decimal.Zero, items)
+	require.NoError(t, err)
+	require.Equal(t, []service.DurableBalanceBatchDecision{service.DurableBalanceBatchAdmitted, service.DurableBalanceBatchAdmitted}, decisions)
+	var commit, lock string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT current_setting('synchronous_commit'),current_setting('lock_timeout')`).Scan(&commit, &lock))
+	require.Equal(t, "remote_apply", commit)
+	require.Equal(t, "1s", lock)
+	assertProtectedBalanceState(t, db, "1", "0.3", 2, 0)
+}
+
+func TestProtectedBalanceAdaptiveBatchAtBoundNeverOverdraws(t *testing.T) {
+	ctx := t.Context()
+	db := durableReservationTestDB(t)
+	r := &userRepository{sql: db}
+	items := make([]service.DurableBalanceBatchItem, 128)
+	for i := range items {
+		items[i] = holdBatchItem("0.01")
+	}
+	decisions, err := r.ReserveDurableBalanceBatch(ctx, 42, decimal.Zero, items)
+	require.NoError(t, err)
+	require.Len(t, decisions, len(items))
+	ids := make([]string, len(items))
+	for i, decision := range decisions {
+		want := service.DurableBalanceBatchInsufficient
+		if i < 100 {
+			want = service.DurableBalanceBatchAdmitted
+		}
+		require.Equal(t, want, decision)
+		ids[i] = items[i].ReservationID
+	}
+	assertProtectedBalanceState(t, db, "1", "1", 100, 0)
+	// No credit for the entries that never acquired a hold or a second release.
+	for range 2 {
+		require.NoError(t, r.ReleaseDurableBalanceBatch(ctx, 42, ids))
+		assertProtectedBalanceState(t, db, "1", "0", 0, 0)
+	}
+	_, err = r.ReserveDurableBalanceBatch(ctx, 42, decimal.Zero, append(items, holdBatchItem("0.01")))
+	require.Error(t, err)
+}

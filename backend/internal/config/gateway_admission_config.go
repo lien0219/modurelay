@@ -16,9 +16,21 @@ type GatewayAdmissionConfig struct {
 	RegularUserInstanceLimit int   `mapstructure:"regular_user_instance_limit"`
 	// Group Redis operations for the reserved tenant only. No local permits.
 	ReservedUserSlotBatchEnabled bool `mapstructure:"reserved_user_slot_batch_enabled"`
+	AdaptiveUserSlotBatchEnabled bool `mapstructure:"adaptive_user_slot_batch_enabled"`
+	// Burst capacity is carved out of the existing regular grant. Placement
+	// uses the server-derived user concurrency entitlement, not observed load.
+	InstanceBurstLimit     int `mapstructure:"instance_burst_limit"`
+	BurstUserInstanceLimit int `mapstructure:"burst_user_instance_limit"`
+}
+
+func (a GatewayAdmissionConfig) UsesBurstLane(userConcurrency int) bool {
+	return a.InstanceBurstLimit > 0 && userConcurrency > a.RegularUserInstanceLimit
 }
 
 func (a GatewayAdmissionConfig) Validate() error {
+	if (a.InstanceBurstLimit != 0 || a.BurstUserInstanceLimit != 0 || a.AdaptiveUserSlotBatchEnabled) && (!a.Enabled || a.ReservedUserID != 0) {
+		return fmt.Errorf("shared burst and adaptive slot batching require gateway admission without a reserved tenant")
+	}
 	if a.ReservedUserSlotBatchEnabled && (!a.Enabled || a.ReservedUserID <= 0) {
 		return fmt.Errorf("gateway.admission.reserved_user_slot_batch_enabled requires an enabled reserved tenant")
 	}
@@ -32,7 +44,12 @@ func (a GatewayAdmissionConfig) Validate() error {
 		a.InstanceReservedLimit < 0 || a.InstanceReservedLimit > a.SiteReservedLimit {
 		return fmt.Errorf("gateway.admission site and instance limits are invalid")
 	}
-	if a.RegularUserInstanceLimit < 1 || a.RegularUserInstanceLimit > a.InstanceRegularLimit/2 {
+	if a.InstanceBurstLimit < 0 || a.InstanceBurstLimit > a.InstanceRegularLimit-2 ||
+		(a.InstanceBurstLimit == 0 && a.BurstUserInstanceLimit != 0) ||
+		(a.InstanceBurstLimit > 0 && (a.BurstUserInstanceLimit <= a.RegularUserInstanceLimit || a.BurstUserInstanceLimit > a.InstanceBurstLimit)) {
+		return fmt.Errorf("gateway.admission burst limits must leave ordinary capacity and bound each burst user")
+	}
+	if a.RegularUserInstanceLimit < 1 || a.RegularUserInstanceLimit > (a.InstanceRegularLimit-a.InstanceBurstLimit)/2 {
 		return fmt.Errorf("gateway.admission regular_user_instance_limit must be at most half the instance regular capacity")
 	}
 	if a.ReservedUserID < 0 || (a.ReservedUserID > 0) != (a.SiteReservedLimit > 0) || (a.ReservedUserID > 0) != (a.InstanceReservedLimit > 0) {

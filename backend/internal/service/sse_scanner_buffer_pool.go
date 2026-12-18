@@ -6,6 +6,16 @@ const sseScannerBuf64KSize = 64 * 1024
 
 type sseScannerBuf64K [sseScannerBuf64KSize]byte
 
+// The synchronous OpenAI passthrough path keeps one buffer for the life of the
+// stream. Most text frames fit here; large frames can grow in bufio.Scanner.
+type openAIPassthroughSSEScannerBuffer [16 << 10]byte
+
+var openAIPassthroughSSEScannerPool = sync.Pool{
+	New: func() any {
+		return new(openAIPassthroughSSEScannerBuffer)
+	},
+}
+
 var sseScannerBuf64KPool = sync.Pool{
 	New: func() any {
 		return new(sseScannerBuf64K)

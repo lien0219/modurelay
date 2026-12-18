@@ -334,6 +334,7 @@ type APIKeyService struct {
 	authInvalidationWG        sync.WaitGroup
 	authInvalidationConnected atomic.Bool
 	authInvalidationFailures  atomic.Uint64
+	lastUsedBatch             *apiKeyLastUsedBatcher
 	lastUsedTouchL1           sync.Map // keyID -> nextAllowedAt(time.Time)
 	lastUsedTouchSF           singleflight.Group
 }
@@ -1083,14 +1084,21 @@ func (s *APIKeyService) ValidateKey(ctx context.Context, key string) (*APIKey, *
 	return apiKey, user, nil
 }
 
-// TouchLastUsed 通过防抖更新 api_keys.last_used_at，减少高频写放大。
-// 该操作为尽力而为，不应阻塞主请求链路。
+// TouchLastUsed records best-effort activity. The production provider uses a
+// bounded background writer; repositories without the batch capability retain
+// the original synchronous, debounced behavior.
 func (s *APIKeyService) TouchLastUsed(ctx context.Context, keyID int64) error {
 	if keyID <= 0 {
 		return nil
 	}
 
 	now := time.Now()
+	if b := s.lastUsedBatch; b != nil {
+		if ctx.Err() == nil {
+			b.record(keyID, now)
+		}
+		return nil
+	}
 	if v, ok := s.lastUsedTouchL1.Load(keyID); ok {
 		if nextAllowedAt, ok := v.(time.Time); ok && now.Before(nextAllowedAt) {
 			return nil

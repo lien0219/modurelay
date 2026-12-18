@@ -4,6 +4,7 @@ package repository
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"testing"
 	"time"
@@ -88,4 +89,39 @@ func TestDurableUsageBatchAppendReturnedBindingsAloneDoNotConfirmCommit(t *testi
 	require.ErrorIs(t, err, commitError)
 	require.Nil(t, outcomes)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestDurableUsageBatchAppendNetworkErrorIsRetriableOnlyBeforeCommit(t *testing.T) {
+	for _, before := range []bool{true, false} {
+		name := "insert"
+		if !before {
+			name = "commit ACK"
+		}
+		t.Run(name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			r := &usageBillingRepository{db: db}
+			event := journalAppendUnitEvent(42, "transport-boundary")
+			mock.ExpectBegin()
+			mock.ExpectExec("SET LOCAL synchronous_commit = on").WillReturnResult(sqlmock.NewResult(0, 0))
+			insert := mock.ExpectQuery("INSERT INTO billing_usage_settlement_jobs.*RETURNING reservation_id")
+			if before {
+				insert.WillReturnError(driver.ErrBadConn)
+				mock.ExpectRollback()
+			} else {
+				insert.WillReturnRows(journalAppendBindingRows(event)).RowsWillBeClosed()
+				mock.ExpectCommit().WillReturnError(driver.ErrBadConn)
+			}
+			results, err := r.EnqueueDurableUsageBatch(t.Context(), []service.DurableUsageEvent{event})
+			require.Nil(t, results)
+			require.ErrorIs(t, err, driver.ErrBadConn)
+			if before {
+				require.ErrorIs(t, err, service.ErrDurableUsageAppendBeforeCommit)
+			} else {
+				require.NotErrorIs(t, err, service.ErrDurableUsageAppendBeforeCommit)
+			}
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

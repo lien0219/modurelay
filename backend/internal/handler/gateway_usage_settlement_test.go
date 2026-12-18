@@ -22,6 +22,7 @@ import (
 type handlerJournalStore struct {
 	service.UsageBillingBatchRepository
 	events chan service.DurableUsageEvent
+	reject bool
 }
 
 func (r handlerJournalStore) EnqueueDurableUsageBatch(_ context.Context, events []service.DurableUsageEvent) ([]error, error) {
@@ -30,6 +31,9 @@ func (r handlerJournalStore) EnqueueDurableUsageBatch(_ context.Context, events 
 		out[i] = e.Validate()
 		if out[i] == nil {
 			r.events <- e
+			if r.reject {
+				out[i] = service.ErrInvalidDurableUsageEvent
+			}
 		}
 	}
 	return out, nil
@@ -94,6 +98,7 @@ func (journalTextFixtureUpstream) Do(req *http.Request, _ string, _ int64, _ int
 			// The Chat compatibility path requests upstream SSE even for a
 			// buffered downstream completion.
 			body = "data: {\"type\":\"response.created\",\"response\":" + body + "}\n\n" +
+				`data: {"type":"response.output_text.delta","delta":"ok","output_index":0,"content_index":0,"item_id":"msg_fixture"}` + "\n\n" +
 				"data: {\"type\":\"response.completed\",\"response\":" + body + "}\n\n"
 			contentType = "text/event-stream"
 		}
@@ -105,8 +110,19 @@ func (u journalTextFixtureUpstream) DoWithTLS(req *http.Request, proxy string, a
 }
 
 func TestDurableUsageSettlementOpenAIHTTPTextPaths(t *testing.T) {
-	for _, endpoint := range []string{EndpointResponses, EndpointChatCompletions} {
-		t.Run(endpoint, func(t *testing.T) {
+	for _, test := range []struct {
+		endpoint, name string
+		stream, reject bool
+	}{
+		{EndpointResponses, "buffered_responses", false, false},
+		{EndpointChatCompletions, "buffered_chat", false, false},
+		{EndpointResponses, "stream_responses", true, false},
+		{EndpointResponses, "rejected_stream_responses", true, true},
+		{EndpointChatCompletions, "stream_chat", true, false},
+		{EndpointChatCompletions, "rejected_stream_chat", true, true},
+	} {
+		endpoint := test.endpoint
+		t.Run(test.name, func(t *testing.T) {
 			cfg := &config.Config{RunMode: config.RunModeStandard}
 			cfg.Default.RateMultiplier = 1
 			cfg.Database.MaxOpenConns = 16
@@ -115,7 +131,7 @@ func TestDurableUsageSettlementOpenAIHTTPTextPaths(t *testing.T) {
 			primary := &protectedWSTestBilling{}
 			billing := service.NewBillingCacheService(nil, primary, nil, nil, nil, nil, cfg, nil)
 			t.Cleanup(billing.Stop)
-			journal := handlerJournalStore{events: make(chan service.DurableUsageEvent, 2)}
+			journal := handlerJournalStore{events: make(chan service.DurableUsageEvent, 2), reject: test.reject}
 			billingRepo, err := service.ProvideUsageBillingLaneCombiner(journal, cfg, billing, primary, nil, nil)
 			require.NoError(t, err)
 			t.Cleanup(billingRepo.Stop)
@@ -143,6 +159,9 @@ func TestDurableUsageSettlementOpenAIHTTPTextPaths(t *testing.T) {
 			if endpoint == EndpointChatCompletions {
 				body = `{"model":"gpt-5.4","messages":[{"role":"user","content":"fixture"}],"stream":false}`
 			}
+			if test.stream {
+				body = strings.Replace(body, `"stream":false`, `"stream":true`, 1)
+			}
 			c.Request = httptest.NewRequest(http.MethodPost, endpoint, strings.NewReader(body))
 			c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), ctxkey.RequestID, "fixture-request"))
 			c.Request.Header.Set("Content-Type", "application/json")
@@ -154,6 +173,22 @@ func TestDurableUsageSettlementOpenAIHTTPTextPaths(t *testing.T) {
 				h.Responses(c)
 			}
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			if test.stream {
+				text := rec.Body.String()
+				terminal, failure := `"type":"response.completed"`, "event: response.failed"
+				if endpoint == EndpointChatCompletions {
+					terminal, failure = `data: [DONE]`, "event: error"
+				}
+				if test.reject {
+					require.NotContains(t, text, terminal, "an unconfirmed append must not report stream success")
+					require.NotContains(t, text, `"finish_reason":"stop"`)
+					require.Contains(t, text, failure)
+					require.Contains(t, text, "billing_settlement_unconfirmed")
+				} else {
+					require.Contains(t, text, terminal)
+					require.NotContains(t, text, failure)
+				}
+			}
 			select {
 			case event := <-journal.events:
 				require.EqualValues(t, 42, event.Command.UserID)

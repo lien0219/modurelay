@@ -78,6 +78,55 @@ func TestClusterDeploymentProfileRejectsDrift(t *testing.T) {
 		_, err = LoadForBootstrap()
 		require.ErrorContains(t, err, "reserved_user_batch_enabled requires cluster profile and a reserved gateway tenant")
 	})
+	t.Run("shared burst has its own publisher budget without a user ID", func(t *testing.T) {
+		for key, value := range map[string]string{
+			"GATEWAY_ADMISSION_RESERVED_USER_ID": "0", "GATEWAY_ADMISSION_SITE_RESERVED_LIMIT": "0", "GATEWAY_ADMISSION_INSTANCE_RESERVED_LIMIT": "0",
+			"GATEWAY_ADMISSION_INSTANCE_BURST_LIMIT": "320", "GATEWAY_ADMISSION_BURST_USER_INSTANCE_LIMIT": "192",
+			"GATEWAY_ADMISSION_ADAPTIVE_USER_SLOT_BATCH_ENABLED": "true", "BILLING_INFLIGHT_RESERVATION_ADAPTIVE_BATCH_ENABLED": "true",
+			"BILLING_DURABLE_USAGE_SETTLEMENT_MAX_IN_FLIGHT_PER_USER": "192",
+		} {
+			t.Setenv(key, value)
+		}
+		cfg, err := LoadForBootstrap()
+		require.NoError(t, err)
+		require.True(t, cfg.Gateway.Admission.AdaptiveUserSlotBatchEnabled)
+		require.True(t, cfg.Billing.InflightReservation.AdaptiveBatchEnabled)
+		ordinary, burst := cfg.DurableUsagePublisherLimits()
+		require.Equal(t, 320, ordinary)
+		require.Equal(t, 320, burst)
+		t.Run("undersized per-user settlement cap", func(t *testing.T) {
+			t.Setenv("BILLING_DURABLE_USAGE_SETTLEMENT_MAX_IN_FLIGHT_PER_USER", "191")
+			_, err := LoadForBootstrap()
+			require.ErrorContains(t, err, "in-flight limits must cover")
+		})
+		t.Run("no room to protect ordinary traffic", func(t *testing.T) {
+			t.Setenv("GATEWAY_ADMISSION_INSTANCE_BURST_LIMIT", "511")
+			_, err := LoadForBootstrap()
+			require.ErrorContains(t, err, "must leave ordinary capacity")
+		})
+		t.Run("default profile is refused", func(t *testing.T) {
+			t.Setenv("DEPLOYMENT_PROFILE", "default")
+			_, err := LoadForBootstrap()
+			require.ErrorContains(t, err, "require cluster profile")
+		})
+	})
+	t.Run("automatic modes cannot reuse a legacy isolated grant", func(t *testing.T) {
+		for _, env := range []string{
+			"GATEWAY_ADMISSION_ADAPTIVE_USER_SLOT_BATCH_ENABLED",
+			"BILLING_INFLIGHT_RESERVATION_ADAPTIVE_BATCH_ENABLED",
+			"GATEWAY_ADMISSION_INSTANCE_BURST_LIMIT",
+		} {
+			t.Run(env, func(t *testing.T) {
+				value := "true"
+				if env == "GATEWAY_ADMISSION_INSTANCE_BURST_LIMIT" {
+					value = "256"
+				}
+				t.Setenv(env, value)
+				_, err := LoadForBootstrap()
+				require.ErrorContains(t, err, "without a reserved tenant")
+			})
+		}
+	})
 	for _, c := range []struct{ name, env, value, want string }{
 		{"unknown profile", "DEPLOYMENT_PROFILE", "typo", "deployment.profile"},
 		{"no gateway gate", "GATEWAY_ADMISSION_ENABLED", "false", "requires standard mode, gateway admission"},

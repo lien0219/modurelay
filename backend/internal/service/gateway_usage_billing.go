@@ -398,6 +398,11 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 		return false, err
 	}
 
+	if result != nil && cmd.BalanceReservationID != "" && cmd.BalanceCost > 0 && !cmd.DeferredVideoSettlement {
+		// A legacy deduplicated debit with a positive strict hold is also
+		// authoritative. Empty results and zero-price placeholders are not.
+		confirmDurableUsageCompletion(ctx)
+	}
 	if result == nil || !result.Applied {
 		deps.deferredService.ScheduleLastUsedUpdate(p.Account.ID)
 		return false, nil

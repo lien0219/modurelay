@@ -158,6 +158,7 @@ func runCommand(args []string) error {
 	f.Uint64Var(&c.Requests, "requests", 64, "cluster total request cap; zero requires duration")
 	f.DurationVar(&c.Duration, "duration", 0, "stop all requests at elapsed duration (includes ramp)")
 	f.DurationVar(&c.Ramp, "ramp", 0, "linearly start workers over this period")
+	f.StringVar(&c.DrainFile, "drain-file", "", "optional local marker file: stop new starts, keep active requests until their existing deadlines")
 	f.Float64Var(&c.Rate, "rate", 0, "cluster maximum request starts/sec; zero is closed loop")
 	f.IntVar(&c.Shards, "shards", 1, "generator count")
 	f.IntVar(&c.ShardIndex, "shard-index", 0, "zero based generator index")
@@ -278,6 +279,7 @@ Run example:
 Run options: --duration 10m --requests 0 --ramp 1m --rate 1000
   --shards 10 --shard-index 0 --start-at 2026-11-07T12:00:00Z
   --run-id unique-id --max-local-concurrency 2000 --timeout 2m
+  --drain-file /private/run/stop (optional marker; existing requests drain)
   --max-response-bytes 16777216 --max-event-bytes 65536
   --buffer-budget-bytes 536870912
   --payload-file request.json --max-output-tokens 32 --audit-log requests.ndjson

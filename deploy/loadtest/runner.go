@@ -37,16 +37,18 @@ type Observation struct {
 }
 
 type RequestAudit struct {
-	RunID                string    `json:"run_id"`
-	Shard                int       `json:"shard"`
-	Sequence             uint64    `json:"sequence"`
-	ClientRequestID      string    `json:"client_request_id"`
-	GatewayRequestID     string    `json:"gateway_request_id,omitempty"`
-	BillingCorrelationID string    `json:"billing_correlation_id,omitempty"`
-	CompletedAt          time.Time `json:"completed_at"`
-	HTTPStatus           int       `json:"http_status"`
-	Success              bool      `json:"success"`
-	ErrorClass           string    `json:"error_class,omitempty"`
+	RunID                string     `json:"run_id"`
+	Shard                int        `json:"shard"`
+	Sequence             uint64     `json:"sequence"`
+	ClientRequestID      string     `json:"client_request_id"`
+	GatewayRequestID     string     `json:"gateway_request_id,omitempty"`
+	BillingCorrelationID string     `json:"billing_correlation_id,omitempty"`
+	CompletedAt          time.Time  `json:"completed_at"`
+	SemanticAt           *time.Time `json:"semantic_at,omitempty"`
+	SemanticTTFTUS       *int64     `json:"semantic_ttft_us,omitempty"`
+	HTTPStatus           int        `json:"http_status"`
+	Success              bool       `json:"success"`
+	ErrorClass           string     `json:"error_class,omitempty"`
 }
 
 func safeID(s string) string {
@@ -202,15 +204,21 @@ func runLoad(parent context.Context, c Config, payload []byte, apiKeys []string,
 	c.APIKeyPoolSize = len(apiKeys)
 	c.AuditEnabled = audit != nil
 	report := newReport(c, runID, evidence)
+	drainCtx, stopWatching := watchDrainFile(parent, c.DrainFile)
+	defer stopWatching()
 	for _, target := range c.MetricsTargets {
-		report.Metrics = append(report.Metrics, MetricPair{Target: target, Before: scrape(parent, target, metricsKey)})
+		if drainCtx.Err() != nil {
+			break
+		}
+		report.Metrics = append(report.Metrics, MetricPair{Target: target, Before: scrape(drainCtx, target, metricsKey)})
 	}
 	start := c.StartAt
 	if start.IsZero() {
 		start = time.Now()
 	}
-	if !waitUntil(parent, start) {
+	if !waitUntil(drainCtx, start) {
 		report.StartedAt, report.FinishedAt, report.Interrupted = time.Now(), time.Now(), true
+		report.StopReason = drainStopReason(drainCtx)
 		report.finalize()
 		return report
 	}
@@ -222,6 +230,14 @@ func runLoad(parent context.Context, c Config, payload []byte, apiKeys []string,
 		ctx, cancel = context.WithDeadline(parent, report.StartedAt.Add(c.Duration))
 	}
 	defer cancel()
+	startCtx := ctx
+	if c.DrainFile != "" {
+		var stopStarts context.CancelFunc
+		startCtx, stopStarts = context.WithCancel(ctx)
+		unlink := context.AfterFunc(drainCtx, stopStarts)
+		defer unlink()
+		defer stopStarts()
+	}
 	transport := &http.Transport{Proxy: http.ProxyFromEnvironment,
 		DialContext:     (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		MaxConnsPerHost: c.LocalConcurrency, MaxIdleConns: c.LocalConcurrency,
@@ -288,6 +304,10 @@ func runLoad(parent context.Context, c Config, payload []byte, apiKeys []string,
 				ClientRequestID: clientRequestID(runID, c.ShardIndex, o.Sequence), GatewayRequestID: o.GatewayRequestID,
 				BillingCorrelationID: o.BillingCorrelationID,
 				CompletedAt:          time.Now().UTC(), HTTPStatus: o.Status, Success: o.Code == "", ErrorClass: o.Code}
+			if c.Stream && o.HasSemantic && !o.SemanticAt.IsZero() {
+				at, elapsed := o.SemanticAt.UTC(), o.SemanticTTFT.Microseconds()
+				row.SemanticAt, row.SemanticTTFTUS = &at, &elapsed
+			}
 			if encoder.Encode(row) != nil {
 				report.Summary.Errors["audit_write_error"]++
 				encoder = nil
@@ -321,15 +341,15 @@ func runLoad(parent context.Context, c Config, payload []byte, apiKeys []string,
 		go func(index int) {
 			defer workers.Done()
 			apiKey := apiKeyForWorker(apiKeys, c.Shards, c.ShardIndex, index)
-			if !waitUntil(ctx, report.StartedAt.Add(time.Duration(int64(c.Ramp)*int64(index)/int64(c.LocalConcurrency)))) {
+			if !waitUntil(startCtx, report.StartedAt.Add(time.Duration(int64(c.Ramp)*int64(index)/int64(c.LocalConcurrency)))) {
 				return
 			}
-			for ctx.Err() == nil {
+			for startCtx.Err() == nil {
 				seq := sequence.Add(1)
 				if c.Requests > 0 && seq > c.LocalRequests {
 					return
 				}
-				if !limiter.wait(ctx) {
+				if !limiter.wait(startCtx) || drainCtx.Err() != nil {
 					return
 				}
 				active := inFlight.Add(1)
@@ -344,6 +364,8 @@ func runLoad(parent context.Context, c Config, payload []byte, apiKeys []string,
 	}
 	workers.Wait()
 	report.FinishedAt = time.Now()
+	stopWatching()
+	report.StopReason = drainStopReason(drainCtx)
 	if encoder != nil && auditBuffer.Flush() != nil {
 		report.Summary.Errors["audit_write_error"]++
 	}
@@ -354,7 +376,7 @@ func runLoad(parent context.Context, c Config, payload []byte, apiKeys []string,
 		}
 		report.SSEOverlap = overlap.finish(end)
 	}
-	report.Interrupted = parent.Err() != nil || report.Summary.Errors["audit_write_error"] != 0
+	report.Interrupted = report.StopReason != "" || parent.Err() != nil || report.Summary.Errors["audit_write_error"] != 0
 	close(sampleDone)
 	<-samplerStopped
 	transport.CloseIdleConnections()

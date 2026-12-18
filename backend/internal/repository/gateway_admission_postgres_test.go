@@ -137,7 +137,7 @@ func TestGatewayAdmissionPostgresRolloutWaitsForRealRelease(t *testing.T) {
 	var live int
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM gateway_admission_grants`).Scan(&live))
 	require.Equal(t, 1, live)
-	done, err := incumbent.Acquire(123)
+	done, err := incumbent.Acquire(123, 0)
 	require.NoError(t, err)
 	require.ErrorIs(t, incumbent.Close(ctx), service.ErrGatewayAdmissionNotDrained)
 	done()

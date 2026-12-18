@@ -18,9 +18,9 @@ type DeploymentConfig struct {
 
 func (d DeploymentConfig) IsCluster() bool { return d.Profile == DeploymentProfileCluster }
 
-// DurableUsagePublisherLimits divides the existing local capture budget. A
-// reserved lane never borrows from ordinary admission, even after an SSE handler
-// has stopped waiting but its journal write is still outstanding.
+// DurableUsagePublisherLimits divides the existing local capture budget. The
+// secondary publisher (legacy isolation or shared burst) never borrows from
+// ordinary admission, including after an SSE handler stops waiting for capture.
 func (c *Config) DurableUsagePublisherLimits() (ordinary, reserved int) {
 	journal, admission := c.Billing.DurableUsageSettlement, c.Gateway.Admission
 	if !journal.Enabled {
@@ -28,11 +28,33 @@ func (c *Config) DurableUsagePublisherLimits() (ordinary, reserved int) {
 	}
 	if c.Deployment.IsCluster() && admission.Enabled && admission.ReservedUserID > 0 {
 		reserved = admission.InstanceReservedLimit
+	} else if c.Deployment.IsCluster() && admission.Enabled {
+		reserved = admission.InstanceBurstLimit
 	}
 	return journal.MaxInFlight - reserved, reserved
 }
 
+// DurableUsageBatchSizes bounds publication and settlement separately in auto
+// mode. Consumers claim only already-ready jobs, so the larger bound does not
+// add a coalescing delay at low traffic. Explicit caps keep their old meaning.
+func (c *Config) DurableUsageBatchSizes() (publish, settle int) {
+	if size := c.Billing.DurableUsageSettlement.BatchSize; size != 0 {
+		return size, size
+	}
+	if c.Deployment.IsCluster() && c.Billing.InflightReservation.AdaptiveBatchEnabled {
+		return 64, 128
+	}
+	return 64, 64
+}
+
 func (c *Config) validateDeploymentProfile() error {
+	a, balance := c.Gateway.Admission, c.Billing.InflightReservation
+	if (a.AdaptiveUserSlotBatchEnabled || a.InstanceBurstLimit > 0 || balance.AdaptiveBatchEnabled) && !c.Deployment.IsCluster() {
+		return fmt.Errorf("adaptive batching and shared burst require cluster profile")
+	}
+	if balance.AdaptiveBatchEnabled && (a.ReservedUserID != 0 || balance.ReservedUserBatchEnabled) {
+		return fmt.Errorf("adaptive balance batching requires gateway admission without a reserved tenant")
+	}
 	switch c.Deployment.Profile {
 	case "", DeploymentProfileDefault:
 		return nil
@@ -48,7 +70,7 @@ func (c *Config) validateDeploymentProfile() error {
 	// fail-closed pricing. Its local limits must not silently cap eligible
 	// text traffic below the site's per-instance admission slices.
 	if journal.MaxInFlight < admission.InstanceRegularLimit+admission.InstanceReservedLimit ||
-		journal.MaxInFlightPerUser < max(admission.RegularUserInstanceLimit, admission.InstanceReservedLimit) {
+		journal.MaxInFlightPerUser < max(admission.RegularUserInstanceLimit, admission.InstanceReservedLimit, admission.BurstUserInstanceLimit) {
 		return fmt.Errorf("cluster durable settlement in-flight limits must cover the gateway admission instance and per-user limits")
 	}
 	if _, reserved := c.DurableUsagePublisherLimits(); reserved > 0 && journal.PoolMaxOpenConns < journal.Workers+3 {

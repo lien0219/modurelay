@@ -1,11 +1,13 @@
 package service
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +71,17 @@ func runPassthroughFlushTest(
 	setups ...func(*gin.Context),
 ) (*openaiStreamingResultPassthrough, *httptest.ResponseRecorder, *passthroughFlushTestWriter, error) {
 	t.Helper()
+	return runPassthroughFlushTestWithGatewayConfig(t, config.GatewayConfig{MaxLineSize: defaultMaxLineSize}, body, failAfterWrites, setups...)
+}
+
+func runPassthroughFlushTestWithGatewayConfig(
+	t *testing.T,
+	gateway config.GatewayConfig,
+	body io.ReadCloser,
+	failAfterWrites int,
+	setups ...func(*gin.Context),
+) (*openaiStreamingResultPassthrough, *httptest.ResponseRecorder, *passthroughFlushTestWriter, error) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	recorder := httptest.NewRecorder()
@@ -85,7 +98,7 @@ func runPassthroughFlushTest(
 	}
 
 	svc := &OpenAIGatewayService{cfg: &config.Config{
-		Gateway: config.GatewayConfig{MaxLineSize: defaultMaxLineSize},
+		Gateway: gateway,
 	}}
 	resp := &http.Response{
 		StatusCode: http.StatusOK,
@@ -125,6 +138,71 @@ func TestOpenAIStreamingPassthroughFlushesAtCompleteEventBoundaries(t *testing.T
 	}, writer.flushBodyLengths)
 	require.Equal(t, 3, result.usage.InputTokens)
 	require.Equal(t, 2, result.usage.OutputTokens)
+}
+
+type passthroughInitialReadProbe struct {
+	io.Reader
+	firstReadSize int
+}
+
+func (r *passthroughInitialReadProbe) Read(p []byte) (int, error) {
+	if r.firstReadSize == 0 {
+		r.firstReadSize = len(p)
+	}
+	return r.Reader.Read(p)
+}
+
+func TestOpenAIStreamingPassthroughUsesCompactInitialBufferAndGrows(t *testing.T) {
+	for _, size := range []int{24, 32 << 10, 96 << 10} {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
+			first := `data: {"type":"response.output_text.delta","delta":"` + strings.Repeat("a", size) + `"}` + "\n\n"
+			terminal := `data: {"type":"response.completed","response":{"id":"resp_buffer","usage":{"input_tokens":3,"output_tokens":2,"total_tokens":5}}}` + "\n\n"
+			body := &passthroughInitialReadProbe{Reader: strings.NewReader(first + terminal)}
+
+			result, recorder, writer, err := runPassthroughFlushTest(t, io.NopCloser(body), -1)
+
+			require.NoError(t, err)
+			require.Equal(t, 16<<10, body.firstReadSize)
+			require.Equal(t, first+terminal, recorder.Body.String())
+			require.Equal(t, []int{len(first), len(first) + len(terminal)}, writer.flushBodyLengths)
+			require.NotNil(t, result.firstTokenMs)
+			require.Equal(t, 3, result.usage.InputTokens)
+			require.Equal(t, 2, result.usage.OutputTokens)
+		})
+	}
+}
+
+func TestOpenAIStreamingPassthroughCompactBufferRetainsTransportLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		gateway     config.GatewayConfig
+		wantReadCap int
+		wantErr     error
+	}{
+		{
+			name: "event_limit_after_growth", wantReadCap: 16 << 10, wantErr: errSSETransportLimit,
+			gateway: config.GatewayConfig{MaxLineSize: 128 << 10, SSEEventMaxBytes: 32 << 10},
+		},
+		{
+			name: "line_limit_after_growth", wantReadCap: 16 << 10, wantErr: bufio.ErrTooLong,
+			gateway: config.GatewayConfig{MaxLineSize: 64 << 10, SSEEventMaxBytes: 128 << 10},
+		},
+		{
+			name: "legacy_small_line_config", wantReadCap: 64 << 10, wantErr: errSSETransportLimit,
+			gateway: config.GatewayConfig{MaxLineSize: 8 << 10, SSEEventMaxBytes: 8 << 10},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stream := `data: {"type":"response.output_text.delta","delta":"` + strings.Repeat("a", 80<<10) + `"}` + "\n\n"
+			body := &passthroughInitialReadProbe{Reader: strings.NewReader(stream)}
+			result, recorder, writer, err := runPassthroughFlushTestWithGatewayConfig(t, tc.gateway, io.NopCloser(body), -1)
+			require.ErrorIs(t, err, tc.wantErr)
+			require.Equal(t, tc.wantReadCap, body.firstReadSize)
+			require.Empty(t, recorder.Body.String())
+			require.Empty(t, writer.flushBodyLengths)
+			require.Nil(t, result.firstTokenMs)
+		})
+	}
 }
 
 func TestOpenAIStreamingPassthroughKeepsPreamblePendingUntilFirstOutputBoundary(t *testing.T) {

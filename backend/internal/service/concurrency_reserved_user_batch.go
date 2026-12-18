@@ -17,8 +17,8 @@ const (
 	userSlotBatchReleaseWait      = 5 * time.Second
 )
 
-var ErrUserSlotBatchBusy = errors.New("reserved user slot admission busy")
-var errUserSlotBatchStopped = errors.New("reserved user slot worker stopped")
+var ErrUserSlotBatchBusy = errors.New("user slot batch admission busy")
+var errUserSlotBatchStopped = errors.New("user slot batch worker stopped")
 
 type UserSlotBatchRequest struct {
 	RequestID string
@@ -53,11 +53,10 @@ type userSlotBatchRelease struct {
 // Separate queues allow completed work to return slots even during ingress
 // saturation. Only one Redis operation is active on this lane per process.
 type reservedUserSlotBatch struct {
+	*userSlotBatchExecutor
 	userID   int64
-	store    UserSlotBatchCache
 	acquires chan *userSlotBatchAcquire
 	releases chan userSlotBatchRelease
-	ctx      context.Context
 	cancel   context.CancelFunc
 	done     chan struct{}
 }
@@ -66,8 +65,9 @@ func newReservedUserSlotBatch(store UserSlotBatchCache, userID int64, capacity i
 	ctx, cancel := context.WithCancel(context.Background())
 	depth := min(userSlotBatchQueueMax, max(1, capacity))
 	return &reservedUserSlotBatch{
-		userID: userID, store: store, acquires: make(chan *userSlotBatchAcquire, depth),
-		releases: make(chan userSlotBatchRelease, depth), ctx: ctx, cancel: cancel, done: make(chan struct{}),
+		userSlotBatchExecutor: &userSlotBatchExecutor{store: store, ctx: ctx},
+		userID:                userID, acquires: make(chan *userSlotBatchAcquire, depth),
+		releases: make(chan userSlotBatchRelease, depth), cancel: cancel, done: make(chan struct{}),
 	}
 }
 
@@ -94,6 +94,11 @@ func (b *reservedUserSlotBatch) acquire(ctx context.Context, request UserSlotBat
 		userSlotBatchCounters.queueBusy.Add(1)
 		return false, ErrUserSlotBatchBusy
 	}
+	return awaitUserSlotBatchAcquire(b.ctx, job, func() { b.release(request.RequestID) })
+}
+
+func awaitUserSlotBatchAcquire(lifecycle context.Context, job *userSlotBatchAcquire, release func()) (bool, error) {
+	ctx := job.ctx
 	timer := time.NewTimer(userSlotBatchQueueWait)
 	defer timer.Stop()
 	waiting := timer.C
@@ -103,13 +108,13 @@ func (b *reservedUserSlotBatch) acquire(ctx context.Context, request UserSlotBat
 			if reply.acquired && ctx.Err() != nil {
 				// The caller won the handoff just as cancellation arrived.
 				// Only it may release this exact, positively acknowledged ID.
-				b.release(request.RequestID)
+				release()
 				return false, ctx.Err()
 			}
 			return reply.acquired, reply.err
 		case <-ctx.Done():
 			return false, ctx.Err()
-		case <-b.ctx.Done():
+		case <-lifecycle.Done():
 			return false, errUserSlotBatchStopped
 		case <-waiting:
 			if job.claimed.CompareAndSwap(false, true) {
@@ -154,7 +159,7 @@ func (b *reservedUserSlotBatch) run() {
 	for b.ctx.Err() == nil {
 		select {
 		case job := <-b.acquires:
-			b.acquireBatch(collectUserSlotBatch(b.ctx, b.acquires, job))
+			b.acquireBatch(b.userID, collectUserSlotBatch(b.ctx, b.acquires, job), nil)
 		case job := <-b.releases:
 			b.releaseBatch(collectUserSlotBatch(b.ctx, b.releases, job))
 		case <-b.ctx.Done():
@@ -196,7 +201,12 @@ func collectUserSlotBatch[T any](ctx context.Context, q <-chan T, first T) []T {
 	return batch
 }
 
-func (b *reservedUserSlotBatch) acquireBatch(jobs []*userSlotBatchAcquire) {
+type userSlotBatchExecutor struct {
+	ctx   context.Context
+	store UserSlotBatchCache
+}
+
+func (b *userSlotBatchExecutor) acquireBatch(userID int64, jobs []*userSlotBatchAcquire, single ConcurrencyCache) {
 	if b.ctx.Err() != nil {
 		return
 	}
@@ -214,7 +224,16 @@ func (b *reservedUserSlotBatch) acquireBatch(jobs []*userSlotBatchAcquire) {
 	ctx, cancel := context.WithTimeout(b.ctx, userSlotBatchOperationTimeout)
 	userSlotBatchCounters.acquireBatches.Add(1)
 	userSlotBatchCounters.acquireItems.Add(uint64(len(requests)))
-	decisions, err := b.store.AcquireUserSlots(ctx, b.userID, requests)
+	var decisions []bool
+	var err error
+	if len(requests) == 1 && single != nil {
+		r := requests[0]
+		var acquired bool
+		acquired, err = single.AcquireUserSlot(ctx, userID, r.Limit, r.RequestID)
+		decisions = []bool{acquired}
+	} else {
+		decisions, err = b.store.AcquireUserSlots(ctx, userID, requests)
+	}
 	cancel()
 	if err == nil && len(decisions) != len(requests) {
 		err = errors.New("incomplete user slot acquire batch")
@@ -236,14 +255,14 @@ func (b *reservedUserSlotBatch) acquireBatch(jobs []*userSlotBatchAcquire) {
 	}
 	if len(abandoned) > 0 {
 		releaseCtx, releaseCancel := context.WithTimeout(context.Background(), userSlotBatchOperationTimeout)
-		if b.remove(releaseCtx, abandoned) {
+		if b.remove(releaseCtx, userID, abandoned) {
 			userSlotBatchCounters.abandonedReleased.Add(uint64(len(abandoned)))
 		}
 		releaseCancel()
 	}
 }
 
-func (b *reservedUserSlotBatch) deliver(job *userSlotBatchAcquire, reply userSlotBatchReply) bool {
+func (b *userSlotBatchExecutor) deliver(job *userSlotBatchAcquire, reply userSlotBatchReply) bool {
 	if job.ctx.Err() != nil || b.ctx.Err() != nil {
 		return false
 	}
@@ -260,31 +279,43 @@ func (b *reservedUserSlotBatch) deliver(job *userSlotBatchAcquire, reply userSlo
 func (b *reservedUserSlotBatch) releaseBatch(jobs []userSlotBatchRelease) {
 	ctx, cancel := context.WithTimeout(context.Background(), userSlotBatchOperationTimeout)
 	defer cancel()
-	b.releaseWithin(ctx, jobs)
+	b.releaseWithin(ctx, b.userID, jobs, nil)
 }
 
-func (b *reservedUserSlotBatch) releaseWithin(ctx context.Context, jobs []userSlotBatchRelease) {
+func (b *userSlotBatchExecutor) releaseWithin(ctx context.Context, userID int64, jobs []userSlotBatchRelease, single ConcurrencyCache) {
 	ids := make([]string, len(jobs))
 	for i, job := range jobs {
 		ids[i] = job.id
 	}
-	b.remove(ctx, ids)
+	if len(ids) == 1 && single != nil {
+		b.removeSingle(ctx, single, userID, ids[0])
+	} else {
+		b.remove(ctx, userID, ids)
+	}
 	for _, job := range jobs {
 		close(job.done)
 	}
 }
 
-func (b *reservedUserSlotBatch) remove(ctx context.Context, ids []string) bool {
+func (b *userSlotBatchExecutor) removeSingle(ctx context.Context, single ConcurrencyCache, userID int64, id string) {
+	userSlotBatchCounters.releaseBatches.Add(1)
+	userSlotBatchCounters.releaseItems.Add(1)
+	if err := single.ReleaseUserSlot(ctx, userID, id); err != nil {
+		b.noteReleaseFailure(1, err)
+	}
+}
+
+func (b *userSlotBatchExecutor) remove(ctx context.Context, userID int64, ids []string) bool {
 	userSlotBatchCounters.releaseBatches.Add(1)
 	userSlotBatchCounters.releaseItems.Add(uint64(len(ids)))
-	if err := b.store.ReleaseUserSlots(ctx, b.userID, ids); err != nil {
+	if err := b.store.ReleaseUserSlots(ctx, userID, ids); err != nil {
 		b.noteReleaseFailure(len(ids), err)
 		return false
 	}
 	return true
 }
 
-func (b *reservedUserSlotBatch) noteReleaseFailure(count int, err error) {
+func (b *userSlotBatchExecutor) noteReleaseFailure(count int, err error) {
 	n := userSlotBatchCounters.releaseUnconfirmed.Add(uint64(count))
 	if n == uint64(count) || n%1000 < uint64(count) {
 		slog.Warn("Redis user slot release unconfirmed; existing TTL retained", "count", n, "error", err)
@@ -302,12 +333,12 @@ func (b *reservedUserSlotBatch) flushReleases() {
 		case job := <-b.releases:
 			jobs = append(jobs, job)
 			if len(jobs) == cap(jobs) {
-				b.releaseWithin(ctx, jobs)
+				b.releaseWithin(ctx, b.userID, jobs, nil)
 				jobs = jobs[:0]
 			}
 		default:
 			if len(jobs) > 0 {
-				b.releaseWithin(ctx, jobs)
+				b.releaseWithin(ctx, b.userID, jobs, nil)
 			}
 			return
 		}

@@ -1021,14 +1021,15 @@ type BillingConfig struct {
 // DurableUsageSettlementConfig gates a strict balance text canary. Its writer
 // pool is carved out of the primary connection budget.
 type DurableUsageSettlementConfig struct {
-	PoolMaxOpenConns     int  `mapstructure:"pool_max_open_conns"`
-	Enabled              bool `mapstructure:"enabled"`
-	DrainOnly            bool `mapstructure:"drain_only"`
-	Workers              int  `mapstructure:"workers"`
-	BatchSize            int  `mapstructure:"batch_size"`
-	MaxInFlight          int  `mapstructure:"max_in_flight"`
-	MaxInFlightPerUser   int  `mapstructure:"max_in_flight_per_user"`
-	MaxPendingAgeSeconds int  `mapstructure:"max_pending_age_seconds"`
+	PoolMaxOpenConns int  `mapstructure:"pool_max_open_conns"`
+	Enabled          bool `mapstructure:"enabled"`
+	DrainOnly        bool `mapstructure:"drain_only"`
+	Workers          int  `mapstructure:"workers"`
+	// BatchSize is a shared explicit cap; zero selects separate automatic bounds.
+	BatchSize            int `mapstructure:"batch_size"`
+	MaxInFlight          int `mapstructure:"max_in_flight"`
+	MaxInFlightPerUser   int `mapstructure:"max_in_flight_per_user"`
+	MaxPendingAgeSeconds int `mapstructure:"max_pending_age_seconds"`
 }
 
 func (c DurableUsageSettlementConfig) PoolEnabled() bool { return c.Enabled || c.DrainOnly }
@@ -1072,6 +1073,7 @@ type InflightReservationConfig struct {
 	// ReservedUserBatchEnabled batches primary checks and durable holds for the
 	// authorized gateway reserved tenant. It never lends cached funds to a Pod.
 	ReservedUserBatchEnabled bool `mapstructure:"reserved_user_batch_enabled"`
+	AdaptiveBatchEnabled     bool `mapstructure:"adaptive_batch_enabled"`
 }
 
 type CircuitBreakerConfig struct {
@@ -2447,7 +2449,7 @@ func setDefaults() {
 	viper.SetDefault("billing.durable_usage_settlement.drain_only", false)
 	viper.SetDefault("billing.durable_usage_settlement.workers", 2)
 	viper.SetDefault("billing.durable_usage_settlement.pool_max_open_conns", 8)
-	viper.SetDefault("billing.durable_usage_settlement.batch_size", 64)
+	viper.SetDefault("billing.durable_usage_settlement.batch_size", 0)
 	viper.SetDefault("billing.durable_usage_settlement.max_in_flight", 2048)
 	viper.SetDefault("billing.durable_usage_settlement.max_in_flight_per_user", 512)
 	viper.SetDefault("billing.durable_usage_settlement.max_pending_age_seconds", 60)
@@ -2462,6 +2464,7 @@ func setDefaults() {
 	viper.SetDefault("billing.inflight_reservation.aggregate_counter_enabled", false)
 	viper.SetDefault("billing.inflight_reservation.enforce_balance_limit_on_first_reservation", false)
 	viper.SetDefault("billing.inflight_reservation.reserved_user_batch_enabled", false)
+	viper.SetDefault("billing.inflight_reservation.adaptive_batch_enabled", false)
 
 	// Turnstile
 	viper.SetDefault("turnstile.required", false)
@@ -2885,6 +2888,9 @@ func setDefaults() {
 	viper.SetDefault("gateway.admission.instance_reserved_limit", 0)
 	viper.SetDefault("gateway.admission.regular_user_instance_limit", 0)
 	viper.SetDefault("gateway.admission.reserved_user_slot_batch_enabled", false)
+	viper.SetDefault("gateway.admission.adaptive_user_slot_batch_enabled", false)
+	viper.SetDefault("gateway.admission.instance_burst_limit", 0)
+	viper.SetDefault("gateway.admission.burst_user_instance_limit", 0)
 	viper.SetDefault("gateway.image_concurrency.enabled", false)
 	viper.SetDefault("gateway.image_concurrency.max_concurrent_requests", 0)
 	viper.SetDefault("gateway.image_concurrency.overflow_mode", ImageConcurrencyOverflowModeReject)
@@ -3543,7 +3549,7 @@ func (c *Config) Validate() error {
 	if journal.Enabled || journal.DrainOnly {
 		if journal.Workers < 1 || journal.Workers > 16 || journal.PoolMaxOpenConns < journal.Workers+2 ||
 			journal.PoolMaxOpenConns > 64 || journal.PoolMaxOpenConns > c.Database.MaxOpenConns/2 ||
-			journal.BatchSize < 1 || journal.BatchSize > 128 || journal.MaxInFlight < 2 || journal.MaxInFlight > 100000 || journal.MaxInFlightPerUser < 1 ||
+			journal.BatchSize < 0 || journal.BatchSize > 128 || journal.MaxInFlight < 2 || journal.MaxInFlight > 100000 || journal.MaxInFlightPerUser < 1 ||
 			journal.MaxInFlightPerUser >= journal.MaxInFlight || journal.MaxPendingAgeSeconds < 5 || journal.MaxPendingAgeSeconds > 3600 {
 			return fmt.Errorf("billing.durable_usage_settlement worker, pool, batch, admission or pending-age bounds are invalid")
 		}

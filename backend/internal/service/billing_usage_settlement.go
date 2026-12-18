@@ -57,6 +57,10 @@ type DurableUsageBatchResult struct {
 	Applied     []DurableUsageReceipt
 }
 
+// Returned by the writer only for a transient failure before COMMIT was
+// issued. A failed COMMIT acknowledgement must never carry this marker.
+var ErrDurableUsageAppendBeforeCommit = errors.New("durable usage append interrupted before commit")
+
 type DurableUsageSettlementStore interface {
 	EnqueueDurableUsageBatch(context.Context, []DurableUsageEvent) ([]error, error)
 	SettleDurableUsageBatch(context.Context, int) (DurableUsageBatchResult, error)
@@ -98,13 +102,14 @@ func tryCaptureDurableUsage(ctx context.Context, usage *UsageLog, p *postUsageBi
 		return true, ErrBillingServiceUnavailable
 	}
 	// A caller disconnect after reported usage must not drop a payable job.
-	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), usageSettlementSQLTimeout)
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), usageSettlementCaptureWait)
 	defer cancel()
 	if err := r.capture(writeCtx, event); err != nil {
 		durableUsageMetrics.captureErrors.Add(1)
 		return true, err
 	}
 	durableUsageMetrics.queued.Add(1)
+	confirmDurableUsageCompletion(ctx)
 	return true, nil
 }
 

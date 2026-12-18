@@ -43,6 +43,9 @@ type durableBalanceAdmissionPermit struct {
 }
 
 func (p durableBalanceAdmissionPermit) unclaimUser() {
+	if p.shard == nil {
+		return // read-only group owns a SQL slot, not one wallet claim
+	}
 	p.shard.mu.Lock()
 	delete(p.shard.users, p.userID)
 	p.shard.mu.Unlock()
@@ -71,16 +74,10 @@ func (s *BillingCacheService) acquireDurableBalanceAdmission(ctx context.Context
 		billingInflightCounters.busyLocalUser.Add(1)
 		return durableBalanceAdmissionPermit{}, ErrBillingAdmissionBusy
 	}
-	waiting := false
-	select {
-	case g.slots <- struct{}{}:
-	default:
-		if !takeGatewayAdmissionSlot(&g.waiting, cap(g.slots)*durableBalanceAdmissionWaitersRatio) {
-			shard.mu.Unlock()
-			billingInflightCounters.busyLocalCapacity.Add(1)
-			return durableBalanceAdmissionPermit{}, ErrBillingAdmissionBusy
-		}
-		waiting = true
+	ready, accepted := g.tryAdmit()
+	if !accepted {
+		shard.mu.Unlock()
+		return durableBalanceAdmissionPermit{}, ErrBillingAdmissionBusy
 	}
 	if shard.users == nil {
 		shard.users = make(map[int64]struct{})
@@ -88,10 +85,41 @@ func (s *BillingCacheService) acquireDurableBalanceAdmission(ctx context.Context
 	shard.users[userID] = struct{}{}
 	shard.mu.Unlock()
 	permit := durableBalanceAdmissionPermit{gate: g, shard: shard, userID: userID}
-	if !waiting {
+	if ready {
 		return permit, nil
 	}
 	return permit.wait(ctx)
+}
+
+func (g *durableBalanceAdmissionGate) tryAdmit() (ready, accepted bool) {
+	select {
+	case g.slots <- struct{}{}:
+		return true, true
+	default:
+		if takeGatewayAdmissionSlot(&g.waiting, cap(g.slots)*durableBalanceAdmissionWaitersRatio) {
+			return false, true
+		}
+		billingInflightCounters.busyLocalCapacity.Add(1)
+		return false, false
+	}
+}
+
+// A group is a single read-only statement. The adaptive scheduler already
+// owns its turns; this checks the SAME SQL budget as individual operations,
+// without making one wallet's separate writer gate reject unaffected peers.
+func (g *durableBalanceAdmissionGate) acquireReadGroup(ctx context.Context) (durableBalanceAdmissionPermit, error) {
+	if err := ctx.Err(); err != nil {
+		return durableBalanceAdmissionPermit{}, ErrBillingServiceUnavailable.WithCause(err)
+	}
+	ready, accepted := g.tryAdmit()
+	if !accepted {
+		return durableBalanceAdmissionPermit{}, ErrBillingAdmissionBusy
+	}
+	p := durableBalanceAdmissionPermit{gate: g}
+	if ready {
+		return p, nil
+	}
+	return p.wait(ctx)
 }
 
 func (p durableBalanceAdmissionPermit) wait(ctx context.Context) (durableBalanceAdmissionPermit, error) {

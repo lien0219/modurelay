@@ -241,6 +241,7 @@ const (
 type ConcurrencyService struct {
 	cache             ConcurrencyCache
 	reservedUserSlots *reservedUserSlotBatch
+	adaptiveUserSlots *adaptiveUserSlotBatch
 	slotCleanupCancel context.CancelFunc
 	slotCleanupDone   chan struct{}
 
@@ -403,6 +404,17 @@ func (s *ConcurrencyService) AcquireUserSlot(ctx context.Context, userID int64, 
 	// Generate unique request ID for this slot
 	requestID := generateRequestID()
 
+	if batch := s.adaptiveUserSlots; batch != nil {
+		acquired, err := batch.acquire(ctx, userID, UserSlotBatchRequest{RequestID: requestID, Limit: maxConcurrency})
+		if err != nil {
+			return nil, err
+		}
+		result := &AcquireResult{Acquired: acquired}
+		if acquired {
+			result.ReleaseFunc = sync.OnceFunc(func() { batch.release(userID, requestID) })
+		}
+		return result, nil
+	}
 	if batch := s.reservedUserSlots; batch != nil && batch.userID == userID {
 		acquired, err := batch.acquire(ctx, UserSlotBatchRequest{RequestID: requestID, Limit: maxConcurrency})
 		if err != nil {
@@ -788,6 +800,9 @@ func (s *ConcurrencyService) Stop() {
 	}
 	if s.reservedUserSlots != nil {
 		s.reservedUserSlots.stop()
+	}
+	if s.adaptiveUserSlots != nil {
+		s.adaptiveUserSlots.stop()
 	}
 }
 

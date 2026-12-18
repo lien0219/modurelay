@@ -15,18 +15,21 @@ const (
 	usageSettlementHealthInterval  = time.Second
 	usageSettlementHealthMaxAge    = 4 * time.Second
 	usageSettlementSQLTimeout      = 2 * time.Second
+	usageSettlementAppendBudget    = 3 * time.Second
+	usageSettlementCaptureWait     = 4 * time.Second
 	usageSettlementProjectionDepth = 64
 )
 
 type durableUsageContextKey struct{}
 
 type durableUsageTicket struct {
-	owner          *durableUsageRuntime
-	lane           *durableUsagePublishLane
-	userID         int64
-	putBack        func()
-	refs           atomic.Int32
-	captureStarted atomic.Bool
+	owner               *durableUsageRuntime
+	lane                *durableUsagePublishLane
+	userID              int64
+	putBack             func()
+	refs                atomic.Int32
+	captureStarted      atomic.Bool
+	completionConfirmed atomic.Bool
 }
 
 func durableUsageTicketFrom(ctx context.Context) *durableUsageTicket {
@@ -85,6 +88,8 @@ func newDurableUsagePublishLane(limit int, stats *durableUsagePublishMetrics) *d
 type durableUsageRuntime struct {
 	store             DurableUsageSettlementStore
 	cfg               config.DurableUsageSettlementConfig
+	publishBatchSize  int
+	settleBatchSize   int
 	cache             *BillingCacheService
 	users             UserRepository
 	deferred          *DeferredService
@@ -95,7 +100,7 @@ type durableUsageRuntime struct {
 	publishClosed     bool
 	regularPublisher  *durableUsagePublishLane
 	reservedPublisher *durableUsagePublishLane
-	reservedUserID    int64
+	admission         config.GatewayAdmissionConfig
 	projections       chan []DurableUsageReceipt
 	stopped           <-chan struct{}
 	cancel            context.CancelFunc
@@ -113,6 +118,19 @@ func DurableUsagePendingAgeLimit(ctx context.Context) int {
 		return ticket.owner.cfg.MaxPendingAgeSeconds
 	}
 	return 0
+}
+
+// DurableUsageCompletionConfirmed is a request-local receipt. A queued job
+// or a zero-price placeholder is not a receipt.
+func DurableUsageCompletionConfirmed(ctx context.Context) bool {
+	t := durableUsageTicketFrom(ctx)
+	return t != nil && t.completionConfirmed.Load()
+}
+
+func confirmDurableUsageCompletion(ctx context.Context) {
+	if t := durableUsageTicketFrom(ctx); t != nil {
+		t.completionConfirmed.Store(true)
+	}
 }
 
 func CopyDurableUsageCapture(parent, dst context.Context) context.Context {
@@ -136,22 +154,30 @@ func (s *BillingCacheService) AdmitDurableUsage(ctx context.Context, key *APIKey
 	if s.durableUsage == nil {
 		return ctx, noopRelease, ErrBillingServiceUnavailable
 	}
-	ticket, err := s.durableUsage.admit(key.User.ID, time.Now())
+	ticket, err := s.durableUsage.admit(key.User.ID, key.User.Concurrency, time.Now())
 	if err != nil {
 		return ctx, noopRelease, err
 	}
 	return context.WithValue(ctx, durableUsageContextKey{}, ticket), sync.OnceFunc(ticket.release), nil
 }
 
-func (r *durableUsageRuntime) admit(userID int64, now time.Time) (*durableUsageTicket, error) {
+func (r *durableUsageRuntime) admit(userID int64, userConcurrency int, now time.Time) (*durableUsageTicket, error) {
 	select {
 	case <-r.stopped:
 		return nil, ErrBillingServiceUnavailable
 	default:
 	}
 	lane := r.regularPublisher
-	if r.reservedPublisher != nil && userID == r.reservedUserID {
+	userLimit := r.cfg.MaxInFlightPerUser
+	if r.reservedPublisher != nil && userID == r.admission.ReservedUserID {
 		lane = r.reservedPublisher
+	} else if r.admission.InstanceBurstLimit > 0 {
+		if r.admission.UsesBurstLane(userConcurrency) {
+			lane = r.reservedPublisher
+			userLimit = min(userLimit, r.admission.BurstUserInstanceLimit)
+		} else {
+			userLimit = min(userLimit, r.admission.RegularUserInstanceLimit)
+		}
 	}
 	h := r.health.Load()
 	if userID <= 0 || lane == nil || h == nil || now.Sub(h.checkedAt) > usageSettlementHealthMaxAge || now.UnixNano() < lane.retryAfter.Load() {
@@ -161,7 +187,7 @@ func (r *durableUsageRuntime) admit(userID int64, now time.Time) (*durableUsageT
 	shard := &r.shards[uint64(userID)%uint64(len(r.shards))]
 	shard.mu.Lock()
 	defer shard.mu.Unlock()
-	if shard.users[userID] >= r.cfg.MaxInFlightPerUser || !takeGatewayAdmissionSlot(&lane.active, cap(lane.queue)) {
+	if shard.users[userID] >= userLimit || !takeGatewayAdmissionSlot(&lane.active, cap(lane.queue)) {
 		durableUsageMetrics.busy.Add(1)
 		return nil, ErrBillingAdmissionBusy
 	}
@@ -190,11 +216,14 @@ func (r *durableUsageRuntime) admit(userID int64, now time.Time) (*durableUsageT
 func newDurableUsageRuntime(store DurableUsageSettlementStore, cfg *config.Config, cache *BillingCacheService,
 	users UserRepository, deferred *DeferredService, notify *BalanceNotifyService) *durableUsageRuntime {
 	ordinary, reserved := cfg.DurableUsagePublisherLimits()
+	publish, settle := cfg.DurableUsageBatchSizes()
 	return &durableUsageRuntime{
 		store: store, cfg: cfg.Billing.DurableUsageSettlement, cache: cache, users: users, deferred: deferred, notify: notify,
 		regularPublisher:  newDurableUsagePublishLane(ordinary, &durableUsageMetrics.regularPublisher),
 		reservedPublisher: newDurableUsagePublishLane(reserved, &durableUsageMetrics.reservedPublisher),
-		reservedUserID:    cfg.Gateway.Admission.ReservedUserID,
+		admission:         cfg.Gateway.Admission,
+		publishBatchSize:  publish,
+		settleBatchSize:   settle,
 	}
 }
 
@@ -332,8 +361,8 @@ func (r *durableUsageRuntime) submitCapture(ctx context.Context, job *durableUsa
 }
 
 func (r *durableUsageRuntime) publish(ctx context.Context, lane *durableUsagePublishLane) {
-	batch := make([]*durableUsageCapture, 0, r.cfg.BatchSize)
-	events := make([]DurableUsageEvent, 0, r.cfg.BatchSize)
+	batch := make([]*durableUsageCapture, 0, r.publishBatchSize)
+	events := make([]DurableUsageEvent, 0, r.publishBatchSize)
 	for ctx.Err() == nil {
 		select {
 		case first := <-lane.queue:
@@ -368,9 +397,7 @@ func (r *durableUsageRuntime) publish(ctx context.Context, lane *durableUsagePub
 		}
 		lane.stats.batches.Add(1)
 		lane.stats.items.Add(uint64(len(events)))
-		writeCtx, cancel := context.WithTimeout(ctx, usageSettlementSQLTimeout)
-		outcomes, err := r.store.EnqueueDurableUsageBatch(writeCtx, events)
-		cancel()
+		outcomes, err := r.appendUsageWithHandoff(ctx, lane, events)
 		if err == nil && len(outcomes) != len(batch) {
 			err = ErrBillingServiceUnavailable
 		}
@@ -393,10 +420,47 @@ func (r *durableUsageRuntime) publish(ctx context.Context, lane *durableUsagePub
 	}
 }
 
+// A lane retains the SAME immutable, already-priced cohort while reconnecting.
+// Its tickets stay charged; no extra worker, queue or debit is started. Only
+// the repository can certify that an attempt never issued COMMIT.
+func (r *durableUsageRuntime) appendUsageWithHandoff(ctx context.Context, lane *durableUsagePublishLane, events []DurableUsageEvent) ([]error, error) {
+	budget, cancelBudget := context.WithTimeout(ctx, usageSettlementAppendBudget)
+	defer cancelBudget()
+	var retried bool
+	for delay := 50 * time.Millisecond; ; delay = min(delay*2, 400*time.Millisecond) {
+		write, cancel := context.WithTimeout(budget, usageSettlementSQLTimeout)
+		outcomes, err := r.store.EnqueueDurableUsageBatch(write, events)
+		cancel()
+		if !errors.Is(err, ErrDurableUsageAppendBeforeCommit) {
+			if retried && err == nil && len(outcomes) == len(events) {
+				for _, outcome := range outcomes {
+					if outcome == nil {
+						durableUsageMetrics.appendRetryRecovered.Add(1)
+					}
+				}
+			}
+			return outcomes, err
+		}
+		lane.retryAfter.Store(time.Now().Add(usageSettlementHealthInterval).UnixNano())
+		timer := time.NewTimer(delay)
+		select {
+		case <-budget.Done():
+			timer.Stop()
+			return nil, err
+		case <-timer.C:
+			if budget.Err() != nil {
+				return nil, err
+			}
+		}
+		retried = true
+		durableUsageMetrics.appendRetryAttempts.Add(1)
+	}
+}
+
 func (r *durableUsageRuntime) consume(ctx context.Context) {
 	for ctx.Err() == nil {
 		batchCtx, cancel := context.WithTimeout(ctx, usageSettlementSQLTimeout)
-		batch, err := r.store.SettleDurableUsageBatch(batchCtx, r.cfg.BatchSize)
+		batch, err := r.store.SettleDurableUsageBatch(batchCtx, r.settleBatchSize)
 		cancel()
 		if err == nil {
 			durableUsageMetrics.settled.Add(uint64(batch.Processed - batch.Quarantined))
@@ -507,6 +571,7 @@ type durableUsagePublishMetrics struct {
 }
 
 type durableUsageInstanceMetrics struct {
+	appendRetryAttempts, appendRetryRecovered                                                                    atomic.Uint64
 	regularPublisher, reservedPublisher                                                                          durableUsagePublishMetrics
 	projectionDropped                                                                                            atomic.Uint64
 	busy, unavailable, healthErrors, workerErrors, projectionErrors, queued, captureErrors, settled, quarantined atomic.Uint64
@@ -518,17 +583,19 @@ var durableUsageMetrics durableUsageInstanceMetrics
 
 func durableUsageInstanceMetricSnapshot() map[string]float64 {
 	v := map[string]float64{
-		"modurelay_billing_usage_journal_in_flight":                        float64(durableUsageMetrics.inFlight.Load()),
-		"modurelay_billing_usage_journal_accepted_total":                   float64(durableUsageMetrics.queued.Load()),
-		"modurelay_billing_usage_journal_capture_errors_total":             float64(durableUsageMetrics.captureErrors.Load()),
-		"modurelay_billing_usage_journal_admission_busy_total":             float64(durableUsageMetrics.busy.Load()),
-		"modurelay_billing_usage_journal_unavailable_total":                float64(durableUsageMetrics.unavailable.Load()),
-		"modurelay_billing_usage_journal_health_errors_total":              float64(durableUsageMetrics.healthErrors.Load()),
-		"modurelay_billing_usage_journal_worker_errors_total":              float64(durableUsageMetrics.workerErrors.Load()),
-		"modurelay_billing_usage_journal_projection_errors_total":          float64(durableUsageMetrics.projectionErrors.Load()),
-		"modurelay_billing_usage_journal_projection_dropped_batches_total": float64(durableUsageMetrics.projectionDropped.Load()),
-		"modurelay_billing_usage_journal_settled_total":                    float64(durableUsageMetrics.settled.Load()),
-		"modurelay_billing_usage_journal_quarantined_total":                float64(durableUsageMetrics.quarantined.Load()),
+		"modurelay_billing_usage_journal_in_flight":                          float64(durableUsageMetrics.inFlight.Load()),
+		"modurelay_billing_usage_journal_accepted_total":                     float64(durableUsageMetrics.queued.Load()),
+		"modurelay_billing_usage_journal_append_retry_total":                 float64(durableUsageMetrics.appendRetryAttempts.Load()),
+		"modurelay_billing_usage_journal_append_retry_recovered_items_total": float64(durableUsageMetrics.appendRetryRecovered.Load()),
+		"modurelay_billing_usage_journal_capture_errors_total":               float64(durableUsageMetrics.captureErrors.Load()),
+		"modurelay_billing_usage_journal_admission_busy_total":               float64(durableUsageMetrics.busy.Load()),
+		"modurelay_billing_usage_journal_unavailable_total":                  float64(durableUsageMetrics.unavailable.Load()),
+		"modurelay_billing_usage_journal_health_errors_total":                float64(durableUsageMetrics.healthErrors.Load()),
+		"modurelay_billing_usage_journal_worker_errors_total":                float64(durableUsageMetrics.workerErrors.Load()),
+		"modurelay_billing_usage_journal_projection_errors_total":            float64(durableUsageMetrics.projectionErrors.Load()),
+		"modurelay_billing_usage_journal_projection_dropped_batches_total":   float64(durableUsageMetrics.projectionDropped.Load()),
+		"modurelay_billing_usage_journal_settled_total":                      float64(durableUsageMetrics.settled.Load()),
+		"modurelay_billing_usage_journal_quarantined_total":                  float64(durableUsageMetrics.quarantined.Load()),
 	}
 	for _, cohort := range []struct {
 		name  string

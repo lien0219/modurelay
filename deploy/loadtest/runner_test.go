@@ -333,6 +333,9 @@ func TestRequestAuditCapturesSeparateGatewayBillingIdentity(t *testing.T) {
 		if row.GatewayRequestID != gatewayID || row.ClientRequestID != clientRequestID("accounting", 0, row.Sequence) {
 			t.Fatal("lost existing request correlation")
 		}
+		if row.SemanticAt != nil || row.SemanticTTFTUS != nil {
+			t.Fatal("non-streaming response recorded as SSE output")
+		}
 		switch row.Sequence {
 		case 1:
 			if row.BillingID != billingID {
@@ -349,6 +352,54 @@ func TestRequestAuditCapturesSeparateGatewayBillingIdentity(t *testing.T) {
 	}
 	if checked != 2 {
 		t.Fatalf("want 2 complete rows, got %d", checked)
+	}
+}
+
+func TestRequestAuditRecordsSemanticSSETimingOnlyAfterOutput(t *testing.T) {
+	const billingID = "e5c1b856-b9e8-47bb-9463-7ebc5138d0ea"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("X-Client-Request-ID", billingID)
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, ": heartbeat\n\ndata: {\"type\":\"response.created\"}\n\n")
+		if req.Header.Get("X-Request-ID") == "loadtest-timing-0-1" {
+			fmt.Fprint(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"fixture output\"}\n\n")
+		}
+		fmt.Fprint(w, "data: {\"type\":\"response.completed\"}\n\n")
+	}))
+	defer server.Close()
+	c := testConfig(server.URL)
+	c.Stream, c.AuditEnabled, c.LocalRequests = true, true, 2
+	audit, err := os.CreateTemp(t.TempDir(), "audit-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer audit.Close()
+	start := time.Now()
+	r := runLoad(context.Background(), c, []byte(`{}`), []string{"fixture-key"}, "", "timing", "synthetic_local", audit)
+	if r.Summary.Succeeded != 1 || r.Summary.Failed != 1 || r.Interrupted {
+		t.Fatalf("unexpected report %+v", r.Summary)
+	}
+	data, err := os.ReadFile(audit.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(rows) != 2 || strings.Contains(string(data), "fixture output") {
+		t.Fatal("expected two audit rows without response content")
+	}
+	for _, line := range rows {
+		var row RequestAudit
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			t.Fatal(err)
+		}
+		if row.Sequence == 1 {
+			if !row.Success || row.BillingCorrelationID != billingID || row.SemanticTTFTUS == nil || *row.SemanticTTFTUS < 0 ||
+				row.SemanticAt == nil || row.SemanticAt.Before(start) || row.SemanticAt.After(row.CompletedAt) {
+				t.Fatalf("missing or invalid semantic timing: %s", line)
+			}
+		} else if row.Sequence != 2 || row.Success || row.SemanticTTFTUS != nil || row.SemanticAt != nil {
+			t.Fatalf("heartbeat/metadata incorrectly recorded as semantic output: %s", line)
+		}
 	}
 }
 

@@ -28,7 +28,7 @@ func TestGatewayAdmissionMountsAcrossTextAliasesBeforeBodyParsing(t *testing.T) 
 		SiteRegularLimit: 4, InstanceRegularLimit: 4, RegularUserInstanceLimit: 2, ReservedUserID: 60, SiteReservedLimit: 1, InstanceReservedLimit: 1}, admissionRouteStore{}, "fixture")
 	require.NoError(t, err)
 	defer func() { require.NoError(t, g.Close(context.Background())) }()
-	done, err := g.Acquire(60)
+	done, err := g.Acquire(60, 0)
 	require.NoError(t, err)
 	defer done()
 	cfg := &config.Config{Gateway: config.GatewayConfig{MaxBodySize: 4096, TextMaxBodySize: 1024}}

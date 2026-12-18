@@ -269,6 +269,12 @@ gateway:
     regular_user_instance_limit: 0
     # Opt in for one authorized cluster tenant. Still checks the shared Redis user/live slots.
     reserved_user_slot_batch_enabled: false
+    # Cluster only, without a reserved tenant. Coalesce already queued work.
+    adaptive_user_slot_batch_enabled: false
+    # From instance_regular_limit, not additional grant capacity. Existing
+    # user concurrency > regular_user_instance_limit selects the burst lane.
+    instance_burst_limit: 0
+    burst_user_instance_limit: 0
   # Minimum max_output_tokens when converting Chat Completions or Anthropic requests to Responses (minimum 16, default 128)
   # Chat Completions 或 Anthropic 请求转换为 Responses 时的最小 max_output_tokens（最小 16，默认 128）
   min_output_tokens: 128
@@ -1329,7 +1335,10 @@ billing:
     # Cluster with a reserved tenant requires workers+3 for a separate publisher.
     pool_max_open_conns: 8
     workers: 2
-    batch_size: 64
+    # 0 = auto: publish up to 64, settle up to 128 when adaptive wallet
+    # batching is active in cluster mode (64 otherwise). No extra wait to fill.
+    # Nonzero (1?128) is an explicit limit for both paths.
+    batch_size: 0
     max_in_flight: 2048
     max_in_flight_per_user: 512
     # An aged unresolved backlog only backpressures its own user.
@@ -1366,6 +1375,8 @@ billing:
     # Opt in for the gateway reserved tenant only, with deployment.profile=cluster.
     # Coalesce writer operations without caching or leasing funds to Pods.
     reserved_user_batch_enabled: false
+    # Cluster only, without a reserved tenant. One bounded turn per user.
+    adaptive_batch_enabled: false
 
 # =============================================================================
 # Turnstile Configuration

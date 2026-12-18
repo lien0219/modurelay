@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -425,31 +426,89 @@ func TestDurableUsageSettlementDoesNotHoldWalletLockDuringUsageWrite(t *testing.
 }
 
 func TestDurableUsageSettlementCanServePeerWhenHotUserLocked(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	for _, tc := range []struct {
+		name      string
+		hot, peer int64
+	}{
+		{name: "forward", hot: 42, peer: 43},
+		{name: "wrap", hot: 43, peer: 42},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			db := durableUsageTestDB(t)
+			r := &usageBillingRepository{db: db}
+			r.usageSettlementCursor.Store(tc.hot - 1)
+			hot := makeDurableUsageEvent(t, db, "hot", tc.hot, .1)
+			peer := makeDurableUsageEvent(t, db, "peer", tc.peer, .1)
+			require.NoError(t, r.EnqueueDurableUsage(ctx, hot))
+			require.NoError(t, r.EnqueueDurableUsage(ctx, peer))
+			held, err := db.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			defer func() { _ = held.Rollback() }()
+			_, err = held.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('billing-usage-settlement:' || $1::bigint::text,0))`, tc.hot)
+			require.NoError(t, err)
+
+			first, err := r.SettleDurableUsageBatch(ctx, 64)
+			require.NoError(t, err)
+			require.Len(t, first.Applied, 1, "one locked tenant must not put the worker to sleep while a peer is ready")
+			require.False(t, first.Busy)
+			require.Equal(t, tc.peer, first.Applied[0].Command.UserID)
+			// Do not write or release the busy wallet's job when no peer remains.
+			busy, err := r.SettleDurableUsageBatch(ctx, 64)
+			require.NoError(t, err)
+			require.True(t, busy.Busy)
+			require.Zero(t, busy.Processed)
+			var intact bool
+			require.NoError(t, db.QueryRowContext(ctx, `SELECT
+ (SELECT balance=1 FROM users WHERE id=$1) AND
+ (SELECT reserved_usd=.125 FROM billing_balance_reservation_totals WHERE user_id=$1) AND
+ (SELECT count(*)=1 AND sum(amount_usd)=.125 FROM billing_balance_reservations WHERE user_id=$1) AND
+ (SELECT count(*)=1 FROM billing_usage_settlement_jobs WHERE user_id=$1)`, tc.hot).Scan(&intact))
+			require.True(t, intact, "busy wallet has not been charged or released")
+			require.NoError(t, held.Rollback())
+			last, err := r.SettleDurableUsageBatch(ctx, 64)
+			require.NoError(t, err)
+			require.Len(t, last.Applied, 1)
+			require.Equal(t, tc.hot, last.Applied[0].Command.UserID)
+			assertProtectedBalanceState(t, db, "0.9", "0", 0, 2)
+		})
+	}
+}
+
+func TestDurableUsageSettlementBoundsBusyTenantLookahead(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	db := durableUsageTestDB(t)
 	r := &usageBillingRepository{db: db}
-	hot := makeDurableUsageEvent(t, db, "hot", 42, .1)
-	peer := makeDurableUsageEvent(t, db, "peer", 43, .1)
-	require.NoError(t, r.EnqueueDurableUsage(ctx, hot))
-	require.NoError(t, r.EnqueueDurableUsage(ctx, peer))
+	_, err := db.ExecContext(ctx, `INSERT INTO users(id,balance) VALUES (44,1)`)
+	require.NoError(t, err)
+	for _, id := range []int64{42, 43, 44} {
+		request := "ready-" + strconv.FormatInt(id, 10)
+		require.NoError(t, r.EnqueueDurableUsage(ctx, makeDurableUsageEvent(t, db, request, id, .1)))
+	}
 	held, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = held.Rollback() }()
-	_, err = held.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('billing-usage-settlement:42',0))`)
+	_, err = held.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('billing-usage-settlement:42',0)),
+ pg_advisory_xact_lock(hashtextextended('billing-usage-settlement:43',0))`)
 	require.NoError(t, err)
-	first, err := r.SettleDurableUsageBatch(ctx, 64)
+
+	busy, err := r.SettleDurableUsageBatch(ctx, 64)
 	require.NoError(t, err)
-	require.True(t, first.Busy)
-	require.Zero(t, first.Processed)
-	second, err := r.SettleDurableUsageBatch(ctx, 64)
+	require.True(t, busy.Busy)
+	require.Zero(t, busy.Processed, "do not scan all ready tenants under contention")
+	assertProtectedBalanceState(t, db, "1", "0.125", 1, 0)
+	peer, err := r.SettleDurableUsageBatch(ctx, 64)
 	require.NoError(t, err)
-	require.Len(t, second.Applied, 1)
-	require.EqualValues(t, 43, second.Applied[0].Command.UserID)
+	require.Len(t, peer.Applied, 1, "resume after the last attempted tenant on the next poll")
+	require.EqualValues(t, 44, peer.Applied[0].Command.UserID)
 	require.NoError(t, held.Rollback())
-	last, err := r.SettleDurableUsageBatch(ctx, 64)
-	require.NoError(t, err)
-	require.Len(t, last.Applied, 1)
-	require.EqualValues(t, 42, last.Applied[0].Command.UserID)
-	assertProtectedBalanceState(t, db, "0.9", "0", 0, 2)
+	for _, id := range []int64{42, 43} {
+		last, err := r.SettleDurableUsageBatch(ctx, 64)
+		require.NoError(t, err)
+		require.Len(t, last.Applied, 1)
+		require.Equal(t, id, last.Applied[0].Command.UserID)
+	}
+	assertProtectedBalanceState(t, db, "0.9", "0", 0, 3)
 }

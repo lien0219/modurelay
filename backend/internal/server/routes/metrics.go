@@ -59,16 +59,31 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 		// Instance counters and histograms. Do not copy these onto /metrics;
 		// that endpoint returns cluster gauges which must not be summed per pod.
 		_, _ = out.WriteString(httpmetrics.Render())
+		lastUsed := service.APIKeyLastUsedMetricsSnapshot()
+		gauge("modurelay_api_key_last_used_pending", "API key activity updates waiting for a local batch; not billing data.", int(lastUsed.Pending))
+		for _, metric := range []struct {
+			name, help string
+			value      uint64
+		}{
+			{"modurelay_api_key_last_used_batches_total", "Successful database batches for API key activity.", lastUsed.Batches},
+			{"modurelay_api_key_last_used_flushed_items_total", "API key activity observations handled by successful batches, including no-op stale observations.", lastUsed.Flushed},
+			{"modurelay_api_key_last_used_batch_errors_total", "Failed batch writes of best-effort API key activity.", lastUsed.Errors},
+			{"modurelay_api_key_last_used_dropped_items_total", "Best-effort API key activity observations discarded due to queue capacity, write failure or shutdown budget.", lastUsed.Dropped},
+		} {
+			fmt.Fprintf(&out, "# HELP %s %s\n# TYPE %s counter\n%s %d\n", metric.name, metric.help, metric.name, metric.name, metric.value)
+		}
 		if len(admissions) > 0 && admissions[0] != nil {
 			s := admissions[0].Snapshot()
 			gauge("modurelay_gateway_admission_regular_limit", "Locally granted regular API handlers and sessions.", s.RegularLimit)
 			gauge("modurelay_gateway_admission_reserved_limit", "Locally granted isolated-tenant API handlers and sessions.", s.ReservedLimit)
 			gauge("modurelay_gateway_admission_regular_in_flight", "Regular API handlers and sessions currently holding local admission.", int(s.RegularActive))
 			gauge("modurelay_gateway_admission_reserved_in_flight", "Isolated-tenant API handlers and sessions currently holding local admission.", int(s.ReservedActive))
+			gauge("modurelay_gateway_admission_burst_limit", "Locally granted capacity shared among burst-eligible API users.", s.BurstLimit)
+			gauge("modurelay_gateway_admission_burst_in_flight", "Burst-eligible API handlers and sessions currently holding shared burst admission.", int(s.BurstActive))
 			name := "modurelay_gateway_admission_rejected_total"
 			fmt.Fprintf(&out, "# HELP %s API requests rejected before gateway execution by local admission.\n# TYPE %s counter\n", name, name)
-			fmt.Fprintf(&out, "%s{reason=\"regular_capacity\"} %d\n%s{reason=\"reserved_capacity\"} %d\n%s{reason=\"tenant_capacity\"} %d\n",
-				name, s.RegularBusy, name, s.ReservedBusy, name, s.TenantBusy)
+			fmt.Fprintf(&out, "%s{reason=\"regular_capacity\"} %d\n%s{reason=\"reserved_capacity\"} %d\n%s{reason=\"burst_capacity\"} %d\n%s{reason=\"tenant_capacity\"} %d\n",
+				name, s.RegularBusy, name, s.ReservedBusy, name, s.BurstBusy, name, s.TenantBusy)
 		}
 		if observation, ok := source.(interface{ BillingObservationCounters() map[string]float64 }); ok {
 			values := observation.BillingObservationCounters()
@@ -133,6 +148,8 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 				{"modurelay_billing_usage_journal_in_flight", "gauge", "In-flight requests admitted by this instance durable usage canary."},
 				{"modurelay_billing_usage_journal_oldest_pending_seconds", "gauge", "Last fresh sample of the oldest pending job in the shared usage journal; do not sum across replicas."},
 				{"modurelay_billing_usage_journal_accepted_total", "counter", "Usage journal writes acknowledged to this instance."},
+				{"modurelay_billing_usage_journal_append_retry_total", "counter", "Usage append retries after a confirmed pre-commit failure."},
+				{"modurelay_billing_usage_journal_append_retry_recovered_items_total", "counter", "Priced items acknowledged after a pre-commit append retry."},
 				{"modurelay_billing_usage_journal_capture_errors_total", "counter", "Usage journal captures not confirmed to this instance."},
 				{"modurelay_billing_usage_journal_admission_busy_total", "counter", "Canary requests refused by instance or user admission bounds."},
 				{"modurelay_billing_usage_journal_unavailable_total", "counter", "Canary requests refused due to missing journal health or publisher backoff."},

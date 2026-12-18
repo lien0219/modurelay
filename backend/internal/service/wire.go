@@ -483,6 +483,12 @@ func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountReposi
 		admission := cfg.Gateway.Admission
 		svc.reservedUserSlots = newReservedUserSlotBatch(store, admission.ReservedUserID, admission.InstanceReservedLimit)
 		go svc.reservedUserSlots.run()
+	} else if cfg != nil && cfg.Gateway.Admission.AdaptiveUserSlotBatchEnabled {
+		store, ok := cache.(UserSlotBatchCache)
+		if !ok {
+			return nil, errors.New("adaptive user slot batching requires a shared Redis batch cache")
+		}
+		svc.adaptiveUserSlots = newAdaptiveUserSlotBatch(cache, store, cfg.Redis.PoolSize)
 	}
 	if err := svc.CleanupStaleProcessSlots(context.Background()); err != nil {
 		logger.LegacyPrintf("service.concurrency", "Warning: startup cleanup stale process slots failed: %v", err)
@@ -907,6 +913,7 @@ func ProvideAPIKeyService(
 	svc.SetBalanceCacheInvalidator(billingCacheService)
 	svc.SetConcurrencyService(concurrencyService)
 	svc.SetGroupWhitelistService(groupWhitelist)
+	svc.startLastUsedBatch()
 	return svc
 }
 
