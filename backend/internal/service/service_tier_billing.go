@@ -109,12 +109,27 @@ func applyOpenAIGroupServiceTierBilling(account *Account, group *Group, result *
 	if result == nil || group == nil || !group.ForceOpenAIFastBilling ||
 		!groupSupportsOpenAIFast(group.Platform) || account == nil || !account.IsOpenAI() ||
 		result.ImageEndpoint || result.VideoCount > 0 || result.AudioUsage != nil || result.WebSearchCalls > 0 {
+		if turnResolution, hasTurnTier := resolveOpenAITurnUsageServiceTiers(account, result); hasTurnTier {
+			if turnResolution.Billing == "" {
+				result.ServiceTier = nil
+			} else {
+				billing := turnResolution.Billing
+				result.ServiceTier = &billing
+			}
+			return turnResolution
+		}
 		return ApplyOpenAIServiceTierBillingResolution(account, result)
 	}
 	requested := normalizeBillingServiceTier(optionalStringValue(result.ServiceTier))
 	observed := normalizeBillingServiceTier(result.UpstreamResponseServiceTier)
 	billing := OpenAIFastTierPriority
 	result.ServiceTier = &billing
+	// A per-turn bill must honor the same explicit override as a single-turn
+	// bill, without overwriting any requested or upstream-observed tier.
+	for i := range result.TurnUsages {
+		result.TurnUsages[i].BillingServiceTier = billing
+		result.TurnUsages[i].HasBillingServiceTier = true
+	}
 	if requested != billing || (observed != "" && observed != billing) {
 		slog.Info("billing.service_tier_forced",
 			"component", "service.openai_gateway", "request_id", strings.TrimSpace(result.RequestID),

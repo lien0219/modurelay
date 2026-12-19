@@ -106,10 +106,6 @@ func (a *Account) GetHeaderOverrides() map[string]string {
 	if !a.IsHeaderOverrideEnabled() {
 		return nil
 	}
-	cacheMu := a.runtimeCacheMutex()
-	cacheMu.Lock()
-	defer cacheMu.Unlock()
-
 	rawMapping, rawIsAnyMap := a.Credentials[credKeyHeaderOverrides].(map[string]any)
 	if !rawIsAnyMap {
 		// 非 JSON 反序列化产物（如直接注入的 map[string]string）：直接解析，不缓存
@@ -118,32 +114,15 @@ func (a *Account) GetHeaderOverrides() map[string]string {
 
 	credentialsPtr := mapPtr(a.Credentials)
 	rawPtr := mapPtr(rawMapping)
-	rawLen := len(rawMapping)
-	rawSig := uint64(0)
-	rawSigReady := false
-
-	if a.headerOverrideCacheReady &&
-		a.headerOverrideCacheCredentialsPtr == credentialsPtr &&
-		a.headerOverrideCacheRawPtr == rawPtr &&
-		a.headerOverrideCacheRawLen == rawLen {
-		rawSig = modelMappingSignature(rawMapping)
-		rawSigReady = true
-		if a.headerOverrideCacheRawSig == rawSig {
-			return a.headerOverrideCache
-		}
+	sig := modelMappingSignature(rawMapping)
+	mu := mappingLock(credentialsPtr)
+	mu.Lock()
+	defer mu.Unlock()
+	if c := a.headerOverrideCache; c != nil && c.credentials == credentialsPtr && c.raw == rawPtr && c.length == len(rawMapping) && c.signature == sig {
+		return c.values
 	}
-
 	overrides := resolveHeaderOverrides(stringMappingFromRaw(rawMapping))
-	if !rawSigReady {
-		rawSig = modelMappingSignature(rawMapping)
-	}
-
-	a.headerOverrideCache = overrides
-	a.headerOverrideCacheReady = true
-	a.headerOverrideCacheCredentialsPtr = credentialsPtr
-	a.headerOverrideCacheRawPtr = rawPtr
-	a.headerOverrideCacheRawLen = rawLen
-	a.headerOverrideCacheRawSig = rawSig
+	a.headerOverrideCache = &accountMappingSnapshot{credentials: credentialsPtr, raw: rawPtr, length: len(rawMapping), signature: sig, values: overrides}
 	return overrides
 }
 
