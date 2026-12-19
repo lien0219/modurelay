@@ -26,6 +26,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/lifecycle"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openaivideo"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
 	"github.com/Wei-Shaw/sub2api/internal/securityaudit"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -92,7 +93,7 @@ func shouldReportOpenAIWSProxyAccountFailure(err error) bool {
 }
 
 func openAIWSAdmissionCloseDetails(err error) (coderws.StatusCode, string) {
-	if errors.Is(err, service.ErrGroupWhitelistUnavailable) {
+	if errors.Is(err, service.ErrGroupWhitelistUnavailable) || errors.Is(err, service.ErrBillingAdmissionBusy) || errors.Is(err, service.ErrBillingServiceUnavailable) {
 		return coderws.StatusTryAgainLater, infraerrors.Message(err)
 	}
 	if errors.Is(err, service.ErrGroupWhitelistForbidden) {
@@ -285,12 +286,12 @@ func usageRecordContext(parent context.Context, base context.Context) context.Co
 	if requestID, _ := parent.Value(ctxkey.RequestID).(string); strings.TrimSpace(requestID) != "" {
 		base = context.WithValue(base, ctxkey.RequestID, strings.TrimSpace(requestID))
 	}
-	return service.CopyGatewayPerformanceUsageContext(parent, base)
+	return service.CopyDurableUsageCapture(parent, service.CopyUsageBalanceReservation(parent, service.CopyGatewayPerformanceUsageContext(parent, base)))
 }
 
-// wrapUsageRecordTaskContext 包装计费任务：复制请求级 context 值，并接管请求的在途余额预留引用。
-// 返回的 abandon 在任务未被执行（被丢弃）时必须调用以归还预留引用；任务执行结束时（含 panic）
-// 自动归还，此时余额缓存已在计费路径中同步扣减。
+// wrapUsageRecordTaskContext transfers request metadata and hold ownership.
+// Abandon and task return only retire references; durable holds require proof
+// from the ledger and are never released just because a task returned.
 func wrapUsageRecordTaskContext(parent context.Context, task service.UsageRecordTask) (service.UsageRecordTask, func()) {
 	if task == nil {
 		return nil, func() {}
@@ -298,6 +299,7 @@ func wrapUsageRecordTaskContext(parent context.Context, task service.UsageRecord
 	parent = service.FreezeGatewayPerformanceContext(parent)
 	done := func() {}
 	if parent != nil {
+		service.MarkInflightBalanceDispatched(parent)
 		done = service.InflightReservationFromContext(parent).Acquire()
 	}
 	requestContext := usageRecordContext(parent, context.Background())
@@ -463,6 +465,12 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	if !h.ensureResponsesDependencies(c, reqLog) {
 		return
 	}
+
+	releaseAdmission, admitted := admitDurableUsageRequest(c, h.billingCacheService, apiKey, h.errorResponse)
+	if !admitted {
+		return
+	}
+	defer releaseAdmission()
 
 	// Read request body
 	body, err := readLenientJSONRequestBodyWithPrealloc(c.Request, h.cfg)
@@ -669,6 +677,14 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 	requestPlatform := openAICompatibleRequestPlatform(c.Request.Context(), apiKey)
 
+	videoRead, videoRelease, videoHandled := h.prepareResponsesVideoRead(c, reqLog, apiKey, subject, body, reqModel, legacyCompact, nativeV2, requestPlatform)
+	if videoRelease != nil {
+		defer videoRelease()
+	}
+	if videoHandled {
+		return
+	}
+
 	service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
 	routingStart := time.Now()
 
@@ -692,10 +708,21 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		return
 	}
 
+	// 分组利润控制与结算时间锚点：请求级装配定价上下文——pricingAt 固定本请求的
+	// 在途预留分时倍率、利润门 D 与最终计费高峰因子，选号、槽位终检与全部 failover 重入共用同一门与阈值。
+	// 生图意图只影响能力路由与图片计费，不关门：混合 /v1/responses 请求的
+	// token 计费部分仍受利润门保护，独立图片/视频端点才在门外。
+	pricingCtx, pricingAt := h.gatewayService.WithOpenAIRequestPricingContext(c.Request.Context(), apiKey.GroupID)
+	c.Request = c.Request.WithContext(pricingCtx)
+
 	// 余额模式在途预留：防止并发请求在预检时看到同一份余额而集体透支。
 	var inflightEstimate service.InflightEstimateRequest
 	if h.billingCacheService != nil && h.billingCacheService.InflightReservationEnabled() {
-		inflightEstimate = tokenInflightEstimate(reqModel, body)
+		if videoRead {
+			inflightEstimate = videoReadInflightEstimate(reqModel, body)
+		} else {
+			inflightEstimate = tokenInflightEstimate(reqModel, body)
+		}
 	}
 	inflightRelease, err := reserveInflightBalance(c, h.billingCacheService, h.gatewayService, apiKey, subscription, inflightEstimate)
 	if err != nil {
@@ -708,6 +735,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		return
 	}
 	defer inflightRelease()
+	defer protectDurableUsageSSE(c, reqStream && !imageIntent)()
 
 	// Generate session hash (header first; fallback to prompt_cache_key)
 	sessionHash := h.gatewayService.GenerateSessionHash(c, sessionHashBody)
@@ -736,19 +764,18 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	// 该判断已排除 Codex 被动 image_gen namespace，避免 CC-only 账号被误过滤（#4476）。
 	needsResponses := nativeV2 || legacyCompact
 	requiredCapability := openAIResponsesRequiredCapabilityForRequest(imageIntent, needsResponses, requestPlatform)
+	requiredTransport := service.OpenAIUpstreamTransportAny
+	if videoRead {
+		requiredCapability = service.OpenAIEndpointCapabilityCodexVideoRead
+		requiredTransport = service.OpenAIUpstreamTransportHTTPSSE
+	}
+	videoSkippedIncompatible := false
 	imageSizeRouted := imageIntent && requestPlatform == service.PlatformOpenAI
 	imageSize := ""
 	if imageSizeRouted {
 		imageSize = service.OpenAIResponsesImageRequestSize(body)
 		c.Request = c.Request.WithContext(service.WithOpenAIImageSizeRouting(c.Request.Context(), imageSize))
 	}
-
-	// 分组利润控制：请求级装配定价上下文——pricingAt 固定本请求的
-	// D 与计费高峰因子，选号、槽位终检与全部 failover 重入共用同一门与阈值。
-	// 生图意图只影响能力路由与图片计费，不关门：混合 /v1/responses 请求的
-	// token 计费部分仍受利润门保护，独立图片/视频端点才在门外。
-	pricingCtx, pricingAt := h.gatewayService.WithOpenAIRequestPricingContext(c.Request.Context(), apiKey.GroupID)
-	c.Request = c.Request.WithContext(pricingCtx)
 
 	// composite 账号池 per-attempt 平台策略状态：被配额/渠道限制拒绝的平台记入
 	// deniedPlatforms，重选时以 filtered candidate ctx 传 selector 做整平台 mask；
@@ -784,7 +811,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			sessionHash,
 			forwardModel,
 			failedAccountIDs,
-			service.OpenAIUpstreamTransportAny,
+			requiredTransport,
 			requiredCapability,
 			requireCompact,
 			false,
@@ -800,11 +827,27 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				zap.Error(openAICompatibleSelectionErrorForLog(err, requestPlatform)),
 				zap.Int("excluded_account_count", len(failedAccountIDs)),
 			)
+			if videoRead && lastFailoverErr == nil && videoSkippedIncompatible {
+				h.handleStreamingAwareError(c, http.StatusUnprocessableEntity, "invalid_request_error", openaivideo.ErrUnsupported.Error(), streamStarted)
+				return
+			}
 			if len(failedAccountIDs) == 0 {
 				if legacyCompact && errors.Is(err, service.ErrNoAvailableCompactAccounts) {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 					h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "compact_not_supported", "No available accounts support /responses/compact", streamStarted)
 					return
+				}
+				if videoRead {
+					if sparkModel, unsupported := h.gatewayService.OpenAIVideoReadSparkModelUnsupported(selectionCtx, apiKey, forwardModel); unsupported {
+						service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+						h.handleStreamingAwareError(c, http.StatusBadRequest, "invalid_request_error", fmt.Sprintf("model %s does not support video_read", sparkModel), streamStarted)
+						return
+					}
+					if h.gatewayService.OpenAIVideoReadLacksCompatibleCredential(selectionCtx, apiKey) {
+						service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+						h.handleStreamingAwareError(c, http.StatusUnprocessableEntity, "invalid_request_error", openaivideo.ErrUnsupported.Error(), streamStarted)
+						return
+					}
 				}
 				if imageSizeRouted {
 					if tier, unsupported := h.gatewayService.OpenAIImageSizeTierUnsupported(c.Request.Context(), apiKey.GroupID, forwardModel, imageSize, requiredCapability, ""); unsupported {
@@ -853,6 +896,15 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			zap.Float64("load_skew", scheduleDecision.LoadSkew),
 		)
 		account := selection.Account
+		if videoRead && (!h.gatewayService.IsCodexVideoReadBridgeEnabled(selectionCtx, account, apiKey) || h.gatewayService.IsOpenAIOAuthRoutedToPlugin(account)) {
+			failedAccountIDs[account.ID] = struct{}{}
+			if selection.ReleaseFunc != nil {
+				selection.ReleaseFunc()
+				selection.ReleaseFunc = nil
+			}
+			videoSkippedIncompatible = true
+			continue
+		}
 		// composite 账号池状态归属守卫：携带 previous_response_id 的池请求必须
 		// 命中状态归属账号（StickyPreviousHit），否则在任何转发之前明确拒绝——
 		// 不区分候选平台（CN A→CN B / CN→OpenCode / CN→openai 的未 hit 转移
@@ -996,6 +1048,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			attemptChannelBody = openAIModelMappedBody(poolPolicyBody, attemptPolicy.Mapping.Mapped, attemptPolicy.Mapping.MappedModel, h.gatewayService.ReplaceModelInBody)
 		}
 		attemptBody := h.deriveOpenAIForwardAttemptBody(reqLog, attemptChannelBody, account, &passthroughFailoverState)
+		var videoSlotErr error
 		result, err := func() (*service.OpenAIForwardResult, error) {
 			defer func() {
 				if accountReleaseFunc != nil {
@@ -1008,13 +1061,27 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			if isPoolAttempt {
 				forwardCtx = attemptPolicy.AttemptCtx
 			}
+			if videoRead {
+				workingLease, leaseErr := h.gatewayService.VideoStore().AcquireWorkingLease()
+				if leaseErr != nil {
+					videoSlotErr = leaseErr
+					return nil, leaseErr
+				}
+				defer workingLease.ReleaseAll()
+				forwardCtx = openaivideo.WithWorkingLease(forwardCtx, workingLease)
+			}
+			service.MarkInflightBalanceDispatched(c.Request.Context())
 			return h.gatewayService.Forward(forwardCtx, c, account, attemptBody)
 		}()
+		if videoSlotErr != nil {
+			h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "server_error", videoSlotErr.Error(), streamStarted)
+			return
+		}
 		if h.handleForwardRequestBodyMemoryOverload(c, err, streamStarted) {
 			return
 		}
 		if service.GetOpsCyberPolicy(c) != nil {
-			h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil, sessionHashBody, clientRequestedUsageFields(c, attemptPolicy.Mapping, reqModel, ""), getRequestPayloadHash())
+			h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil && result == nil, sessionHashBody, clientRequestedUsageFields(c, attemptPolicy.Mapping, reqModel, ""), getRequestPayloadHash())
 		}
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
@@ -1187,7 +1254,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 					reqLog.Warn("openai.upstream_failover_switching", failoverSwitchFields...)
 					continue
 				}
-				h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, forwardModel, requireCompact, result), false, nil, err)
+				if !shouldSkipOpenAIAccountFailureReport(c, err) {
+					h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, forwardModel, requireCompact, result), false, nil, err)
+				}
 				upstreamErrorAlreadyCommunicated := openAIForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err)
 				wroteFallback := false
 				if !upstreamErrorAlreadyCommunicated {
@@ -1226,6 +1295,17 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		)
 		return
 	}
+}
+
+func shouldSkipOpenAIAccountFailureReport(c *gin.Context, err error) bool {
+	if err == nil {
+		return false
+	}
+	if service.HasOpsClientBusinessLimited(c) || openaivideo.IsAccountNeutralError(err) || service.IsReasoningEffortPolicyDenied(err) {
+		return true
+	}
+	var fastBlocked *service.OpenAIFastBlockedError
+	return errors.As(err, &fastBlocked)
 }
 
 func isOpenAILegacyCompactPath(c *gin.Context) bool {
@@ -1674,6 +1754,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			if isPoolAttemptMsg {
 				forwardCtx = attemptPolicyMsg.AttemptCtx
 			}
+			service.MarkInflightBalanceDispatched(c.Request.Context())
 			return h.gatewayService.ForwardAsAnthropic(forwardCtx, c, account, forwardBody, promptCacheKey, defaultMappedModel)
 		}()
 		var cyberBlockBodyMsg []byte
@@ -3212,7 +3293,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	cyberBlockedThisConn := false
 	cyberBlockPendingAfterFailover := false
 	var cyberTurnBodiesMu sync.Mutex
-	cyberTurnBodies := map[int][]byte{1: append([]byte(nil), firstMessage...)}
+	cyberTurnBodies := make(map[int][]byte)
+	resetCyberTurnBodies := func(firstPayload []byte) {
+		cyberTurnBodiesMu.Lock()
+		clear(cyberTurnBodies)
+		cyberTurnBodies[1] = append([]byte(nil), firstPayload...)
+		cyberTurnBodiesMu.Unlock()
+	}
 	setCyberTurnBody := func(turn int, payload []byte) {
 		cyberTurnBodiesMu.Lock()
 		cyberTurnBodies[turn] = append([]byte(nil), payload...)
@@ -3293,16 +3380,30 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		return
 	}
 
-	// 余额模式在途预留（会话级）：按首帧估算一次，会话期间续期；每轮计费任务接管引用，
-	// 会话结束且所有轮次扣减落地后释放。
+	// Legacy Redis keeps its session hint; protected balance uses one durable
+	// hold per turn so earlier settlements cannot release later turns' funds.
 	inflightCtx, inflightDone, inflightErr := reserveInflightBalanceCtx(ctx, h.billingCacheService, h.gatewayService, apiKey, subscription, tokenInflightEstimate(reqModel, firstMessage))
 	if inflightErr != nil {
 		reqLog.Info("openai.websocket_inflight_reservation_rejected", zap.Error(inflightErr))
-		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+		status, reason := openAIWSAdmissionCloseDetails(inflightErr)
+		closeOpenAIClientWS(wsConn, status, reason)
 		return
 	}
 	defer inflightDone()
 	ctx = inflightCtx
+	guardedTurns := h.billingCacheService.DurableBalanceReservationEnabled()
+	initialProtectedAttempt := true
+	type heldTurn struct {
+		parent context.Context
+		done   func()
+	}
+	var turnHolds openAIWSBillingTurnState[heldTurn]
+	clearTurnHolds := func() {
+		for _, hold := range turnHolds.detach() {
+			hold.done()
+		}
+	}
+	defer clearTurnHolds()
 
 	// Recheck invocation authorization after turn-slot/account-selection waits.
 	// This memory-only check applies in every mode. Keep additional billing/RPM
@@ -3644,6 +3745,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			}
 			return
 		}
+		var turnEstimates openAIWSBillingTurnState[service.InflightEstimateRequest] // compact metadata only; never retain a WS payload
 		hooks := &service.OpenAIWSIngressHooks{
 			ClientLifecycleContext:      clientLifecycleCtx,
 			InitialRequestModel:         reqModel,
@@ -3708,6 +3810,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, model, payload, "subsequent_turn"); decision != nil && !decision.AllowNextStage {
 					writeSecurityAuditWSError(ctx, wsConn, decision)
 					return service.NewOpenAIWSClientCloseError(securityAuditWSCloseStatus(decision), securityAuditWSCloseReason(decision), nil)
+				}
+				if guardedTurns {
+					turnEstimates.store(turn, tokenInflightEstimate(model, payload))
 				}
 				return nil
 			},
@@ -3786,10 +3891,37 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				currentUserRelease = wrapReleaseOnDone(ctx, userReleaseFunc)
 				currentAccountRelease = wrapReleaseOnDone(ctx, accountReleaseFunc)
-				return checkTurnAdmission(wsAttemptCtx)
+				if err := checkTurnAdmission(wsAttemptCtx); err != nil {
+					return err
+				}
+				if !guardedTurns {
+					return nil
+				}
+				estimate, ok := turnEstimates.take(turn)
+				if !ok {
+					return service.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "turn billing admission unavailable", nil)
+				}
+				keyForTurn := turnBillingAPIKeys.forTurn(turn, apiKey)
+				parent, done, err := reserveInflightBalanceCtx(service.WithoutInflightReservation(turnCtx), h.billingCacheService,
+					h.gatewayService, keyForTurn, subscription, estimate)
+				if err != nil {
+					status, reason := openAIWSAdmissionCloseDetails(err)
+					return service.NewOpenAIWSClientCloseError(status, reason, err)
+				}
+				turnHolds.store(turn, heldTurn{parent, done})
+				service.MarkInflightBalanceDispatched(parent)
+				return nil
 			},
 			AfterTurnForwarded: func(int) { finishDrainTurn() },
 			AfterTurn: func(turn int, result *service.OpenAIForwardResult, turnErr error) {
+				recordParent := ctx
+				if guardedTurns {
+					recordParent = service.WithoutInflightReservation(ctx)
+					if hold, ok := turnHolds.take(turn); ok {
+						recordParent = hold.parent
+						defer hold.done()
+					}
+				}
 				turnStart := getTurnStart(turn)
 				cyberBlockBody := takeCyberTurnBody(turn)
 				// 每次 attempt 都清 cyber mark；failover 链结束前保留 recorded guard，
@@ -3868,7 +4000,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				turnRecordPricingAt := turnPricing.currentOr(turnStart)
 				turnBillingAPIKey := turnBillingAPIKeys.forTurn(turn, apiKey)
 				cyberBlocked := service.GetOpsCyberPolicy(c) != nil
-				h.submitOpenAIUsageRecordTask(ctx, result, func(taskCtx context.Context) {
+				nativeV2 := service.HasCompactionTriggerInInput(cyberBlockBody)
+				h.submitOpenAIUsageRecordTask(recordParent, result, func(taskCtx context.Context) {
 					if err := h.gatewayService.RecordUsage(taskCtx, &service.OpenAIRecordUsageInput{
 						Result:             result,
 						APIKey:             turnBillingAPIKey,
@@ -3884,6 +4017,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 						QuotaPlatform:      quotaPlatform,
 						SessionID:          sessionID,
 						ChannelUsageFields: turnUsageFields,
+						NativeCompactionV2: nativeV2,
 						PricingAt:          turnRecordPricingAt,
 						CyberBlocked:       cyberBlocked,
 					}); err != nil {
@@ -3907,7 +4041,33 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		}
 
 		for {
+			if guardedTurns {
+				parent, done := inflightCtx, inflightDone
+				if !initialProtectedAttempt {
+					// Failover can restart a later logical turn as frame 1.
+					// Never use a reservation already dispatched by another attempt.
+					var err error
+					model := strings.TrimSpace(gjson.GetBytes(wsFirstMessage, "model").String())
+					if model == "" {
+						model = reqModel
+					}
+					parent, done, err = reserveInflightBalanceCtx(service.WithoutInflightReservation(wsAttemptCtx), h.billingCacheService,
+						h.gatewayService, apiKey, subscription, tokenInflightEstimate(model, wsFirstMessage))
+					if err != nil {
+						status, reason := openAIWSAdmissionCloseDetails(err)
+						closeOpenAIClientWS(wsConn, status, reason)
+						return
+					}
+				}
+				initialProtectedAttempt = false
+				turnHolds.store(1, heldTurn{parent, done})
+				service.MarkInflightBalanceDispatched(parent)
+			}
+			// Each proxy attempt starts at turn 1, and wsFirstMessage may carry
+			// a failover continuation payload rather than the initial frame.
+			resetCyberTurnBodies(wsFirstMessage)
 			err := h.gatewayService.ProxyResponsesWebSocketFromClient(wsAttemptCtx, c, wsConn, account, token, wsFirstMessage, hooks)
+			clearTurnHolds()
 			if drainClosed.Load() || errors.Is(err, errWSDraining) || errors.Is(context.Cause(ctx), lifecycle.ErrForcedShutdown) {
 				if !errors.Is(context.Cause(ctx), lifecycle.ErrForcedShutdown) {
 					closeForDrain()
@@ -4167,6 +4327,10 @@ func (h *OpenAIGatewayHandler) submitUsageRecordTask(parent context.Context, tas
 	if task == nil {
 		return
 	}
+	if service.InflightReservationFromContext(parent).IsDurableBalance() {
+		h.submitMandatoryUsageRecordTask(parent, task)
+		return
+	}
 	task, abandon := wrapUsageRecordTaskContext(parent, task)
 	if h.usageRecordWorkerPool != nil {
 		if mode := h.usageRecordWorkerPool.Submit(task); mode != service.UsageRecordSubmitModeDroppedStopped {
@@ -4207,6 +4371,9 @@ func (h *OpenAIGatewayHandler) submitOpenAIUsageRecordTask(parent context.Contex
 
 func (h *OpenAIGatewayHandler) submitMandatoryUsageRecordTask(parent context.Context, task service.UsageRecordTask) {
 	if task == nil {
+		return
+	}
+	if runDurableUsageCapture(parent, task) {
 		return
 	}
 	task, _ = wrapUsageRecordTaskContext(parent, task)
@@ -4759,8 +4926,7 @@ func (h *OpenAIGatewayHandler) acquireOpenAIWSUserSlot(ctx context.Context, subj
 		return releaseFunc, true, nil
 	}
 	var concurrencyErr *ConcurrencyError
-	var queueFullErr *WaitQueueFullError
-	if errors.As(err, &concurrencyErr) || errors.As(err, &queueFullErr) || ctx.Err() != nil {
+	if errors.As(err, &concurrencyErr) || isConcurrencyQueueBusy(err) || ctx.Err() != nil {
 		return nil, false, nil
 	}
 	return nil, false, err

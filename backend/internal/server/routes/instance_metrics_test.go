@@ -22,7 +22,30 @@ type monitoringMetricsSourceStub struct {
 }
 
 func (s *monitoringMetricsSourceStub) InstancePoolCounters() map[string]float64 {
-	return map[string]float64{"modurelay_db_pool_wait_total": 7, "unexpected_secret_label": 99}
+	return map[string]float64{
+		"modurelay_db_pool_wait_total":                                        7,
+		"modurelay_gateway_user_slot_batch_acquire_items_total":               83,
+		"modurelay_billing_usage_journal_oldest_pending_seconds":              3.5,
+		"modurelay_billing_usage_journal_settled_total":                       29,
+		"modurelay_billing_usage_journal_ordinary_publish_items_total":        128,
+		"modurelay_billing_usage_journal_reserved_publish_batch_errors_total": 2,
+		"modurelay_billing_inflight_batch_reserve_items_total":                64,
+		"modurelay_billing_inflight_batch_queue_busy_total":                   5,
+		"modurelay_billing_inflight_batch_wallet_retry_attempts_total":        4,
+		"modurelay_billing_inflight_batch_wallet_retry_admitted_items_total":  6,
+		"modurelay_billing_inflight_reservation_local_waits_total":            21,
+		"modurelay_billing_inflight_reservation_local_wait_admitted_total":    20,
+		"modurelay_billing_inflight_reservation_attempts_total":               11,
+		"modurelay_billing_inflight_reservation_admitted_total":               8,
+		"modurelay_billing_inflight_reservation_rejected_total":               2,
+		"modurelay_billing_inflight_reservation_store_errors_total":           1,
+		"modurelay_billing_inflight_reservation_busy_total":                   3,
+		"modurelay_billing_inflight_reservation_busy_local_user_total":        2,
+		"modurelay_billing_inflight_reservation_busy_local_capacity_total":    1,
+		"modurelay_billing_inflight_reservation_release_errors_total":         0,
+		"modurelay_billing_inflight_reservation_duration_seconds_total":       0.25,
+		"unexpected_secret_label":                                             99,
+	}
 }
 func (s *monitoringMetricsSourceStub) BillingObservationCounters() map[string]float64 {
 	return map[string]float64{"modurelay_billing_observation_missed_total": 3, "modurelay_billing_observation_unpersisted": 1, "modurelay_billing_observation_last_failure_timestamp_seconds": 123, "modurelay_billing_reconciliation_scanned_total": 1234, "modurelay_billing_reconciliation_backlog": 1, "unexpected_secret_label": 99}
@@ -34,6 +57,7 @@ func (s *monitoringMetricsSourceStub) InstanceDatabasePools() []service.OpsDatab
 		{Role: "read_replica", Active: 2, Limit: 10, WaitCount: 4},
 		{Role: "billing_background", Active: 1, Limit: 2, WaitCount: 3},
 		{Role: "unexpected_secret_label", Active: 99},
+		{Role: "billing_settlement", Active: 2, Idle: 1, Limit: 8, WaitCount: 6},
 	}
 }
 func (s *monitoringMetricsSourceStub) DatabaseInstanceCapacity(context.Context) *service.OpsDatabaseCapacity {
@@ -56,7 +80,13 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	router := gin.New()
 	cfg := &config.Config{}
 	cfg.Ops.Metrics = config.OpsMetricsConfig{Enabled: true, Token: "scrape-token"}
-	RegisterMetricsRoutes(router, cfg, source)
+	gate, err := service.NewGatewayAdmission(context.Background(), config.GatewayAdmissionConfig{Enabled: true, SiteRegularLimit: 4, InstanceRegularLimit: 4, RegularUserInstanceLimit: 2}, admissionRouteStore{}, "fixture")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, gate.Close(context.Background())) })
+	done, err := gate.Acquire(5, 0)
+	require.NoError(t, err)
+	defer done()
+	RegisterMetricsRoutes(router, cfg, source, gate)
 	handler := lifecycle.New().Wrap(router)
 	scrape := func(path string) string {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -71,6 +101,37 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	require.Zero(t, source.calls, "instance scrape must not perform shared database queries")
 	require.Contains(t, instance, "# TYPE modurelay_db_pool_wait_total counter\n")
 	require.Contains(t, instance, "modurelay_db_pool_wait_total 7\n")
+	require.Contains(t, instance, "# TYPE modurelay_gateway_user_slot_batch_acquire_items_total counter\n")
+	require.Contains(t, instance, "modurelay_gateway_user_slot_batch_acquire_items_total 83\n")
+	require.Contains(t, instance, "# TYPE modurelay_billing_usage_journal_oldest_pending_seconds gauge\n")
+	require.Contains(t, instance, "modurelay_billing_usage_journal_oldest_pending_seconds 3.5\n")
+	require.Contains(t, instance, "modurelay_billing_usage_journal_settled_total 29\n")
+	require.Contains(t, instance, "# TYPE modurelay_billing_usage_journal_ordinary_publish_items_total counter\n")
+	require.Contains(t, instance, "modurelay_billing_usage_journal_ordinary_publish_items_total 128\n")
+	require.Contains(t, instance, "# TYPE modurelay_billing_usage_journal_reserved_publish_batch_errors_total counter\n")
+	require.Contains(t, instance, "modurelay_billing_usage_journal_reserved_publish_batch_errors_total 2\n")
+	require.Contains(t, instance, "# TYPE modurelay_billing_inflight_batch_reserve_items_total counter\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_batch_reserve_items_total 64\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_batch_queue_busy_total 5\n")
+	for name, value := range map[string]string{
+		"modurelay_billing_inflight_batch_wallet_retry_attempts_total":       "4",
+		"modurelay_billing_inflight_batch_wallet_retry_admitted_items_total": "6",
+		"modurelay_billing_inflight_reservation_local_waits_total":           "21",
+		"modurelay_billing_inflight_reservation_local_wait_admitted_total":   "20",
+	} {
+		require.Contains(t, instance, "# TYPE "+name+" counter\n")
+		require.Contains(t, instance, name+" "+value+"\n")
+	}
+	require.Contains(t, instance, "modurelay_billing_inflight_reservation_attempts_total 11\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_reservation_admitted_total 8\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_reservation_rejected_total 2\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_reservation_store_errors_total 1\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_reservation_busy_total 3\n")
+	require.Contains(t, instance, "# TYPE modurelay_billing_inflight_reservation_busy_local_user_total counter\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_reservation_busy_local_user_total 2\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_reservation_busy_local_capacity_total 1\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_reservation_release_errors_total 0\n")
+	require.Contains(t, instance, "modurelay_billing_inflight_reservation_duration_seconds_total 0.25\n")
 	require.Contains(t, instance, "# TYPE modurelay_billing_observation_missed_total counter\n")
 	require.Contains(t, instance, "modurelay_billing_observation_unpersisted 1\n")
 	require.Contains(t, instance, "# TYPE modurelay_billing_reconciliation_scanned_total counter\n")
@@ -82,6 +143,9 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	require.Contains(t, instance, `modurelay_database_pool_max_open_connections{pool="advisory_lock"} 3`)
 	require.Contains(t, instance, `modurelay_database_pool_wait_total{pool="read_replica"} 4`)
 	require.Contains(t, instance, `modurelay_database_pool_max_open_connections{pool="billing_background"} 2`)
+	require.Contains(t, instance, `modurelay_database_pool_max_open_connections{pool="billing_settlement"} 8`)
+	require.Contains(t, instance, "modurelay_gateway_admission_regular_in_flight 1\n")
+	require.Contains(t, instance, "modurelay_gateway_admission_regular_limit 4\n")
 	shared := scrape("/metrics")
 	require.Contains(t, shared, "modurelay_billing_recording_gaps_unreviewed 2\n")
 	require.Contains(t, shared, "modurelay_billing_integrity_available 1\n")
@@ -89,6 +153,12 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	require.Contains(t, shared, "modurelay_database_instance_max_connections 100\n")
 	require.NotContains(t, shared, "modurelay_redis_instance_connections", "Unknown capacity must be absent, not zero")
 	require.NotContains(t, shared, "modurelay_db_pool_wait_total")
+	require.NotContains(t, shared, "modurelay_billing_inflight_batch_")
+	require.NotContains(t, shared, "modurelay_billing_inflight_reservation_busy_")
+	require.NotContains(t, shared, "modurelay_billing_usage_journal_ordinary_publish_")
+	require.NotContains(t, shared, "modurelay_billing_usage_journal_reserved_publish_")
+	require.NotContains(t, shared, "modurelay_gateway_admission_")
+	require.NotContains(t, shared, "modurelay_gateway_user_slot_batch_")
 	require.Contains(t, shared, `modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_metrics_collector"} 123`)
 	require.Contains(t, shared, `modurelay_ops_job_last_success_timestamp_seconds{job_name="ops_billing_reconciliation"} 456`)
 }

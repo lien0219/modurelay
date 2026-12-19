@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -18,31 +19,36 @@ import (
 )
 
 type Observation struct {
-	Sequence         uint64
-	Status           int
-	Protocol         string
-	Code             string
-	Bytes            int64
-	Headers          time.Duration
-	FirstBody        time.Duration
-	SemanticTTFT     time.Duration
-	Latency          time.Duration
-	HasHeaders       bool
-	HasBody          bool
-	HasSemantic      bool
-	GatewayRequestID string
+	Sequence               uint64
+	Status                 int
+	Protocol               string
+	Code                   string
+	Bytes                  int64
+	Headers                time.Duration
+	FirstBody              time.Duration
+	SemanticTTFT           time.Duration
+	SemanticAt, TerminalAt time.Time
+	Latency                time.Duration
+	HasHeaders             bool
+	HasBody                bool
+	HasSemantic            bool
+	GatewayRequestID       string
+	BillingCorrelationID   string
 }
 
 type RequestAudit struct {
-	RunID            string    `json:"run_id"`
-	Shard            int       `json:"shard"`
-	Sequence         uint64    `json:"sequence"`
-	ClientRequestID  string    `json:"client_request_id"`
-	GatewayRequestID string    `json:"gateway_request_id,omitempty"`
-	CompletedAt      time.Time `json:"completed_at"`
-	HTTPStatus       int       `json:"http_status"`
-	Success          bool      `json:"success"`
-	ErrorClass       string    `json:"error_class,omitempty"`
+	RunID                string     `json:"run_id"`
+	Shard                int        `json:"shard"`
+	Sequence             uint64     `json:"sequence"`
+	ClientRequestID      string     `json:"client_request_id"`
+	GatewayRequestID     string     `json:"gateway_request_id,omitempty"`
+	BillingCorrelationID string     `json:"billing_correlation_id,omitempty"`
+	CompletedAt          time.Time  `json:"completed_at"`
+	SemanticAt           *time.Time `json:"semantic_at,omitempty"`
+	SemanticTTFTUS       *int64     `json:"semantic_ttft_us,omitempty"`
+	HTTPStatus           int        `json:"http_status"`
+	Success              bool       `json:"success"`
+	ErrorClass           string     `json:"error_class,omitempty"`
 }
 
 func safeID(s string) string {
@@ -55,6 +61,28 @@ func safeID(s string) string {
 		}
 	}
 	return s
+}
+
+// The gateway generates a UUID for X-Client-Request-ID. Do not put arbitrary
+// echoed strings, auth keys, or provider data into the per-request evidence.
+func safeBillingCorrelationID(id, key string) string {
+	if len(id) != 36 || strings.Contains(id, key) {
+		return ""
+	}
+	for i := range len(id) {
+		b := id[i]
+		switch i {
+		case 8, 13, 18, 23:
+			if b != '-' {
+				return ""
+			}
+		default:
+			if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') {
+				return ""
+			}
+		}
+	}
+	return id
 }
 
 func clientRequestID(runID string, shard int, seq uint64) string {
@@ -88,9 +116,12 @@ func request(ctx context.Context, client *http.Client, c Config, payload []byte,
 	defer resp.Body.Close()
 	o.Headers, o.HasHeaders = time.Since(start), true
 	o.Status, o.Protocol = resp.StatusCode, resp.Proto
-	o.GatewayRequestID = safeID(resp.Header.Get("X-Request-ID"))
-	if strings.Contains(o.GatewayRequestID, key) {
-		o.GatewayRequestID = ""
+	if c.AuditEnabled {
+		o.GatewayRequestID = safeID(resp.Header.Get("X-Request-ID"))
+		if strings.Contains(o.GatewayRequestID, key) {
+			o.GatewayRequestID = ""
+		}
+		o.BillingCorrelationID = safeBillingCorrelationID(resp.Header.Get("X-Client-Request-ID"), key)
 	}
 	reader := &bodyReader{r: resp.Body, max: c.MaxResponseBytes}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -102,9 +133,10 @@ func request(ctx context.Context, client *http.Client, c Config, payload []byte,
 			o.Code = "unexpected_content_type"
 			_, _ = io.Copy(io.Discard, io.LimitReader(reader, 65536))
 		} else {
-			o.Code = readSSE(reader, c.MaxEventBytes, func() {
-				o.SemanticTTFT, o.HasSemantic = time.Since(start), true
-			})
+			o.Code = readSSEWithTerminal(reader, c.MaxEventBytes, func() {
+				o.SemanticAt = time.Now()
+				o.SemanticTTFT, o.HasSemantic = o.SemanticAt.Sub(start), true
+			}, func() { o.TerminalAt = time.Now() })
 		}
 	} else {
 		body, readErr := io.ReadAll(reader)
@@ -168,27 +200,44 @@ func (l *startLimiter) wait(ctx context.Context) bool {
 	return waitUntil(ctx, at)
 }
 
-func runLoad(parent context.Context, c Config, payload []byte, key, metricsKey, runID, evidence string, audit *os.File) Report {
+func runLoad(parent context.Context, c Config, payload []byte, apiKeys []string, metricsKey, runID, evidence string, audit *os.File) Report {
+	c.APIKeyPoolSize = len(apiKeys)
+	c.AuditEnabled = audit != nil
 	report := newReport(c, runID, evidence)
+	drainCtx, stopWatching := watchDrainFile(parent, c.DrainFile)
+	defer stopWatching()
 	for _, target := range c.MetricsTargets {
-		report.Metrics = append(report.Metrics, MetricPair{Target: target, Before: scrape(parent, target, metricsKey)})
+		if drainCtx.Err() != nil {
+			break
+		}
+		report.Metrics = append(report.Metrics, MetricPair{Target: target, Before: scrape(drainCtx, target, metricsKey)})
 	}
 	start := c.StartAt
 	if start.IsZero() {
 		start = time.Now()
 	}
-	if !waitUntil(parent, start) {
+	if !waitUntil(drainCtx, start) {
 		report.StartedAt, report.FinishedAt, report.Interrupted = time.Now(), time.Now(), true
+		report.StopReason = drainStopReason(drainCtx)
 		report.finalize()
 		return report
 	}
 	report.StartedAt = time.Now()
+	overlap := sseOverlapAccumulator{first: ceilUnixSecond(report.StartedAt)}
 	ctx, cancel := context.WithCancel(parent)
 	if c.Duration > 0 {
 		cancel()
 		ctx, cancel = context.WithDeadline(parent, report.StartedAt.Add(c.Duration))
 	}
 	defer cancel()
+	startCtx := ctx
+	if c.DrainFile != "" {
+		var stopStarts context.CancelFunc
+		startCtx, stopStarts = context.WithCancel(ctx)
+		unlink := context.AfterFunc(drainCtx, stopStarts)
+		defer unlink()
+		defer stopStarts()
+	}
 	transport := &http.Transport{Proxy: http.ProxyFromEnvironment,
 		DialContext:     (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		MaxConnsPerHost: c.LocalConcurrency, MaxIdleConns: c.LocalConcurrency,
@@ -203,8 +252,12 @@ func runLoad(parent context.Context, c Config, payload []byte, key, metricsKey, 
 		limiter.step = time.Duration(math.Max(1, float64(time.Second)*float64(c.Shards)/c.Rate))
 	}
 	var encoder *json.Encoder
+	var auditBuffer *bufio.Writer
 	if audit != nil {
-		encoder = json.NewEncoder(audit)
+		// One bounded buffer per shard. Avoid a write syscall for every row
+		// while holding the collector mutex. The report checks the final flush.
+		auditBuffer = bufio.NewWriterSize(audit, 64<<10)
+		encoder = json.NewEncoder(auditBuffer)
 	}
 	observe := func(o Observation) {
 		mu.Lock()
@@ -218,6 +271,11 @@ func runLoad(parent context.Context, c Config, payload []byte, key, metricsKey, 
 			report.Summary.HTTPProtocols[o.Protocol]++
 		}
 		if o.Code == "" {
+			if c.Stream && !o.SemanticAt.IsZero() && !o.TerminalAt.IsZero() {
+				// Project monotonic local observations onto the run's UTC origin.
+				base := report.StartedAt.UTC()
+				overlap.add(base.Add(o.SemanticAt.Sub(report.StartedAt)), base.Add(o.TerminalAt.Sub(report.StartedAt)))
+			}
 			report.Summary.Succeeded++
 		} else {
 			report.Summary.Failed++
@@ -244,9 +302,15 @@ func runLoad(parent context.Context, c Config, payload []byte, key, metricsKey, 
 		if encoder != nil {
 			row := RequestAudit{RunID: runID, Shard: c.ShardIndex, Sequence: o.Sequence,
 				ClientRequestID: clientRequestID(runID, c.ShardIndex, o.Sequence), GatewayRequestID: o.GatewayRequestID,
-				CompletedAt: time.Now().UTC(), HTTPStatus: o.Status, Success: o.Code == "", ErrorClass: o.Code}
+				BillingCorrelationID: o.BillingCorrelationID,
+				CompletedAt:          time.Now().UTC(), HTTPStatus: o.Status, Success: o.Code == "", ErrorClass: o.Code}
+			if c.Stream && o.HasSemantic && !o.SemanticAt.IsZero() {
+				at, elapsed := o.SemanticAt.UTC(), o.SemanticTTFT.Microseconds()
+				row.SemanticAt, row.SemanticTTFTUS = &at, &elapsed
+			}
 			if encoder.Encode(row) != nil {
 				report.Summary.Errors["audit_write_error"]++
+				encoder = nil
 				cancel()
 			}
 		}
@@ -276,22 +340,23 @@ func runLoad(parent context.Context, c Config, payload []byte, key, metricsKey, 
 		workers.Add(1)
 		go func(index int) {
 			defer workers.Done()
-			if !waitUntil(ctx, report.StartedAt.Add(time.Duration(int64(c.Ramp)*int64(index)/int64(c.LocalConcurrency)))) {
+			apiKey := apiKeyForWorker(apiKeys, c.Shards, c.ShardIndex, index)
+			if !waitUntil(startCtx, report.StartedAt.Add(time.Duration(int64(c.Ramp)*int64(index)/int64(c.LocalConcurrency)))) {
 				return
 			}
-			for ctx.Err() == nil {
+			for startCtx.Err() == nil {
 				seq := sequence.Add(1)
 				if c.Requests > 0 && seq > c.LocalRequests {
 					return
 				}
-				if !limiter.wait(ctx) {
+				if !limiter.wait(startCtx) || drainCtx.Err() != nil {
 					return
 				}
 				active := inFlight.Add(1)
 				mu.Lock()
 				report.Summary.PeakInFlight = max(report.Summary.PeakInFlight, active)
 				mu.Unlock()
-				o := request(ctx, client, c, payload, key, runID, seq)
+				o := request(ctx, client, c, payload, apiKey, runID, seq)
 				inFlight.Add(-1)
 				observe(o)
 			}
@@ -299,7 +364,19 @@ func runLoad(parent context.Context, c Config, payload []byte, key, metricsKey, 
 	}
 	workers.Wait()
 	report.FinishedAt = time.Now()
-	report.Interrupted = parent.Err() != nil || report.Summary.Errors["audit_write_error"] != 0
+	stopWatching()
+	report.StopReason = drainStopReason(drainCtx)
+	if encoder != nil && auditBuffer.Flush() != nil {
+		report.Summary.Errors["audit_write_error"]++
+	}
+	if c.Stream {
+		end := report.StartedAt.UTC().Add(report.FinishedAt.Sub(report.StartedAt))
+		if report.FinishedAt.Before(end) {
+			end = report.FinishedAt
+		}
+		report.SSEOverlap = overlap.finish(end)
+	}
+	report.Interrupted = report.StopReason != "" || parent.Err() != nil || report.Summary.Errors["audit_write_error"] != 0
 	close(sampleDone)
 	<-samplerStopped
 	transport.CloseIdleConnections()

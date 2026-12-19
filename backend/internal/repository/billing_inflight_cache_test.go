@@ -3,6 +3,11 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,17 +30,20 @@ func (r *inflightPrimaryBalanceRepo) GetBalance(context.Context, int64) (float64
 }
 
 func newInflightTestEnv(t *testing.T, enabled bool, ttlSeconds int, primaryBalance float64) (*miniredis.Miniredis, *billingCache, *service.BillingCacheService) {
+	return newInflightTestEnvWithConfig(t, config.InflightReservationConfig{
+		Enabled: enabled, TTLSeconds: ttlSeconds,
+	}, primaryBalance)
+}
+
+func newInflightTestEnvWithConfig(t *testing.T, reservationConfig config.InflightReservationConfig, primaryBalance float64) (*miniredis.Miniredis, *billingCache, *service.BillingCacheService) {
 	t.Helper()
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
 	cache := &billingCache{rdb: rdb}
 	cfg := &config.Config{}
-	cfg.Billing.InflightReservation = config.InflightReservationConfig{
-		Enabled:          enabled,
-		TTLSeconds:       ttlSeconds,
-		DefaultMaxTokens: 8192,
-	}
+	reservationConfig.DefaultMaxTokens = 8192
+	cfg.Billing.InflightReservation = reservationConfig
 	svc := service.NewBillingCacheService(cache, &inflightPrimaryBalanceRepo{balance: primaryBalance}, nil, nil, nil, nil, cfg, nil)
 	t.Cleanup(svc.Stop)
 	return mr, cache, svc
@@ -175,8 +183,8 @@ type downReserveCache struct {
 	down *billingCache
 }
 
-func (d *downReserveCache) ReserveInflightBalance(ctx context.Context, userID int64, requestID string, amount, balance float64, ttl time.Duration) (bool, float64, error) {
-	return d.down.ReserveInflightBalance(ctx, userID, requestID, amount, balance, ttl)
+func (d *downReserveCache) ReserveInflightBalance(ctx context.Context, userID int64, requestID string, amount, balance float64, ttl time.Duration, policy service.InflightBalanceReservationPolicy) (bool, float64, error) {
+	return d.down.ReserveInflightBalance(ctx, userID, requestID, amount, balance, ttl, policy)
 }
 
 func (d *downReserveCache) ReleaseInflightBalance(ctx context.Context, userID int64, requestID string) error {
@@ -213,7 +221,7 @@ func TestInflightReservation_ScriptErrorSurfaces(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
 	cache := &billingCache{rdb: rdb}
 	mr.Close()
-	_, _, err := cache.ReserveInflightBalance(context.Background(), 1, "r", 1, 1, time.Second)
+	_, _, err := cache.ReserveInflightBalance(context.Background(), 1, "r", 1, 1, time.Second, service.InflightBalanceReservationPolicy{AggregateCounter: true})
 	require.Error(t, err)
 	require.False(t, errors.Is(err, context.Canceled))
 	_ = rdb.Close()
@@ -362,4 +370,223 @@ func TestReserveFixedCharge_ConcurrentChargesAdmitOnlyWhatAPIKeyQuotaCovers(t *t
 	require.NoError(t, err)
 	require.Zero(t, remaining)
 	require.Equal(t, int64(0), inflightCount(t, cache, user.ID))
+}
+
+func inflightReservedTotal(t *testing.T, cache *billingCache, userID int64) float64 {
+	t.Helper()
+	value, err := cache.rdb.Get(context.Background(), billingInflightAggregateKey(userID)).Result()
+	if errors.Is(err, redis.Nil) {
+		return 0
+	}
+	require.NoError(t, err)
+	count, total, found := strings.Cut(value, ":")
+	require.True(t, found)
+	n, err := strconv.ParseInt(count, 10, 64)
+	require.NoError(t, err)
+	require.Equal(t, inflightCount(t, cache, userID), n)
+	units, err := strconv.ParseInt(total, 10, 64)
+	require.NoError(t, err)
+	return float64(units) / 1e8
+}
+
+func TestInflightReservation_HotUserAggregateTotalHandlesFiftyThousandReservations(t *testing.T) {
+	_, cache, _ := newInflightTestEnv(t, true, 60, 100)
+	assertHotUserAggregate(t, cache)
+}
+
+func TestInflightAggregateIsolatedRealRedis(t *testing.T) {
+	addr := os.Getenv("MODURELAY_INFLIGHT_TEST_REDIS_ADDR")
+	if addr == "" {
+		t.Skip("set MODURELAY_INFLIGHT_TEST_REDIS_ADDR to a disposable local Redis endpoint")
+	}
+	host, _, err := net.SplitHostPort(addr)
+	require.NoError(t, err)
+	require.True(t, net.ParseIP(host).IsLoopback(), "isolated Redis must bind to a loopback IP")
+	rdb := redis.NewClient(&redis.Options{Addr: addr, MaxRetries: -1})
+	t.Cleanup(func() { _ = rdb.Close() })
+	n, err := rdb.DBSize(context.Background()).Result()
+	require.NoError(t, err)
+	require.Zero(t, n, "only run this test on an empty throwaway instance")
+	assertHotUserAggregate(t, &billingCache{rdb: rdb})
+}
+
+func assertHotUserAggregate(t *testing.T, cache *billingCache) {
+	t.Helper()
+	ctx := context.Background()
+	const userID int64 = 805
+	const reservations = 50_000
+	zkey, hkey := billingInflightKeys(userID)
+	members := make([]redis.Z, reservations)
+	amounts := make(map[string]any, reservations)
+	for i := 0; i < reservations; i++ {
+		requestID := fmt.Sprintf("active-%d", i)
+		members[i] = redis.Z{Score: float64(time.Now().Add(time.Minute).UnixMilli()), Member: requestID}
+		amounts[requestID] = "0.001"
+	}
+	pipe := cache.rdb.Pipeline()
+	pipe.ZAdd(ctx, zkey, members...)
+	pipe.HSet(ctx, hkey, amounts)
+	pipe.Set(ctx, billingInflightAggregateKey(userID), "50000:5000000000", time.Minute)
+	_, err := pipe.Exec(ctx)
+	require.NoError(t, err)
+
+	allowed, total, err := cache.ReserveInflightBalance(ctx, userID, "new-request", 0.1, 100, time.Minute, service.InflightBalanceReservationPolicy{AggregateCounter: true})
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.InDelta(t, 50, total, 1e-9)
+	require.InDelta(t, 50.1, inflightReservedTotal(t, cache, userID), 1e-9)
+	require.Equal(t, int64(reservations+1), inflightCount(t, cache, userID))
+	require.NoError(t, cache.ReleaseInflightBalance(ctx, userID, "new-request"))
+	require.Equal(t, 50.0, inflightReservedTotal(t, cache, userID))
+
+	// Simulate a missing metadata key (legacy writers, eviction, or a partial
+	// write). A hot key must never be rebuilt by an unbounded Lua scan.
+	require.NoError(t, cache.rdb.Del(ctx, billingInflightAggregateKey(userID)).Err())
+	allowed, _, err = cache.ReserveInflightBalance(ctx, userID, "not-admitted", 0.1, 100, time.Minute, service.InflightBalanceReservationPolicy{AggregateCounter: true})
+	require.ErrorContains(t, err, "inflight aggregate unavailable")
+	require.False(t, allowed)
+	require.Equal(t, int64(reservations), inflightCount(t, cache, userID))
+}
+
+func TestInflightReservation_ExpiredCleanupIsBoundedAndAdjustsAggregate(t *testing.T) {
+	_, cache, _ := newInflightTestEnv(t, true, 60, 100)
+	ctx := context.Background()
+	const userID int64 = 806
+	const expired = 300
+	const cleanupBatch = 128
+	zkey, hkey := billingInflightKeys(userID)
+	members := make([]redis.Z, expired)
+	amounts := make(map[string]any, expired)
+	for i := 0; i < expired; i++ {
+		requestID := fmt.Sprintf("expired-%d", i)
+		members[i] = redis.Z{Score: float64(time.Now().Add(-time.Minute).UnixMilli()), Member: requestID}
+		amounts[requestID] = "0.1"
+	}
+	pipe := cache.rdb.Pipeline()
+	pipe.ZAdd(ctx, zkey, members...)
+	pipe.HSet(ctx, hkey, amounts)
+	pipe.Set(ctx, billingInflightAggregateKey(userID), "300:3000000000", time.Minute)
+	_, err := pipe.Exec(ctx)
+	require.NoError(t, err)
+
+	allowed, total, err := cache.ReserveInflightBalance(ctx, userID, "fresh-request", 0.1, 100, time.Minute, service.InflightBalanceReservationPolicy{AggregateCounter: true})
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.InDelta(t, 30-float64(cleanupBatch)*0.1, total, 1e-9)
+	require.Equal(t, int64(expired-cleanupBatch+1), inflightCount(t, cache, userID))
+	require.InDelta(t, 30-float64(cleanupBatch)*0.1+0.1, inflightReservedTotal(t, cache, userID), 1e-9)
+}
+
+func TestInflightReservation_RetryIsIdempotentAndRejectsChangedAmount(t *testing.T) {
+	_, cache, _ := newInflightTestEnv(t, true, 60, 10)
+	ctx := context.Background()
+	const userID int64 = 807
+
+	allowed, prior, err := cache.ReserveInflightBalance(ctx, userID, "same-request", 0.4, 10, time.Minute, service.InflightBalanceReservationPolicy{AggregateCounter: true})
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.Zero(t, prior)
+
+	allowed, prior, err = cache.ReserveInflightBalance(ctx, userID, "same-request", 0.4, 10, time.Minute, service.InflightBalanceReservationPolicy{AggregateCounter: true})
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.Zero(t, prior, "retry returns the reservation's peers, not itself")
+	require.InDelta(t, 0.4, inflightReservedTotal(t, cache, userID), 1e-9)
+	require.Equal(t, int64(1), inflightCount(t, cache, userID))
+
+	_, _, err = cache.ReserveInflightBalance(ctx, userID, "same-request", 0.5, 10, time.Minute, service.InflightBalanceReservationPolicy{AggregateCounter: true})
+	require.Error(t, err, "an idempotency key must not silently change its reserved amount")
+	require.InDelta(t, 0.4, inflightReservedTotal(t, cache, userID), 1e-9)
+	require.NoError(t, cache.ReleaseInflightBalance(ctx, userID, "same-request"))
+	require.NoError(t, cache.ReleaseInflightBalance(ctx, userID, "same-request"))
+	require.Zero(t, inflightReservedTotal(t, cache, userID))
+}
+
+func TestInflightReservation_LegacyFailClosedWhenRedisIsUnavailable(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	up := &billingCache{rdb: rdb}
+	require.NoError(t, up.SetUserBalance(context.Background(), 809, 0.01))
+
+	downMR := miniredis.RunT(t)
+	downRDB := redis.NewClient(&redis.Options{Addr: downMR.Addr(), MaxRetries: -1, DialTimeout: 100 * time.Millisecond})
+	t.Cleanup(func() { _ = downRDB.Close() })
+	downMR.Close()
+
+	cfg := &config.Config{}
+	cfg.Billing.InflightReservation = config.InflightReservationConfig{
+		Enabled: true, TTLSeconds: 60, FailClosedOnBalanceReservationError: true,
+	}
+	svc := service.NewBillingCacheService(&downReserveCache{BillingCache: up, down: &billingCache{rdb: downRDB}}, &inflightPrimaryBalanceRepo{balance: 0.01}, nil, nil, nil, nil, cfg, nil)
+	t.Cleanup(svc.Stop)
+
+	_, err := svc.ReserveInflightBalance(context.Background(), &service.User{ID: 809}, nil, nil, 100)
+	require.ErrorIs(t, err, service.ErrBillingServiceUnavailable)
+}
+
+func TestInflightReservation_LegacyModeInvalidatesAggregateAfterOldWriter(t *testing.T) {
+	_, cache, _ := newInflightTestEnv(t, true, 60, 1)
+	ctx := context.Background()
+	const userID int64 = 810
+	zkey, hkey := billingInflightKeys(userID)
+	require.NoError(t, cache.rdb.ZAdd(ctx, zkey, redis.Z{Score: float64(time.Now().Add(time.Minute).UnixMilli()), Member: "old-writer"}).Err())
+	require.NoError(t, cache.rdb.HSet(ctx, hkey, "old-writer", "0.4").Err())
+	require.NoError(t, cache.rdb.Set(ctx, billingInflightAggregateKey(userID), "1:10000000", time.Minute).Err())
+
+	allowed, prior, err := cache.ReserveInflightBalance(ctx, userID, "new-writer", 0.1, 1, time.Minute, service.InflightBalanceReservationPolicy{})
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.InDelta(t, 0.4, prior, 1e-9, "compatibility mode must not trust a stale aggregate")
+	require.Zero(t, inflightReservedTotal(t, cache, userID), "no legacy mutation may leave a trusted aggregate")
+	allowed, prior, err = cache.ReserveInflightBalance(ctx, userID, "aggregate-writer", 0.5, 1, time.Minute, service.InflightBalanceReservationPolicy{AggregateCounter: true, EnforceFirst: true})
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.Equal(t, 0.5, prior)
+	require.Equal(t, 1.0, inflightReservedTotal(t, cache, userID))
+}
+
+func TestInflightReservation_AggregateUsesConservativeExactUnits(t *testing.T) {
+	_, cache, _ := newInflightTestEnv(t, true, 60, 100)
+	ctx := context.Background()
+	const userID int64 = 811
+	policy := service.InflightBalanceReservationPolicy{AggregateCounter: true, EnforceFirst: true}
+	reserve := func(id string, amount, balance float64) bool {
+		t.Helper()
+		allowed, _, err := cache.ReserveInflightBalance(ctx, userID, id, amount, balance, time.Minute, policy)
+		require.NoError(t, err)
+		return allowed
+	}
+	require.True(t, reserve("a", 0.1, 0.3))
+	require.True(t, reserve("b", 0.2, 0.3), "0.1 + 0.2 must not be rejected by float drift")
+	require.False(t, reserve("sub-cent", 0.00000000001, 0.300000009999), "round holds up and balance down")
+	require.NoError(t, cache.ReleaseInflightBalance(ctx, userID, "a"))
+	require.NoError(t, cache.ReleaseInflightBalance(ctx, userID, "a"))
+	require.Equal(t, 0.2, inflightReservedTotal(t, cache, userID))
+	require.True(t, reserve("sub-cent", 0.00000000001, 0.20000001))
+	require.Equal(t, 0.20000001, inflightReservedTotal(t, cache, userID))
+}
+
+func TestInflightReservation_ShortHoldDoesNotExpireLongHoldKeys(t *testing.T) {
+	mr, cache, _ := newInflightTestEnv(t, true, 60, 100)
+	ctx := context.Background()
+	const userID int64 = 812
+	policy := service.InflightBalanceReservationPolicy{AggregateCounter: true, EnforceFirst: true}
+	for _, hold := range []struct {
+		id  string
+		ttl time.Duration
+	}{{"long", time.Minute}, {"short", time.Second}} {
+		allowed, _, err := cache.ReserveInflightBalance(ctx, userID, hold.id, 0.2, 1, hold.ttl, policy)
+		require.NoError(t, err)
+		require.True(t, allowed)
+	}
+	require.NoError(t, cache.ReleaseInflightBalance(ctx, userID, "short"))
+	mr.FastForward(2 * time.Second)
+	require.Equal(t, 0.2, inflightReservedTotal(t, cache, userID))
+	alive, err := cache.RenewInflightBalance(ctx, userID, "long", time.Minute)
+	require.NoError(t, err)
+	require.True(t, alive)
+	mr.FastForward(2 * time.Minute)
+	require.Zero(t, inflightCount(t, cache, userID))
+	require.False(t, mr.Exists(billingInflightAggregateKey(userID)), "release must not create an immortal counter")
 }

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -55,6 +56,15 @@ func TestConcurrencyErrorResponse(t *testing.T) {
 			wantStatus:  http.StatusServiceUnavailable,
 			wantType:    "api_error",
 			wantMessage: "Service temporarily unavailable, please retry later",
+		},
+		{
+			name:        "reserved user Redis batch queue pressure is 429",
+			err:         service.ErrUserSlotBatchBusy,
+			slotType:    "user",
+			wantStatus:  http.StatusTooManyRequests,
+			wantType:    "rate_limit_error",
+			wantCode:    gatewayQueueFullCode,
+			wantMessage: "Too many pending requests, please retry later",
 		},
 		{
 			name:        "redis acquire error is service unavailable",

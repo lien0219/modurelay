@@ -22,7 +22,7 @@ type clusterMetricsSource interface {
 
 // RegisterMetricsRoutes exposes one logical cluster scrape target. Every pod
 // returns the same shared traffic totals; summing targets would double-count.
-func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetricsSource) {
+func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetricsSource, admissions ...*service.GatewayAdmission) {
 	if cfg == nil || !cfg.Ops.Metrics.Enabled {
 		return
 	}
@@ -59,6 +59,32 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 		// Instance counters and histograms. Do not copy these onto /metrics;
 		// that endpoint returns cluster gauges which must not be summed per pod.
 		_, _ = out.WriteString(httpmetrics.Render())
+		lastUsed := service.APIKeyLastUsedMetricsSnapshot()
+		gauge("modurelay_api_key_last_used_pending", "API key activity updates waiting for a local batch; not billing data.", int(lastUsed.Pending))
+		for _, metric := range []struct {
+			name, help string
+			value      uint64
+		}{
+			{"modurelay_api_key_last_used_batches_total", "Successful database batches for API key activity.", lastUsed.Batches},
+			{"modurelay_api_key_last_used_flushed_items_total", "API key activity observations handled by successful batches, including no-op stale observations.", lastUsed.Flushed},
+			{"modurelay_api_key_last_used_batch_errors_total", "Failed batch writes of best-effort API key activity.", lastUsed.Errors},
+			{"modurelay_api_key_last_used_dropped_items_total", "Best-effort API key activity observations discarded due to queue capacity, write failure or shutdown budget.", lastUsed.Dropped},
+		} {
+			fmt.Fprintf(&out, "# HELP %s %s\n# TYPE %s counter\n%s %d\n", metric.name, metric.help, metric.name, metric.name, metric.value)
+		}
+		if len(admissions) > 0 && admissions[0] != nil {
+			s := admissions[0].Snapshot()
+			gauge("modurelay_gateway_admission_regular_limit", "Locally granted regular API handlers and sessions.", s.RegularLimit)
+			gauge("modurelay_gateway_admission_reserved_limit", "Locally granted isolated-tenant API handlers and sessions.", s.ReservedLimit)
+			gauge("modurelay_gateway_admission_regular_in_flight", "Regular API handlers and sessions currently holding local admission.", int(s.RegularActive))
+			gauge("modurelay_gateway_admission_reserved_in_flight", "Isolated-tenant API handlers and sessions currently holding local admission.", int(s.ReservedActive))
+			gauge("modurelay_gateway_admission_burst_limit", "Locally granted capacity shared among burst-eligible API users.", s.BurstLimit)
+			gauge("modurelay_gateway_admission_burst_in_flight", "Burst-eligible API handlers and sessions currently holding shared burst admission.", int(s.BurstActive))
+			name := "modurelay_gateway_admission_rejected_total"
+			fmt.Fprintf(&out, "# HELP %s API requests rejected before gateway execution by local admission.\n# TYPE %s counter\n", name, name)
+			fmt.Fprintf(&out, "%s{reason=\"regular_capacity\"} %d\n%s{reason=\"reserved_capacity\"} %d\n%s{reason=\"burst_capacity\"} %d\n%s{reason=\"tenant_capacity\"} %d\n",
+				name, s.RegularBusy, name, s.ReservedBusy, name, s.BurstBusy, name, s.TenantBusy)
+		}
 		if observation, ok := source.(interface{ BillingObservationCounters() map[string]float64 }); ok {
 			values := observation.BillingObservationCounters()
 			for _, metric := range []struct{ name, kind, help string }{
@@ -93,7 +119,7 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 				name := "modurelay_database_pool_" + metric.suffix
 				fmt.Fprintf(&out, "# HELP %s Local SQL pool %s; pool role is bounded.\n# TYPE %s %s\n", name, metric.suffix, name, metric.kind)
 				for _, pool := range stats {
-					if pool.Role != "primary" && pool.Role != "advisory_lock" && pool.Role != "read_replica" && pool.Role != "billing_background" {
+					if pool.Role != "primary" && pool.Role != "advisory_lock" && pool.Role != "read_replica" && pool.Role != "billing_background" && pool.Role != "billing_settlement" {
 						continue
 					}
 					fmt.Fprintf(&out, "%s{pool=%q} %.12g\n", name, pool.Role, metric.value(pool))
@@ -105,11 +131,69 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 			for _, metric := range []struct{ name, kind, help string }{
 				{"modurelay_db_pool_wait_total", "counter", "Cumulative waits for this instance primary SQL pool."},
 				{"modurelay_db_pool_wait_duration_seconds_total", "counter", "Cumulative seconds waiting for this instance primary SQL pool."},
+				{"modurelay_gateway_user_slot_batch_acquire_total", "counter", "Redis user slot acquire batch attempts."},
+				{"modurelay_gateway_user_slot_batch_acquire_items_total", "counter", "Requests evaluated by Redis user slot acquire batches."},
+				{"modurelay_gateway_user_slot_batch_acquire_errors_total", "counter", "Redis user slot acquire batches without a confirmed result."},
+				{"modurelay_gateway_user_slot_batch_busy_total", "counter", "User slot acquire requests shed before Redis due to local batch queue pressure."},
+				{"modurelay_gateway_user_slot_batch_release_total", "counter", "Redis user slot release batch attempts."},
+				{"modurelay_gateway_user_slot_batch_release_items_total", "counter", "Slots submitted to Redis batch removal."},
+				{"modurelay_gateway_user_slot_batch_release_unconfirmed_total", "counter", "Slots whose batched removal could not be confirmed."},
+				{"modurelay_gateway_user_slot_batch_release_wait_timeouts_total", "counter", "Handlers that stopped waiting for an already enqueued user slot release."},
+				{"modurelay_gateway_user_slot_batch_abandoned_released_total", "counter", "Confirmed user slots reclaimed before handoff to a request."},
 				{"modurelay_redis_pool_timeout_total", "counter", "Cumulative Redis pool timeouts for this instance."},
 				{"modurelay_db_pool_open_connections", "gauge", "Open connections in this instance primary SQL pool."},
 				{"modurelay_db_pool_max_open_connections", "gauge", "Configured maximum connections in this instance primary SQL pool; zero means unlimited."},
 				{"modurelay_redis_pool_connections", "gauge", "Open Redis connections from this instance."},
 				{"modurelay_redis_pool_max_connections", "gauge", "Configured Redis connection budget for this instance."},
+				{"modurelay_billing_usage_journal_in_flight", "gauge", "In-flight requests admitted by this instance durable usage canary."},
+				{"modurelay_billing_usage_journal_oldest_pending_seconds", "gauge", "Last fresh sample of the oldest pending job in the shared usage journal; do not sum across replicas."},
+				{"modurelay_billing_usage_journal_accepted_total", "counter", "Usage journal writes acknowledged to this instance."},
+				{"modurelay_billing_usage_journal_append_retry_total", "counter", "Usage append retries after a confirmed pre-commit failure."},
+				{"modurelay_billing_usage_journal_append_retry_recovered_items_total", "counter", "Priced items acknowledged after a pre-commit append retry."},
+				{"modurelay_billing_usage_journal_capture_errors_total", "counter", "Usage journal captures not confirmed to this instance."},
+				{"modurelay_billing_usage_journal_admission_busy_total", "counter", "Canary requests refused by instance or user admission bounds."},
+				{"modurelay_billing_usage_journal_unavailable_total", "counter", "Canary requests refused due to missing journal health or publisher backoff."},
+				{"modurelay_billing_usage_journal_ordinary_publish_batches_total", "counter", "Durable journal batch write attempts by the ordinary publisher on this instance."},
+				{"modurelay_billing_usage_journal_ordinary_publish_items_total", "counter", "Items attempted by the ordinary durable journal publisher on this instance."},
+				{"modurelay_billing_usage_journal_ordinary_publish_batch_errors_total", "counter", "Ordinary durable journal batches without a confirmed write on this instance."},
+				{"modurelay_billing_usage_journal_reserved_publish_batches_total", "counter", "Durable journal batch write attempts by the reserved publisher on this instance."},
+				{"modurelay_billing_usage_journal_reserved_publish_items_total", "counter", "Items attempted by the reserved durable journal publisher on this instance."},
+				{"modurelay_billing_usage_journal_reserved_publish_batch_errors_total", "counter", "Reserved durable journal batches without a confirmed write on this instance."},
+				{"modurelay_billing_usage_journal_health_errors_total", "counter", "Failed bounded samples of journal health."},
+				{"modurelay_billing_usage_journal_worker_errors_total", "counter", "Durable usage settlement batches with an unconfirmed outcome."},
+				{"modurelay_billing_usage_journal_projection_errors_total", "counter", "Post-commit display or notification projection errors."},
+				{"modurelay_billing_usage_journal_projection_dropped_batches_total", "counter", "Already-committed presentation batches dropped on queue saturation or shutdown."},
+				{"modurelay_billing_usage_journal_settled_total", "counter", "Journal jobs settled or confirmed as identical duplicates by this instance."},
+				{"modurelay_billing_usage_journal_quarantined_total", "counter", "Journal jobs quarantined by this instance and retained for review."},
+				{"modurelay_billing_inflight_batch_balance_reads_total", "counter", "Primary balance eligibility batches attempted on this instance."},
+				{"modurelay_billing_inflight_batch_balance_read_items_total", "counter", "Requests evaluated by primary balance eligibility batches."},
+				{"modurelay_billing_inflight_batch_lock_busy_items_total", "counter", "Durable reservation items refused by the wallet lock contention budget."},
+				{"modurelay_billing_inflight_batch_wallet_retry_attempts_total", "counter", "Reserved wallet batches containing retries after known pre-write lock misses."},
+				{"modurelay_billing_inflight_batch_wallet_retry_admitted_items_total", "counter", "Reserved wallet holds committed after a bounded wallet lock retry."},
+				{"modurelay_billing_inflight_batch_backlog_busy_items_total", "counter", "Durable reservation items backpressured by their user's aged settlement backlog."},
+				{"modurelay_billing_inflight_batch_reserve_errors_total", "counter", "Failed durable reservation batch transactions excluding known contention."},
+				{"modurelay_billing_inflight_batch_queue_busy_total", "counter", "Reserved tenant requests refused before SQL due to queue capacity or dwell time."},
+				{"modurelay_billing_inflight_batch_reserve_attempts_total", "counter", "Durable balance reservation batch attempts on this instance."},
+				{"modurelay_billing_inflight_batch_reserve_items_total", "counter", "Requests submitted in durable balance reservation batches."},
+				{"modurelay_billing_inflight_batch_abandoned_released_total", "counter", "Acknowledged undelivered holds released without dispatch."},
+				{"modurelay_billing_primary_balance_invalid_reads_total", "counter", "Primary balance reads with a non-finite amount; denied for that user without opening the dependency breaker."},
+				{"modurelay_billing_inflight_reservation_wallet_retry_attempts_total", "counter", "Additional ordinary durable balance attempts after a known pre-write wallet lock miss."},
+				{"modurelay_billing_inflight_reservation_wallet_retry_admitted_total", "counter", "Ordinary durable balance holds committed on a single short wallet lock retry."},
+				{"modurelay_billing_inflight_reservation_attempts_total", "counter", "Balance in-flight reservation attempts on this instance."},
+				{"modurelay_billing_inflight_reservation_admitted_total", "counter", "Balance in-flight reservations admitted on this instance."},
+				{"modurelay_billing_inflight_reservation_rejected_total", "counter", "Balance in-flight reservations rejected on this instance."},
+				{"modurelay_billing_inflight_reservation_busy_total", "counter", "Durable balance admission refusals, summed across the fixed causes."},
+				{"modurelay_billing_inflight_reservation_busy_local_user_total", "counter", "Durable balance admission refused because this instance is already processing an operation for the user."},
+				{"modurelay_billing_inflight_reservation_busy_local_capacity_total", "counter", "Durable balance admission refused after the local queue filled or the wait budget expired."},
+				{"modurelay_billing_inflight_reservation_local_waits_total", "counter", "Durable balance operations that waited for a local SQL admission slot."},
+				{"modurelay_billing_inflight_reservation_local_wait_admitted_total", "counter", "Durable balance operations that acquired a local SQL slot after waiting."},
+				{"modurelay_billing_inflight_reservation_busy_wallet_lock_total", "counter", "Durable balance admission refused by primary wallet advisory-lock contention."},
+				{"modurelay_billing_inflight_reservation_busy_settlement_backlog_total", "counter", "Durable balance admission refused due to the user's aged settlement journal."},
+				{"modurelay_billing_inflight_reservation_busy_reserved_queue_total", "counter", "Durable balance admission refused by the reserved lane queue limit or dwell time."},
+				{"modurelay_billing_inflight_reservation_busy_unclassified_total", "counter", "Durable balance admission refusals without a classified cause."},
+				{"modurelay_billing_inflight_reservation_release_errors_total", "counter", "Known non-dispatched durable reservations retained after a release error."},
+				{"modurelay_billing_inflight_reservation_store_errors_total", "counter", "Balance in-flight reservation store errors on this instance."},
+				{"modurelay_billing_inflight_reservation_duration_seconds_total", "counter", "Cumulative balance reservation admission duration on this instance."},
 			} {
 				if value, present := values[metric.name]; present {
 					fmt.Fprintf(&out, "# HELP %s %s\n# TYPE %s %s\n%s %.12g\n", metric.name, metric.help, metric.name, metric.kind, metric.name, value)

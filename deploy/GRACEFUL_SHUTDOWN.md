@@ -36,7 +36,7 @@ Compose 各应用服务默认 `stop_grace_period: ${APP_STOP_GRACE_PERIOD:-16m}`
 
 systemd 示例使用 `TimeoutStopSec=960`。通过 unit override 修改 `SERVER_*` 时，同步修改 `TimeoutStopSec`，再执行 `systemctl daemon-reload`。Apple container 脚本对应用使用 `.env` 中的 `APPLE_CONTAINER_STOP_TIMEOUT_SECONDS`（默认 960），PostgreSQL/Redis 仍各等待 30 秒；脚本先停止应用，再停止依赖。
 
-Kubernetes 可将 [graceful-shutdown-patch.yaml](kubernetes/graceful-shutdown-patch.yaml) 合并到已有 Deployment。先按实际名称修改 Deployment 和 container 名称、监听端口，保留已有镜像、Secret、存储和资源配置。示例设置：
+新 Kubernetes 部署可直接使用 [应用部署模板](kubernetes/app/README.md)。已有 Kubernetes 工作负载可将 [graceful-shutdown-patch.yaml](kubernetes/graceful-shutdown-patch.yaml) 合并到已有 Deployment。先按实际名称修改 Deployment 和 container 名称、监听端口，保留已有镜像、Secret、存储和资源配置。示例设置：
 
 - readiness `/ready`，liveness `/health`。
 - `terminationGracePeriodSeconds: 960`；滚动更新 `maxUnavailable: 0`、`maxSurge: 1`，需要集群有额外容量。

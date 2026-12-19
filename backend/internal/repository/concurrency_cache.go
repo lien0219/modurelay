@@ -301,6 +301,8 @@ var (
 
 type concurrencyCache struct {
 	rdb                 redis.UniversalClient
+	shardAPIKeyStats    bool
+	clusterReleaseFast  bool
 	slotTTLSeconds      int // 槽位过期时间（秒）
 	waitQueueTTLSeconds int // 等待队列过期时间（秒）
 }
@@ -309,6 +311,10 @@ type concurrencyCache struct {
 // slotTTLMinutes: 槽位过期时间（分钟），0 或负数使用默认值 15 分钟
 // waitQueueTTLSeconds: 等待队列过期时间（秒），0 或负数使用 slot TTL
 func NewConcurrencyCache(rdb redis.UniversalClient, slotTTLMinutes int, waitQueueTTLSeconds int) service.ConcurrencyCache {
+	return newConcurrencyCache(rdb, slotTTLMinutes, waitQueueTTLSeconds)
+}
+
+func newConcurrencyCache(rdb redis.UniversalClient, slotTTLMinutes, waitQueueTTLSeconds int) *concurrencyCache {
 	if slotTTLMinutes <= 0 {
 		slotTTLMinutes = defaultSlotTTLMinutes
 	}
@@ -592,6 +598,9 @@ func (c *concurrencyCache) AcquireAccountSlot(ctx context.Context, accountID int
 
 func (c *concurrencyCache) ReleaseAccountSlot(ctx context.Context, accountID int64, requestID string) error {
 	key := c.accountSlotKey(accountID)
+	if c.clusterReleaseFast {
+		return c.releaseIndexedConcurrencyMember(ctx, accountID, key, requestID, accountSlotIndex)
+	}
 	if err := c.rdb.ZRem(ctx, key, requestID).Err(); err != nil {
 		return err
 	}
@@ -669,6 +678,9 @@ func (c *concurrencyCache) AcquireUserSlot(ctx context.Context, userID int64, ma
 
 func (c *concurrencyCache) ReleaseUserSlot(ctx context.Context, userID int64, requestID string) error {
 	key := c.userSlotKey(userID)
+	if c.clusterReleaseFast {
+		return c.releaseIndexedConcurrencyMember(ctx, userID, key, requestID, userSlotIndex)
+	}
 	if err := c.rdb.ZRem(ctx, key, requestID).Err(); err != nil {
 		return err
 	}
@@ -688,13 +700,13 @@ func (c *concurrencyCache) GetUserConcurrency(ctx context.Context, userID int64)
 }
 
 func (c *concurrencyCache) TrackAPIKeySlot(ctx context.Context, apiKeyID int64, requestID string) error {
-	key := c.apiKeySlotKey(apiKeyID)
+	key := c.apiKeyStatsWriteKey(apiKeyID)
 	_, err := trackSlotScript.Run(ctx, c.rdb, []string{key}, c.slotTTLSeconds, requestID).Result()
 	return err
 }
 
 func (c *concurrencyCache) ReleaseAPIKeySlot(ctx context.Context, apiKeyID int64, requestID string) error {
-	key := c.apiKeySlotKey(apiKeyID)
+	key := c.apiKeyStatsWriteKey(apiKeyID)
 	return c.rdb.ZRem(ctx, key, requestID).Err()
 }
 
@@ -795,6 +807,9 @@ func (c *concurrencyCache) GetAPIKeyConcurrencyBatch(ctx context.Context, apiKey
 	if len(apiKeyIDs) == 0 {
 		return map[int64]int{}, nil
 	}
+	if redisutil.IsCluster(c.rdb) {
+		return c.getClusterAPIKeyConcurrencyBatch(ctx, apiKeyIDs)
+	}
 
 	now, err := c.rdb.Time(ctx).Result()
 	if err != nil {
@@ -842,6 +857,9 @@ func (c *concurrencyCache) DecrementWaitCount(ctx context.Context, userID int64,
 	if waiterID == "" {
 		return errors.New("waiter ID must not be empty")
 	}
+	if c.clusterReleaseFast {
+		return c.releaseIndexedConcurrencyMember(ctx, userID, c.waitQueueKey(userID), waiterID, userSlotIndex)
+	}
 	if err := c.rdb.ZRem(ctx, c.waitQueueKey(userID), waiterID).Err(); err != nil {
 		return err
 	}
@@ -871,6 +889,9 @@ func (c *concurrencyCache) acquireWait(ctx context.Context, id int64, maxWait in
 func (c *concurrencyCache) DecrementAccountWaitCount(ctx context.Context, accountID int64, waiterID string) error {
 	if waiterID == "" {
 		return errors.New("waiter ID must not be empty")
+	}
+	if c.clusterReleaseFast {
+		return c.releaseIndexedConcurrencyMember(ctx, accountID, c.accountWaitKey(accountID), waiterID, accountSlotIndex)
 	}
 	if err := c.rdb.ZRem(ctx, c.accountWaitKey(accountID), waiterID).Err(); err != nil {
 		return err

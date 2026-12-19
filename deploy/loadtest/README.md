@@ -31,6 +31,8 @@ Remove-Item Env:LOADTEST_API_KEY
 
 默认输入为“Return the single word OK.”、输出上限 32 token。`--payload-file request.json` 接受最多 1 MiB 的 JSON 对象，适配不同模型参数、工具调用或长输出；`model` 和 `stream` 总以命令行值为准。自定义文件里的 token 限制由操作者设置，`--max-output-tokens` 只作用于默认输入。报告只保存规范化请求体 SHA-256，不保存输入内容。
 
+不同用户并发测试可额外传 `--api-key-file <受保护的本地文件>`。每行一个测试 Key；重复条目、数量少于集群并发目标的文件会在发送请求前被拒绝。所有分片传同一份同顺序文件，每个 worker 固定使用一个 Key。同一用户的多个 Key 不代表多个用户，须核实测试数据归属。报告只记录凭据池大小，不保存文件路径或 Key。文件只应来自隔离环境的 Secret 管理器，不要提交到仓库。单用户压测继续使用同一个 `LOADTEST_API_KEY`，不传此选项。发布顺序与两种容量验收见 [计费准入高并发：上线与验收](BILLING_CAPACITY_ROLLOUT.md)。
+
 所有报告与可选 NDJSON 审计文件要求新路径，防止覆盖基线。报告含固定错误分类、HTTP 状态与数量；不保存响应正文、供应商错误文本、API Key 或完整请求。HTTP 200 的 `error`、无有效输出、无效 JSON、错误 SSE 类型及截断流都算失败。
 
 ## 测量口径与资源边界
@@ -52,9 +54,22 @@ SSE 的 role、空 content、注释、keepalive、metadata、usage、reasoning�
 
 `--concurrency` 是集群同时在途请求目标，`--requests` 是集群累计请求上限，两者含义不同。`--requests 0 --duration 10m` 持续运行到时限；同时设置则任一先达到即停止。`--duration` 是包括 ramp 的**硬截止时间**，会取消仍在途的请求，这些取消会计失败，且上游可能已计费；需要无取消的性能对照时用确定请求数、足够超时与能正常完成的输出长度。`--ramp 1m` 线性启用工作协程；`--rate 1000` 是集群请求启动速率上限，不能保证上游缓慢时仍达到目标 QPS。
 
+SSE 报告的 `sse_overlap` 是另一项证据：只统计**最终成功**，且在同一个完整 UTC 秒内从首个语义输出到首个终止事件一直未结束的流。它不把连接尝试、排队、纯心跳或截断的 SSE 算作成功并发。合并只累加各分片的共同时间窗口，任一分片没有该字段则不形成合并证据；短请求可能没有完整一秒。需要同步时钟，用网关和入口的活跃请求时序交叉验证。`peak_in_flight` 在合并报告中仍是各发生器峰值之和，仅是上界；`sse_overlap.peak` 也不能替代整个稳态窗口或数据库对账。
+
 这是有界闭环发生器，可附加启动速率上限。它不按预定到达时刻排队无限请求，也不校正 coordinated omission。过载时必须同时看实际请求启动率、错误、连接数和延迟，不能只看成功请求 P99。QPS 为成功完成数除以整个运行墙钟时间，包含 ramp 和收尾；1% 对照应先独立预热，再用 `--ramp 0s` 运行足够长的同配置测量，多轮交替基线/候选，分析噪声和置信区间。
 
 发生器每 100 ms 采样自身 Go 堆和协程峰值，极短尖峰可能漏采；发生器 CPU、RSS、FD、网卡与物理硬件需用主机/容器监控另外记录。报告的发生器资源不能替代网关、PostgreSQL、Redis 资源数据。
+
+## 混合稳态验收
+
+普通租户和授权大租户各用独立 `--run-id`、互不重叠的 API Key；验证 Key 的用户归属并在外部保存验收记录，普通组不得含保留用户。两组使用同一入口、`--environment` 和同步时钟，预先约定升压完成后的 UTC 验收开始时间和时长。先各自 `merge` 所有分片，再对同一保持窗口做离线校验：
+
+```sh
+capacity-loadtest check-mixed-sse --ordinary ordinary.json --reserved reserved.json \
+  --window-start "$HOLD_START_UTC" --hold "$HOLD_DURATION" --out mixed-overlap.json
+```
+
+默认要求**每一个完整 UTC 秒**内同时有 ≥340,000 普通有效 SSE、≥60,000 单用户有效 SSE、合计 ≥400,000。窗口开始须使用 RFC3339 整秒，时长用 Go duration 整秒；工具拒绝缺分片、缺时间段、中断或工具自测报告。窗口中任何一秒不达标则输出失败 JSON 并非零退出。三个阈值可用 `--ordinary-min`、`--reserved-min`、`--site-min` 调整，仅用于已明确改变验收目标或小流量演练。JSON 记录各组及同秒总数的最小值，不加各组峰值。 报告同时列出两组**全程**请求失败及 `429/503`，不把它们归到指定重叠窗口。验收要求两组全程零错误时加 `--require-no-errors`；并发阈值通过但有错误时，JSON 仍会保留重叠通过，`full_run_request_error_gate=fail` 并以非零退出。此模式优先用有限请求数自然收尾，避免把压测工具硬截止造成的取消误当成平台故障。该结果只证明客户端 SSE 观测阈值，不自动证明两组用户归属、本地时钟、网关/入口时序、真实上游配额、P99/SLO 或账务一致性。
 
 ## 基线、对照与外部计费核验
 
@@ -69,7 +84,9 @@ SSE 的 role、空 content、注释、keepalive、metadata、usage、reasoning�
 
 比较要求配置完全相同（允许 run-id、分片索引及计划启动时间不同），校验发生器 OS/架构/CPU 数/GOMAXPROCS/Go 版本。它不能自动验证上游账号、物理硬件或数据库内容相同。每分位数默认至少 10,000 样本；`--min-samples` 最低 100 仅供工具自测或探索，减少样本不能证明 1% 回归目标。门槛为成功 QPS 降幅 ≤1%、API P99 增幅 ≤1%、SSE 语义 TTFT P99 或非流式成功 P99 增幅 ≤1%，并要求两次运行均无错误/中断。JSON 保留每个门槛及分数变化；失败、样本不足、配置不一致或缺少外部计费审计时进程非零退出，报告仍是完整 JSON。
 
-`--audit-log` 同步追加每个请求的客户端 ID、可用的网关 `X-Request-ID`、分片/序号、完成时间、状态和固定错误分类。开启审计会增加本地 I/O，基线/候选必须一致。客户端 ID 是否被网关采纳必须核实；不能只凭自定义头证明数据库请求关联。禁止把 Request ID/API Key/邮箱加入 Prometheus 标签。
+`--audit-log` 记录每个请求的客户端 ID、网关 `X-Request-ID`、分片/序号、完成时间、状态和固定错误分类。若响应携带合法 UUID 形式的 `X-Client-Request-ID`，另记为 `billing_correlation_id`，不和客户端自填 ID 混用。普通受保护文本请求可用 `client:<billing_correlation_id>` 对应用量及去重记录，并用 `gateway_request_id` 对应预留；强制使用事件 ID 的路径须按各自协议对账。响应头只提供关联线索，不替代数据库核对。SSE 读取到首个语义输出时另外写入 `semantic_at`（UTC）和 `semantic_ttft_us`（从发请求到首个语义输出的单调耗时，微秒）；只收到响应头、心跳或流结构事件时不写这两个字段。分析成功请求的长尾时，先按 `success` 和 `semantic_at` 筛选窗口，再以关联 ID 匹配网关阶段耗时；不能用整条流的完成时间替代首包时间。每分片以 64 KiB 有界缓冲写入，结束后刷新并检查错误；被强杀或写入失败时不可把残缺审计当作合格证据。开启审计会增加本地 I/O，基线/候选必须一致。禁止把 Request ID/API Key/邮箱加入 Prometheus 标签。
+
+`run --drain-file <本分片可见的本地路径>` 可接入外部资源保护。使用独立、可读的测试目录及区别于 `--out`/`--audit-log` 的新路径；需要停压时创建空普通文件。发生器约每 100 ms 检查一次，观察到后不再准入新请求，已准入的 SSE/JSON 请求继续使用原有超时并写出回执；启动前文件已存在则不发请求。不存在或失去访问权限的上级目录、非普通文件都会停止发压并记录 `drain_file_unavailable`。不把路径写入报告。`--duration` 及 SIGINT/SIGTERM 仍是硬停止，内存跌至紧急线时外部控制器仍需执行硬停止。软停压报告标记 `interrupted: true`（正常标记原因 `drain_requested`）并非零退出，可做逐笔对账，不可用作容量通过证据。多分片要在每个发生器可见的路径发出停压信号。
 
 真实计费核验独立在**隔离数据库**中，以 `(request_id, api_key_id)` 及测试窗口对照 dedup 当前表和 archive、usage_logs、余额流水、订阅/配额、intents、compensation outbox 和 recording gaps。不能仅把日志成功或网关 200 当结算成功。取消、超时、断连的请求也要核查，因为它们可能已经结算。等待现有补偿/对账完成后逐请求核对期望价格、余额/订阅变化、归档去重与异常保留；不同 API Key 的同 Request ID 应分别正确计费，同 Key 的重放必须幂等。归档数据与完整性证据不足时保留未知和人工告警。
 

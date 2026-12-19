@@ -7,11 +7,13 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/lifecycle"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/require"
 )
@@ -225,4 +227,68 @@ func TestShutdownOptionsUseConfiguredBudgets(t *testing.T) {
 	require.Equal(t, 600*time.Second, opts.requestTimeout)
 	require.Equal(t, 11*time.Second, opts.forceCloseTimeout)
 	require.Equal(t, 35*time.Second, opts.cleanupTimeout)
+}
+
+// A real loopback SSE connection verifies the production cleanup composition:
+// the pool budget is not returned while the handler is still delivering bytes.
+func TestGatewayAdmissionGrantReturnedOnlyAfterSSEDrains(t *testing.T) {
+	store := &shutdownAdmissionStore{returned: make(chan struct{})}
+	gate, err := service.NewGatewayAdmission(context.Background(), config.GatewayAdmissionConfig{Enabled: true,
+		SiteRegularLimit: 2, InstanceRegularLimit: 2, RegularUserInstanceLimit: 1}, store, "shutdown-fixture")
+	require.NoError(t, err)
+	release := make(chan struct{})
+	var finish sync.Once
+	endStream := func() { finish.Do(func() { close(release) }) }
+	defer endStream()
+	srv, manager, url := startShutdownTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		done, err := gate.Acquire(1, 0)
+		if err != nil {
+			http.Error(w, "admission failed", http.StatusServiceUnavailable)
+			return
+		}
+		defer done()
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: started\n\n")
+		_ = http.NewResponseController(w).Flush()
+		<-release
+		_, _ = io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Get(url + "/stream")
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	cleaned := make(chan bool, 1)
+	cleanup := cleanupWithGatewayAdmission(gate, func(context.Context) error {
+		select {
+		case <-store.returned:
+			cleaned <- true
+		default:
+			cleaned <- false
+		}
+		return nil
+	})
+	finished := make(chan error, 1)
+	go func() { finished <- shutdownServer(srv, cleanup, testShutdownOptions()) }()
+	require.Eventually(t, func() bool { return manager.Snapshot().Draining }, time.Second, time.Millisecond)
+	select {
+	case <-store.returned:
+		t.Fatal("grant returned while an SSE stream was live")
+	default:
+	}
+	endStream()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Contains(t, string(body), "[DONE]")
+	require.NoError(t, <-finished)
+	require.True(t, <-cleaned, "DB-dependent grant release runs before service dependency teardown")
+}
+
+type shutdownAdmissionStore struct{ returned chan struct{} }
+
+func (*shutdownAdmissionStore) ClaimGatewayAdmission(context.Context, string, string, config.GatewayAdmissionConfig) error {
+	return nil
+}
+func (s *shutdownAdmissionStore) ReleaseGatewayAdmission(context.Context, string) error {
+	close(s.returned)
+	return nil
 }

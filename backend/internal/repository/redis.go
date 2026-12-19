@@ -18,7 +18,7 @@ import (
 // 2. 无超时控制可能导致慢操作阻塞
 //
 // 新实现支持可配置的连接池和超时参数：
-// 1. PoolSize: 控制最大并发连接数（默认 128）
+// 1. PoolSize controls the base command pool; the cluster profile also hard caps it.
 // 2. MinIdleConns: 保持最小空闲连接，减少冷启动延迟（默认 10）
 // 3. DialTimeout/ReadTimeout/WriteTimeout: 精确控制各阶段超时
 func InitRedis(cfg *config.Config) redis.UniversalClient {
@@ -49,6 +49,17 @@ func buildRedisOptions(cfg *config.Config) *redis.Options {
 		MinIdleConns: cfg.Redis.MinIdleConns,                                     // 最小空闲连接
 	}
 
+	if cfg.Redis.PoolTimeoutMilliseconds > 0 {
+		opts.PoolTimeout = time.Duration(cfg.Redis.PoolTimeoutMilliseconds) * time.Millisecond
+	}
+	if cfg.Deployment.IsCluster() {
+		// PoolSize alone is not a go-redis hard cap. Bound command sockets per
+		// client/node (Pub/Sub maintenance connections are separate).
+		opts.MaxActiveConns = cfg.Redis.PoolSize
+		opts.MaxConcurrentDials = min(8, cfg.Redis.PoolSize)
+		opts.ContextTimeoutEnabled = true
+	}
+
 	if cfg.Redis.EnableTLS {
 		opts.TLSConfig = &tls.Config{
 			MinVersion: tls.VersionTLS12,
@@ -71,7 +82,8 @@ func buildRedisClusterOptions(cfg *config.Config) *redis.ClusterOptions {
 		Addrs: addresses, Username: base.Username, Password: base.Password,
 		DialTimeout: base.DialTimeout, ReadTimeout: base.ReadTimeout,
 		WriteTimeout: base.WriteTimeout, PoolSize: base.PoolSize,
-		MinIdleConns: base.MinIdleConns, TLSConfig: base.TLSConfig,
+		PoolTimeout: base.PoolTimeout, MaxActiveConns: base.MaxActiveConns, MaxConcurrentDials: base.MaxConcurrentDials,
+		ContextTimeoutEnabled: base.ContextTimeoutEnabled, MinIdleConns: base.MinIdleConns, TLSConfig: base.TLSConfig,
 		ReadOnly: false, RouteByLatency: false, RouteRandomly: false,
 	}
 	if options.TLSConfig != nil {

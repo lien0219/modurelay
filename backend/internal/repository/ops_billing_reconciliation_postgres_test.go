@@ -17,7 +17,7 @@ import (
 
 // Uses an isolated schema on an explicitly selected disposable PostgreSQL. No
 // Docker or production database is required. See deploy/CLUSTER_MONITORING.md.
-func monitoringTestDB(t *testing.T) *sql.DB {
+func monitoringTestDB(t testing.TB) *sql.DB {
 	t.Helper()
 	dsn := os.Getenv("MODURELAY_MONITORING_TEST_DSN")
 	if dsn == "" {

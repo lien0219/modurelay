@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -74,7 +75,7 @@ func TestBalanceInvalidationRetriesAndRecoversBeforeReturning(t *testing.T) {
 	require.Zero(t, cache.deducts.Load())
 }
 
-func TestBalanceInvalidationExhaustionBlocksLocalReadsUntilRecovery(t *testing.T) {
+func TestBalanceInvalidationExhaustionBlocksCachedReadsButNotPrimaryAdmissions(t *testing.T) {
 	ctx := context.Background()
 	cache := &balanceInvalidationRegressionCache{memInflightCache: newMemInflightCache(1)}
 	cache.failuresLeft.Store(100)
@@ -85,12 +86,16 @@ func TestBalanceInvalidationExhaustionBlocksLocalReadsUntilRecovery(t *testing.T
 	user := &User{ID: 42}
 	_, err := svc.GetUserBalance(ctx, user.ID)
 	require.Error(t, err, "a display read must not return the residual cache value")
-	require.ErrorIs(t, svc.CheckBillingEligibility(ctx, user, nil, nil, nil, ""), ErrBillingServiceUnavailable)
-	_, err = svc.reserveInflight(ctx, user, nil, nil, 0.2, false, false)
-	require.ErrorIs(t, err, ErrBillingServiceUnavailable)
-	_, err = svc.ReserveFixedCharge(ctx, user, nil, nil, nil, 0.2)
-	require.ErrorIs(t, err, ErrBillingServiceUnavailable)
-	require.Zero(t, primary.calls.Load(), "the known failed invalidation must remain fail-closed")
+	require.NoError(t, svc.CheckBillingEligibility(ctx, user, nil, nil, nil, ""), "primary balance is authoritative for admission")
+	reservation, err := svc.reserveInflight(ctx, user, nil, nil, 0.2, false, false)
+	require.NoError(t, err)
+	require.NotNil(t, reservation)
+	reservation.HandlerDone()
+	reservation, err = svc.ReserveFixedCharge(ctx, user, nil, nil, nil, 0.2)
+	require.NoError(t, err)
+	require.NotNil(t, reservation)
+	reservation.HandlerDone()
+	require.Equal(t, int64(4), primary.calls.Load(), "each admission decision must still read the primary")
 	cache.failuresLeft.Store(0)
 	balance, err := svc.GetUserBalance(ctx, user.ID)
 	require.NoError(t, err)
@@ -139,7 +144,7 @@ func TestFirstInflightReservationRejectsExhaustedPrimaryBalance(t *testing.T) {
 	}
 }
 
-func TestPendingBalanceInvalidationDoesNotAffectOtherUsersCircuitBreaker(t *testing.T) {
+func TestPendingBalanceInvalidationDoesNotBlockPrimaryBackedAdmissions(t *testing.T) {
 	for _, halfOpen := range []bool{false, true} {
 		name := "does-not-open-global-breaker"
 		if halfOpen {
@@ -160,10 +165,10 @@ func TestPendingBalanceInvalidationDoesNotAffectOtherUsersCircuitBreaker(t *test
 			ctx := context.Background()
 			require.Error(t, svc.InvalidateUserBalance(ctx, 42))
 			for i := 0; i < 3; i++ {
-				require.ErrorIs(t, svc.CheckBillingEligibility(ctx, &User{ID: 42}, nil, nil, nil, ""), ErrBillingServiceUnavailable)
+				require.NoError(t, svc.CheckBillingEligibility(ctx, &User{ID: 42}, nil, nil, nil, ""), "a pending cache invalidation cannot override the primary balance")
 			}
-			require.NoError(t, svc.CheckBillingEligibility(ctx, &User{ID: 43}, nil, nil, nil, ""), "a per-user pending invalidation cannot block a healthy user")
-			require.Equal(t, int64(1), primary.reads.Load())
+			require.NoError(t, svc.CheckBillingEligibility(ctx, &User{ID: 43}, nil, nil, nil, ""), "another user's primary balance remains independent")
+			require.Equal(t, int64(4), primary.reads.Load())
 			svc.circuitBreaker.mu.Lock()
 			state, failures := svc.circuitBreaker.state, svc.circuitBreaker.failures
 			svc.circuitBreaker.mu.Unlock()
@@ -202,8 +207,9 @@ func TestOlderInvalidationSuccessCannotClearNewerFailure(t *testing.T) {
 	require.Error(t, svc.InvalidateUserBalance(context.Background(), 42))
 	close(releaseFirst)
 	require.NoError(t, <-olderDone)
-	err := svc.CheckBillingEligibility(context.Background(), &User{ID: 42}, nil, nil, nil, "")
-	require.ErrorIs(t, err, ErrBillingServiceUnavailable, "old confirmation must not erase the newer failed generation")
+	_, err := svc.GetUserBalance(context.Background(), 42)
+	require.ErrorIs(t, err, errBalanceCacheInvalidationPending, "old confirmation must not expose the cached balance after a newer failure")
+	require.NoError(t, svc.CheckBillingEligibility(context.Background(), &User{ID: 42}, nil, nil, nil, ""), "admission still reads the primary")
 }
 
 func (c *balanceInvalidationRegressionCache) GetUserBalance(ctx context.Context, id int64) (float64, error) {
@@ -239,7 +245,7 @@ func TestBalanceInvalidationFailureCannotAdmitFromAnotherInstance(t *testing.T) 
 		require.ErrorIs(t, reader.CheckBillingEligibility(ctx, user, nil, nil, nil, ""), ErrInsufficientBalance)
 	})
 	// Exercise reservation arithmetic, rather than its intentional first-request exception.
-	_, _, err := cache.ReserveInflightBalance(ctx, user.ID, "already-pending", 0.1, 1, time.Minute)
+	_, _, err := cache.ReserveInflightBalance(ctx, user.ID, "already-pending", 0.1, 1, time.Minute, InflightBalanceReservationPolicy{})
 	require.NoError(t, err)
 	t.Run("inflight", func(t *testing.T) {
 		reservation, err := reader.reserveInflight(ctx, user, nil, nil, 0.2, false, false)
@@ -256,4 +262,92 @@ func TestBalanceInvalidationFailureCannotAdmitFromAnotherInstance(t *testing.T) 
 		require.ErrorIs(t, err, ErrInsufficientBalance)
 	})
 	require.Zero(t, cache.deducts.Load(), "invalidation retries must never repeat the debit")
+}
+
+func TestBalanceAdmissionDoesNotWaitForOverlappingCacheInvalidations(t *testing.T) {
+	ctx := context.Background()
+	cache := &balanceInvalidationRegressionCache{memInflightCache: newMemInflightCache(1)}
+	entered := [3]chan struct{}{make(chan struct{}), make(chan struct{}), make(chan struct{})}
+	release := [3]chan struct{}{make(chan struct{}), make(chan struct{}), make(chan struct{})}
+	var releaseOnce [3]sync.Once
+	var calls atomic.Int64
+	cache.onInvalidate = func(ctx context.Context) error {
+		call := calls.Add(1) - 1
+		if call >= int64(len(entered)) {
+			return nil
+		}
+		close(entered[call])
+		select {
+		case <-release[call]:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	releaseAttempt := func(i int) { releaseOnce[i].Do(func() { close(release[i]) }) }
+	t.Cleanup(func() {
+		for i := range release {
+			releaseAttempt(i)
+		}
+	})
+
+	primary := &admissionBalanceRepoStub{balance: 2}
+	svc := newBalanceInvalidationRegressionService(t, cache, primary)
+	user := &User{ID: 42}
+	firstInvalidation := make(chan error, 1)
+	go func() { firstInvalidation <- svc.InvalidateUserBalance(ctx, user.ID) }()
+	select {
+	case <-entered[0]:
+	case <-time.After(time.Second):
+		t.Fatal("first invalidation did not start")
+	}
+
+	admission := make(chan error, 1)
+	go func() { admission <- svc.CheckBillingEligibility(ctx, user, nil, nil, nil, "") }()
+	var admissionErr error
+	var overlappingInvalidation chan error
+	select {
+	case <-entered[1]:
+		// The old admission path started its own retry. Start a newer
+		// invalidation before allowing that retry to complete, reproducing the
+		// marker race observed in production.
+		overlappingInvalidation = make(chan error, 1)
+		go func() { overlappingInvalidation <- svc.InvalidateUserBalance(ctx, user.ID) }()
+		select {
+		case <-entered[2]:
+		case <-time.After(time.Second):
+			t.Fatal("newer overlapping invalidation did not start")
+		}
+		releaseAttempt(1)
+		admissionErr = <-admission
+	case admissionErr = <-admission:
+	case <-time.After(time.Second):
+		t.Fatal("billing admission did not finish")
+	}
+	require.NoError(t, admissionErr)
+	require.Equal(t, int64(1), primary.reads.Load())
+
+	releaseAttempt(0)
+	require.NoError(t, <-firstInvalidation)
+	if overlappingInvalidation != nil {
+		releaseAttempt(2)
+		require.NoError(t, <-overlappingInvalidation)
+	}
+}
+
+// Staging a protected configuration cannot quietly fall back to a working
+// Redis or display balance when the primary reservation capability is absent.
+func TestProtectedBalanceAdmissionDoesNotFallBackToRedis(t *testing.T) {
+	ctx := context.Background()
+	primary := &admissionBalanceRepoStub{balance: 2}
+	cache := newMemInflightCache(2)
+	svc := newBalanceInvalidationRegressionService(t, cache, primary)
+	for _, strict := range []bool{false, true} {
+		svc.cfg.Billing.InflightReservation.EnforceBalanceLimitOnFirstReservation = strict
+		svc.cfg.Billing.InflightReservation.AggregateCounterEnabled = !strict
+		reservation, err := svc.ReserveInflight(ctx, &User{ID: 42}, nil, nil, 1)
+		require.Nil(t, reservation)
+		require.ErrorIs(t, err, ErrBillingServiceUnavailable)
+		require.Zero(t, cache.count())
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -124,6 +125,31 @@ func TestLoadDefaultModelsListReadMaxBytes(t *testing.T) {
 	require.Equal(t, DefaultModelsListReadMaxBytes, cfg.Gateway.ModelsListReadMaxBytes)
 }
 
+func TestLoadImageTaskResultTTLSupportsDefaultAndEnvironmentOverride(t *testing.T) {
+	t.Run("default", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Equal(t, 24*60*60, cfg.ImageTaskResultTTLSeconds)
+	})
+
+	t.Run("configured", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("IMAGE_TASK_RESULT_TTL_SECONDS", "3600")
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Equal(t, 3600, cfg.ImageTaskResultTTLSeconds)
+	})
+
+	t.Run("non-positive is accepted for service fallback", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("IMAGE_TASK_RESULT_TTL_SECONDS", "0")
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Zero(t, cfg.ImageTaskResultTTLSeconds)
+	})
+}
+
 func TestLoadDefaultMinOutputTokens(t *testing.T) {
 	resetViperWithJWTSecret(t)
 	cfg, err := Load()
@@ -215,6 +241,29 @@ func TestLoadServerTimingConfig(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, cfg.Server.EnableServerTiming)
 	})
+}
+
+func TestLoadBillingInflightRolloutFlags(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(strconv.FormatBool(enabled), func(t *testing.T) {
+			resetViperWithJWTSecret(t)
+			if enabled {
+				for _, key := range []string{
+					"BILLING_INFLIGHT_RESERVATION_AGGREGATE_COUNTER_ENABLED",
+					"BILLING_INFLIGHT_RESERVATION_ENFORCE_BALANCE_LIMIT_ON_FIRST_RESERVATION",
+					"BILLING_INFLIGHT_RESERVATION_FAIL_CLOSED_ON_BALANCE_RESERVATION_ERROR",
+				} {
+					t.Setenv(key, "true")
+				}
+			}
+			cfg, err := Load()
+			require.NoError(t, err)
+			require.True(t, cfg.Billing.InflightReservation.Enabled)
+			require.Equal(t, enabled, cfg.Billing.InflightReservation.AggregateCounterEnabled)
+			require.Equal(t, enabled, cfg.Billing.InflightReservation.EnforceBalanceLimitOnFirstReservation)
+			require.Equal(t, enabled, cfg.Billing.InflightReservation.FailClosedOnBalanceReservationError)
+		})
+	}
 }
 
 func TestLoadSimpleModeKeyRateLimitEnabledFromEnvironment(t *testing.T) {
@@ -2906,4 +2955,41 @@ func TestLoadSimpleModeAutoCreateDefaultGroups(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadDurableUsageSettlementRequiresStrictReservations(t *testing.T) {
+	t.Run("legacy remains default", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.False(t, cfg.Billing.DurableUsageSettlement.Enabled)
+	})
+	t.Run("no mixed authorities", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("BILLING_DURABLE_USAGE_SETTLEMENT_ENABLED", "true")
+		_, err := Load()
+		require.ErrorContains(t, err, "requires standard mode and strict balance reservations")
+	})
+	t.Run("opt-in", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("BILLING_DURABLE_USAGE_SETTLEMENT_ENABLED", "true")
+		t.Setenv("BILLING_INFLIGHT_RESERVATION_ENFORCE_BALANCE_LIMIT_ON_FIRST_RESERVATION", "true")
+		t.Setenv("BILLING_INFLIGHT_RESERVATION_FAIL_CLOSED_ON_UNPRICED", "true")
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.True(t, cfg.Billing.DurableUsageSettlement.Enabled)
+		require.Zero(t, cfg.Billing.DurableUsageSettlement.BatchSize)
+		publish, settle := cfg.DurableUsageBatchSizes()
+		require.Equal(t, 64, publish)
+		require.Equal(t, 64, settle)
+		t.Setenv("BILLING_DURABLE_USAGE_SETTLEMENT_BATCH_SIZE", "32")
+		cfg, err = Load()
+		require.NoError(t, err)
+		publish, settle = cfg.DurableUsageBatchSizes()
+		require.Equal(t, 32, publish)
+		require.Equal(t, 32, settle)
+		t.Setenv("BILLING_DURABLE_USAGE_SETTLEMENT_BATCH_SIZE", "129")
+		_, err = Load()
+		require.ErrorContains(t, err, "billing.durable_usage_settlement worker, pool, batch")
+	})
 }

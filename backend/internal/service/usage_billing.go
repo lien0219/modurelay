@@ -48,6 +48,9 @@ type UsageBillingCommand struct {
 	// nil identifies older callers and balance-hold operations that cannot be
 	// reconciled against a request Usage Log.
 	ExpectedUsageCost *float64
+	// BalanceReservationID is internal settlement metadata, not part of the dedup fingerprint.
+	BalanceReservationID    string
+	DeferredVideoSettlement bool
 	// AccountQuotaHasDailyLimit / AccountQuotaHasWeeklyLimit 记录构造命令时账号是否设置了日/周上限，
 	// 只用于选择账号配额累加语句，不参与幂等指纹；实际累加哪些维度以数据库中的账号配置为准。
 	AccountQuotaHasDailyLimit  bool

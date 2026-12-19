@@ -30,8 +30,9 @@ var errUsageBillingLaneBatchOutcomeMismatch = errors.New("usage billing batch ou
 // 批量生图的冻结/结算/释放直接调用底层仓储。
 // 通道只在本进程内合并同一用户的计费；结算的原子性与幂等性由底层仓储的事务提供。
 type UsageBillingLaneCombiner struct {
-	repo     UsageBillingBatchRepository
-	maxBatch int
+	repo         UsageBillingBatchRepository
+	maxBatch     int
+	durableUsage *durableUsageRuntime
 
 	shards [usageBillingLaneShardCount]usageBillingLaneShard
 	wg     sync.WaitGroup
@@ -130,6 +131,7 @@ func (c *UsageBillingLaneCombiner) Stop() {
 		shard.mu.Unlock()
 	}
 	c.wg.Wait()
+	c.durableUsage.stop()
 	stats := c.Stats()
 	logger.LegacyPrintf("service.usage_billing_lane", "[UsageBillingLane] stopped: single=%d batches=%d batched_commands=%d fallbacks=%d max_batch=%d",
 		stats.SingleApplies, stats.Batches, stats.BatchedCommands, stats.BatchFallbacks, stats.MaxBatchSize)

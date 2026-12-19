@@ -826,6 +826,39 @@ func (r *apiKeyRepository) UpdateLastUsed(ctx context.Context, id int64, usedAt 
 	return nil
 }
 
+// BatchUpdateLastUsed only writes activity metadata. A later, slower flush
+// from a different gateway must never roll back activity or an admin edit.
+func (r *apiKeyRepository) BatchUpdateLastUsed(ctx context.Context, updates map[int64]time.Time) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(updates))
+	observed := make([]time.Time, 0, len(updates))
+	for id, at := range updates {
+		ids = append(ids, id)
+		observed = append(observed, at)
+	}
+	// Acquire row locks in the same order across instances. These non-key
+	// metadata writes are compatible with FK KEY SHARE readers.
+	_, err := r.sql.ExecContext(ctx, `
+WITH incoming AS (
+    SELECT id, used_at FROM unnest($1::bigint[], $2::timestamptz[]) AS v(id, used_at)
+), ordered AS MATERIALIZED (
+    SELECT k.id, i.used_at
+    FROM incoming i JOIN api_keys k ON k.id = i.id
+    WHERE k.deleted_at IS NULL AND (k.last_used_at IS NULL OR k.last_used_at < i.used_at)
+    ORDER BY k.id FOR NO KEY UPDATE OF k
+)
+UPDATE api_keys k
+SET last_used_at = GREATEST(k.last_used_at, o.used_at),
+    updated_at = GREATEST(k.updated_at, o.used_at)
+FROM ordered o
+WHERE k.id = o.id AND k.deleted_at IS NULL
+  AND (k.last_used_at IS NULL OR k.last_used_at < o.used_at)
+`, pq.Array(ids), pq.Array(observed))
+	return err
+}
+
 // IncrementRateLimitUsage atomically increments all rate limit usage counters and initializes
 // window start times via COALESCE if not already set.
 func (r *apiKeyRepository) IncrementRateLimitUsage(ctx context.Context, id int64, cost float64) error {

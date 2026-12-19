@@ -128,7 +128,7 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 			return nil, nil, err
 		}
 	}
-	applyDBPoolSettings(drv.DB(), cfg)
+	applyPrimaryDBPoolSettings(drv.DB(), cfg)
 
 	// 确保数据库 schema 已准备就绪。
 	// SQL 迁移文件是 schema 的权威来源（source of truth）。
@@ -142,6 +142,10 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 		return nil, nil, err
 	}
 
+	if err := checkGatewayDeploymentProfile(migrationCtx, drv.DB(), cfg.Deployment); err != nil {
+		_ = drv.Close()
+		return nil, nil, err
+	}
 	// 创建 Ent 客户端，绑定到已配置的数据库驱动。
 	client := ent.NewClient(ent.Driver(drv))
 
@@ -187,6 +191,12 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 		return nil, nil, err
 	}
 	managed.closeBillingPool = closeBilling
+	closeSettlement, err := initDurableUsagePool(drv.DB(), cfg)
+	if err != nil {
+		_ = managed.Close()
+		return nil, nil, err
+	}
+	managed.closeSettlementPool = closeSettlement
 	client = ent.NewClient(ent.Driver(managed))
 
 	return client, drv.DB(), nil

@@ -80,6 +80,11 @@ func mergeRead(count int, next func(int) (Report, error)) (Report, error) {
 		merged.Summary.Failed += r.Summary.Failed
 		merged.Summary.Bytes += r.Summary.Bytes
 		merged.Summary.PeakInFlight += r.Summary.PeakInFlight
+		if i == 0 {
+			merged.SSEOverlap = r.SSEOverlap
+		} else {
+			merged.SSEOverlap = mergeSSEOverlap(merged.SSEOverlap, r.SSEOverlap)
+		}
 		for name, count := range r.Summary.Errors {
 			merged.Summary.Errors[name] += count
 		}

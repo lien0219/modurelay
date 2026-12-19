@@ -45,6 +45,7 @@ func ProvideRouter(
 	imageStorageSettingService *service.ImageStorageSettingService,
 	compositeResolver *service.CompositeRouteResolver,
 	redisClient redis.UniversalClient,
+	admission *service.GatewayAdmission,
 ) *gin.Engine {
 	if cfg.Server.Mode == "release" {
 		gin.SetMode(gin.ReleaseMode)
@@ -90,7 +91,7 @@ func ProvideRouter(
 		service.SetWebSearchManager(websearch.NewManager(configs, redisClient))
 	})
 
-	return SetupRouter(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, imageStorageSettingService, compositeResolver, cfg, redisClient)
+	return SetupRouter(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, imageStorageSettingService, compositeResolver, cfg, redisClient, admission)
 }
 
 func configureTrustedProxies(r *gin.Engine, cfg config.ServerConfig) {

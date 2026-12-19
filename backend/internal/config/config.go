@@ -70,6 +70,7 @@ const DefaultUpstreamResponseReadMaxBytes int64 = 128 * 1024 * 1024
 const DefaultModelsListReadMaxBytes int64 = 8 * 1024 * 1024
 
 type Config struct {
+	Deployment              DeploymentConfig              `mapstructure:"deployment"`
 	Server                  ServerConfig                  `mapstructure:"server"`
 	Log                     LogConfig                     `mapstructure:"log"`
 	CORS                    CORSConfig                    `mapstructure:"cors"`
@@ -112,6 +113,8 @@ type Config struct {
 	BatchImage              BatchImageConfig              `mapstructure:"batch_image"`
 	ImageStorage            ImageStorageConfig            `mapstructure:"image_storage"`
 	Plugins                 PluginConfig                  `mapstructure:"plugins"`
+
+	ImageTaskResultTTLSeconds int `mapstructure:"image_task_result_ttl_seconds"`
 
 	// Enforce only API-key spending windows in simple mode.
 	SimpleModeKeyRateLimitEnabled bool `mapstructure:"simple_mode_key_rate_limit_enabled" yaml:"simple_mode_key_rate_limit_enabled"`
@@ -998,7 +1001,8 @@ func normalizeProxyProbeURLs(targets []ProbeURLConfig) ([]ProbeURLConfig, error)
 }
 
 type BillingConfig struct {
-	CircuitBreaker CircuitBreakerConfig `mapstructure:"circuit_breaker"`
+	DurableUsageSettlement DurableUsageSettlementConfig `mapstructure:"durable_usage_settlement"`
+	CircuitBreaker         CircuitBreakerConfig         `mapstructure:"circuit_breaker"`
 	// MinimumBalanceReserve is the conservative preflight floor for balance billing.
 	// Requests in balance mode are rejected when the cached balance is below this
 	// amount, even if it is still positive. Set to 0 to keep the legacy balance > 0 gate.
@@ -1016,13 +1020,38 @@ type BillingConfig struct {
 	InflightReservation InflightReservationConfig `mapstructure:"inflight_reservation"`
 }
 
-// InflightReservationConfig 余额模式在途预留配置。
-// 准入时按 输入估算 + 输出单价 × max_tokens 估算单请求费用，在 Redis 中原子地
-// 校验 缓存余额 - 在途预留合计 >= 估算 后登记预留，请求结束（任意路径）释放。
-// 估算失败或 Redis 不可用时 fail-open，退回旧的仅余额 > 阈值检查。
+// DurableUsageSettlementConfig gates a strict balance text canary. Its writer
+// pool is carved out of the primary connection budget.
+type DurableUsageSettlementConfig struct {
+	PoolMaxOpenConns int  `mapstructure:"pool_max_open_conns"`
+	Enabled          bool `mapstructure:"enabled"`
+	DrainOnly        bool `mapstructure:"drain_only"`
+	Workers          int  `mapstructure:"workers"`
+	// BatchSize is a shared explicit cap; zero selects separate automatic bounds.
+	BatchSize            int `mapstructure:"batch_size"`
+	MaxInFlight          int `mapstructure:"max_in_flight"`
+	MaxInFlightPerUser   int `mapstructure:"max_in_flight_per_user"`
+	MaxPendingAgeSeconds int `mapstructure:"max_pending_age_seconds"`
+}
+
+func (c DurableUsageSettlementConfig) PoolEnabled() bool { return c.Enabled || c.DrainOnly }
+
+// PrimaryBusinessMaxOpenConns returns the pool left for request/legacy work.
+// The dedicated journal comes out of the existing writer connection ceiling.
+// The audit and advisory-lock pools are independent legacy allocations.
+func (c *Config) PrimaryBusinessMaxOpenConns() int {
+	n := c.Database.MaxOpenConns
+	if journal := c.Billing.DurableUsageSettlement; journal.PoolEnabled() && journal.PoolMaxOpenConns > 0 {
+		return max(1, n-journal.PoolMaxOpenConns)
+	}
+	return n
+}
+
+// InflightReservationConfig controls estimated pay-as-you-go reservations.
+// Protected mode uses the primary database; the default Redis hint is legacy.
 type InflightReservationConfig struct {
 	Enabled bool `mapstructure:"enabled"`
-	// TTLSeconds 单条预留的最长存活时间；进程崩溃等泄漏的预留到期自动失效。
+	// TTLSeconds applies to legacy Redis hints only, not durable balance holds.
 	TTLSeconds int `mapstructure:"ttl_seconds"`
 	// DefaultMaxTokens 请求未携带 max_tokens 时用于估算的输出 token 数。
 	DefaultMaxTokens int `mapstructure:"default_max_tokens"`
@@ -1035,6 +1064,18 @@ type InflightReservationConfig struct {
 	// FailClosedOnUnpriced 无法为请求估算费用（模型/分组/渠道均无定价）时是否拒绝请求。
 	// 默认 false：放行且不预留（fail-open，节流告警日志）。
 	FailClosedOnUnpriced bool `mapstructure:"fail_closed_on_unpriced"`
+	// FailClosedOnBalanceReservationError 是否在预留存储不可用时拒绝余额模式请求。
+	// 默认 false 保持旧行为；高并发计费保护部署应设为 true，避免预留失败时绕过并发余额约束。
+	FailClosedOnBalanceReservationError bool `mapstructure:"fail_closed_on_balance_reservation_error"`
+	// Deprecated compatibility alias: turning this on also uses durable strict mode.
+	AggregateCounterEnabled bool `mapstructure:"aggregate_counter_enabled"`
+	// EnforceBalanceLimitOnFirstReservation uses a durable primary transaction
+	// for every estimated charge, including the first. Requires a drained cutover.
+	EnforceBalanceLimitOnFirstReservation bool `mapstructure:"enforce_balance_limit_on_first_reservation"`
+	// ReservedUserBatchEnabled batches primary checks and durable holds for the
+	// authorized gateway reserved tenant. It never lends cached funds to a Pod.
+	ReservedUserBatchEnabled bool `mapstructure:"reserved_user_batch_enabled"`
+	AdaptiveBatchEnabled     bool `mapstructure:"adaptive_batch_enabled"`
 }
 
 type CircuitBreakerConfig struct {
@@ -1069,6 +1110,7 @@ const (
 
 // GatewayConfig API网关相关配置
 type GatewayConfig struct {
+	Admission GatewayAdmissionConfig `mapstructure:"admission"`
 	// MinOutputTokens is the minimum max_output_tokens used when
 	// converting Chat Completions or Anthropic requests to Responses.
 	MinOutputTokens int `mapstructure:"min_output_tokens"`
@@ -1128,6 +1170,10 @@ type GatewayConfig struct {
 	// CodexImageGenerationBridgeEnabled: 是否为 Codex `/v1/responses` 自动注入 image_generation 工具和桥接指令。
 	// 默认关闭，避免纯文本 Codex 请求被意外改写；显式携带 image_generation 工具的请求仍按分组能力转发。
 	CodexImageGenerationBridgeEnabled bool `mapstructure:"codex_image_generation_bridge_enabled"`
+	// CodexVideoReadBridgeEnabled: 是否启用 OpenAI 进程内内存 MP4 暂存（/v1/files）与 `/v1/responses` video_read 服务端桥接。
+	// 默认关闭（需显式开启）；对直连 OpenAI OAuth 生效，OpenAI API Key 账号需在账号级显式开启 `extra.codex_video_read_bridge=true`。
+	// 暂存文件仅驻留当前实例内存（不落盘、不写入 Redis），多副本部署需在网关/负载均衡层按 Authorization 头保持副本亲和。
+	CodexVideoReadBridgeEnabled bool `mapstructure:"codex_video_read_bridge_enabled"`
 	// ForcedCodexInstructionsTemplateFile: 服务端强制附加到 Codex 顶层 instructions 的模板文件路径。
 	// 模板渲染后会直接覆盖最终 instructions；若需要保留客户端 system 转换结果，请在模板中显式引用 {{ .ExistingInstructions }}。
 	ForcedCodexInstructionsTemplateFile string `mapstructure:"forced_codex_instructions_template_file"`
@@ -1183,6 +1229,9 @@ type GatewayConfig struct {
 
 	// StreamDataIntervalTimeout: 流数据间隔超时（秒），0表示禁用
 	StreamDataIntervalTimeout int `mapstructure:"stream_data_interval_timeout"`
+	// NonStreamClientDisconnectTimeout: 非流式请求客户端断开后继续等待上游完成并计费的上限（秒），
+	// 0 表示不等待（客户端断开即取消上游请求）。仅 Anthropic 网关入口生效。
+	NonStreamClientDisconnectTimeout int `mapstructure:"non_stream_client_disconnect_timeout"`
 	// StreamKeepaliveInterval: 流式 keepalive 间隔（秒），0表示禁用
 	StreamKeepaliveInterval int `mapstructure:"stream_keepalive_interval"`
 	// ImageStreamDataIntervalTimeout: 图片流数据间隔超时（秒），0表示禁用
@@ -1807,8 +1856,11 @@ type RedisConfig struct {
 	ReadTimeoutSeconds int `mapstructure:"read_timeout_seconds"`
 	// WriteTimeoutSeconds: 写入超时，避免慢写入阻塞连接池
 	WriteTimeoutSeconds int `mapstructure:"write_timeout_seconds"`
-	// PoolSize: 连接池大小，控制最大并发连接数
-	PoolSize int `mapstructure:"pool_size"`
+	// PoolSize is the base pool size; the cluster deployment profile also uses it as a hard command-pool cap.
+	PoolSize                int `mapstructure:"pool_size"`
+	PoolTimeoutMilliseconds int `mapstructure:"pool_timeout_ms"`
+	// Stats-only API key counters can be distributed without moving admission leases.
+	ShardAPIKeyConcurrencyStats bool `mapstructure:"shard_api_key_concurrency_stats"`
 	// MinIdleConns: 最小空闲连接数，保持热连接减少冷启动延迟
 	MinIdleConns int `mapstructure:"min_idle_conns"`
 	// EnableTLS: 是否启用 TLS/SSL 连接
@@ -2293,6 +2345,7 @@ func configureConfigSource(setConfigFile, addConfigPath func(string)) {
 
 func setDefaults() {
 	setCryptoRechargeDefaults()
+	viper.SetDefault("deployment.profile", DeploymentProfileDefault)
 	viper.SetDefault("run_mode", RunModeStandard)
 	viper.SetDefault("gateway.min_output_tokens", 128)
 	viper.SetDefault("simple_mode.auto_create_default_groups", true)
@@ -2401,6 +2454,14 @@ func setDefaults() {
 	viper.SetDefault("billing.minimum_balance_reserve", 0.000001)
 	viper.SetDefault("billing.user_platform_quota_cache_ttl_seconds", 86400)
 	viper.SetDefault("billing.user_platform_quota_sentinel_ttl_seconds", 3600)
+	viper.SetDefault("billing.durable_usage_settlement.enabled", false)
+	viper.SetDefault("billing.durable_usage_settlement.drain_only", false)
+	viper.SetDefault("billing.durable_usage_settlement.workers", 2)
+	viper.SetDefault("billing.durable_usage_settlement.pool_max_open_conns", 8)
+	viper.SetDefault("billing.durable_usage_settlement.batch_size", 0)
+	viper.SetDefault("billing.durable_usage_settlement.max_in_flight", 2048)
+	viper.SetDefault("billing.durable_usage_settlement.max_in_flight_per_user", 512)
+	viper.SetDefault("billing.durable_usage_settlement.max_pending_age_seconds", 60)
 	viper.SetDefault("billing.inflight_reservation.enabled", true)
 	viper.SetDefault("billing.inflight_reservation.ttl_seconds", 900)
 	viper.SetDefault("billing.inflight_reservation.default_max_tokens", 8192)
@@ -2408,6 +2469,11 @@ func setDefaults() {
 	viper.SetDefault("billing.inflight_reservation.max_input_tokens", 200000)
 	viper.SetDefault("billing.inflight_reservation.max_reservation_usd", 0)
 	viper.SetDefault("billing.inflight_reservation.fail_closed_on_unpriced", false)
+	viper.SetDefault("billing.inflight_reservation.fail_closed_on_balance_reservation_error", false)
+	viper.SetDefault("billing.inflight_reservation.aggregate_counter_enabled", false)
+	viper.SetDefault("billing.inflight_reservation.enforce_balance_limit_on_first_reservation", false)
+	viper.SetDefault("billing.inflight_reservation.reserved_user_batch_enabled", false)
+	viper.SetDefault("billing.inflight_reservation.adaptive_batch_enabled", false)
 
 	// Turnstile
 	viper.SetDefault("turnstile.required", false)
@@ -2520,6 +2586,8 @@ func setDefaults() {
 	viper.SetDefault("redis.read_timeout_seconds", 3)
 	viper.SetDefault("redis.write_timeout_seconds", 3)
 	viper.SetDefault("redis.pool_size", 1024)
+	viper.SetDefault("redis.pool_timeout_ms", 0)
+	viper.SetDefault("redis.shard_api_key_concurrency_stats", false)
 	viper.SetDefault("redis.min_idle_conns", 128)
 	viper.SetDefault("redis.enable_tls", false)
 
@@ -2569,6 +2637,9 @@ func setDefaults() {
 	viper.SetDefault("batch_image.vertex_output_retention_hours", 72)
 	viper.SetDefault("batch_image.vertex_batch_prediction_base_url", "")
 	viper.SetDefault("batch_image.vertex_gcs_base_url", "")
+
+	// Async image task result retention.
+	viper.SetDefault("image_task_result_ttl_seconds", 86400)
 
 	// Image storage (async image task result offload to S3-compatible object storage)
 	viper.SetDefault("image_storage.enabled", false)
@@ -2738,6 +2809,7 @@ func setDefaults() {
 	viper.SetDefault("gateway.disable_codex_identity_enforcement", false)
 	viper.SetDefault("gateway.disable_codex_originator_normalization", false)
 	viper.SetDefault("gateway.codex_image_generation_bridge_enabled", false)
+	viper.SetDefault("gateway.codex_video_read_bridge_enabled", false)
 	viper.SetDefault("gateway.openai_passthrough_allow_timeout_headers", false)
 	viper.SetDefault("gateway.openai_compact_model", "gpt-5.5")
 	viper.SetDefault("gateway.live.max_session_duration_seconds", 3600)
@@ -2821,6 +2893,17 @@ func setDefaults() {
 	viper.SetDefault("gateway.cn_providers.balance_check_enabled", true)
 	viper.SetDefault("gateway.cn_providers.balance_threshold", 0.5)
 	viper.SetDefault("gateway.cn_providers.balance_check_interval_minutes", 10)
+	viper.SetDefault("gateway.admission.enabled", false)
+	viper.SetDefault("gateway.admission.site_regular_limit", 0)
+	viper.SetDefault("gateway.admission.site_reserved_limit", 0)
+	viper.SetDefault("gateway.admission.reserved_user_id", int64(0))
+	viper.SetDefault("gateway.admission.instance_regular_limit", 0)
+	viper.SetDefault("gateway.admission.instance_reserved_limit", 0)
+	viper.SetDefault("gateway.admission.regular_user_instance_limit", 0)
+	viper.SetDefault("gateway.admission.reserved_user_slot_batch_enabled", false)
+	viper.SetDefault("gateway.admission.adaptive_user_slot_batch_enabled", false)
+	viper.SetDefault("gateway.admission.instance_burst_limit", 0)
+	viper.SetDefault("gateway.admission.burst_user_instance_limit", 0)
 	viper.SetDefault("gateway.image_concurrency.enabled", false)
 	viper.SetDefault("gateway.image_concurrency.max_concurrent_requests", 0)
 	viper.SetDefault("gateway.image_concurrency.overflow_mode", ImageConcurrencyOverflowModeReject)
@@ -2851,6 +2934,7 @@ func setDefaults() {
 	viper.SetDefault("gateway.client_idle_ttl_seconds", 900)
 	viper.SetDefault("gateway.concurrency_slot_ttl_minutes", 30) // 并发槽位过期时间（支持超长请求）
 	viper.SetDefault("gateway.stream_data_interval_timeout", 180)
+	viper.SetDefault("gateway.non_stream_client_disconnect_timeout", 1800)
 	viper.SetDefault("gateway.stream_keepalive_interval", 10)
 	viper.SetDefault("gateway.image_stream_data_interval_timeout", 900)
 	viper.SetDefault("gateway.image_stream_keepalive_interval", 10)
@@ -3459,13 +3543,30 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("billing.circuit_breaker.half_open_requests must be positive")
 		}
 	}
-	if c.Billing.MinimumBalanceReserve < 0 {
-		return fmt.Errorf("billing.minimum_balance_reserve must be non-negative")
+	if c.Billing.MinimumBalanceReserve < 0 || math.IsNaN(c.Billing.MinimumBalanceReserve) || math.IsInf(c.Billing.MinimumBalanceReserve, 0) {
+		return fmt.Errorf("billing.minimum_balance_reserve must be finite and non-negative")
 	}
 	if c.Billing.InflightReservation.TTLSeconds < 0 || c.Billing.InflightReservation.DefaultMaxTokens < 0 ||
 		c.Billing.InflightReservation.MaxOutputTokens < 0 || c.Billing.InflightReservation.MaxInputTokens < 0 ||
 		c.Billing.InflightReservation.MaxReservationUSD < 0 {
 		return fmt.Errorf("billing.inflight_reservation values must be non-negative")
+	}
+	journal := c.Billing.DurableUsageSettlement
+	if journal.Enabled && journal.DrainOnly {
+		return fmt.Errorf("billing.durable_usage_settlement enabled and drain_only are mutually exclusive")
+	}
+	if journal.Enabled && (c.RunMode == RunModeSimple || !c.Billing.InflightReservation.Enabled ||
+		!c.Billing.InflightReservation.FailClosedOnUnpriced ||
+		(!c.Billing.InflightReservation.EnforceBalanceLimitOnFirstReservation && !c.Billing.InflightReservation.AggregateCounterEnabled)) {
+		return fmt.Errorf("billing.durable_usage_settlement requires standard mode and strict balance reservations with fail_closed_on_unpriced")
+	}
+	if journal.Enabled || journal.DrainOnly {
+		if journal.Workers < 1 || journal.Workers > 16 || journal.PoolMaxOpenConns < journal.Workers+2 ||
+			journal.PoolMaxOpenConns > 64 || journal.PoolMaxOpenConns > c.Database.MaxOpenConns/2 ||
+			journal.BatchSize < 0 || journal.BatchSize > 128 || journal.MaxInFlight < 2 || journal.MaxInFlight > 100000 || journal.MaxInFlightPerUser < 1 ||
+			journal.MaxInFlightPerUser >= journal.MaxInFlight || journal.MaxPendingAgeSeconds < 5 || journal.MaxPendingAgeSeconds > 3600 {
+			return fmt.Errorf("billing.durable_usage_settlement worker, pool, batch, admission or pending-age bounds are invalid")
+		}
 	}
 	if c.Database.MaxOpenConns <= 0 {
 		return fmt.Errorf("database.max_open_conns must be positive")
@@ -3500,6 +3601,9 @@ func (c *Config) Validate() error {
 	if err := c.Redis.ValidateMode(); err != nil {
 		return err
 	}
+	if c.Redis.ShardAPIKeyConcurrencyStats && !c.Redis.IsCluster() {
+		return fmt.Errorf("redis.shard_api_key_concurrency_stats requires redis.mode=cluster")
+	}
 	if c.Redis.DialTimeoutSeconds <= 0 {
 		return fmt.Errorf("redis.dial_timeout_seconds must be positive")
 	}
@@ -3511,6 +3615,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Redis.PoolSize <= 0 {
 		return fmt.Errorf("redis.pool_size must be positive")
+	}
+	if c.Redis.PoolTimeoutMilliseconds < 0 || c.Redis.PoolTimeoutMilliseconds > 30000 {
+		return fmt.Errorf("redis.pool_timeout_ms must be between 0 and 30000")
 	}
 	if c.Redis.MinIdleConns < 0 {
 		return fmt.Errorf("redis.min_idle_conns must be non-negative")
@@ -3765,6 +3872,9 @@ func (c *Config) Validate() error {
 				ConnectionPoolIsolationProxy, ConnectionPoolIsolationAccount, ConnectionPoolIsolationAccountProxy)
 		}
 	}
+	if err := c.Gateway.Admission.Validate(); err != nil {
+		return err
+	}
 	if c.Gateway.ImageConcurrency.MaxConcurrentRequests < 0 {
 		return fmt.Errorf("gateway.image_concurrency.max_concurrent_requests must be non-negative")
 	}
@@ -3810,6 +3920,13 @@ func (c *Config) Validate() error {
 	if c.Gateway.StreamDataIntervalTimeout != 0 &&
 		(c.Gateway.StreamDataIntervalTimeout < 30 || c.Gateway.StreamDataIntervalTimeout > 300) {
 		return fmt.Errorf("gateway.stream_data_interval_timeout must be 0 or between 30-300 seconds")
+	}
+	if c.Gateway.NonStreamClientDisconnectTimeout < 0 {
+		return fmt.Errorf("gateway.non_stream_client_disconnect_timeout must be non-negative")
+	}
+	if c.Gateway.NonStreamClientDisconnectTimeout != 0 &&
+		(c.Gateway.NonStreamClientDisconnectTimeout < 30 || c.Gateway.NonStreamClientDisconnectTimeout > 3600) {
+		return fmt.Errorf("gateway.non_stream_client_disconnect_timeout must be 0 or between 30-3600 seconds")
 	}
 	if c.Gateway.StreamKeepaliveInterval < 0 {
 		return fmt.Errorf("gateway.stream_keepalive_interval must be non-negative")
@@ -4122,6 +4239,15 @@ func (c *Config) Validate() error {
 	}
 	if c.Ops.Metrics.Enabled && strings.TrimSpace(c.Ops.Metrics.Token) == "" {
 		return fmt.Errorf("ops.metrics.token is required when ops.metrics.enabled is true")
+	}
+	if c.Billing.InflightReservation.ReservedUserBatchEnabled && (!c.Deployment.IsCluster() || c.Gateway.Admission.ReservedUserID <= 0) {
+		return fmt.Errorf("billing.inflight_reservation.reserved_user_batch_enabled requires cluster profile and a reserved gateway tenant")
+	}
+	if c.Gateway.Admission.ReservedUserSlotBatchEnabled && !c.Deployment.IsCluster() {
+		return fmt.Errorf("gateway.admission.reserved_user_slot_batch_enabled requires cluster profile")
+	}
+	if err := c.validateDeploymentProfile(); err != nil {
+		return err
 	}
 	if err := c.Ops.Monitoring.Validate(); err != nil {
 		return err

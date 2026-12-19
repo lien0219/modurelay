@@ -51,7 +51,17 @@ func clampDBPoolDuration(key string, minutes int, fallback time.Duration) time.D
 }
 
 func applyDBPoolSettings(db *sql.DB, cfg *config.Config) {
+	configureDBPool(db, clampDBPoolSettings(cfg))
+}
+
+func applyPrimaryDBPoolSettings(db *sql.DB, cfg *config.Config) {
 	settings := clampDBPoolSettings(cfg)
+	settings.MaxOpenConns = cfg.PrimaryBusinessMaxOpenConns()
+	settings.MaxIdleConns = min(settings.MaxIdleConns, settings.MaxOpenConns)
+	configureDBPool(db, settings)
+}
+
+func configureDBPool(db *sql.DB, settings dbPoolSettings) {
 	db.SetMaxOpenConns(settings.MaxOpenConns)
 	db.SetMaxIdleConns(settings.MaxIdleConns)
 	db.SetConnMaxLifetime(settings.ConnMaxLifetime)

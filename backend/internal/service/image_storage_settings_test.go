@@ -6,9 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/stretchr/testify/require"
@@ -98,6 +100,71 @@ func seedBackupS3(t *testing.T, repo *stubSettingRepo, cfg BackupS3Config) {
 
 // The admin switch must take effect without a restart: that is the entire point
 // of moving image_storage out of config.yaml (#4542).
+func TestImageTaskOffloadDisabledBetweenAcceptanceAndCompletion(t *testing.T) {
+	ctx := t.Context()
+	settings, repo, _ := newImageStorageFixture(t, config.ImageStorageConfig{})
+	seedBackupS3(t, repo, BackupS3Config{Bucket: "local-images", AccessKeyID: t.Name(), SecretAccessKey: t.Name()})
+	_, err := settings.Update(ctx, ImageStorageSettings{Enabled: true, ReuseBackupS3: true})
+	require.NoError(t, err)
+	store := &imageTaskMemoryStore{}
+	tasks := NewImageTaskServiceWithResolver(store, settings.Resolver(), 0, 0)
+	require.True(t, tasks.Enabled())
+	owner := ImageTaskOwner{UserID: 1, APIKeyID: 2}
+	task, err := tasks.Create(ctx, owner)
+	require.NoError(t, err)
+	_, err = settings.Update(ctx, ImageStorageSettings{Enabled: false, ReuseBackupS3: true})
+	require.NoError(t, err)
+	require.False(t, tasks.Enabled())
+	require.NoError(t, tasks.Complete(ctx, task.ID, 200, json.RawMessage(`{"data":[{"b64_json":"aW1hZ2U="}]}`)))
+	result, err := tasks.Get(ctx, owner, task.ID)
+	require.NoError(t, err)
+	require.Equal(t, ImageTaskStatusFailed, result.Status)
+	require.Equal(t, 503, result.HTTPStatus)
+	require.Empty(t, result.Result)
+	require.Empty(t, store.task.Result)
+}
+
+func TestImageTaskCompletionPublishesOwnedAssetsWithResultTTL(t *testing.T) {
+	ctx := t.Context()
+	store := &imageTaskMemoryStore{}
+	storage := &recordingStorage{}
+	uploader := NewImageResultUploader(storage, "", 0, nil)
+	const processingTTL, resultTTL = 2 * time.Hour, 7 * time.Minute
+	tasks := NewImageTaskServiceWithResolverAndResultTTL(store, func() (*ImageResultUploader, bool) {
+		return uploader, true
+	}, processingTTL, time.Minute, resultTTL)
+	owner := ImageTaskOwner{UserID: 7, APIKeyID: 9}
+	task, err := tasks.Create(ctx, owner)
+	require.NoError(t, err)
+	require.Equal(t, processingTTL, store.ttl)
+	_, err = tasks.StoredAssetsForUser(ctx, owner.UserID, task.ID)
+	require.ErrorIs(t, err, ErrImageTaskNotFound)
+
+	result := json.RawMessage(`{"data":[{"b64_json":"aW1hZ2U="}]}`)
+	require.NoError(t, tasks.Complete(ctx, task.ID, http.StatusOK, result))
+	require.NoError(t, tasks.Complete(ctx, task.ID, http.StatusOK, result))
+	require.NoError(t, tasks.Fail(ctx, task.ID, http.StatusBadGateway, nil))
+	require.Len(t, storage.saved, 1, "a terminal task must not re-upload")
+	require.Equal(t, resultTTL, store.ttl)
+	completed, err := tasks.Get(ctx, owner, task.ID)
+	require.NoError(t, err)
+	require.Equal(t, ImageTaskStatusCompleted, completed.Status)
+	require.Equal(t, "https://cdn.example.com/"+storage.saved[0], completed.ImageURL)
+	public, err := json.Marshal(completed)
+	require.NoError(t, err)
+	require.NotContains(t, string(public), "stored_assets")
+	require.NotContains(t, string(public), "b64_json")
+
+	assets, err := tasks.StoredAssetsForUser(ctx, owner.UserID, task.ID)
+	require.NoError(t, err)
+	require.Len(t, assets, 1)
+	require.Equal(t, storage.saved[0], assets[0].ObjectKey)
+	require.EqualValues(t, len("image"), assets[0].SizeBytes)
+	require.NotEmpty(t, assets[0].SHA256)
+	_, err = tasks.StoredAssetsForUser(ctx, owner.UserID+1, task.ID)
+	require.ErrorIs(t, err, ErrImageTaskNotFound)
+}
+
 func TestImageStorageSettingsToggleTakesEffectWithoutRestart(t *testing.T) {
 	svc, repo, built := newImageStorageFixture(t, config.ImageStorageConfig{})
 	ctx := context.Background()

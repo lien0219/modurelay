@@ -10,6 +10,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/lifecycle"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
 type shutdownOptions struct {
@@ -25,6 +26,23 @@ func shutdownOptionsFromConfig(cfg config.ServerConfig) shutdownOptions {
 		requestTimeout:    time.Duration(cfg.ShutdownTimeoutSeconds) * time.Second,
 		forceCloseTimeout: time.Duration(cfg.ForceCloseTimeoutSeconds) * time.Second,
 		cleanupTimeout:    time.Duration(cfg.CleanupTimeoutSeconds) * time.Second,
+	}
+}
+
+// This runs only after lifecycle.Wait confirms handlers and upgraded
+// connections are gone. Return the durable grant while the primary is open.
+func cleanupWithGatewayAdmission(admission *service.GatewayAdmission, next func(context.Context) error) func(context.Context) error {
+	if admission == nil {
+		return next
+	}
+	return func(ctx context.Context) error {
+		releaseCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		err := admission.Close(releaseCtx)
+		cancel()
+		if next != nil {
+			err = errors.Join(err, next(ctx))
+		}
+		return err
 	}
 }
 

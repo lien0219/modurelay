@@ -988,10 +988,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 	return query.String(), args
 }
 
-func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (string, []any) {
-	var query strings.Builder
-	_, _ = query.WriteString(`
-		WITH input (
+const usageLogBestEffortColumns = `
 			user_id,
 			api_key_id,
 			account_id,
@@ -1063,7 +1060,11 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			cache_creation_30m_tokens,
 			cache_creation_12h_tokens,
 			created_at
-		) AS (VALUES `)
+        `
+
+func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (string, []any) {
+	var query strings.Builder
+	_, _ = query.WriteString(`WITH input (` + usageLogBestEffortColumns + `) AS (VALUES `)
 
 	args := make([]any, 0, len(preparedList)*len(usageLogInsertArgTypes))
 	argPos := 1
@@ -1088,157 +1089,9 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 		args = append(args, prepared.args...)
 	}
 
-	_, _ = query.WriteString(`
-		)
-		INSERT INTO usage_logs (
-			user_id,
-			api_key_id,
-			account_id,
-			request_id,
-			model,
-			requested_model,
-			upstream_model,
-			upstream_response_model,
-			upstream_model_mismatch,
-			group_id,
-			subscription_id,
-			input_tokens,
-			output_tokens,
-			cache_creation_tokens,
-			cache_read_tokens,
-			cache_creation_5m_tokens,
-			cache_creation_1h_tokens,
-			image_output_tokens,
-			image_output_cost,
-			image_input_tokens,
-			image_input_cost,
-			input_cost,
-			output_cost,
-			cache_creation_cost,
-			cache_read_cost,
-			total_cost,
-			actual_cost,
-			rate_multiplier,
-			account_rate_multiplier,
-			billing_type,
-			request_type,
-			stream,
-			openai_ws_mode,
-			duration_ms,
-			first_token_ms,
-			user_agent,
-			ip_address,
-			image_count,
-			image_size,
-			image_input_size,
-			image_output_size,
-			image_size_source,
-			image_size_breakdown,
-			video_count,
-			video_resolution,
-			video_duration_seconds,
-			service_tier,
-			reasoning_effort,
-			requested_reasoning_effort,
-			inbound_endpoint,
-			upstream_endpoint,
-			cache_ttl_overridden,
-			long_context_billing_applied,
-			channel_id,
-			model_mapping_chain,
-			billing_tier,
-			billing_mode,
-			account_stats_cost,
-			display_first_token_ms,
-			upstream_internal_ttft_ms,
-			first_output_ms,
-			upstream_header_ms,
-			ttft_display_source,
-			upstream_ttft_source,
-			gateway_duration_ms,
-			upstream_request_id,
-			session_id,
-			native_compaction_v2,
-			cache_creation_30m_tokens,
-			cache_creation_12h_tokens,
-			created_at
-		)
-		SELECT
-			user_id,
-			api_key_id,
-			account_id,
-			request_id,
-			model,
-			requested_model,
-			upstream_model,
-			upstream_response_model,
-			upstream_model_mismatch,
-			group_id,
-			subscription_id,
-			input_tokens,
-			output_tokens,
-			cache_creation_tokens,
-			cache_read_tokens,
-			cache_creation_5m_tokens,
-			cache_creation_1h_tokens,
-			image_output_tokens,
-			image_output_cost,
-			image_input_tokens,
-			image_input_cost,
-			input_cost,
-			output_cost,
-			cache_creation_cost,
-			cache_read_cost,
-			total_cost,
-			actual_cost,
-			rate_multiplier,
-			account_rate_multiplier,
-			billing_type,
-			request_type,
-			stream,
-			openai_ws_mode,
-			duration_ms,
-			first_token_ms,
-			user_agent,
-			ip_address,
-			image_count,
-			image_size,
-			image_input_size,
-			image_output_size,
-			image_size_source,
-			image_size_breakdown,
-			video_count,
-			video_resolution,
-			video_duration_seconds,
-			service_tier,
-			reasoning_effort,
-			requested_reasoning_effort,
-			inbound_endpoint,
-			upstream_endpoint,
-			cache_ttl_overridden,
-			long_context_billing_applied,
-			channel_id,
-			model_mapping_chain,
-			billing_tier,
-			billing_mode,
-			account_stats_cost,
-			display_first_token_ms,
-			upstream_internal_ttft_ms,
-			first_output_ms,
-			upstream_header_ms,
-			ttft_display_source,
-			upstream_ttft_source,
-			gateway_duration_ms,
-			upstream_request_id,
-			session_id,
-			native_compaction_v2,
-			cache_creation_30m_tokens,
-			cache_creation_12h_tokens,
-			created_at
-		FROM input
-		ON CONFLICT (request_id, api_key_id) DO NOTHING
-	`)
-
+	_, _ = query.WriteString(`) INSERT INTO usage_logs (` + usageLogBestEffortColumns + `)
+        SELECT ` + usageLogBestEffortColumns + ` FROM input
+        ON CONFLICT (request_id, api_key_id) DO NOTHING`)
 	return query.String(), args
 }
 

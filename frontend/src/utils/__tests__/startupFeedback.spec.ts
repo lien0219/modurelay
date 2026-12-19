@@ -43,6 +43,17 @@ describe('startup feedback before the application bundle is ready', () => {
     expect((document.querySelector('#startup-error') as HTMLElement).hidden).toBe(true)
   })
 
+  it('keeps the ModuRelay entry point and icon with the standalone web app manifest', () => {
+    const html = new DOMParser().parseFromString(source, 'text/html')
+    expect(html.title).toBe('ModuRelay AI Gateway')
+    expect(html.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe('/modurelay-mark.svg')
+    expect(html.querySelector('script[type="module"]')?.getAttribute('src')).toBe('/src/main.ts')
+    const manifest = html.querySelector('link[rel="manifest"]')?.getAttribute('href')
+    expect(manifest).toBe('/manifest.webmanifest')
+    expect(JSON.parse(readFileSync(resolve(testRoot, '../../../public/manifest.webmanifest'), 'utf8')))
+      .toMatchObject({ scope: '/', display: 'standalone' })
+  })
+
   it('offers an operable reload after startup fails', () => {
     window.dispatchEvent(new Event('modurelay:startup-error'))
     expect((document.querySelector('#startup-error') as HTMLElement).hidden).toBe(false)

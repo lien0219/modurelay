@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: modurelay
+spec:
+  replicas: 3
+  minReadySeconds: 10
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: {app: modurelay}}
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: {app: modurelay}}
+      containers:
+        - name: modurelay
+          env:
+            - name: OPS_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: {name: modurelay-monitoring, key: metrics-token}
+          resources:
+            requests: {cpu: "2", memory: 2Gi}
+            limits: {memory: 4Gi}

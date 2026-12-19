@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func monitoringFinancialTestDB(t *testing.T) *sql.DB {
+func monitoringFinancialTestDB(t testing.TB) *sql.DB {
 	t.Helper()
 	db := monitoringTestDB(t)
 	_, err := db.Exec(`CREATE TABLE users(id BIGINT PRIMARY KEY,balance NUMERIC(20,8) NOT NULL DEFAULT 0,frozen_balance NUMERIC(20,8) NOT NULL DEFAULT 0,updated_at TIMESTAMPTZ,deleted_at TIMESTAMPTZ);

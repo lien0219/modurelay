@@ -2,6 +2,11 @@
 
 默认配置仍为单节点 Redis、单个 PostgreSQL 主库；不设置新变量即可沿用单实例部署。应用 Pod 数量与 Redis 模式相互独立：多个 Pod 也可以共享单节点 Redis。
 
+## 部署入口
+
+- 低流量沿用原 Compose；部署到 Kubernetes 可选择 [`kubernetes/app/base`](kubernetes/app/README.md)。
+- 需要共享准入和计费保护的应用集群使用 [`kubernetes/app/cluster`](kubernetes/app/README.md) 或同配置的多主机部署。`deployment.profile=cluster` 是显式的运维模式，不根据 Redis 类型或副本数推断。初次切换必须停流、排空；不要把 profile 的配额示例当作 40 万／6 万的推荐规格。
+
 ## 环境变量
 
 ```dotenv

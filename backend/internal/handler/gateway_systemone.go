@@ -200,6 +200,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 		service.SetOpsUpstreamModel(c, model)
 
 		forwardStart := time.Now()
+		service.MarkInflightBalanceDispatched(c.Request.Context())
 		result, forwardErr := h.gatewayService.ForwardSystemOne(c.Request.Context(), c, account, body)
 		if result != nil {
 			service.SetOpsSuccessfulFirstToken(c, result.FirstTokenMs, forwardErr)

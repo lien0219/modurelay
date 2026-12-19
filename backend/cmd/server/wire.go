@@ -25,13 +25,14 @@ import (
 )
 
 type Application struct {
-	Server        *http.Server
-	PromptAudit   *securityaudit.PromptService
-	PluginManager *service.PluginManager
-	Cleanup       func(context.Context) error
+	Server           *http.Server
+	PromptAudit      *securityaudit.PromptService
+	PluginManager    *service.PluginManager
+	GatewayAdmission *service.GatewayAdmission
+	Cleanup          func(context.Context) error
 }
 
-func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
+func initializeApplication(ctx context.Context, buildInfo handler.BuildInfo) (*Application, error) {
 	wire.Build(
 		// Infrastructure layer ProviderSets
 		config.ProviderSet,
@@ -58,7 +59,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		provideCleanup,
 
 		// Application struct
-		wire.Struct(new(Application), "Server", "PromptAudit", "PluginManager", "Cleanup"),
+		wire.Struct(new(Application), "Server", "PromptAudit", "PluginManager", "GatewayAdmission", "Cleanup"),
 	)
 	return nil, nil
 }
@@ -86,6 +87,7 @@ func provideCleanup(
 	entClient *ent.Client,
 	rdb redis.UniversalClient,
 	opsMetricsCollector *service.OpsMetricsCollector,
+	concurrencyService *service.ConcurrencyService,
 	opsAggregation *service.OpsAggregationService,
 	opsAlertEvaluator *service.OpsAlertEvaluatorService,
 	opsCleanup *service.OpsCleanupService,
@@ -145,6 +147,7 @@ func provideCleanup(
 	return func(ctx context.Context) error {
 		// Stop producers before draining their queues, then close infrastructure.
 		parallelSteps := []cleanupStep{
+			{"ConcurrencyService", func() error { concurrencyService.Stop(); return nil }},
 			{"SiteConcurrency", func() error { settingService.StopSiteConcurrency(); return nil }},
 			{"ContentModerationService", func() error {
 				if contentModerationService != nil {
@@ -186,6 +189,10 @@ func provideCleanup(
 				if authCacheInvalidationWorker != nil {
 					authCacheInvalidationWorker.Stop()
 				}
+				return nil
+			}},
+			{"APIKeyLastUsedBatch", func() error {
+				apiKeyService.StopLastUsedBatch()
 				return nil
 			}},
 			{"AuthCacheInvalidationSubscriber", func() error {

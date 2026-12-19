@@ -27,6 +27,17 @@ expected = {
     "OPS_METRICS_ENABLED": "true",
     "OPS_METRICS_TOKEN": "test-metrics-token",
 }
+cluster_profile = dict(
+    line.split("=", 1)
+    for line in Path("deploy/kubernetes/app/cluster/cluster.env.example").read_text(encoding="utf-8").splitlines()
+    if line and not line.startswith("#")
+)
+adaptive = {
+    "GATEWAY_ADMISSION_ADAPTIVE_USER_SLOT_BATCH_ENABLED": "true",
+    "BILLING_INFLIGHT_RESERVATION_ADAPTIVE_BATCH_ENABLED": "true",
+    "GATEWAY_ADMISSION_INSTANCE_BURST_LIMIT": "256",
+    "GATEWAY_ADMISSION_BURST_USER_INSTANCE_LIMIT": "192",
+}
 for path in sorted(Path("deploy").glob("docker-compose*.yml")):
     env = dict(os.environ, POSTGRES_PASSWORD="test-password", DATABASE_HOST="postgres-write",
                DATABASE_PASSWORD="test-password", JWT_SECRET="test-jwt-secret",
@@ -34,21 +45,35 @@ for path in sorted(Path("deploy").glob("docker-compose*.yml")):
                SECURITY_URL_ALLOWLIST_UPSTREAM_HOSTS="api.openai.com", **expected)
     # Cluster bootstrap addresses must suffice without a standalone REDIS_HOST.
     env.pop("REDIS_HOST", None)
-    # Production has a service env_file. Use an empty isolated file instead of
-    # reading an operator's .env or requiring one in a clean checkout.
+    check = dict(expected)
+    standalone = path.name == "docker-compose.standalone.yml"
+    prod = path.name == "docker-compose.prod.yml"
+    if standalone:
+        check.update(cluster_profile, SKIP_SETUP="true", MODURELAY_IMAGE="example.invalid/modurelay:test")
+        check.update(adaptive)
+        env.update(check)
+    elif prod:
+        check.update(adaptive)
+    # Use an isolated fixture instead of an operator's .env. The production
+    # service's env_file (not CLI interpolation) supplies the new switches.
     with tempfile.TemporaryDirectory(prefix="modurelay-compose-test-") as directory:
         config = Path(directory) / path.name
-        config.write_text(path.read_text())
-        (Path(directory) / ".env").write_text("")
+        config.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        (Path(directory) / ".env").write_text("".join(f"{k}={v}\n" for k, v in adaptive.items()) if prod else "")
+        cli_env = Path(directory) / "compose-cli.env"
+        cli_env.write_text("")
         rendered = subprocess.run(
-            ["docker", "compose", "--env-file", "/dev/null", "-f", str(config),
+            ["docker", "compose", "--env-file", str(cli_env), "-f", str(config),
              "config", "--format", "json"],
             env=env, capture_output=True, text=True,
         )
     assert rendered.returncode == 0, f"{path}: {rendered.stderr}"
     services = json.loads(rendered.stdout)["services"]
-    actual = services.get("sub2api", services.get("modurelay"))["environment"]
-    for key, value in expected.items():
+    app = services.get("sub2api", services.get("modurelay"))
+    if standalone:
+        assert app["image"] == check.pop("MODURELAY_IMAGE")
+    actual = app["environment"]
+    for key, value in check.items():
         assert actual.get(key) == value, f"{path}: {key} not passed to application"
 print("docker compose cluster environment test passed")
 PY

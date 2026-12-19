@@ -18,6 +18,7 @@ func TestOpenAIGatewayRecordUsage_GroupForceFastBilling(t *testing.T) {
 		wantRatio    float64
 		oauth        bool
 		subscription bool
+		mixedTurns   bool
 	}{
 		{name: "enabled ignores default response", enabled: true, requested: "priority", observed: "default", wantTier: "priority", wantRatio: 3},
 		{name: "enabled ignores flex response", enabled: true, requested: "priority", observed: "flex", wantTier: "priority", wantRatio: 3},
@@ -26,6 +27,7 @@ func TestOpenAIGatewayRecordUsage_GroupForceFastBilling(t *testing.T) {
 		{name: "enabled retains priority without response tier", enabled: true, requested: "priority", wantTier: "priority", wantRatio: 3},
 		{name: "enabled bills subscription quota at Fast", enabled: true, observed: "default", subscription: true, wantTier: "priority", wantRatio: 3},
 		{name: "enabled overrides OAuth flex", enabled: true, oauth: true, requested: "priority", observed: "flex", wantTier: "priority", wantRatio: 3},
+		{name: "enabled forces both flex and untiered turns", enabled: true, requested: "priority", observed: "flex", wantTier: "priority", wantRatio: 3, mixedTurns: true},
 		{name: "disabled retains default downgrade", requested: "priority", observed: "default", wantTier: "default", wantRatio: 1},
 		{name: "disabled retains flex downgrade", requested: "priority", observed: "flex", wantTier: "flex", wantRatio: 0.5},
 		{name: "disabled retains honoured priority", requested: "priority", observed: "priority", wantTier: "priority", wantRatio: 3},
@@ -66,6 +68,12 @@ func TestOpenAIGatewayRecordUsage_GroupForceFastBilling(t *testing.T) {
 			if tt.requested != "" {
 				result.ServiceTier = &tt.requested
 			}
+			if tt.mixedTurns {
+				result.TurnUsages = []OpenAIUsage{
+					{InputTokens: 60, OutputTokens: 25, CacheReadInputTokens: 10, HasTurnServiceTier: true, RequestedServiceTier: tt.requested, ObservedServiceTier: tt.observed},
+					{InputTokens: 60, OutputTokens: 25, CacheReadInputTokens: 10, HasTurnServiceTier: true},
+				}
+			}
 			err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
 				Result: result, APIKey: apiKey, User: &User{ID: 2017},
 				Account: account, Subscription: subscription, APIKeyService: &openAIRecordUsageAPIKeyQuotaStub{},
@@ -93,6 +101,15 @@ func TestOpenAIGatewayRecordUsage_GroupForceFastBilling(t *testing.T) {
 			}
 			require.InDelta(t, usageRepo.lastLog.ActualCost, *billingRepo.lastCmd.ExpectedUsageCost, 1e-10)
 			require.Equal(t, tt.observed, result.UpstreamResponseServiceTier, "billing must preserve the observed upstream tier")
+			if tt.mixedTurns {
+				require.Equal(t, tt.requested, result.TurnUsages[0].RequestedServiceTier)
+				require.Equal(t, tt.observed, result.TurnUsages[0].ObservedServiceTier)
+				require.Empty(t, result.TurnUsages[1].RequestedServiceTier)
+				for _, turn := range result.TurnUsages {
+					require.True(t, turn.HasBillingServiceTier)
+					require.Equal(t, tt.wantTier, turn.BillingServiceTier)
+				}
+			}
 		})
 	}
 }
