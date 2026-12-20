@@ -36,6 +36,7 @@ type userSlotBatchAcquire struct {
 	ctx     context.Context
 	request UserSlotBatchRequest
 	claimed atomic.Bool
+	wait    adaptiveAdmissionWait
 	reply   chan userSlotBatchReply // unbuffered ownership handoff
 }
 
@@ -91,15 +92,14 @@ func (b *reservedUserSlotBatch) acquire(ctx context.Context, request UserSlotBat
 	case <-b.ctx.Done():
 		return false, errUserSlotBatchStopped
 	default:
-		userSlotBatchCounters.queueBusy.Add(1)
-		return false, ErrUserSlotBatchBusy
+		return false, rejectUserSlotQueueFull()
 	}
 	return awaitUserSlotBatchAcquire(b.ctx, job, func() { b.release(request.RequestID) })
 }
 
 func awaitUserSlotBatchAcquire(lifecycle context.Context, job *userSlotBatchAcquire, release func()) (bool, error) {
 	ctx := job.ctx
-	timer := time.NewTimer(userSlotBatchQueueWait)
+	timer := time.NewTimer(job.wait.duration(userSlotBatchQueueWait))
 	defer timer.Stop()
 	waiting := timer.C
 	for {
@@ -111,6 +111,9 @@ func awaitUserSlotBatchAcquire(lifecycle context.Context, job *userSlotBatchAcqu
 				release()
 				return false, ctx.Err()
 			}
+			if reply.acquired {
+				job.wait.charge()
+			}
 			return reply.acquired, reply.err
 		case <-ctx.Done():
 			return false, ctx.Err()
@@ -118,8 +121,7 @@ func awaitUserSlotBatchAcquire(lifecycle context.Context, job *userSlotBatchAcqu
 			return false, errUserSlotBatchStopped
 		case <-waiting:
 			if job.claimed.CompareAndSwap(false, true) {
-				userSlotBatchCounters.queueBusy.Add(1)
-				return false, ErrUserSlotBatchBusy
+				return false, rejectUserSlotQueueWait()
 			}
 			waiting = nil // already started; Redis has a separate operation budget
 		}
@@ -213,7 +215,7 @@ func (b *userSlotBatchExecutor) acquireBatch(userID int64, jobs []*userSlotBatch
 	active := jobs[:0]
 	requests := make([]UserSlotBatchRequest, 0, len(jobs))
 	for _, job := range jobs {
-		if job.ctx.Err() == nil && job.claimed.CompareAndSwap(false, true) {
+		if job.ctx.Err() == nil && job.wait.claim(&job.claimed) {
 			active = append(active, job)
 			requests = append(requests, job.request)
 		}
@@ -247,11 +249,18 @@ func (b *userSlotBatchExecutor) acquireBatch(userID int64, jobs []*userSlotBatch
 		}
 	}
 	var abandoned []string
+	var quotaDenied uint64
 	for i, job := range active {
 		acquired := err == nil && decisions[i]
+		if err == nil && !acquired {
+			quotaDenied++
+		}
 		if !b.deliver(job, userSlotBatchReply{acquired: acquired, err: err}) && acquired {
 			abandoned = append(abandoned, job.request.RequestID)
 		}
+	}
+	if quotaDenied > 0 {
+		userSlotBatchCounters.quotaDenied.Add(quotaDenied)
 	}
 	if len(abandoned) > 0 {
 		releaseCtx, releaseCancel := context.WithTimeout(context.Background(), userSlotBatchOperationTimeout)
@@ -345,18 +354,32 @@ func (b *reservedUserSlotBatch) flushReleases() {
 	}
 }
 
+func rejectUserSlotQueueFull() error {
+	userSlotBatchCounters.queueFull.Add(1)
+	return ErrUserSlotBatchBusy
+}
+
+func rejectUserSlotQueueWait() error {
+	userSlotBatchCounters.queueTimeout.Add(1)
+	return ErrUserSlotBatchBusy
+}
+
 var userSlotBatchCounters struct {
-	acquireBatches, acquireItems, acquireErrors, queueBusy                                   atomic.Uint64
+	acquireBatches, acquireItems, acquireErrors, quotaDenied, queueFull, queueTimeout        atomic.Uint64
 	releaseBatches, releaseItems, releaseUnconfirmed, releaseWaitTimeouts, abandonedReleased atomic.Uint64
 }
 
 func reservedUserSlotBatchMetrics() map[string]float64 {
 	p := &userSlotBatchCounters
+	queueFull, queueTimeout := p.queueFull.Load(), p.queueTimeout.Load()
 	return map[string]float64{
 		"modurelay_gateway_user_slot_batch_acquire_total":               float64(p.acquireBatches.Load()),
 		"modurelay_gateway_user_slot_batch_acquire_items_total":         float64(p.acquireItems.Load()),
 		"modurelay_gateway_user_slot_batch_acquire_errors_total":        float64(p.acquireErrors.Load()),
-		"modurelay_gateway_user_slot_batch_busy_total":                  float64(p.queueBusy.Load()),
+		"modurelay_gateway_user_slot_batch_busy_total":                  float64(queueFull + queueTimeout),
+		"modurelay_gateway_user_slot_batch_queue_full_total":            float64(queueFull),
+		"modurelay_gateway_user_slot_batch_queue_timeout_total":         float64(queueTimeout),
+		"modurelay_gateway_user_slot_batch_quota_denied_items_total":    float64(p.quotaDenied.Load()),
 		"modurelay_gateway_user_slot_batch_release_total":               float64(p.releaseBatches.Load()),
 		"modurelay_gateway_user_slot_batch_release_items_total":         float64(p.releaseItems.Load()),
 		"modurelay_gateway_user_slot_batch_release_unconfirmed_total":   float64(p.releaseUnconfirmed.Load()),

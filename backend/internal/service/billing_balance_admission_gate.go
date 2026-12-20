@@ -125,7 +125,9 @@ func (g *durableBalanceAdmissionGate) acquireReadGroup(ctx context.Context) (dur
 func (p durableBalanceAdmissionPermit) wait(ctx context.Context) (durableBalanceAdmissionPermit, error) {
 	defer p.gate.waiting.Add(-1)
 	billingInflightCounters.localWaits.Add(1)
-	deadline := time.Now().Add(durableBalanceAdmissionWait)
+	started := time.Now()
+	defer func() { ObserveDurableBalanceAdmission(durableBalanceLocalSQLWait, time.Since(started)) }()
+	deadline := started.Add(durableBalanceAdmissionWait)
 	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()
 	select {

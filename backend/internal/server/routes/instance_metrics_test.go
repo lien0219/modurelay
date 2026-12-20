@@ -113,6 +113,11 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	require.Contains(t, instance, "# TYPE modurelay_billing_inflight_batch_reserve_items_total counter\n")
 	require.Contains(t, instance, "modurelay_billing_inflight_batch_reserve_items_total 64\n")
 	require.Contains(t, instance, "modurelay_billing_inflight_batch_queue_busy_total 5\n")
+	require.Contains(t, instance, "# TYPE modurelay_billing_inflight_batch_queue_rejections_total counter\n")
+	require.Contains(t, instance, `modurelay_billing_inflight_batch_queue_rejections_total{stage="eligibility",cause="timeout"}`)
+	require.Contains(t, instance, `modurelay_billing_inflight_batch_queue_rejections_total{stage="reserve",cause="full"}`)
+	require.Contains(t, instance, "# TYPE modurelay_billing_inflight_admission_phase_duration_seconds histogram\n")
+	require.Contains(t, instance, `modurelay_billing_inflight_admission_phase_duration_seconds_count{phase="pg_commit"}`)
 	for name, value := range map[string]string{
 		"modurelay_billing_inflight_batch_wallet_retry_attempts_total":       "4",
 		"modurelay_billing_inflight_batch_wallet_retry_admitted_items_total": "6",

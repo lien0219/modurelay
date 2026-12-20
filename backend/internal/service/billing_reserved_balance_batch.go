@@ -52,6 +52,21 @@ type durableBalanceBatchJob struct {
 	retried bool
 	// The worker or the queue timeout may claim this item, never both.
 	claimed atomic.Bool
+	wait    adaptiveAdmissionWait
+}
+
+// Claim a live adaptive item before its queue budget elapses. Timing counts
+// queued items that start work; timeout counters include refused items instead.
+func (j *durableBalanceBatchJob) claimAdaptive() bool {
+	if j.ctx.Err() != nil || !j.wait.claim(&j.claimed) {
+		return false
+	}
+	phase := durableBalanceEligibilityQueue
+	if j.hold.ReservationID != "" {
+		phase = durableBalanceHoldQueue
+	}
+	ObserveDurableBalanceAdmission(phase, j.wait.waited)
+	return true
 }
 
 type durableBalanceBatchResult struct {
@@ -103,8 +118,7 @@ func (l *reservedBalanceBatchLane) submit(ctx context.Context, hold DurableBalan
 	// count against the original queued + executing hold population. The
 	// lane itself can serve eligibility or coalesce fresh holds meanwhile.
 	if !takeGatewayAdmissionSlot(&l.holdTickets, cap(l.holds)+DurableBalanceBatchMaxItems) {
-		billingInflightCounters.batchQueueBusy.Add(1)
-		return false, errDurableBalanceReservedQueue
+		return false, rejectBalanceBatchQueueFull(errDurableBalanceReservedQueue, hold)
 	}
 	defer l.holdTickets.Add(-1)
 	allowed, err := l.submitAttempt(ctx, l.holds, hold, false)
@@ -137,19 +151,19 @@ func (l *reservedBalanceBatchLane) submitAttempt(ctx context.Context, q chan<- *
 	case <-l.ctx.Done():
 		return false, ErrBillingServiceUnavailable
 	default:
-		billingInflightCounters.batchQueueBusy.Add(1)
-		return false, errDurableBalanceReservedQueue
+		return false, rejectBalanceBatchQueueFull(errDurableBalanceReservedQueue, hold)
 	}
 	return awaitDurableBalanceBatch(l.ctx, job, errDurableBalanceReservedQueue)
 }
 
 func awaitDurableBalanceBatch(lifecycle context.Context, job *durableBalanceBatchJob, busy durableBalanceBusyCause) (bool, error) {
-	timer := time.NewTimer(durableBalanceBatchQueueWait)
+	timer := time.NewTimer(job.wait.duration(durableBalanceBatchQueueWait))
 	defer timer.Stop()
 	waiting := timer.C
 	for {
 		select {
 		case result := <-job.done:
+			job.wait.charge()
 			return result.allowed, result.err
 		case <-job.ctx.Done():
 			return false, job.ctx.Err()
@@ -157,8 +171,7 @@ func awaitDurableBalanceBatch(lifecycle context.Context, job *durableBalanceBatc
 			return false, ErrBillingServiceUnavailable
 		case <-waiting:
 			if job.claimed.CompareAndSwap(false, true) {
-				billingInflightCounters.batchQueueBusy.Add(1)
-				return false, busy
+				return false, rejectBalanceBatchQueueWait(busy, job.hold)
 			}
 			waiting = nil // already executing; retain the dependency deadline
 		}

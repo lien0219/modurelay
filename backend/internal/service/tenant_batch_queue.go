@@ -6,24 +6,49 @@ import (
 	"time"
 )
 
-// tenantBatchQueue schedules one turn per ready user, FIFO among users. A turn
-// normally contains only already waiting work. An owning turn may explicitly
-// gather for a bounded period when no other tenant is ready. Busy
-// users have one runnable/running turn, not a worker or timer per user. Both the
-// total queued population and a user's contribution are hard bounds.
+// tenantBatchQueue schedules one turn per ready lane, FIFO among ready lanes.
+// Normally one lane represents one user; a non-authorizing read may use an
+// independent lane while sharing the user's pending limits. Turns contain
+// already-waiting work unless an owning turn can briefly gather more while
+// no peers are ready. There is no worker or timer per configured user.
 type tenantBatchQueue[T any] struct {
-	mu                     sync.Mutex
-	wake                   *sync.Cond
-	head, tail             *tenantBatch[T]
-	tenants                map[int64]*tenantBatch[T]
-	closed                 bool
-	queued, depth, perUser int
-	workers                sync.WaitGroup
-	gatherWake             chan struct{} // one optional hot write gather per queue
+	mu         sync.Mutex
+	wake       *sync.Cond
+	head, tail *tenantBatch[T]
+	tenants    map[int64]*tenantBatchUser[T]
+	closed     bool
+	queued     int
+	limits     tenantBatchLimits
+	workers    sync.WaitGroup
+	gatherWake chan struct{} // one optional hot write gather per queue
+}
+
+// Waiting work and the maximum size of one executing turn are independent.
+// Neither budget includes the work a worker has already taken.
+type tenantBatchLimits struct {
+	depth, perUser, batchSize int
+}
+
+// Keep at least half of the existing process budget available to peers. A small
+// deployment never inflates its queue just to match a larger instance's burst.
+func adaptiveAdmissionPendingPerUser(depth int) int { return min(256, depth/2) }
+
+type tenantBatchLane uint8
+
+const (
+	tenantBatchMain tenantBatchLane = iota
+	tenantBatchReadOnly
+	tenantBatchLaneCount
+)
+
+type tenantBatchUser[T any] struct {
+	id     int64
+	queued int
+	lanes  [tenantBatchLaneCount]tenantBatch[T]
 }
 
 type tenantBatch[T any] struct {
-	userID  int64
+	user    *tenantBatchUser[T]
 	pending []T
 	running bool
 	next    *tenantBatch[T] // intrusive ready FIFO, no additional allocation per turn
@@ -34,17 +59,17 @@ type tenantBatchTurn[T any] struct {
 	jobs   []T
 }
 
-func newTenantBatchQueue[T any](workers, depth, perUser int, handle func(int64, []T)) *tenantBatchQueue[T] {
-	return newGroupedTenantBatchQueue(workers, depth, perUser, 1, nil, func(turns []tenantBatchTurn[T]) {
-		handle(turns[0].tenant.userID, turns[0].jobs)
+func newTenantBatchQueue[T any](workers int, limits tenantBatchLimits, handle func(int64, []T)) *tenantBatchQueue[T] {
+	return newGroupedTenantBatchQueue(workers, limits, 1, nil, func(turns []tenantBatchTurn[T]) {
+		handle(turns[0].tenant.user.id, turns[0].jobs)
 	})
 }
 
 // Optionally combine a consecutive prefix of compatible ready turns. Never
 // skip a waiting tenant, wait to fill a group, or change the owning turn of a
 // running tenant. The bounded scratch per worker is reused between groups.
-func newGroupedTenantBatchQueue[T any](workers, depth, perUser, maxTurns int, canShare func([]T) bool, handle func([]tenantBatchTurn[T])) *tenantBatchQueue[T] {
-	q := &tenantBatchQueue[T]{tenants: make(map[int64]*tenantBatch[T]), depth: depth, perUser: perUser}
+func newGroupedTenantBatchQueue[T any](workers int, limits tenantBatchLimits, maxTurns int, canShare func([]T) bool, handle func([]tenantBatchTurn[T])) *tenantBatchQueue[T] {
+	q := &tenantBatchQueue[T]{tenants: make(map[int64]*tenantBatchUser[T]), limits: limits}
 	q.wake = sync.NewCond(&q.mu)
 	for range workers {
 		q.workers.Go(func() {
@@ -64,22 +89,34 @@ func newGroupedTenantBatchQueue[T any](workers, depth, perUser, maxTurns int, ca
 }
 
 func (q *tenantBatchQueue[T]) submit(userID int64, job T) bool {
+	return q.submitWithHeadroom(userID, job, tenantBatchMain, 0, 0)
+}
+
+// Seed work may not use all the queue capacity required by later work. Both
+// still share a bounded ready FIFO and the same workers.
+func (q *tenantBatchQueue[T]) submitWithHeadroom(userID int64, job T, lane tenantBatchLane, instanceHeadroom, userHeadroom int) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.closed || userID <= 0 || q.queued >= q.depth {
+	userLimit := q.limits.perUser - userHeadroom
+	if q.closed || userID <= 0 || userLimit <= 0 || q.queued >= q.limits.depth-instanceHeadroom {
 		return false
 	}
-	tenant := q.tenants[userID]
-	if tenant == nil {
-		tenant = &tenantBatch[T]{userID: userID}
-		q.tenants[userID] = tenant
-	} else if len(tenant.pending) >= q.perUser {
+	user := q.tenants[userID]
+	if user == nil {
+		user = &tenantBatchUser[T]{id: userID}
+		for i := range user.lanes {
+			user.lanes[i].user = user
+		}
+		q.tenants[userID] = user
+	} else if user.queued >= userLimit {
 		return false
 	}
+	tenant := &user.lanes[lane]
 	if !tenant.running && len(tenant.pending) == 0 {
 		q.ready(tenant)
 	}
 	tenant.pending = append(tenant.pending, job)
+	user.queued++
 	q.queued++
 	return true
 }
@@ -105,9 +142,12 @@ func (q *tenantBatchQueue[T]) take(buf []tenantBatchTurn[T], canShare func([]T) 
 		}
 		q.wake.Wait()
 	}
+	// Evaluate the full pending turn before popping a prefix. A queued
+	// wallet write must still prevent the read-group fast path.
+	share := canShare != nil && q.head.next != nil && canShare(q.head.pending)
 	buf[0] = q.pop()
 	count := 1
-	if canShare != nil && q.head != nil && canShare(buf[0].jobs) {
+	if share {
 		for count < len(buf) && q.head != nil && canShare(q.head.pending) {
 			buf[count] = q.pop()
 			count++
@@ -124,10 +164,18 @@ func (q *tenantBatchQueue[T]) pop() tenantBatchTurn[T] {
 	if q.head == nil {
 		q.tail = nil
 	}
-	batch := tenant.pending
-	tenant.pending = nil
+	n := min(q.limits.batchSize, len(tenant.pending))
+	// A worker may append to its turn when gathering writes. Clip the
+	// capacity so it cannot overwrite the still-queued suffix.
+	batch := tenant.pending[:n:n]
+	if n == len(tenant.pending) {
+		tenant.pending = nil
+	} else {
+		tenant.pending = tenant.pending[n:]
+	}
 	tenant.running = true
-	q.queued -= len(batch)
+	tenant.user.queued -= n
+	q.queued -= n
 	return tenantBatchTurn[T]{tenant: tenant, jobs: batch}
 }
 
@@ -143,8 +191,8 @@ func (q *tenantBatchQueue[T]) complete(turns []tenantBatchTurn[T]) {
 		if len(tenant.pending) != 0 {
 			// Requeue after other ready users, even if this user keeps submitting.
 			q.ready(tenant)
-		} else {
-			delete(q.tenants, tenant.userID)
+		} else if user := tenant.user; user.queued == 0 && !user.lanes[tenantBatchMain].running && !user.lanes[tenantBatchReadOnly].running {
+			delete(q.tenants, user.id)
 		}
 	}
 }
@@ -173,12 +221,13 @@ func (q *tenantBatchQueue[T]) interruptGatherLocked() {
 // and stop waiting as soon as another tenant has a ready turn.
 func (q *tenantBatchQueue[T]) gatherHotTurn(ctx context.Context, userID int64, batch []T, budget time.Duration) []T {
 	q.mu.Lock()
-	tenant := q.tenants[userID]
-	if q.closed || q.head != nil || q.gatherWake != nil || tenant == nil || !tenant.running || len(batch) >= q.perUser {
+	user := q.tenants[userID]
+	if q.closed || q.head != nil || q.gatherWake != nil || user == nil || !user.lanes[tenantBatchMain].running || len(batch) >= q.limits.batchSize {
 		q.mu.Unlock()
 		return batch
 	}
-	room := q.perUser - len(batch)
+	tenant := &user.lanes[tenantBatchMain]
+	room := q.limits.batchSize - len(batch)
 	if len(tenant.pending) >= room || ctx.Err() != nil {
 		if ctx.Err() == nil {
 			batch = q.takeGatheredLocked(tenant, batch, room)
@@ -211,9 +260,13 @@ func (q *tenantBatchQueue[T]) gatherHotTurn(ctx context.Context, userID int64, b
 func (q *tenantBatchQueue[T]) takeGatheredLocked(tenant *tenantBatch[T], batch []T, room int) []T {
 	n := min(room, len(tenant.pending))
 	batch = append(batch, tenant.pending[:n]...)
-	remaining := copy(tenant.pending, tenant.pending[n:])
-	clear(tenant.pending[remaining:])
-	tenant.pending = tenant.pending[:remaining]
+	clear(tenant.pending[:n])
+	if n == len(tenant.pending) {
+		tenant.pending = nil
+	} else {
+		tenant.pending = tenant.pending[n:]
+	}
+	tenant.user.queued -= n
 	q.queued -= n
 	return batch
 }

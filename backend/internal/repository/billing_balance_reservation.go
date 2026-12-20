@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
@@ -31,7 +32,9 @@ func (r *userRepository) ReserveDurableBalance(ctx context.Context, userID int64
 	if !ok || db == nil {
 		return false, errors.New("primary database for balance reservations is unavailable")
 	}
+	started := time.Now()
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	service.ObserveDurableBalanceAdmission(service.DurableBalanceBegin, time.Since(started))
 	if err != nil {
 		return false, err
 	}
@@ -41,7 +44,10 @@ func (r *userRepository) ReserveDurableBalance(ctx context.Context, userID int64
 	// depends on the server's replication and promotion policy.
 	var locked bool
 	var commitMode string
-	if err := tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock(`+billingBalanceHoldLock+`), set_config('synchronous_commit', 'on', true)`, userID).Scan(&locked, &commitMode); err != nil {
+	started = time.Now()
+	err = tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock(`+billingBalanceHoldLock+`), set_config('synchronous_commit', 'on', true)`, userID).Scan(&locked, &commitMode)
+	service.ObserveDurableBalanceAdmission(service.DurableBalanceLock, time.Since(started))
+	if err != nil {
 		return false, err
 	}
 	if !locked {
@@ -61,6 +67,7 @@ func (r *userRepository) ReserveDurableBalance(ctx context.Context, userID int64
 			WHERE user_id=$1 AND review_reason IS NULL AND created_at < now()-($7::int * interval '1 second')) AS busy`
 		args = append(args, seconds)
 	}
+	started = time.Now()
 	err = tx.QueryRowContext(ctx, `
 WITH pressure AS (`+pressure+`), prior AS (
     SELECT amount_usd FROM billing_balance_reservations
@@ -96,6 +103,7 @@ WITH pressure AS (`+pressure+`), prior AS (
 )
 SELECT EXISTS (SELECT 1 FROM updated), (SELECT busy FROM pressure),
        EXISTS (SELECT 1 FROM wallet WHERE invalid_wallet)`, args...).Scan(&allowed, &blocked, &invalidWallet)
+	service.ObserveDurableBalanceAdmission(service.DurableBalanceWrite, time.Since(started))
 	if err != nil {
 		return false, err
 	}
@@ -108,7 +116,10 @@ SELECT EXISTS (SELECT 1 FROM updated), (SELECT busy FROM pressure),
 	if !allowed {
 		return false, nil
 	}
-	if err := tx.Commit(); err != nil {
+	started = time.Now()
+	err = tx.Commit()
+	service.ObserveDurableBalanceAdmission(service.DurableBalanceCommit, time.Since(started))
+	if err != nil {
 		// An unknown commit may leave an orphan hold, but must not let the
 		// request reach the provider or retry with a different hold.
 		return false, err

@@ -59,6 +59,7 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 		// Instance counters and histograms. Do not copy these onto /metrics;
 		// that endpoint returns cluster gauges which must not be summed per pod.
 		_, _ = out.WriteString(httpmetrics.Render())
+		service.WriteDurableBalanceAdmissionMetrics(&out)
 		lastUsed := service.APIKeyLastUsedMetricsSnapshot()
 		gauge("modurelay_api_key_last_used_pending", "API key activity updates waiting for a local batch; not billing data.", int(lastUsed.Pending))
 		for _, metric := range []struct {
@@ -135,6 +136,9 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 				{"modurelay_gateway_user_slot_batch_acquire_items_total", "counter", "Requests evaluated by Redis user slot acquire batches."},
 				{"modurelay_gateway_user_slot_batch_acquire_errors_total", "counter", "Redis user slot acquire batches without a confirmed result."},
 				{"modurelay_gateway_user_slot_batch_busy_total", "counter", "User slot acquire requests shed before Redis due to local batch queue pressure."},
+				{"modurelay_gateway_user_slot_batch_queue_full_total", "counter", "User slot acquires refused by a tenant or process queue bound before Redis."},
+				{"modurelay_gateway_user_slot_batch_queue_timeout_total", "counter", "User slot acquires whose queueing allowance expired before Redis."},
+				{"modurelay_gateway_user_slot_batch_quota_denied_items_total", "counter", "User slot acquire attempts explicitly denied by Redis; a request may later obtain a slot."},
 				{"modurelay_gateway_user_slot_batch_release_total", "counter", "Redis user slot release batch attempts."},
 				{"modurelay_gateway_user_slot_batch_release_items_total", "counter", "Slots submitted to Redis batch removal."},
 				{"modurelay_gateway_user_slot_batch_release_unconfirmed_total", "counter", "Slots whose batched removal could not be confirmed."},
@@ -170,9 +174,12 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 				{"modurelay_billing_inflight_batch_lock_busy_items_total", "counter", "Durable reservation items refused by the wallet lock contention budget."},
 				{"modurelay_billing_inflight_batch_wallet_retry_attempts_total", "counter", "Reserved wallet batches containing retries after known pre-write lock misses."},
 				{"modurelay_billing_inflight_batch_wallet_retry_admitted_items_total", "counter", "Reserved wallet holds committed after a bounded wallet lock retry."},
+				{"modurelay_billing_inflight_batch_wallet_retry_budget_denied_items_total", "counter", "Adaptive wallet pre-write lock misses refused by the retry population cap."},
 				{"modurelay_billing_inflight_batch_backlog_busy_items_total", "counter", "Durable reservation items backpressured by their user's aged settlement backlog."},
 				{"modurelay_billing_inflight_batch_reserve_errors_total", "counter", "Failed durable reservation batch transactions excluding known contention."},
-				{"modurelay_billing_inflight_batch_queue_busy_total", "counter", "Reserved tenant requests refused before SQL due to queue capacity or dwell time."},
+				{"modurelay_billing_inflight_batch_queue_busy_total", "counter", "Wallet batch operations refused before SQL due to queue capacity or dwell time."},
+				{"modurelay_billing_inflight_batch_queue_full_total", "counter", "Wallet batch operations refused by local queue or admission headroom bounds before SQL."},
+				{"modurelay_billing_inflight_batch_queue_timeout_total", "counter", "Wallet batch operations whose queueing allowance expired before starting a turn."},
 				{"modurelay_billing_inflight_batch_reserve_attempts_total", "counter", "Durable balance reservation batch attempts on this instance."},
 				{"modurelay_billing_inflight_batch_reserve_items_total", "counter", "Requests submitted in durable balance reservation batches."},
 				{"modurelay_billing_inflight_batch_abandoned_released_total", "counter", "Acknowledged undelivered holds released without dispatch."},

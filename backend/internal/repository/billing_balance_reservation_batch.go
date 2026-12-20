@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/google/uuid"
@@ -39,7 +40,9 @@ func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID 
 	if !ok || db == nil {
 		return nil, errors.New("primary database for balance reservations is unavailable")
 	}
+	started := time.Now()
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	service.ObserveDurableBalanceAdmission(service.DurableBalanceBegin, time.Since(started))
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +50,10 @@ func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID 
 	// Apply the transaction-local lock timeout and sync mode before waiting
 	// for the wallet, in one round trip. Only a pre-write lock miss is safe
 	// for the caller to retry with the same reservation IDs.
-	if _, err := tx.ExecContext(ctx, lockDurableBalanceBatchWalletSQL, userID); err != nil {
+	started = time.Now()
+	_, err = tx.ExecContext(ctx, lockDurableBalanceBatchWalletSQL, userID)
+	service.ObserveDurableBalanceAdmission(service.DurableBalanceLock, time.Since(started))
+	if err != nil {
 		var pgErr *pq.Error
 		if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
 			return nil, service.ErrDurableBalanceWalletLockBusy
@@ -61,28 +67,47 @@ func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID 
 	if withPressure {
 		query = reserveDurableBalanceBatchPressureSQL
 	}
-	rows, err := tx.QueryContext(ctx, query, userID, pq.Array(ids), pq.Array(requestIDs), pq.Array(amounts), pq.Array(ages), minimum)
+	started = time.Now()
+	decisions, accepted, err := readDurableBalanceBatchDecisions(ctx, tx, query, len(items), userID, pq.Array(ids), pq.Array(requestIDs), pq.Array(amounts), pq.Array(ages), minimum)
+	service.ObserveDurableBalanceAdmission(service.DurableBalanceWrite, time.Since(started))
 	if err != nil {
 		return nil, err
 	}
+	if !accepted {
+		return decisions, nil // no writes; deferred rollback releases the lock
+	}
+	started = time.Now()
+	err = tx.Commit()
+	service.ObserveDurableBalanceAdmission(service.DurableBalanceCommit, time.Since(started))
+	if err != nil {
+		return nil, err // do not infer either success or a releasable batch
+	}
+	return decisions, nil
+}
+
+func readDurableBalanceBatchDecisions(ctx context.Context, tx *sql.Tx, query string, count int, args ...any) ([]service.DurableBalanceBatchDecision, bool, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, false, err
+	}
 	defer func() { _ = rows.Close() }()
-	decisions := make([]service.DurableBalanceBatchDecision, 0, len(items))
-	var accepted int
+	decisions := make([]service.DurableBalanceBatchDecision, 0, count)
+	var accepted bool
 	for rows.Next() {
 		var position int
 		var granted, busy, persisted, invalidWallet bool
 		if err := rows.Scan(&position, &granted, &busy, &persisted, &invalidWallet); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if invalidWallet {
-			return nil, errInvalidDurableWallet
+			return nil, false, errInvalidDurableWallet
 		}
 		if position != len(decisions)+1 || granted != persisted || (granted && busy) {
-			return nil, errors.New("inconsistent durable balance batch decisions or holds")
+			return nil, false, errors.New("inconsistent durable balance batch decisions or holds")
 		}
 		switch {
 		case granted:
-			accepted++
+			accepted = true
 			decisions = append(decisions, service.DurableBalanceBatchAdmitted)
 		case busy:
 			decisions = append(decisions, service.DurableBalanceBatchBusy)
@@ -91,21 +116,15 @@ func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID 
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := rows.Close(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if len(decisions) != len(items) {
-		return nil, fmt.Errorf("durable balance batch incomplete decisions: %d/%d", len(decisions), len(items))
+	if len(decisions) != count {
+		return nil, false, fmt.Errorf("durable balance batch incomplete decisions: %d/%d", len(decisions), count)
 	}
-	if accepted == 0 {
-		return decisions, nil // no writes; deferred rollback releases the lock
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err // do not infer either success or a releasable batch
-	}
-	return decisions, nil
+	return decisions, accepted, nil
 }
 
 // Materialize the GUC changes before executing the lock function. The

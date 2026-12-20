@@ -19,16 +19,18 @@ const (
 const DurableAdaptiveBalanceBatchMaxItems = 128
 
 // The existing primary business pool still limits how many wallet operations
-// may run. A tenant has at most one active turn, plus a bounded pending batch.
-// Reads and writes share scheduling, never balances or reservation identities.
+// may run. Wallet writes stay serial. With spare capacity a preflight read
+// can run on its own lane; it never authorizes dispatch in place of the hold.
 type adaptiveBalanceBatch struct {
 	*durableBalanceBatchExecutor
 	queue          *tenantBatchQueue[*durableBalanceBatchJob]
+	readHeadroom   int // pending room kept for requests that already passed the balance read
 	cancel         context.CancelFunc
 	retryMu        sync.Mutex
 	retryUsers     map[int64]int
 	retryCount     int
 	allowHotGather bool
+	splitReadLane  bool
 }
 
 func newAdaptiveBalanceBatch(svc *BillingCacheService, store DurableBalanceBatchStore) *adaptiveBalanceBatch {
@@ -36,22 +38,30 @@ func newAdaptiveBalanceBatch(svc *BillingCacheService, store DurableBalanceBatch
 	b := &adaptiveBalanceBatch{durableBalanceBatchExecutor: newDurableBalanceBatchExecutor(ctx, svc, store), cancel: cancel}
 	workers := cap(svc.durableBalanceAdmission.slots)
 	b.allowHotGather = workers > 1
+	// One hot reader and writer cannot consume every slot. Small connection
+	// pools keep the original single turn per wallet for peer isolation.
+	b.splitReadLane = workers >= 3
 	batchLimit := DurableBalanceBatchMaxItems
 	if b.allowHotGather {
 		batchLimit = DurableAdaptiveBalanceBatchMaxItems
 	}
 	depth := workers * durableBalanceBatchQueueMax
+	readPending := adaptiveAdmissionPendingPerUser(depth)
+	// Keep capacity for holds without growing the shared process queue or
+	// making the per-wallet SQL transaction larger. Reads remain FIFO.
+	b.readHeadroom = min(DurableBalanceBatchMaxItems, readPending/4)
+	limits := tenantBatchLimits{depth: depth, perUser: readPending + b.readHeadroom, batchSize: batchLimit}
 	if reader, ok := svc.userRepo.(durableBalanceReadGroupStore); ok {
-		b.queue = newGroupedTenantBatchQueue(workers, depth, batchLimit, DurableBalanceReadMaxUsers,
+		b.queue = newGroupedTenantBatchQueue(workers, limits, DurableBalanceReadMaxUsers,
 			readOnlyDurableBalanceTurn, func(turns []tenantBatchTurn[*durableBalanceBatchJob]) {
 				if len(turns) == 1 {
-					b.run(turns[0].tenant.userID, turns[0].jobs)
+					b.run(turns[0].tenant.user.id, turns[0].jobs)
 					return
 				}
 				b.runReadGroup(reader, turns)
 			})
 	} else {
-		b.queue = newTenantBatchQueue(workers, depth, batchLimit, b.run)
+		b.queue = newTenantBatchQueue(workers, limits, b.run)
 	}
 	return b
 }
@@ -64,8 +74,12 @@ func (b *adaptiveBalanceBatch) stop() {
 
 func (b *adaptiveBalanceBatch) submit(ctx context.Context, userID int64, item DurableBalanceBatchItem) (bool, error) {
 	allowed, err := b.submitAttempt(ctx, userID, item, false)
-	if item.ReservationID == "" || err != ErrDurableBalanceWalletLockBusy || allowed || !b.takeRetryTicket(userID) {
+	if item.ReservationID == "" || err != ErrDurableBalanceWalletLockBusy || allowed {
 		return allowed, err
+	}
+	if !b.takeRetryTicket(userID) {
+		billingInflightCounters.batchWalletRetryBudgetDenied.Add(1)
+		return false, err
 	}
 	defer b.releaseRetryTicket(userID)
 
@@ -90,10 +104,16 @@ func (b *adaptiveBalanceBatch) submit(ctx context.Context, userID int64, item Du
 
 // Budget backoff callers independently from queued jobs, so retry never
 // turns freed queue slots into unbounded sleeping requests for a hot wallet.
+// Allow one full turn, plus space for a second miss while the first
+// cohort requeues if the process can spare it. Keep one smaller batch of
+// process credit for other wallets wherever the worker budget allows.
 func (b *adaptiveBalanceBatch) takeRetryTicket(userID int64) bool {
+	process := cap(b.service.durableBalanceAdmission.slots) * DurableBalanceBatchMaxItems
+	batch := b.queue.limits.batchSize
+	wallet := min(2*batch, max(batch, process-DurableBalanceBatchMaxItems))
 	b.retryMu.Lock()
 	defer b.retryMu.Unlock()
-	if b.retryCount >= cap(b.service.durableBalanceAdmission.slots)*DurableBalanceBatchMaxItems || b.retryUsers[userID] >= DurableBalanceBatchMaxItems {
+	if b.retryCount >= process || b.retryUsers[userID] >= wallet {
 		return false
 	}
 	if b.retryUsers == nil {
@@ -122,13 +142,27 @@ func (b *adaptiveBalanceBatch) submitAttempt(ctx context.Context, userID int64, 
 	if b.ctx.Err() != nil || userID <= 0 {
 		return false, ErrBillingServiceUnavailable
 	}
-	job := &durableBalanceBatchJob{ctx: ctx, hold: item, done: make(chan durableBalanceBatchResult), retried: retried}
-	if !b.queue.submit(userID, job) {
+	queueWait := durableBalanceBatchQueueWait
+	if item.ReservationID != "" && adaptiveAdmissionQueueBudget(ctx) != nil {
+		queueWait = adaptiveWalletHoldQueueWait
+	}
+	wait := startAdaptiveAdmissionWait(ctx, queueWait)
+	if wait.duration(queueWait) == 0 {
+		return false, rejectBalanceBatchQueueWait(errDurableBalanceAdaptiveQueue, item)
+	}
+	job := &durableBalanceBatchJob{ctx: ctx, hold: item, done: make(chan durableBalanceBatchResult), retried: retried, wait: wait}
+	headroom, lane := 0, tenantBatchMain
+	if item.ReservationID == "" {
+		headroom = b.readHeadroom
+		if b.splitReadLane {
+			lane = tenantBatchReadOnly
+		}
+	}
+	if !b.queue.submitWithHeadroom(userID, job, lane, headroom, headroom) {
 		if b.ctx.Err() != nil {
 			return false, ErrBillingServiceUnavailable
 		}
-		billingInflightCounters.batchQueueBusy.Add(1)
-		return false, errDurableBalanceAdaptiveQueue
+		return false, rejectBalanceBatchQueueFull(errDurableBalanceAdaptiveQueue, item)
 	}
 	return awaitDurableBalanceBatch(b.ctx, job, errDurableBalanceAdaptiveQueue)
 }
@@ -139,7 +173,7 @@ func (b *adaptiveBalanceBatch) run(userID int64, jobs []*durableBalanceBatchJob)
 	}
 	// A hot batch amortizes its wallet lock and synchronous commit over a
 	// few more arrivals. The ordinary/read-only path never arms a timer.
-	if b.allowHotGather && len(jobs) >= adaptiveHotGatherMinWrites && len(jobs) < b.queue.perUser {
+	if b.allowHotGather && len(jobs) >= adaptiveHotGatherMinWrites && len(jobs) < b.queue.limits.batchSize {
 		liveWrites := 0
 		for _, job := range jobs {
 			if job.hold.ReservationID != "" && job.ctx.Err() == nil && !job.claimed.Load() {
@@ -154,7 +188,7 @@ func (b *adaptiveBalanceBatch) run(userID int64, jobs []*durableBalanceBatchJob)
 	var readers, writers [DurableAdaptiveBalanceBatchMaxItems]*durableBalanceBatchJob
 	reads, writes := readers[:0], writers[:0]
 	for _, job := range jobs {
-		if job.ctx.Err() != nil || !job.claimed.CompareAndSwap(false, true) {
+		if !job.claimAdaptive() {
 			continue
 		}
 		if job.hold.ReservationID == "" {
@@ -167,7 +201,15 @@ func (b *adaptiveBalanceBatch) run(userID int64, jobs []*durableBalanceBatchJob)
 		return
 	}
 
-	permit, err := b.service.acquireDurableBalanceAdmission(b.ctx, userID)
+	var permit durableBalanceAdmissionPermit
+	var err error
+	if b.splitReadLane && len(writes) == 0 {
+		// A primary eligibility read is only a precheck. The later hold
+		// rechecks money and backlog under the same PG advisory lock as before.
+		permit, err = b.service.durableBalanceAdmission.acquireReadGroup(b.ctx)
+	} else {
+		permit, err = b.service.acquireDurableBalanceAdmission(b.ctx, userID)
+	}
 	if err != nil {
 		for _, job := range reads {
 			b.deliver(job, durableBalanceBatchResult{err: err})
