@@ -10,6 +10,12 @@
 - 这保护的是**支持路径的费用估算**，不把余额冻结或扣减，也不承诺实际费用不会超过估算。其他扣款入口、订阅额度、Key/平台限额不全部参与同一资金预留协议。无法定价、异步队列在进程崩溃后缺少原始费用、视频关联未确认等情况，仍须按证据核对。310 的持久预留本身不是结算队列；311 灰度只覆盖下文指定路径。Redis 仍用于并发槽、鉴权/调度缓存等；Redis 故障期不保证所有端点仍可服务。
 - `enforce_balance_limit_on_first_reservation: true` 开启主库严格保护；上阶段 `aggregate_counter_enabled: true` 也选择同一保护，以免留在 Redis-only 模式。新部署仅设前者即可。两个开关均关闭时沿用原 Redis 提示，**不具备抵抗预留静默丢失的保证**。`fail_closed_on_balance_reservation_error` 只能让旧模式显式存储错误拒绝，不能识别丢失后看似正常的空数据。
 
+## 钱包锁：减短释放预留的持锁段（迁移 314）
+
+- 归还已确认预留时，在 PostgreSQL 内一次调用完成拿锁、定位预留和更新汇总。正常文本预留释放少一次网关与主库往返；带延期任务关联的路径不再单独往返查 ID。拿锁后用独立 SQL 读最新快照，仍使用原钱包锁和同步提交。扣费、去重、用量日志、任务出队和归还预留的原事务边界不变；未确认预留不能释放。
+- 仅增加数据库函数，无新环境变量、表或索引。发布时让 `314_billing_balance_release_wallet_round_trip.sql` 先随正常启动迁移执行；旧网关仍可使用原有 SQL，不需删除函数来回退应用版本。
+- `/metrics/instance` 的 `modurelay_billing_inflight_admission_phase_duration_seconds{phase="pg_release"}` 记录一次释放数据库调用的时延（包括等锁及 SQL，不含外层提交），不等同于纯持锁时长。验证时按实例对照 `pg_wallet_lock`、钱包锁拒绝/重试、资格和领槽排队拒绝及逐笔对账。此项不扩大网关队列，不能用来承诺单实例 500 瞬发通过。
+
 ## 持久结算灰度（迁移 311）
 
 - 增量只覆盖 **`/v1/responses`、`/v1/chat/completions` 的已定价正价文本余额请求**。需已持有 310 的主库预留。订阅、Key 金额配额/限额、配置了金额配额的上游账号、用户平台限额、平台限额状态未知，以及 WS / 图片 / 视频等未覆盖路径沿用各自已有计费逻辑；不能用试点结果给它们背书。试点期间不对同一资金范围在线切换计费策略或费率配置，不将同一个租户分到不同计费模式。
@@ -148,13 +154,20 @@ go test ./internal/repository -run '^$' -bench '^BenchmarkDurableHotTenantPostgr
 1. **先单独测合批。** `BILLING_INFLIGHT_RESERVATION_ADAPTIVE_BATCH_ENABLED=true` 合并同一用户已排队的主库余额检查和新预留，首次单笔保持现有 SQL，原预留调整仍走原路径。`GATEWAY_ADMISSION_ADAPTIVE_USER_SLOT_BATCH_ENABLED=true` 合并同一用户的 Redis 槽操作，旧共享键、TTL、每请求 ID、并发上限和 Live 槽检查不变。可以先只开一个验证。空闲时立即调度；Redis 每轮最多 64 项，余额 SQL 每轮最多 128 项（只有一个 SQL worker 时最多 64 项）。有剩余工作的通道重新排到其他已就绪通道之后。自适应余额队列已有至少 6 条同钱包待写预留、且没有其他租户就绪时，才在取 SQL 槽和钱包锁**之前**开启一次最多 8 ms 的短合批窗口；有其他通道进入就绪队列时立即中止等待，每实例最多一个这样的窗口。单笔、稀疏写、纯读以及只有一个 SQL worker 时不等凑批。不为单笔新增等待，不改变余额校验、同步提交或数据库连接预算，无新增配置。每实例等待总量和单用户等待都有硬上限。Redis 归还与申请分开排队；归还队列满时，可对已确认的 ID 使用原有精确归还。主库预留及 Redis 申请结果不明时不改走备用路径。自适应余额准入遇到明确的写前钱包锁忙时，沿用同一预留 ID 和请求期限，有界地短退避后回到原租户队列（最多四次，启动重试受 120 ms 窗口约束）；退避不占连接、SQL 准入位或队列 worker。每钱包可为一整轮已知写前锁失败的请求重试；原实例重试总量能留给其他钱包至少一小批时，可按剩余预算容纳第二轮。即使重试轮只剩一笔，也用已有的批预留取锁路径（最多等待 20 ms），不用反复立即试锁；未知结果不会进入这条重试路径。队列满或等待超时是 `429`；不要把依赖故障当作扩容信号。
    - 自适应余额准入的纯资格读可在同一次主库查询中检查最多 16 个已就绪钱包。只合并队头连续的纯读任务，不越过等待写入的用户、不等凑批；单用户无竞争时走原单钱包查询。每个钱包独立返回判定，不使用展示缓存；查询失败不使用部分结果，熔断只记一次依赖操作。读取与写入共用原 SQL 槽位；至少有 3 个 SQL worker 时，同钱包可同时执行一轮只读预检和一轮持久预留，较小的池保持一轮串行，避免一个钱包占满 worker。只读成功不代表可以转发，真正预留仍必须在原事务中核对余额、预留总额和积压。
    - 同钱包批量预留在一次 SQL 往返内设置事务级同步提交、20 ms 锁等待上限并取得钱包锁；做余额决策和持久预留仍使用锁后的新快照。不是无锁扣费，也不改变未知提交、回滚或重试规则。上述优化不需新增配置或迁移。以 `*_batch_balance_read_items_total / *_batch_balance_reads_total` 的同窗口增量和主库延迟分辨合批收益，满批组件结果不能外推端到端容量。
-   - **瞬发队列不等于并发额度。** Redis 用户申请待处理上限为 `min(256, 实例队列深度/2)`；归还仍独立调度。余额资格读按同一公式限单用户待处理数，并从实例和单用户的总等待额度为预留保留空间（上限为该读预算的四分之一且不超过 128 项）。读写分路共用总额度，不各拿一份。条件满足的 `/v1/responses` 和 `/v1/chat/completions` 文本请求，两项自适应合批同时开启时，Redis 领槽、余额资格读、首次预留累计最多约 250 ms 的**合批队列**等待。Redis 领槽、资格读每次入队最多约 100 ms，已通过资格读的首次预留每次最多约 200 ms；空闲仍立即处理。不计额度轮询、已开始的 Redis/SQL I/O、独立 SQL 槽位等待或 SSE 时间。旧专用通道不改预算。高于可服务速率仍有界拒绝，不尝试通过扩池、无限排队或跳过资金校验来消除 429。
-   - **区分两类 429。** 用户槽合批看 `modurelay_gateway_user_slot_batch_queue_full_total`、`queue_timeout_total`，并与 `quota_denied_items_total` 和 Redis 错误分开。计费准入看 `modurelay_billing_inflight_batch_queue_rejections_total`，标签 `stage` 分 `eligibility` / `reserve`，`cause` 分 `full` / `timeout`。`modurelay_billing_inflight_admission_phase_duration_seconds` 用 `phase` 区分资格排队、预留排队、SQL 许可等待、资格查询、事务创建、钱包锁、持久写和提交。事务创建 `pg_acquire_and_begin` 包含连接获取与建事务；另对照 `modurelay_database_pool_wait_*{pool="primary"}` 确认池等待。按实例计算窗口增量后再聚合。分开验证单用户冷/热瞬发 200、300、额度内 500，使用无爬升、无发包节流的压测参数（`--ramp 0s --rate 0 --concurrency N --requests N`），从网关记录实际到达窗口、普通流量首包 P99、SSE 成功终帧、逐笔扣费/去重、拒绝未扣费及队列排空；稳定后再向上升压。
+   - **瞬发队列不等于并发额度。** Redis 用户申请待处理上限为 `min(256, 实例队列深度/2)`；归还仍独立调度。余额资格读按同一公式限单用户待处理数，并从实例和单用户的总等待额度为预留保留空间（上限为该读预算的四分之一且不超过 128 项）。读写分路共用总额度，不各拿一份。条件满足的 `/v1/responses` 和 `/v1/chat/completions` 严格余额型文本请求，两项自适应合批同时开启时，Redis 领槽前的本地排队、Redis 领槽、余额资格读、首次预留共用约 250 ms 的**队列等待**预算。Redis 领槽前每次最多等约 200 ms，Redis 领槽和资格读每次最多等约 100 ms，首次预留每次最多等约 200 ms；空闲仍立即处理。不计额度轮询、已开始的 Redis/SQL I/O、独立 SQL 槽位等待或 SSE 时间。旧专用通道不改预算。高于可服务速率仍有界拒绝，不尝试通过扩池、无限排队或跳过资金校验来消除 429。
+   - **先限速再领槽。** 本地调度额度从 Redis 领槽前持有到首次预留尝试结束；等待时不占 Redis 用户槽、连接或 SQL worker，转发上游前即归还调度额度，不持有到 SSE 结束。真实用户槽仍由 Redis 判定，保留到现有请求清理点。单实例和单用户分别有界；同一实例内，每个用户等待和正在准入的申请合计，最多为 `min(512, Redis 实例队列深度/2, max(64, 用户并发额度))`；这不是 Redis 用户在途上限。运行中的调度额度按 Redis 与余额队列中较小的一方派生，一个热用户不能用尽整个实例。无新增配置、SQL 迁移或单用户名单，套餐、独立图片接口、WebSocket 和旧专用通道不启用这层调度。
+   - **区分两类 429。** 领槽之前的本地拒绝看 `modurelay_gateway_billing_handoff_queue_full_total` 和 `modurelay_gateway_billing_handoff_queue_timeout_total`，在用和等待量看同前缀的 `active`、`waiting`。用户槽合批看 `modurelay_gateway_user_slot_batch_queue_full_total`、`queue_timeout_total`，并与 `quota_denied_items_total` 和 Redis 错误分开。计费准入看 `modurelay_billing_inflight_batch_queue_rejections_total`，标签 `stage` 分 `eligibility` / `reserve`，`cause` 分 `full` / `timeout`。`modurelay_billing_inflight_admission_phase_duration_seconds` 用 `phase` 区分 Redis 前本地排队（`dispatch_queue`）、资格排队、预留排队、SQL 许可等待、资格查询、事务创建、钱包锁、持久写和提交。事务创建 `pg_acquire_and_begin` 包含连接获取与建事务；另对照 `modurelay_database_pool_wait_*{pool="primary"}` 确认池等待。按实例计算窗口增量后再聚合。分开验证单用户冷/热瞬发 200、300、额度内 500，使用无爬升、无发包节流的压测参数（`--ramp 0s --rate 0 --concurrency N --requests N`），从网关记录实际到达窗口、普通流量首包 P99、SSE 成功终帧、逐笔扣费/去重、拒绝未扣费及队列排空；稳定后再向上升压。
 2. **再单独测共享容量。** 设 `GATEWAY_ADMISSION_INSTANCE_BURST_LIMIT` 和 `GATEWAY_ADMISSION_BURST_USER_INSTANCE_LIMIT`。在 `GATEWAY_ADMISSION_INSTANCE_REGULAR_LIMIT` 中划出一部分给**已有全局并发额度大于 `GATEWAY_ADMISSION_REGULAR_USER_INSTANCE_LIMIT`** 的用户共享；其他用户使用剩余普通容量。按鉴权后的服务端额度分类，不按请求头、即时流量或用户 ID；零值/不限额的遗留用户不会自动归入高并发组。高并发用户从第一条请求就计入高并发区，多个高并发用户也不能挤占普通区。两个区不互借、各自满载返回 `429`，不抢占已接的长流。结算发布也划分普通和高并发容量，但 PG、Redis 和上游仍是共享依赖。
 3. **预算与监控。** 例如隔离联调可在 512 个实例领额中划 256 个共享高并发槽，每高并发用户最多 192，普通区剩 256，普通用户每实例最多 128。结算 `MAX_IN_FLIGHT` 至少 512、`MAX_IN_FLIGHT_PER_USER` 至少 192、专用池至少 `WORKERS+3`；这些是配置校验要求/示例，不是推荐生产容量。按实例观察 `modurelay_gateway_admission_burst_*`、准入拒绝原因、两组首包/P99、合批平均大小、归还积压、PG 池等待、结算积压和账务证据。`modurelay_billing_usage_journal_reserved_publish_*` 在共享模式表示第二个（高并发）发布队列，兼容既有指标名；发布计数不是实际在途或扣费成功数。
 4. **停用可选能力时仍保留严格模式。** 先降载，通过排空后替换实例关闭对应合批开关或把两项共享高并发额度设为 `0`；不需要迁移账本。共享切分修改须所有实例统一配置并验收，混用时没有一致的两组容量保证。首次启用 cluster、调整跨实例站点总额或退出原固定专用用户仍遵循下节流程。
 
 Docker 多机可从 `docker-compose.standalone.yml` 注入上述变量；保留 `docker-compose.prod.yml` 加外部依赖覆盖文件时，检查两台实际生效的容器变量与主库/Redis 连接。配置不会替代目标拓扑的全站 40 万、单用户 6 万混合在途验收。
+
+### 单网关瞬发回归样本
+
+同一隔离夹具：1 个网关、真实 PostgreSQL 18 和 Redis 8.12、PG 总池 30（结算专用 8）、Redis 池 64、冷热轮次均混入 64 个普通请求；热点额度为 500，模拟 SSE 持续约 2.3 秒。500 档三轮基线成功数为 367/394/498，启用本地调度的候选为 500/500/500，每轮 500 条成功 SSE 至少重叠一个完整秒。两组 95% 网关到达跨度并不完全一致（基线约 36–143 ms，候选约 28–200 ms），不是对线上吞吐或延迟的承诺。
+
+候选额外验证 200、300、750 瞬发和恢复：750 档接收 500、拒绝 250，普通请求全部完成，下一轮 500 恢复全通过。同钱包短时持锁与 Redis 命令暂停时允许有界拒绝，解除后各再测 300 条且全部完成。对所有轮次检查一笔成功对应一条实际扣费和使用记录、拒绝无扣费、余额差一致、预留/结算排空。目标环境仍须用实际入口、数据库、Redis 和上游复验，不能由本地模拟上游推断 5 万级单用户或 40 万级全站容量。
 
 ## 安全切换和回退
 

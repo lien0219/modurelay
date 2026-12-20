@@ -177,57 +177,19 @@ func releaseDurableBalanceInTx(ctx context.Context, tx *sql.Tx, userID int64, id
 	if len(ids) == 0 && len(jobs) == 0 {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(`+billingBalanceHoldLock+`), set_config('synchronous_commit', 'on', true)`, userID); err != nil {
-		return err
-	}
-	if len(jobs) > 0 {
-		jobIDs := make([]string, len(jobs))
-		keyIDs := make([]int64, len(jobs))
+	var jobIDs []string
+	var keyIDs []int64
+	if len(jobs) != 0 {
+		jobIDs, keyIDs = make([]string, len(jobs)), make([]int64, len(jobs))
 		for i, key := range jobs {
 			jobIDs[i], keyIDs[i] = key.requestID, key.apiKeyID
 		}
-		rows, err := tx.QueryContext(ctx, `
-SELECT b.reservation_id FROM billing_balance_reservations b
-JOIN unnest($2::text[], $3::bigint[]) AS j(request_id, api_key_id)
-  ON b.deferred_request_id = j.request_id AND b.deferred_api_key_id = j.api_key_id
-WHERE b.user_id = $1`, userID, pq.Array(jobIDs), pq.Array(keyIDs))
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			ids = append(ids, id)
-		}
-		_ = rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
 	}
-	if len(ids) == 0 {
-		return nil
-	}
-	var consistent bool
-	err := tx.QueryRowContext(ctx, `
-WITH removed AS (
-    DELETE FROM billing_balance_reservations WHERE user_id = $1 AND reservation_id = ANY($2::uuid[])
-    RETURNING amount_usd
-), delta AS (
-    SELECT sum(amount_usd) AS amount FROM removed
-), adjusted AS (
-    UPDATE billing_balance_reservation_totals t SET reserved_usd = t.reserved_usd - delta.amount
-    FROM delta WHERE t.user_id = $1 AND t.reserved_usd >= delta.amount
-    RETURNING t.user_id
-)
-SELECT NOT EXISTS (SELECT 1 FROM removed) OR EXISTS (SELECT 1 FROM adjusted)`, userID, pq.Array(ids)).Scan(&consistent)
-	if err != nil {
-		return err
-	}
-	if !consistent {
-		return errors.New("durable balance reservation total is inconsistent")
-	}
-	return nil
+	// Migration 314 takes the same lock and then uses separate statements
+	// on the server. Don't wait for another gateway round trip while locked.
+	started := time.Now()
+	_, err := tx.ExecContext(ctx, `SELECT modurelay_release_balance_holds($1,$2::uuid[],$3::text[],$4::bigint[])`,
+		userID, pq.Array(ids), pq.Array(jobIDs), pq.Array(keyIDs))
+	service.ObserveDurableBalanceAdmission(service.DurableBalanceRelease, time.Since(started))
+	return err
 }

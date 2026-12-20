@@ -120,7 +120,7 @@ func TestAdaptiveAdmissionWaitSharesOnlyQueueTimeAndCannotStartExpiredWork(t *te
 		defer svc.Stop()
 		parent, stop := context.WithTimeout(context.Background(), time.Second)
 		defer stop()
-		ctx, enabled := svc.WithAdaptiveAdmissionQueueBudget(parent)
+		ctx, enabled := svc.WithAdaptiveAdmissionQueueBudget(parent, nil)
 		require.True(t, enabled)
 		require.Equal(t, adaptiveAdmissionQueueBudget(ctx), adaptiveAdmissionQueueBudget(mustRetainAdaptiveAdmissionBudget(t, svc, ctx)))
 
@@ -155,7 +155,7 @@ func TestAdaptiveAdmissionWaitSharesOnlyQueueTimeAndCannotStartExpiredWork(t *te
 
 func mustRetainAdaptiveAdmissionBudget(t *testing.T, s *BillingCacheService, ctx context.Context) context.Context {
 	t.Helper()
-	retained, enabled := s.WithAdaptiveAdmissionQueueBudget(ctx)
+	retained, enabled := s.WithAdaptiveAdmissionQueueBudget(ctx, nil)
 	require.True(t, enabled)
 	return retained
 }
@@ -293,7 +293,7 @@ func TestAdaptiveBalanceHoldUsesLongerQueueAllowanceOnlyWithSharedBudget(t *test
 			defer unblock()
 			results := make(chan error, 2)
 			reserve := func() {
-				ctx, active := svc.WithAdaptiveAdmissionQueueBudget(context.Background())
+				ctx, active := svc.WithAdaptiveAdmissionQueueBudget(context.Background(), nil)
 				if active != shared {
 					results <- errors.New("unexpected adaptive budget")
 					return

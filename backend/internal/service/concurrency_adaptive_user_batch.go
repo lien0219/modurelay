@@ -19,11 +19,13 @@ type adaptiveUserSlotBatch struct {
 	stopOnce       sync.Once
 }
 
+func adaptiveUserSlotWorkers(poolSize int) int { return min(8, max(1, poolSize/8)) }
+
 func newAdaptiveUserSlotBatch(cache ConcurrencyCache, store UserSlotBatchCache, poolSize int) *adaptiveUserSlotBatch {
 	ctx, cancel := context.WithCancel(context.Background())
 	releaseCtx, cancelReleases := context.WithCancel(context.Background())
 	b := &adaptiveUserSlotBatch{userSlotBatchExecutor: &userSlotBatchExecutor{ctx: ctx, store: store}, cache: cache, cancel: cancel, cancelReleases: cancelReleases}
-	workers := min(8, max(1, poolSize/8))
+	workers := adaptiveUserSlotWorkers(poolSize)
 	depth := workers * userSlotBatchQueueMax
 	b.acquires = newTenantBatchQueue(workers, tenantBatchLimits{
 		depth: depth, perUser: adaptiveAdmissionPendingPerUser(depth), batchSize: UserSlotBatchMaxItems,
@@ -96,4 +98,49 @@ func (b *adaptiveUserSlotBatch) stop() {
 		b.acquires.wait()
 		b.releases.wait()
 	})
+}
+
+// The credit lasts only to the first hold attempt, not the SSE lifetime. If
+// Redis explicitly declines the slot, release before the existing quota wait
+// retries. Unknown Redis results never fall back to a separate acquire.
+func (b *adaptiveUserSlotBatch) acquireWithDispatch(ctx context.Context, userID int64, item UserSlotBatchRequest) (*AcquireResult, error) {
+	scope := adaptiveAdmissionFrom(ctx)
+	var hold *adaptiveDispatchCredit
+	transferred := false
+	if scope != nil && scope.gate != nil && scope.userID == userID {
+		if scope.credit.Load() != nil {
+			// A request already carrying a slot must not take a second
+			// credit before it completes this first admission sequence.
+			return nil, ErrUserSlotBatchBusy
+		}
+		var err error
+		hold, err = scope.gate.take(ctx, b.ctx, userID, item.Limit)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if !transferred {
+				hold.release()
+			}
+		}()
+	}
+	acquired, err := b.acquire(ctx, userID, item)
+	if err != nil {
+		return nil, err
+	}
+	result := &AcquireResult{Acquired: acquired}
+	if acquired {
+		if hold != nil && !scope.credit.CompareAndSwap(nil, hold) {
+			b.release(userID, item.RequestID) // only this confirmed slot
+			return nil, ErrUserSlotBatchBusy
+		}
+		transferred = true
+		result.ReleaseFunc = sync.OnceFunc(func() {
+			if hold != nil && scope.credit.CompareAndSwap(hold, nil) {
+				hold.release()
+			}
+			b.release(userID, item.RequestID)
+		})
+	}
+	return result, nil
 }

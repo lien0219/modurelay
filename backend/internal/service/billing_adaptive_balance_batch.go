@@ -24,6 +24,7 @@ const DurableAdaptiveBalanceBatchMaxItems = 128
 type adaptiveBalanceBatch struct {
 	*durableBalanceBatchExecutor
 	queue          *tenantBatchQueue[*durableBalanceBatchJob]
+	dispatch       *adaptiveDispatchGate
 	readHeadroom   int // pending room kept for requests that already passed the balance read
 	cancel         context.CancelFunc
 	retryMu        sync.Mutex
@@ -47,6 +48,10 @@ func newAdaptiveBalanceBatch(svc *BillingCacheService, store DurableBalanceBatch
 	}
 	depth := workers * durableBalanceBatchQueueMax
 	readPending := adaptiveAdmissionPendingPerUser(depth)
+	if svc.cfg.Gateway.Admission.AdaptiveUserSlotBatchEnabled {
+		redisDepth := adaptiveUserSlotWorkers(svc.cfg.Redis.PoolSize) * userSlotBatchQueueMax
+		b.dispatch = newAdaptiveDispatchGate(redisDepth, depth)
+	}
 	// Keep capacity for holds without growing the shared process queue or
 	// making the per-wallet SQL transaction larger. Reads remain FIFO.
 	b.readHeadroom = min(DurableBalanceBatchMaxItems, readPending/4)

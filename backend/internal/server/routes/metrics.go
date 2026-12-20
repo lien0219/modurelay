@@ -132,6 +132,10 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 			for _, metric := range []struct{ name, kind, help string }{
 				{"modurelay_db_pool_wait_total", "counter", "Cumulative waits for this instance primary SQL pool."},
 				{"modurelay_db_pool_wait_duration_seconds_total", "counter", "Cumulative seconds waiting for this instance primary SQL pool."},
+				{"modurelay_gateway_billing_handoff_active", "gauge", "Local pacing credits held by text requests from before Redis user slot acquisition through the first balance hold attempt."},
+				{"modurelay_gateway_billing_handoff_waiting", "gauge", "Text requests waiting for balance handoff credit before Redis."},
+				{"modurelay_gateway_billing_handoff_queue_full_total", "counter", "Text requests refused by local balance handoff population bounds before Redis."},
+				{"modurelay_gateway_billing_handoff_queue_timeout_total", "counter", "Text requests whose queueing allowance expired waiting for balance handoff credit."},
 				{"modurelay_gateway_user_slot_batch_acquire_total", "counter", "Redis user slot acquire batch attempts."},
 				{"modurelay_gateway_user_slot_batch_acquire_items_total", "counter", "Requests evaluated by Redis user slot acquire batches."},
 				{"modurelay_gateway_user_slot_batch_acquire_errors_total", "counter", "Redis user slot acquire batches without a confirmed result."},
