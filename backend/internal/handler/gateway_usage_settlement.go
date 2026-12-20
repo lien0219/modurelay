@@ -27,7 +27,8 @@ func admitDurableUsageRequest(c *gin.Context, billing *service.BillingCacheServi
 		writeError(c, status, code, message)
 		return inflightNoop, false
 	}
-	if service.DurableUsageCaptureRequested(ctx) {
+	ctx, shareQueueBudget := billing.WithAdaptiveAdmissionQueueBudget(ctx)
+	if shareQueueBudget || service.DurableUsageCaptureRequested(ctx) {
 		c.Request = c.Request.WithContext(ctx)
 	}
 	return done, true

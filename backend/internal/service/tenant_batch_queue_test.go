@@ -16,7 +16,7 @@ func TestTenantBatchQueueCoalescesOnlyReadySameTenantWorkAndRotates(t *testing.T
 	seen := make(chan batch, 10)
 	proceed := make(chan struct{})
 	var unblock sync.Once
-	q := newTenantBatchQueue(1, 8, 3, func(userID int64, items []int) {
+	q := newTenantBatchQueue(1, tenantBatchLimits{depth: 8, perUser: 3, batchSize: 3}, func(userID int64, items []int) {
 		seen <- batch{userID, append([]int(nil), items...)}
 		if items[0] == 1 {
 			<-proceed
@@ -57,7 +57,7 @@ func TestGroupedTenantBatchQueueHonorsBoundAndWriteBarrier(t *testing.T) {
 	got := make(chan []int, 8)
 	allow := make(chan struct{})
 	var once sync.Once
-	q := newGroupedTenantBatchQueue(1, 8, 2, 2, func(batch []work) bool {
+	q := newGroupedTenantBatchQueue(1, tenantBatchLimits{depth: 8, perUser: 2, batchSize: 2}, 2, func(batch []work) bool {
 		for _, job := range batch {
 			if job.write {
 				return false

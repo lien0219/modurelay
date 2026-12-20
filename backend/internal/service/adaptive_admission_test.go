@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -27,14 +28,7 @@ func TestAdaptiveBalanceBatchCoalescesWithoutAnAssignedUserAndKeepsColdUserMovin
 				const hot = 601
 				started, proceed := make(chan struct{}), make(chan struct{})
 				loss := errors.New("test lost the commit acknowledgement")
-				p := &reservedBalanceBatchStoreProbe{
-					getBalance: func(_ context.Context, id int64) (float64, error) {
-						if id == hot {
-							close(started)
-							<-proceed
-						}
-						return 10, nil
-					},
+				p := &blockedAdaptiveHoldProbe{userID: hot, started: started, proceed: proceed, reservedBalanceBatchStoreProbe: reservedBalanceBatchStoreProbe{
 					write: func(_ context.Context, items []DurableBalanceBatchItem) ([]DurableBalanceBatchDecision, error) {
 						if uncertain {
 							return nil, loss
@@ -45,14 +39,22 @@ func TestAdaptiveBalanceBatchCoalescesWithoutAnAssignedUserAndKeepsColdUserMovin
 						t.Errorf("cannot release unconfirmed hold IDs: %v", ids)
 						return nil
 					},
-				}
+				}}
 				cfg := &config.Config{Deployment: config.DeploymentConfig{Profile: config.DeploymentProfileCluster}}
 				cfg.Database.MaxOpenConns = 16
 				cfg.Billing.InflightReservation = config.InflightReservationConfig{Enabled: true, EnforceBalanceLimitOnFirstReservation: true, AdaptiveBatchEnabled: true}
 				svc := NewBillingCacheService(nil, p, nil, nil, nil, nil, cfg, nil)
 				defer svc.Stop()
-				checks := make(chan error, 1)
-				go func() { checks <- svc.checkBalanceEligibility(ctx, hot) }()
+				unblock := sync.OnceFunc(func() { close(proceed) })
+				defer unblock()
+				first := make(chan error, 1)
+				go func() {
+					hold, err := svc.ReserveInflight(ctx, &User{ID: hot}, nil, nil, 1)
+					if hold != nil {
+						hold.HandlerDone()
+					}
+					first <- err
+				}()
 				<-started
 				type result struct {
 					hold *InflightReservation
@@ -64,10 +66,10 @@ func TestAdaptiveBalanceBatchCoalescesWithoutAnAssignedUserAndKeepsColdUserMovin
 				}
 				synctest.Wait()
 				cold, err := svc.ReserveInflight(ctx, &User{ID: 602}, nil, nil, 1)
-				close(proceed)
+				unblock()
 				require.NoError(t, err, "a blocked tenant does not occupy all database workers")
 				cold.HandlerDone()
-				require.NoError(t, <-checks)
+				require.NoError(t, <-first)
 				ids := map[string]bool{}
 				for range 4 {
 					got := <-results
@@ -81,7 +83,7 @@ func TestAdaptiveBalanceBatchCoalescesWithoutAnAssignedUserAndKeepsColdUserMovin
 						got.hold.HandlerDone()
 					}
 				}
-				require.EqualValues(t, 1, p.regularHolds.Load(), "the cold singleton uses the existing writer, not the batch writer")
+				require.EqualValues(t, 2, p.regularHolds.Load(), "both singletons use the existing writer, not the batch writer")
 				require.EqualValues(t, 1, p.batchWrites.Load(), "the hot cohort shares one known outcome; an unknown result is never replayed")
 			})
 		})
@@ -377,38 +379,29 @@ func TestAdaptiveHotWalletGatherBatchesLateWritesAndYieldsToPeers(t *testing.T) 
 			synctest.Test(t, func(t *testing.T) {
 				const hot int64 = 601
 				started, proceed := make(chan struct{}), make(chan struct{})
-				var unblocked bool
 				batches := make(chan []DurableBalanceBatchItem, 10)
-				store := &reservedBalanceBatchStoreProbe{
-					getBalance: func(ctx context.Context, id int64) (float64, error) {
-						if id == hot {
-							close(started)
-							select {
-							case <-proceed:
-							case <-ctx.Done():
-								return 0, ctx.Err()
-							}
-						}
-						return 10, nil
-					},
+				store := &blockedAdaptiveHoldProbe{userID: hot, started: started, proceed: proceed, reservedBalanceBatchStoreProbe: reservedBalanceBatchStoreProbe{
 					write: func(_ context.Context, items []DurableBalanceBatchItem) ([]DurableBalanceBatchDecision, error) {
 						batches <- append([]DurableBalanceBatchItem(nil), items...)
 						return allowReservedBatch(items), nil
 					},
-				}
+				}}
 				cfg := &config.Config{Deployment: config.DeploymentConfig{Profile: config.DeploymentProfileCluster}}
 				cfg.Database.MaxOpenConns = 16
 				cfg.Billing.InflightReservation = config.InflightReservationConfig{Enabled: true, EnforceBalanceLimitOnFirstReservation: true, AdaptiveBatchEnabled: true}
 				svc := NewBillingCacheService(nil, store, nil, nil, nil, nil, cfg, nil)
 				defer svc.Stop()
-				defer func() {
-					if !unblocked {
-						close(proceed)
-					}
-				}()
+				unblock := sync.OnceFunc(func() { close(proceed) })
+				defer unblock()
 				ctx := t.Context()
-				check := make(chan error, 1)
-				go func() { check <- svc.checkBalanceEligibility(ctx, hot) }()
+				first := make(chan error, 1)
+				go func() {
+					hold, err := svc.ReserveInflight(ctx, &User{ID: hot}, nil, nil, .15)
+					if hold != nil {
+						hold.HandlerDone()
+					}
+					first <- err
+				}()
 				<-started
 				type result struct {
 					id  string
@@ -428,9 +421,8 @@ func TestAdaptiveHotWalletGatherBatchesLateWritesAndYieldsToPeers(t *testing.T) 
 					go reserve(ctx)
 				}
 				synctest.Wait()
-				close(proceed)
-				unblocked = true
-				require.NoError(t, <-check)
+				unblock()
+				require.NoError(t, <-first)
 				synctest.Wait()
 				require.Empty(t, batches, "a hot ready batch provides a short window for already arriving writes")
 				want := 6
@@ -489,31 +481,28 @@ func TestAdaptiveHotWalletAbsorbsBurstInOneBoundedTurn(t *testing.T) {
 		const hot, cold, n = 601, 602, 100
 		started, resume := make(chan struct{}), make(chan struct{})
 		batches := make(chan int, n)
-		store := &reservedBalanceBatchStoreProbe{
-			getBalance: func(ctx context.Context, id int64) (float64, error) {
-				if id == hot {
-					close(started)
-					select {
-					case <-resume:
-					case <-ctx.Done():
-						return 0, ctx.Err()
-					}
-				}
-				return 100, nil
-			},
+		store := &blockedAdaptiveHoldProbe{userID: hot, started: started, proceed: resume, reservedBalanceBatchStoreProbe: reservedBalanceBatchStoreProbe{
 			write: func(_ context.Context, items []DurableBalanceBatchItem) ([]DurableBalanceBatchDecision, error) {
 				batches <- len(items)
 				return allowReservedBatch(items), nil
 			},
-		}
+		}}
 		cfg := &config.Config{Deployment: config.DeploymentConfig{Profile: config.DeploymentProfileCluster}}
 		cfg.Database.MaxOpenConns = 16
 		cfg.Billing.InflightReservation = config.InflightReservationConfig{Enabled: true, EnforceBalanceLimitOnFirstReservation: true, AdaptiveBatchEnabled: true}
 		svc := NewBillingCacheService(nil, store, nil, nil, nil, nil, cfg, nil)
 		defer svc.Stop()
+		unblock := sync.OnceFunc(func() { close(resume) })
+		defer unblock()
 		ctx := t.Context()
-		checked := make(chan error, 1)
-		go func() { checked <- svc.checkBalanceEligibility(ctx, hot) }()
+		first := make(chan error, 1)
+		go func() {
+			hold, err := svc.ReserveInflight(ctx, &User{ID: hot}, nil, nil, .1)
+			if hold != nil {
+				hold.HandlerDone()
+			}
+			first <- err
+		}()
 		<-started
 		results := make(chan error, n)
 		for range n {
@@ -528,10 +517,10 @@ func TestAdaptiveHotWalletAbsorbsBurstInOneBoundedTurn(t *testing.T) {
 		synctest.Wait()
 		start := time.Now()
 		err := svc.checkBalanceEligibility(ctx, cold)
-		close(resume)
+		unblock()
 		require.NoError(t, err)
 		require.Equal(t, start, time.Now(), "a filled hot wallet queue must leave a worker for a peer")
-		require.NoError(t, <-checked)
+		require.NoError(t, <-first)
 		for range n {
 			require.NoError(t, <-results)
 		}

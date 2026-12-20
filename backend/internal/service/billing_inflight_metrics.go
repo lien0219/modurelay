@@ -22,37 +22,59 @@ func (e durableBalanceBusyCause) Error() string        { return string(e) }
 func (e durableBalanceBusyCause) Is(target error) bool { return target == ErrBillingAdmissionBusy }
 
 type billingInflightReservationCounters struct {
-	attempts                 atomic.Uint64
-	admitted                 atomic.Uint64
-	rejected                 atomic.Uint64
-	busyLocalUser            atomic.Uint64
-	busyLocalCapacity        atomic.Uint64
-	localWaits               atomic.Uint64
-	localWaitAdmitted        atomic.Uint64
-	busyWalletLock           atomic.Uint64
-	busySettlementBacklog    atomic.Uint64
-	busyReservedQueue        atomic.Uint64
-	busyUnclassified         atomic.Uint64
-	invalidBalanceReads      atomic.Uint64
-	walletRetryAttempts      atomic.Uint64
-	walletRetryAdmitted      atomic.Uint64
-	releaseErrors            atomic.Uint64
-	storeErrors              atomic.Uint64
-	durationNanos            atomic.Uint64
-	batchEligibilityGroups   atomic.Uint64
-	batchEligibilityItems    atomic.Uint64
-	batchHoldGroups          atomic.Uint64
-	batchHoldItems           atomic.Uint64
-	batchHoldErrors          atomic.Uint64
-	batchHoldLockBusy        atomic.Uint64
-	batchWalletRetryAttempts atomic.Uint64
-	batchWalletRetryAdmitted atomic.Uint64
-	batchHoldBacklogBusy     atomic.Uint64
-	batchQueueBusy           atomic.Uint64
-	batchAbandonedReleased   atomic.Uint64
+	attempts                     atomic.Uint64
+	admitted                     atomic.Uint64
+	rejected                     atomic.Uint64
+	busyLocalUser                atomic.Uint64
+	busyLocalCapacity            atomic.Uint64
+	localWaits                   atomic.Uint64
+	localWaitAdmitted            atomic.Uint64
+	busyWalletLock               atomic.Uint64
+	busySettlementBacklog        atomic.Uint64
+	busyReservedQueue            atomic.Uint64
+	busyUnclassified             atomic.Uint64
+	invalidBalanceReads          atomic.Uint64
+	walletRetryAttempts          atomic.Uint64
+	walletRetryAdmitted          atomic.Uint64
+	releaseErrors                atomic.Uint64
+	storeErrors                  atomic.Uint64
+	durationNanos                atomic.Uint64
+	batchEligibilityGroups       atomic.Uint64
+	batchEligibilityItems        atomic.Uint64
+	batchHoldGroups              atomic.Uint64
+	batchHoldItems               atomic.Uint64
+	batchHoldErrors              atomic.Uint64
+	batchHoldLockBusy            atomic.Uint64
+	batchWalletRetryAttempts     atomic.Uint64
+	batchWalletRetryAdmitted     atomic.Uint64
+	batchWalletRetryBudgetDenied atomic.Uint64
+	batchHoldBacklogBusy         atomic.Uint64
+	batchQueues                  [2]balanceBatchQueueCounters
+	batchAbandonedReleased       atomic.Uint64
 }
 
 var billingInflightCounters billingInflightReservationCounters
+
+type balanceBatchQueueCounters struct {
+	full, timeout atomic.Uint64
+}
+
+func balanceBatchQueueCountersFor(item DurableBalanceBatchItem) *balanceBatchQueueCounters {
+	if item.ReservationID != "" {
+		return &billingInflightCounters.batchQueues[1]
+	}
+	return &billingInflightCounters.batchQueues[0]
+}
+
+func rejectBalanceBatchQueueFull(cause durableBalanceBusyCause, item DurableBalanceBatchItem) error {
+	balanceBatchQueueCountersFor(item).full.Add(1)
+	return cause
+}
+
+func rejectBalanceBatchQueueWait(cause durableBalanceBusyCause, item DurableBalanceBatchItem) error {
+	balanceBatchQueueCountersFor(item).timeout.Add(1)
+	return cause
+}
 
 // Count only a refusal delivered to an admission call, not every rejected
 // item in a batch whose waiter might have canceled. Legacy/bare errors remain
@@ -86,35 +108,40 @@ func billingInflightReservationMetricSnapshot() map[string]float64 {
 	user, capacity := c.busyLocalUser.Load(), c.busyLocalCapacity.Load()
 	wallet, backlog := c.busyWalletLock.Load(), c.busySettlementBacklog.Load()
 	queue, unclassified := c.busyReservedQueue.Load(), c.busyUnclassified.Load()
+	queueFull := c.batchQueues[0].full.Load() + c.batchQueues[1].full.Load()
+	queueTimeout := c.batchQueues[0].timeout.Load() + c.batchQueues[1].timeout.Load()
 	return map[string]float64{
-		"modurelay_billing_inflight_reservation_local_waits_total":             float64(c.localWaits.Load()),
-		"modurelay_billing_inflight_reservation_local_wait_admitted_total":     float64(c.localWaitAdmitted.Load()),
-		"modurelay_billing_inflight_batch_wallet_retry_attempts_total":         float64(c.batchWalletRetryAttempts.Load()),
-		"modurelay_billing_inflight_batch_wallet_retry_admitted_items_total":   float64(c.batchWalletRetryAdmitted.Load()),
-		"modurelay_billing_inflight_reservation_wallet_retry_attempts_total":   float64(c.walletRetryAttempts.Load()),
-		"modurelay_billing_inflight_reservation_wallet_retry_admitted_total":   float64(c.walletRetryAdmitted.Load()),
-		"modurelay_billing_primary_balance_invalid_reads_total":                float64(c.invalidBalanceReads.Load()),
-		"modurelay_billing_inflight_batch_lock_busy_items_total":               float64(billingInflightCounters.batchHoldLockBusy.Load()),
-		"modurelay_billing_inflight_batch_backlog_busy_items_total":            float64(billingInflightCounters.batchHoldBacklogBusy.Load()),
-		"modurelay_billing_inflight_batch_reserve_errors_total":                float64(billingInflightCounters.batchHoldErrors.Load()),
-		"modurelay_billing_inflight_batch_queue_busy_total":                    float64(billingInflightCounters.batchQueueBusy.Load()),
-		"modurelay_billing_inflight_batch_balance_reads_total":                 float64(billingInflightCounters.batchEligibilityGroups.Load()),
-		"modurelay_billing_inflight_batch_balance_read_items_total":            float64(billingInflightCounters.batchEligibilityItems.Load()),
-		"modurelay_billing_inflight_batch_reserve_attempts_total":              float64(billingInflightCounters.batchHoldGroups.Load()),
-		"modurelay_billing_inflight_batch_reserve_items_total":                 float64(billingInflightCounters.batchHoldItems.Load()),
-		"modurelay_billing_inflight_batch_abandoned_released_total":            float64(billingInflightCounters.batchAbandonedReleased.Load()),
-		"modurelay_billing_inflight_reservation_busy_total":                    float64(user + capacity + wallet + backlog + queue + unclassified),
-		"modurelay_billing_inflight_reservation_busy_local_user_total":         float64(user),
-		"modurelay_billing_inflight_reservation_busy_local_capacity_total":     float64(capacity),
-		"modurelay_billing_inflight_reservation_busy_wallet_lock_total":        float64(wallet),
-		"modurelay_billing_inflight_reservation_busy_settlement_backlog_total": float64(backlog),
-		"modurelay_billing_inflight_reservation_busy_reserved_queue_total":     float64(queue),
-		"modurelay_billing_inflight_reservation_busy_unclassified_total":       float64(unclassified),
-		"modurelay_billing_inflight_reservation_release_errors_total":          float64(billingInflightCounters.releaseErrors.Load()),
-		"modurelay_billing_inflight_reservation_attempts_total":                float64(billingInflightCounters.attempts.Load()),
-		"modurelay_billing_inflight_reservation_admitted_total":                float64(billingInflightCounters.admitted.Load()),
-		"modurelay_billing_inflight_reservation_rejected_total":                float64(billingInflightCounters.rejected.Load()),
-		"modurelay_billing_inflight_reservation_store_errors_total":            float64(billingInflightCounters.storeErrors.Load()),
-		"modurelay_billing_inflight_reservation_duration_seconds_total":        float64(billingInflightCounters.durationNanos.Load()) / 1e9,
+		"modurelay_billing_inflight_reservation_local_waits_total":                float64(c.localWaits.Load()),
+		"modurelay_billing_inflight_reservation_local_wait_admitted_total":        float64(c.localWaitAdmitted.Load()),
+		"modurelay_billing_inflight_batch_wallet_retry_attempts_total":            float64(c.batchWalletRetryAttempts.Load()),
+		"modurelay_billing_inflight_batch_wallet_retry_admitted_items_total":      float64(c.batchWalletRetryAdmitted.Load()),
+		"modurelay_billing_inflight_batch_wallet_retry_budget_denied_items_total": float64(c.batchWalletRetryBudgetDenied.Load()),
+		"modurelay_billing_inflight_reservation_wallet_retry_attempts_total":      float64(c.walletRetryAttempts.Load()),
+		"modurelay_billing_inflight_reservation_wallet_retry_admitted_total":      float64(c.walletRetryAdmitted.Load()),
+		"modurelay_billing_primary_balance_invalid_reads_total":                   float64(c.invalidBalanceReads.Load()),
+		"modurelay_billing_inflight_batch_lock_busy_items_total":                  float64(billingInflightCounters.batchHoldLockBusy.Load()),
+		"modurelay_billing_inflight_batch_backlog_busy_items_total":               float64(billingInflightCounters.batchHoldBacklogBusy.Load()),
+		"modurelay_billing_inflight_batch_reserve_errors_total":                   float64(billingInflightCounters.batchHoldErrors.Load()),
+		"modurelay_billing_inflight_batch_queue_busy_total":                       float64(queueFull + queueTimeout),
+		"modurelay_billing_inflight_batch_queue_full_total":                       float64(queueFull),
+		"modurelay_billing_inflight_batch_queue_timeout_total":                    float64(queueTimeout),
+		"modurelay_billing_inflight_batch_balance_reads_total":                    float64(billingInflightCounters.batchEligibilityGroups.Load()),
+		"modurelay_billing_inflight_batch_balance_read_items_total":               float64(billingInflightCounters.batchEligibilityItems.Load()),
+		"modurelay_billing_inflight_batch_reserve_attempts_total":                 float64(billingInflightCounters.batchHoldGroups.Load()),
+		"modurelay_billing_inflight_batch_reserve_items_total":                    float64(billingInflightCounters.batchHoldItems.Load()),
+		"modurelay_billing_inflight_batch_abandoned_released_total":               float64(billingInflightCounters.batchAbandonedReleased.Load()),
+		"modurelay_billing_inflight_reservation_busy_total":                       float64(user + capacity + wallet + backlog + queue + unclassified),
+		"modurelay_billing_inflight_reservation_busy_local_user_total":            float64(user),
+		"modurelay_billing_inflight_reservation_busy_local_capacity_total":        float64(capacity),
+		"modurelay_billing_inflight_reservation_busy_wallet_lock_total":           float64(wallet),
+		"modurelay_billing_inflight_reservation_busy_settlement_backlog_total":    float64(backlog),
+		"modurelay_billing_inflight_reservation_busy_reserved_queue_total":        float64(queue),
+		"modurelay_billing_inflight_reservation_busy_unclassified_total":          float64(unclassified),
+		"modurelay_billing_inflight_reservation_release_errors_total":             float64(billingInflightCounters.releaseErrors.Load()),
+		"modurelay_billing_inflight_reservation_attempts_total":                   float64(billingInflightCounters.attempts.Load()),
+		"modurelay_billing_inflight_reservation_admitted_total":                   float64(billingInflightCounters.admitted.Load()),
+		"modurelay_billing_inflight_reservation_rejected_total":                   float64(billingInflightCounters.rejected.Load()),
+		"modurelay_billing_inflight_reservation_store_errors_total":               float64(billingInflightCounters.storeErrors.Load()),
+		"modurelay_billing_inflight_reservation_duration_seconds_total":           float64(billingInflightCounters.durationNanos.Load()) / 1e9,
 	}
 }

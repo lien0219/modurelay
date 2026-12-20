@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 )
@@ -34,7 +35,7 @@ func (b *adaptiveBalanceBatch) runReadGroup(store durableBalanceReadGroupStore, 
 		jobs := turns[i].jobs
 		live := jobs[:0]
 		for _, job := range jobs {
-			if job.ctx.Err() == nil && job.claimed.CompareAndSwap(false, true) {
+			if job.claimAdaptive() {
 				live = append(live, job)
 			}
 		}
@@ -59,7 +60,7 @@ func (b *adaptiveBalanceBatch) runReadGroup(store durableBalanceReadGroupStore, 
 		turn := &turns[i]
 		turn.jobs = liveDurableBalanceBatch(turn.jobs)
 		if len(turn.jobs) > 0 {
-			ids[n] = turn.tenant.userID
+			ids[n] = turn.tenant.user.id
 			n++
 			items += len(turn.jobs)
 		}
@@ -76,7 +77,9 @@ func (b *adaptiveBalanceBatch) runReadGroup(store durableBalanceReadGroupStore, 
 	billingInflightCounters.batchEligibilityGroups.Add(1)
 	billingInflightCounters.batchEligibilityItems.Add(uint64(items))
 	loadCtx, cancel := context.WithTimeout(b.ctx, balanceLoadTimeout)
+	started := time.Now()
 	balances, err := store.GetBalancesForAdmission(loadCtx, ids[:n])
+	ObserveDurableBalanceAdmission(durableBalanceEligibilityRead, time.Since(started))
 	cancel()
 	callerErr := eligibilityReadGroupCallerError(b.ctx, turns)
 	circuit.finish(err, callerErr) // once per dependency operation, not per tenant
@@ -92,7 +95,7 @@ func (b *adaptiveBalanceBatch) runReadGroup(store durableBalanceReadGroupStore, 
 		if len(turn.jobs) == 0 {
 			continue
 		}
-		userID := turn.tenant.userID
+		userID := turn.tenant.user.id
 		balance, found := balances[userID]
 		var decision error
 		if !found {

@@ -24,10 +24,15 @@ func newAdaptiveUserSlotBatch(cache ConcurrencyCache, store UserSlotBatchCache, 
 	releaseCtx, cancelReleases := context.WithCancel(context.Background())
 	b := &adaptiveUserSlotBatch{userSlotBatchExecutor: &userSlotBatchExecutor{ctx: ctx, store: store}, cache: cache, cancel: cancel, cancelReleases: cancelReleases}
 	workers := min(8, max(1, poolSize/8))
-	b.acquires = newTenantBatchQueue(workers, workers*userSlotBatchQueueMax, UserSlotBatchMaxItems, func(userID int64, jobs []*userSlotBatchAcquire) {
+	depth := workers * userSlotBatchQueueMax
+	b.acquires = newTenantBatchQueue(workers, tenantBatchLimits{
+		depth: depth, perUser: adaptiveAdmissionPendingPerUser(depth), batchSize: UserSlotBatchMaxItems,
+	}, func(userID int64, jobs []*userSlotBatchAcquire) {
 		b.acquireBatch(userID, jobs, cache)
 	})
-	b.releases = newTenantBatchQueue(workers, workers*userSlotBatchQueueMax, UserSlotBatchMaxItems, func(userID int64, jobs []userSlotBatchRelease) {
+	b.releases = newTenantBatchQueue(workers, tenantBatchLimits{
+		depth: depth, perUser: UserSlotBatchMaxItems, batchSize: UserSlotBatchMaxItems,
+	}, func(userID int64, jobs []userSlotBatchRelease) {
 		callCtx, done := context.WithTimeout(releaseCtx, userSlotBatchOperationTimeout)
 		defer done()
 		b.releaseWithin(callCtx, userID, jobs, cache)
@@ -42,13 +47,20 @@ func (b *adaptiveUserSlotBatch) acquire(ctx context.Context, userID int64, item 
 	if b.ctx.Err() != nil || userID <= 0 {
 		return false, errUserSlotBatchStopped
 	}
-	job := &userSlotBatchAcquire{ctx: ctx, request: item, reply: make(chan userSlotBatchReply)}
+	queueWait := userSlotBatchQueueWait
+	if adaptiveAdmissionQueueBudget(ctx) != nil {
+		queueWait = adaptiveUserSlotQueueWait
+	}
+	wait := startAdaptiveAdmissionWait(ctx, queueWait)
+	if wait.duration(queueWait) == 0 {
+		return false, rejectUserSlotQueueWait()
+	}
+	job := &userSlotBatchAcquire{ctx: ctx, request: item, reply: make(chan userSlotBatchReply), wait: wait}
 	if !b.acquires.submit(userID, job) {
 		if b.ctx.Err() != nil {
 			return false, errUserSlotBatchStopped
 		}
-		userSlotBatchCounters.queueBusy.Add(1)
-		return false, ErrUserSlotBatchBusy
+		return false, rejectUserSlotQueueFull()
 	}
 	return awaitUserSlotBatchAcquire(b.ctx, job, func() { b.release(userID, item.RequestID) })
 }

@@ -1177,7 +1177,11 @@ func (s *BillingCacheService) checkPrimaryBalanceEligibility(ctx context.Context
 	if err != nil {
 		return err
 	}
+	started := time.Now()
 	balance, err := s.readPrimaryBalance(ctx, userID)
+	if s.DurableBalanceReservationEnabled() {
+		ObserveDurableBalanceAdmission(durableBalanceEligibilityRead, time.Since(started))
+	}
 	callerErr := callerDone()
 	missing := errors.Is(err, ErrUserNotFound)
 	invalid := err == errInvalidPrimaryBalance
