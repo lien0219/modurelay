@@ -20,6 +20,7 @@ const (
 	DurableBalanceLock
 	DurableBalanceWrite
 	DurableBalanceCommit
+	DurableBalanceRelease
 	durableBalanceAdmissionPhaseCount
 )
 
@@ -32,6 +33,7 @@ var durableBalancePhaseNames = [durableBalanceAdmissionPhaseCount]string{
 	DurableBalanceLock:             "pg_wallet_lock",
 	DurableBalanceWrite:            "pg_write",
 	DurableBalanceCommit:           "pg_commit",
+	DurableBalanceRelease:          "pg_release",
 }
 
 var durableBalanceTimingBounds = [...]time.Duration{
@@ -56,8 +58,8 @@ func (h *durableBalanceTiming) observe(elapsed time.Duration) {
 	h.hits[i].Add(1)
 }
 
-// ObserveDurableBalanceAdmission records a PG round trip (one per transaction
-// phase, not per item). Begin includes pool checkout and connection startup;
+// ObserveDurableBalanceAdmission records one sample per phase, not per SQL
+// item. Begin includes pool checkout and connection startup;
 // compare it with the primary pool's own wait-only counters.
 func ObserveDurableBalanceAdmission(phase DurableBalanceAdmissionPhase, elapsed time.Duration) {
 	if phase < durableBalanceAdmissionPhaseCount && elapsed >= 0 {

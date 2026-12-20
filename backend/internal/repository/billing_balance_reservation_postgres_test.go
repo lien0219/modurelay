@@ -24,11 +24,13 @@ func durableReservationTestDB(t testing.TB) *sql.DB {
 	t.Helper()
 	db := monitoringFinancialTestDB(t)
 	db.SetMaxOpenConns(8)
-	raw, err := migrations.FS.ReadFile("310_billing_balance_reservations.sql")
-	require.NoError(t, err)
-	_, err = db.Exec(string(raw))
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO users (id, balance) VALUES (42,1),(43,1)`)
+	for _, name := range []string{"310_billing_balance_reservations.sql", "314_billing_balance_release_wallet_round_trip.sql"} {
+		raw, err := migrations.FS.ReadFile(name)
+		require.NoError(t, err)
+		_, err = db.Exec(string(raw))
+		require.NoError(t, err)
+	}
+	_, err := db.Exec(`INSERT INTO users (id, balance) VALUES (42,1),(43,1)`)
 	require.NoError(t, err)
 	return db
 }
