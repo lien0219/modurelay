@@ -136,7 +136,9 @@ func reserveInflightBalance(
 	if c == nil || c.Request == nil {
 		return inflightNoop, nil
 	}
-	ctx, done, err := reserveInflightBalanceCtx(c.Request.Context(), billing, estimator, apiKey, subscription, req)
+	parent := c.Request.Context()
+	defer service.ReleaseAdaptiveAdmissionCredit(parent)
+	ctx, done, err := reserveInflightBalanceCtx(parent, billing, estimator, apiKey, subscription, req)
 	if err != nil {
 		return inflightNoop, err
 	}

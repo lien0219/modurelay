@@ -405,15 +405,7 @@ func (s *ConcurrencyService) AcquireUserSlot(ctx context.Context, userID int64, 
 	requestID := generateRequestID()
 
 	if batch := s.adaptiveUserSlots; batch != nil {
-		acquired, err := batch.acquire(ctx, userID, UserSlotBatchRequest{RequestID: requestID, Limit: maxConcurrency})
-		if err != nil {
-			return nil, err
-		}
-		result := &AcquireResult{Acquired: acquired}
-		if acquired {
-			result.ReleaseFunc = sync.OnceFunc(func() { batch.release(userID, requestID) })
-		}
-		return result, nil
+		return batch.acquireWithDispatch(ctx, userID, UserSlotBatchRequest{RequestID: requestID, Limit: maxConcurrency})
 	}
 	if batch := s.reservedUserSlots; batch != nil && batch.userID == userID {
 		acquired, err := batch.acquire(ctx, UserSlotBatchRequest{RequestID: requestID, Limit: maxConcurrency})

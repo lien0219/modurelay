@@ -21,6 +21,7 @@ const (
 	DurableBalanceWrite
 	DurableBalanceCommit
 	DurableBalanceRelease
+	durableBalanceDispatchQueue
 	durableBalanceAdmissionPhaseCount
 )
 
@@ -34,6 +35,7 @@ var durableBalancePhaseNames = [durableBalanceAdmissionPhaseCount]string{
 	DurableBalanceWrite:            "pg_write",
 	DurableBalanceCommit:           "pg_commit",
 	DurableBalanceRelease:          "pg_release",
+	durableBalanceDispatchQueue:    "dispatch_queue",
 }
 
 var durableBalanceTimingBounds = [...]time.Duration{

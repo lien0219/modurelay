@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync/atomic"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/config"
 )
 
 const (
@@ -16,24 +18,55 @@ const (
 
 type adaptiveAdmissionQueueBudgetKey struct{}
 
+type adaptiveAdmissionState struct {
+	spent atomic.Int64
+	// Bound to the authenticated balance user on supported text routes.
+	gate   *adaptiveDispatchGate
+	userID int64
+	credit atomic.Pointer[adaptiveDispatchCredit]
+}
+
+func adaptiveAdmissionFrom(ctx context.Context) *adaptiveAdmissionState {
+	state, _ := ctx.Value(adaptiveAdmissionQueueBudgetKey{}).(*adaptiveAdmissionState)
+	return state
+}
+
 // WithAdaptiveAdmissionQueueBudget applies one cumulative queueing allowance
-// to the adaptive Redis acquire, wallet read and first hold on the text route.
+// to local pacing, Redis acquire, wallet read and first hold on the text route.
 // It never changes the request context's cancellation or any dependency I/O
 // deadline. Quota polling, SSE and settlement retain their existing bounds.
-func (s *BillingCacheService) WithAdaptiveAdmissionQueueBudget(ctx context.Context) (context.Context, bool) {
+func (s *BillingCacheService) WithAdaptiveAdmissionQueueBudget(ctx context.Context, key *APIKey) (context.Context, bool) {
 	if s == nil || s.cfg == nil || !s.cfg.Gateway.Admission.AdaptiveUserSlotBatchEnabled ||
 		s.adaptiveBalanceBatch == nil || !s.DurableBalanceReservationEnabled() {
 		return ctx, false
 	}
-	if adaptiveAdmissionQueueBudget(ctx) != nil {
+	if adaptiveAdmissionFrom(ctx) != nil {
 		return ctx, true
 	}
-	return context.WithValue(ctx, adaptiveAdmissionQueueBudgetKey{}, &atomic.Int64{}), true
+	state := &adaptiveAdmissionState{}
+	if key != nil && key.User != nil && key.User.ID > 0 && s.cfg.RunMode != config.RunModeSimple &&
+		(key.Group == nil || !key.Group.IsSubscriptionType()) {
+		state.gate, state.userID = s.adaptiveBalanceBatch.dispatch, key.User.ID
+	}
+	return context.WithValue(ctx, adaptiveAdmissionQueueBudgetKey{}, state), true
 }
 
 func adaptiveAdmissionQueueBudget(ctx context.Context) *atomic.Int64 {
-	spent, _ := ctx.Value(adaptiveAdmissionQueueBudgetKey{}).(*atomic.Int64)
-	return spent
+	if state := adaptiveAdmissionFrom(ctx); state != nil {
+		return &state.spent
+	}
+	return nil
+}
+
+// ReleaseAdaptiveAdmissionCredit ends local pacing after the first hold
+// attempt. It does not release the Redis request slot or any balance hold.
+// Slot cleanup also returns its own exact credit if billing never ran.
+func ReleaseAdaptiveAdmissionCredit(ctx context.Context) {
+	if state := adaptiveAdmissionFrom(ctx); state != nil {
+		if credit := state.credit.Swap(nil); credit != nil {
+			credit.release()
+		}
+	}
 }
 
 type adaptiveAdmissionWait struct {
