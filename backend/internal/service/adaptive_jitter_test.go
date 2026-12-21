@@ -44,12 +44,16 @@ func TestAdaptiveJitterBurst500(t *testing.T) {
 					}
 					return 1000, nil
 				}
+				// A worker can take the first hold before any peers enqueue, especially
+				// on one CPU. Delay the first write, regardless of its batch size.
+				store.beforeWrite = func() {
+					if slowWrite.CompareAndSwap(false, true) {
+						time.Sleep(75 * time.Millisecond)
+					}
+				}
 				store.write = func(_ context.Context, items []DurableBalanceBatchItem) ([]DurableBalanceBatchDecision, error) {
 					if len(items) > DurableAdaptiveBalanceBatchMaxItems {
 						t.Errorf("oversized wallet transaction: %d", len(items))
-					}
-					if slowWrite.CompareAndSwap(false, true) {
-						time.Sleep(75 * time.Millisecond)
 					}
 					return allowReservedBatch(items), nil
 				}
@@ -121,7 +125,8 @@ func TestAdaptiveJitterBurst500(t *testing.T) {
 				require.Len(t, ids, total)
 				require.EqualValues(t, total, acquired.Load())
 				require.Equal(t, acquired.Load(), removed.Load())
-				require.True(t, slowWrite.Load())
+				require.True(t, slowWrite.Load(), "the first wallet write must experience jitter")
+				require.Positive(t, store.batchWrites.Load(), "queued holds must still exercise the batch writer")
 			})
 		})
 	}

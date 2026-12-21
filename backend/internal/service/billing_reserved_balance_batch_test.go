@@ -23,6 +23,7 @@ type reservedBalanceBatchStoreProbe struct {
 	regularHolds atomic.Int64
 	batchWrites  atomic.Int64
 	getBalance   func(context.Context, int64) (float64, error)
+	beforeWrite  func()
 	write        func(context.Context, []DurableBalanceBatchItem) ([]DurableBalanceBatchDecision, error)
 	release      func(context.Context, []string) error
 }
@@ -39,6 +40,9 @@ func (p *reservedBalanceBatchStoreProbe) GetBalance(ctx context.Context, userID 
 
 func (p *reservedBalanceBatchStoreProbe) ReserveDurableBalance(context.Context, int64, string, string, decimal.Decimal, decimal.Decimal, bool) (bool, error) {
 	p.regularHolds.Add(1)
+	if p.beforeWrite != nil {
+		p.beforeWrite()
+	}
 	return true, nil
 }
 
@@ -48,6 +52,9 @@ func (p *reservedBalanceBatchStoreProbe) ReleaseDurableBalance(context.Context, 
 
 func (p *reservedBalanceBatchStoreProbe) ReserveDurableBalanceBatch(ctx context.Context, _ int64, _ decimal.Decimal, items []DurableBalanceBatchItem) ([]DurableBalanceBatchDecision, error) {
 	p.batchWrites.Add(1)
+	if p.beforeWrite != nil {
+		p.beforeWrite()
+	}
 	if p.write != nil {
 		return p.write(ctx, items)
 	}
