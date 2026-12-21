@@ -92,9 +92,15 @@ func WriteDurableBalanceAdmissionMetrics(out *strings.Builder) {
 	}
 	const rejections = "modurelay_billing_inflight_batch_queue_rejections_total"
 	fmt.Fprintf(out, "# HELP %s Instance wallet batch queue refusals by stage and cause.\n# TYPE %s counter\n", rejections, rejections)
-	for i, stage := range [...]string{"eligibility", "reserve"} {
+	stages := [...]string{"eligibility", "reserve"}
+	for i, stage := range stages {
 		c := &billingInflightCounters.batchQueues[i]
 		fmt.Fprintf(out, "%s{stage=%q,cause=\"full\"} %d\n", rejections, stage, c.full.Load())
 		fmt.Fprintf(out, "%s{stage=%q,cause=\"timeout\"} %d\n", rejections, stage, c.timeout.Load())
+	}
+	const withdrawn = "modurelay_billing_inflight_batch_queue_withdrawn_total"
+	fmt.Fprintf(out, "# HELP %s Pending wallet jobs removed before their turn after cancellation or timeout.\n# TYPE %s counter\n", withdrawn, withdrawn)
+	for i, stage := range stages {
+		fmt.Fprintf(out, "%s{stage=%q} %d\n", withdrawn, stage, billingInflightCounters.batchQueues[i].withdrawn.Load())
 	}
 }

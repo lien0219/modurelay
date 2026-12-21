@@ -13,7 +13,7 @@ const (
 	adaptiveHotGatherWindow    = 8 * time.Millisecond
 )
 
-// DurableAdaptiveBalanceBatchMaxItems bounds a single adaptive SQL turn. A
+// DurableAdaptiveBalanceBatchMaxItems bounds a single adaptive write or mixed turn. A
 // reserved lane or an adaptive instance with only one worker keeps the smaller
 // existing bound. This does not add any SQL permits or global queue credit.
 const DurableAdaptiveBalanceBatchMaxItems = 128
@@ -51,11 +51,18 @@ func newAdaptiveBalanceBatch(svc *BillingCacheService, store DurableBalanceBatch
 	if svc.cfg.Gateway.Admission.AdaptiveUserSlotBatchEnabled {
 		redisDepth := adaptiveUserSlotWorkers(svc.cfg.Redis.PoolSize) * userSlotBatchQueueMax
 		b.dispatch = newAdaptiveDispatchGate(redisDepth, depth)
+		b.dispatch.waits = svc.cfg.AdaptiveAdmissionWaits()
 	}
 	// Keep capacity for holds without growing the shared process queue or
 	// making the per-wallet SQL transaction larger. Reads remain FIFO.
 	b.readHeadroom = min(DurableBalanceBatchMaxItems, readPending/4)
 	limits := tenantBatchLimits{depth: depth, perUser: readPending + b.readHeadroom, batchSize: batchLimit}
+	// One wallet takes one row regardless of pending readers. Drain the
+	// already-ready read lane in one snapshot; never join later arrivals to
+	// an in-flight result. Writes and mixed lanes retain their own hard cap.
+	if b.splitReadLane && b.dispatch != nil {
+		limits.readBatchSize = readPending
+	}
 	if reader, ok := svc.userRepo.(durableBalanceReadGroupStore); ok {
 		b.queue = newGroupedTenantBatchQueue(workers, limits, DurableBalanceReadMaxUsers,
 			readOnlyDurableBalanceTurn, func(turns []tenantBatchTurn[*durableBalanceBatchJob]) {
@@ -148,8 +155,12 @@ func (b *adaptiveBalanceBatch) submitAttempt(ctx context.Context, userID int64, 
 		return false, ErrBillingServiceUnavailable
 	}
 	queueWait := durableBalanceBatchQueueWait
-	if item.ReservationID != "" && adaptiveAdmissionQueueBudget(ctx) != nil {
-		queueWait = adaptiveWalletHoldQueueWait
+	if state := adaptiveAdmissionFrom(ctx); state != nil {
+		waits := state.gate.queueWaits()
+		queueWait = waits.Eligibility
+		if item.ReservationID != "" {
+			queueWait = waits.Hold
+		}
 	}
 	wait := startAdaptiveAdmissionWait(ctx, queueWait)
 	if wait.duration(queueWait) == 0 {
@@ -169,7 +180,11 @@ func (b *adaptiveBalanceBatch) submitAttempt(ctx context.Context, userID int64, 
 		}
 		return false, rejectBalanceBatchQueueFull(errDurableBalanceAdaptiveQueue, item)
 	}
-	return awaitDurableBalanceBatch(b.ctx, job, errDurableBalanceAdaptiveQueue)
+	allowed, err := awaitDurableBalanceBatch(b.ctx, job, errDurableBalanceAdaptiveQueue)
+	if err != nil && withdrawTenantJob(b.queue, userID, lane, job) {
+		balanceBatchQueueCountersFor(item).withdrawn.Add(1)
+	}
+	return allowed, err
 }
 
 func (b *adaptiveBalanceBatch) run(userID int64, jobs []*durableBalanceBatchJob) {
@@ -190,8 +205,8 @@ func (b *adaptiveBalanceBatch) run(userID int64, jobs []*durableBalanceBatchJob)
 			defer clear(jobs)
 		}
 	}
-	var readers, writers [DurableAdaptiveBalanceBatchMaxItems]*durableBalanceBatchJob
-	reads, writes := readers[:0], writers[:0]
+	var writers [DurableAdaptiveBalanceBatchMaxItems]*durableBalanceBatchJob
+	reads, writes := jobs[:0], writers[:0]
 	for _, job := range jobs {
 		if !job.claimAdaptive() {
 			continue

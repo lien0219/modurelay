@@ -1076,6 +1076,10 @@ type InflightReservationConfig struct {
 	// authorized gateway reserved tenant. It never lends cached funds to a Pod.
 	ReservedUserBatchEnabled bool `mapstructure:"reserved_user_batch_enabled"`
 	AdaptiveBatchEnabled     bool `mapstructure:"adaptive_batch_enabled"`
+	// Queue time only. Zero selects the built-in adaptive text budget.
+	EligibilityQueueWaitMS int `mapstructure:"eligibility_queue_wait_ms"`
+	HoldQueueWaitMS        int `mapstructure:"hold_queue_wait_ms"`
+	AdmissionQueueBudgetMS int `mapstructure:"admission_queue_budget_ms"`
 }
 
 type CircuitBreakerConfig struct {
@@ -2474,6 +2478,9 @@ func setDefaults() {
 	viper.SetDefault("billing.inflight_reservation.enforce_balance_limit_on_first_reservation", false)
 	viper.SetDefault("billing.inflight_reservation.reserved_user_batch_enabled", false)
 	viper.SetDefault("billing.inflight_reservation.adaptive_batch_enabled", false)
+	viper.SetDefault("billing.inflight_reservation.eligibility_queue_wait_ms", 0)
+	viper.SetDefault("billing.inflight_reservation.hold_queue_wait_ms", 0)
+	viper.SetDefault("billing.inflight_reservation.admission_queue_budget_ms", 0)
 
 	// Turnstile
 	viper.SetDefault("turnstile.required", false)
@@ -2902,6 +2909,8 @@ func setDefaults() {
 	viper.SetDefault("gateway.admission.regular_user_instance_limit", 0)
 	viper.SetDefault("gateway.admission.reserved_user_slot_batch_enabled", false)
 	viper.SetDefault("gateway.admission.adaptive_user_slot_batch_enabled", false)
+	viper.SetDefault("gateway.admission.dispatch_queue_wait_ms", 0)
+	viper.SetDefault("gateway.admission.user_slot_queue_wait_ms", 0)
 	viper.SetDefault("gateway.admission.instance_burst_limit", 0)
 	viper.SetDefault("gateway.admission.burst_user_instance_limit", 0)
 	viper.SetDefault("gateway.image_concurrency.enabled", false)

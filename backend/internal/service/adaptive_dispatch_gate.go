@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"golang.org/x/sync/semaphore"
 )
 
@@ -22,6 +23,7 @@ var (
 // The two semaphores are acquired in the same order by all requests; waiting
 // holds no dependency connections and never occupies a batch worker.
 type adaptiveDispatchGate struct {
+	waits                                  config.AdaptiveAdmissionWaits
 	instance                               *semaphore.Weighted
 	walletActive                           int64
 	instanceOutstanding, walletOutstanding int
@@ -132,7 +134,7 @@ func (g *adaptiveDispatchGate) credit(userID int64, wallet *adaptiveDispatchWall
 }
 
 func (g *adaptiveDispatchGate) await(ctx, lifecycle context.Context, wallet *adaptiveDispatchWallet) error {
-	wait := startAdaptiveAdmissionWait(ctx, adaptiveDispatchFrontWait)
+	wait := startAdaptiveAdmissionWait(ctx, g.queueWaits().Dispatch)
 	waitCtx, cancel := context.WithDeadline(ctx, wait.until)
 	defer cancel()
 	stop := context.AfterFunc(lifecycle, cancel)

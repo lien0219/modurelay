@@ -17,6 +17,9 @@ type GatewayAdmissionConfig struct {
 	// Group Redis operations for the reserved tenant only. No local permits.
 	ReservedUserSlotBatchEnabled bool `mapstructure:"reserved_user_slot_batch_enabled"`
 	AdaptiveUserSlotBatchEnabled bool `mapstructure:"adaptive_user_slot_batch_enabled"`
+	// Queue time only. Zero selects the built-in adaptive text budget.
+	DispatchQueueWaitMS int `mapstructure:"dispatch_queue_wait_ms"`
+	UserSlotQueueWaitMS int `mapstructure:"user_slot_queue_wait_ms"`
 	// Burst capacity is carved out of the existing regular grant. Placement
 	// uses the server-derived user concurrency entitlement, not observed load.
 	InstanceBurstLimit     int `mapstructure:"instance_burst_limit"`

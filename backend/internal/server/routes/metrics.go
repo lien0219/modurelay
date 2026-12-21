@@ -140,6 +140,7 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 				{"modurelay_gateway_user_slot_batch_acquire_items_total", "counter", "Requests evaluated by Redis user slot acquire batches."},
 				{"modurelay_gateway_user_slot_batch_acquire_errors_total", "counter", "Redis user slot acquire batches without a confirmed result."},
 				{"modurelay_gateway_user_slot_batch_busy_total", "counter", "User slot acquire requests shed before Redis due to local batch queue pressure."},
+				{"modurelay_gateway_user_slot_batch_queue_withdrawn_total", "counter", "Pending Redis user slot requests removed before their turn after cancellation or timeout."},
 				{"modurelay_gateway_user_slot_batch_queue_full_total", "counter", "User slot acquires refused by a tenant or process queue bound before Redis."},
 				{"modurelay_gateway_user_slot_batch_queue_timeout_total", "counter", "User slot acquires whose queueing allowance expired before Redis."},
 				{"modurelay_gateway_user_slot_batch_quota_denied_items_total", "counter", "User slot acquire attempts explicitly denied by Redis; a request may later obtain a slot."},

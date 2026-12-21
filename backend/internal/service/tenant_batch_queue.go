@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 )
@@ -27,6 +28,7 @@ type tenantBatchQueue[T any] struct {
 // Neither budget includes the work a worker has already taken.
 type tenantBatchLimits struct {
 	depth, perUser, batchSize int
+	readBatchSize             int // Optional larger fan-out for a single read-only statement, never a write.
 }
 
 // Keep at least half of the existing process budget available to peers. A small
@@ -48,10 +50,10 @@ type tenantBatchUser[T any] struct {
 }
 
 type tenantBatch[T any] struct {
-	user    *tenantBatchUser[T]
-	pending []T
-	running bool
-	next    *tenantBatch[T] // intrusive ready FIFO, no additional allocation per turn
+	user       *tenantBatchUser[T]
+	pending    []T
+	running    bool
+	prev, next *tenantBatch[T] // intrusive ready FIFO, also supports cancellation
 }
 
 type tenantBatchTurn[T any] struct {
@@ -124,6 +126,7 @@ func (q *tenantBatchQueue[T]) submitWithHeadroom(userID int64, job T, lane tenan
 // ready is called under mu, only after a previously unscheduled tenant has work.
 func (q *tenantBatchQueue[T]) ready(tenant *tenantBatch[T]) {
 	q.interruptGatherLocked()
+	tenant.prev = q.tail
 	if q.tail == nil {
 		q.head = tenant
 	} else {
@@ -156,15 +159,65 @@ func (q *tenantBatchQueue[T]) take(buf []tenantBatchTurn[T], canShare func([]T) 
 	return buf[:count]
 }
 
+// Withdraw only the caller's exact job while still pending. pop and hot
+// gathering transfer ownership under the same mutex. Never adjust a running
+// turn, its storage or its handoff (it may already have committed). Scanning
+// one bounded lane on abandonment keeps the success path allocation-free.
+func withdrawTenantJob[T any](q *tenantBatchQueue[*T], userID int64, lane tenantBatchLane, job *T) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	user := q.tenants[userID]
+	if user == nil {
+		return false
+	}
+	tenant := &user.lanes[lane]
+	idx := slices.Index(tenant.pending, job)
+	if idx < 0 {
+		return false
+	}
+	tenant.pending = slices.Delete(tenant.pending, idx, idx+1)
+	user.queued--
+	q.queued--
+	if len(tenant.pending) == 0 {
+		tenant.pending = nil
+		if !tenant.running {
+			q.unlinkReady(tenant)
+		}
+		q.forgetIdle(user)
+	}
+	return true
+}
+
+func (q *tenantBatchQueue[T]) forgetIdle(user *tenantBatchUser[T]) {
+	if user.queued == 0 && !user.lanes[tenantBatchMain].running && !user.lanes[tenantBatchReadOnly].running {
+		delete(q.tenants, user.id)
+	}
+}
+
+// Caller holds mu and owns a ready (not running) lane.
+func (q *tenantBatchQueue[T]) unlinkReady(tenant *tenantBatch[T]) {
+	if tenant.prev == nil {
+		q.head = tenant.next
+	} else {
+		tenant.prev.next = tenant.next
+	}
+	if tenant.next == nil {
+		q.tail = tenant.prev
+	} else {
+		tenant.next.prev = tenant.prev
+	}
+	tenant.prev, tenant.next = nil, nil
+}
+
 // pop is called under mu with a nonempty queue.
 func (q *tenantBatchQueue[T]) pop() tenantBatchTurn[T] {
 	tenant := q.head
-	q.head = tenant.next
-	tenant.next = nil
-	if q.head == nil {
-		q.tail = nil
+	q.unlinkReady(tenant)
+	limit := q.limits.batchSize
+	if q.limits.readBatchSize > 0 && tenant == &tenant.user.lanes[tenantBatchReadOnly] {
+		limit = q.limits.readBatchSize
 	}
-	n := min(q.limits.batchSize, len(tenant.pending))
+	n := min(limit, len(tenant.pending))
 	// A worker may append to its turn when gathering writes. Clip the
 	// capacity so it cannot overwrite the still-queued suffix.
 	batch := tenant.pending[:n:n]
@@ -191,8 +244,8 @@ func (q *tenantBatchQueue[T]) complete(turns []tenantBatchTurn[T]) {
 		if len(tenant.pending) != 0 {
 			// Requeue after other ready users, even if this user keeps submitting.
 			q.ready(tenant)
-		} else if user := tenant.user; user.queued == 0 && !user.lanes[tenantBatchMain].running && !user.lanes[tenantBatchReadOnly].running {
-			delete(q.tenants, user.id)
+		} else {
+			q.forgetIdle(tenant.user)
 		}
 	}
 }

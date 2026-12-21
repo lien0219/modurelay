@@ -56,7 +56,7 @@ type billingInflightReservationCounters struct {
 var billingInflightCounters billingInflightReservationCounters
 
 type balanceBatchQueueCounters struct {
-	full, timeout atomic.Uint64
+	full, timeout, withdrawn atomic.Uint64
 }
 
 func balanceBatchQueueCountersFor(item DurableBalanceBatchItem) *balanceBatchQueueCounters {

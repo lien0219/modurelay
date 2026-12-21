@@ -50,8 +50,8 @@ func (b *adaptiveUserSlotBatch) acquire(ctx context.Context, userID int64, item 
 		return false, errUserSlotBatchStopped
 	}
 	queueWait := userSlotBatchQueueWait
-	if adaptiveAdmissionQueueBudget(ctx) != nil {
-		queueWait = adaptiveUserSlotQueueWait
+	if state := adaptiveAdmissionFrom(ctx); state != nil {
+		queueWait = state.gate.queueWaits().UserSlot
 	}
 	wait := startAdaptiveAdmissionWait(ctx, queueWait)
 	if wait.duration(queueWait) == 0 {
@@ -64,7 +64,11 @@ func (b *adaptiveUserSlotBatch) acquire(ctx context.Context, userID int64, item 
 		}
 		return false, rejectUserSlotQueueFull()
 	}
-	return awaitUserSlotBatchAcquire(b.ctx, job, func() { b.release(userID, item.RequestID) })
+	granted, err := awaitUserSlotBatchAcquire(b.ctx, job, func() { b.release(userID, item.RequestID) })
+	if err != nil && withdrawTenantJob(b.acquires, userID, tenantBatchMain, job) {
+		userSlotBatchCounters.queueWithdrawn.Add(1)
+	}
+	return granted, err
 }
 
 func (b *adaptiveUserSlotBatch) release(userID int64, id string) {

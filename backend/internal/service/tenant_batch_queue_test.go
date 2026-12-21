@@ -102,3 +102,60 @@ func TestGroupedTenantBatchQueueHonorsBoundAndWriteBarrier(t *testing.T) {
 	q.wait()
 	require.Empty(t, q.tenants)
 }
+
+func batchPending[T any](q *tenantBatchQueue[T]) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.queued
+}
+
+func TestTenantBatchQueueWithdrawReadyAndPending(t *testing.T) {
+	first := make(chan struct{})
+	proceed := make(chan struct{})
+	var once sync.Once
+	var order []int
+	q := newTenantBatchQueue(1, tenantBatchLimits{depth: 8, perUser: 4, batchSize: 2}, func(_ int64, batch []*int) {
+		if *batch[0] == 1 {
+			close(first)
+			<-proceed
+		}
+		for _, v := range batch {
+			order = append(order, *v)
+		}
+	})
+	t.Cleanup(func() { once.Do(func() { close(proceed) }); q.close(); q.wait() })
+	var ids [10]int
+	for i := range ids {
+		ids[i] = i
+	}
+	require.True(t, q.submit(1, &ids[1]))
+	<-first
+	require.False(t, withdrawTenantJob(q, 1, tenantBatchMain, &ids[1]), "a running job is no longer queued")
+	for i := 2; i < 7; i++ {
+		require.True(t, q.submit(int64(i), &ids[i]))
+	}
+	// Same user, other lane. Removing the last ready job must not erase its peer.
+	require.True(t, q.submitWithHeadroom(4, &ids[7], tenantBatchReadOnly, 0, 0))
+	require.True(t, q.submit(1, &ids[8]))
+	require.True(t, q.submit(1, &ids[9]))
+	for _, id := range []int{7, 2, 4, 6, 8} {
+		lane, user := tenantBatchMain, int64(id)
+		if id == 7 {
+			lane, user = tenantBatchReadOnly, 4
+		}
+		if id == 8 {
+			user = 1
+		}
+		require.True(t, withdrawTenantJob(q, user, lane, &ids[id]))
+		require.False(t, withdrawTenantJob(q, user, lane, &ids[id]))
+	}
+	require.Equal(t, 3, batchPending(q))
+	once.Do(func() { close(proceed) })
+	q.close()
+	q.wait()
+	require.Equal(t, []int{1, 3, 5, 9}, order)
+	require.Zero(t, q.queued)
+	require.Empty(t, q.tenants)
+	require.Nil(t, q.head)
+	require.Nil(t, q.tail)
+}

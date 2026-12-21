@@ -16,6 +16,18 @@ const (
 	adaptiveWalletHoldQueueWait = 200 * time.Millisecond
 )
 
+// A nil gate (e.g. a subscription sharing Redis batching) keeps the old
+// bounds. Only authenticated balance requests carry the configured gate.
+func (g *adaptiveDispatchGate) queueWaits() config.AdaptiveAdmissionWaits {
+	if g != nil && g.waits.Total > 0 {
+		return g.waits
+	}
+	return config.AdaptiveAdmissionWaits{
+		Dispatch: adaptiveDispatchFrontWait, UserSlot: adaptiveUserSlotQueueWait,
+		Eligibility: durableBalanceBatchQueueWait, Hold: adaptiveWalletHoldQueueWait, Total: adaptiveDispatchQueueBudget,
+	}
+}
+
 type adaptiveAdmissionQueueBudgetKey struct{}
 
 type adaptiveAdmissionState struct {
@@ -51,13 +63,6 @@ func (s *BillingCacheService) WithAdaptiveAdmissionQueueBudget(ctx context.Conte
 	return context.WithValue(ctx, adaptiveAdmissionQueueBudgetKey{}, state), true
 }
 
-func adaptiveAdmissionQueueBudget(ctx context.Context) *atomic.Int64 {
-	if state := adaptiveAdmissionFrom(ctx); state != nil {
-		return &state.spent
-	}
-	return nil
-}
-
 // ReleaseAdaptiveAdmissionCredit ends local pacing after the first hold
 // attempt. It does not release the Redis request slot or any balance hold.
 // Slot cleanup also returns its own exact credit if billing never ran.
@@ -77,9 +82,10 @@ type adaptiveAdmissionWait struct {
 
 func startAdaptiveAdmissionWait(ctx context.Context, budget time.Duration) adaptiveAdmissionWait {
 	started := time.Now()
-	spent := adaptiveAdmissionQueueBudget(ctx)
-	if spent != nil {
-		budget = min(budget, adaptiveDispatchQueueBudget-time.Duration(spent.Load()))
+	var spent *atomic.Int64
+	if state := adaptiveAdmissionFrom(ctx); state != nil {
+		spent = &state.spent
+		budget = min(budget, state.gate.queueWaits().Total-time.Duration(spent.Load()))
 	}
 	if budget < 0 {
 		budget = 0
