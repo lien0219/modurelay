@@ -26,6 +26,13 @@ func main() {
 	flag.IntVar(&i.WriterPerReplica, "writer-per-replica", 0, "writer connections including advisory and background pools")
 	flag.IntVar(&i.BodyMiB, "body-mib", 0, "request body memory budget per instance in MiB")
 	flag.IntVar(&i.DispatchMax, "dispatch-max", 0, "optional dispatch_max_outstanding")
+	flag.IntVar(&i.Burst, "burst", 0, "fixed burst slots per replica; set both burst flags to 0 for automatic allocation")
+	flag.IntVar(&i.BurstUser, "burst-user", 0, "fixed per-user limit within the burst lane")
+	flag.IntVar(&i.HotQuota, "hot-quota", 0, "global hot user entitlement (0 = unverified)")
+	flag.IntVar(&i.HeadroomPct, "headroom-pct", 0, "percent of each per-replica lane and hot limit kept free (0..90)")
+	flag.IntVar(&i.TestedPerReplica, "tested-per-replica", 0, "per-replica load-test ceiling for this traffic mix (0 = unverified)")
+	flag.IntVar(&i.DispatchWaitMS, "dispatch-wait-ms", 0, "front queue wait in ms (0 = default)")
+	flag.IntVar(&i.QueueBudgetMS, "queue-budget-ms", 0, "shared queue budget in ms (0 = default)")
 	flag.Parse()
 	p, err := i.Plan()
 	if flag.NArg() != 0 {

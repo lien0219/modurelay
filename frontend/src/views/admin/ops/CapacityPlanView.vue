@@ -5,27 +5,18 @@ import Icon from '@/components/icons/Icon.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { capacityPlanAPI, type CapacityPlanContext, type CapacityPlanInput, type CapacityPlanReport } from '@/api/admin/ops'
 import './components/ops-monitoring.css'
+import CapacityScenarioPicker from './components/CapacityScenarioPicker.vue'
+import { empty, examples, fields, limits, type Draft, type Field, type SavedScenario } from './capacityScenarios'
 
-type Field = keyof CapacityPlanInput
-type Draft = Record<Field, number | ''>
-type Scenario = 'current' | 'single' | 'long-term'
-const groups = [
-  { title: 'traffic', fields: ['total', 'hot'] },
-  { title: 'rollout', fields: ['replicas', 'loss', 'surge', 'instance', 'ordinary_user', 'site'] },
-  { title: 'resources', fields: ['writer_per_replica', 'writer_budget', 'body_mib', 'dispatch_max'] }
-] as const
-const limits: Record<Field, [number, number]> = {
-  total: [3, 2000000], hot: [2, 1999999], replicas: [1, 100000], loss: [0, 99999], surge: [0, 100000],
-  instance: [3, 100000], ordinary_user: [1, 50000], site: [2, 2000000], writer_per_replica: [1, 100000],
-  writer_budget: [1, 2000000000], body_mib: [1, 2000000], dispatch_max: [0, 100000]
-}
-const single: CapacityPlanInput = {
-  total: 4800, hot: 2200, replicas: 1, loss: 0, surge: 0, instance: 4800, ordinary_user: 1000,
-  site: 168000, writer_per_replica: 82, writer_budget: 97, body_mib: 1024, dispatch_max: 0
-}
-const longTerm: CapacityPlanInput = {
-  ...single, total: 400000, hot: 60000, replicas: 100, loss: 1, surge: 2, ordinary_user: 512
-}
+type Scenario = 'current' | 'custom' | keyof typeof examples
+const manual = ref(false)
+const groups = computed(() => [
+  { title: 'traffic', fields: ['total', 'hot', 'hot_quota', 'headroom_pct', 'tested_per_replica'], hint: 'quotaHint' },
+  { title: 'rollout', fields: ['replicas', 'loss', 'surge', 'site'] },
+  { title: 'lanesLabel', fields: manual.value ? ['instance', 'ordinary_user', 'burst', 'burst_user'] : ['instance', 'ordinary_user'], hint: manual.value ? 'manualHint' : 'autoHint' },
+  { title: 'resources', fields: ['writer_per_replica', 'writer_budget', 'body_mib', 'dispatch_max'], hint: 'writerHint' },
+  { title: 'queue', fields: ['dispatch_wait_ms', 'queue_budget_ms'], hint: 'queueHint' }
+] satisfies { title: string; fields: Field[]; hint?: string }[])
 const { t, locale } = useI18n()
 const { copyToClipboard } = useClipboard()
 const label = (key: string) => t(`admin.ops.planner.${key}`)
@@ -34,10 +25,10 @@ const current = ref<CapacityPlanContext>()
 const loading = ref(true)
 const loadError = ref(false)
 const scenario = ref<Scenario>('current')
-const form = ref<Draft>({
-  total: '', hot: '', replicas: '', loss: 0, surge: 0, instance: '', ordinary_user: '',
-  site: '', writer_per_replica: '', writer_budget: '', body_mib: '', dispatch_max: 0
-})
+const activeName = ref('')
+const form = ref<Draft>({ ...empty })
+const edited = ref(false)
+let previousSplit: Pick<Draft, 'burst' | 'burst_user'> | undefined
 const checked = ref(false)
 const pending = ref(false)
 const calcError = ref(false)
@@ -46,24 +37,43 @@ const result = ref<CapacityPlanReport>()
 let snapshotRequest: AbortController | undefined
 let planRequest: AbortController | undefined
 
-function loadScenario(name: Scenario) {
+function useDraft(input: Draft, source: Scenario, name = '') {
+  form.value = { ...input }
+  previousSplit = undefined
+  manual.value = Number(input.burst) > 0
+  activeName.value = name
+  scenario.value = source
+  checked.value = changed.value = edited.value = false
+}
+
+function loadScenario(source: Scenario) {
+  if (source === 'single' || source === 'long-term') return useDraft(examples[source], source)
   const c = current.value
-  if (name === 'current') {
-    if (!c) return
-    const replicas = c.replicas
-    const target = replicas && c.burst_user > 0 ? c.burst_user * replicas : ''
-    form.value = {
-      total: target && replicas && c.instance > c.burst ? (c.instance - c.burst) * replicas + target : '',
-      hot: target, replicas: c.replicas ?? '', loss: 0, surge: 0, instance: c.instance || '',
-      ordinary_user: c.ordinary_user || '', site: c.site || '', writer_per_replica: c.writer_per_replica ?? '',
-      writer_budget: '', body_mib: c.body_mib || '', dispatch_max: c.dispatch_max
-    }
-  } else {
-    form.value = { ...(name === 'single' ? single : longTerm) }
-  }
-  scenario.value = name
-  checked.value = false
-  changed.value = false
+  if (!c) return useDraft(empty, 'custom')
+  const replicas = c.replicas
+  const target = source === 'current' && replicas && c.burst_user > 0 ? c.burst_user * replicas : ''
+  useDraft({
+    ...empty, total: target && replicas && c.instance > c.burst ? (c.instance - c.burst) * replicas + target : '',
+    hot: target, replicas: replicas ?? '', instance: c.instance || '', ordinary_user: c.ordinary_user || '',
+    site: c.site || '', writer_per_replica: c.writer_per_replica ?? '', body_mib: c.body_mib || '',
+    dispatch_max: c.dispatch_max, burst: c.burst, burst_user: c.burst_user,
+    dispatch_wait_ms: c.dispatch_wait_ms ?? 0, queue_budget_ms: c.queue_budget_ms ?? 0
+  }, source)
+}
+function loadSaved(row: SavedScenario) {
+  useDraft(row.input, 'custom', row.name)
+}
+function saved(name: string) {
+  activeName.value = name
+  scenario.value = 'custom'
+  edited.value = false
+}
+function setPartition(fixed: boolean) {
+  if (manual.value === fixed) return
+  if (!fixed) previousSplit = { burst: form.value.burst, burst_user: form.value.burst_user }
+  const split = previousSplit ?? { burst: current.value?.burst || '', burst_user: current.value?.burst_user || '' }
+  manual.value = fixed
+  form.value = { ...form.value, ...(fixed ? split : { burst: 0, burst_user: 0 }) }
 }
 
 async function loadContext(initial = false) {
@@ -78,6 +88,7 @@ async function loadContext(initial = false) {
     if (request.signal.aborted) return
     current.value = data
     if (initial) loadScenario('current')
+    else if (scenario.value === 'current') edited.value = true
   } catch {
     if (request.signal.aborted) return
     current.value = undefined
@@ -100,19 +111,28 @@ const stats = computed(() => {
 const errors = computed(() => {
   const out: Partial<Record<Field, string>> = {}
   const d = form.value
-  for (const k of Object.keys(limits) as Field[]) {
+  for (const k of fields) {
     const [min, max] = limits[k]
     const n = d[k]
     if (n === '') out[k] = label('required')
     else if (!Number.isSafeInteger(n) || n < min || n > max) out[k] = t('admin.ops.planner.range', { min: fmt(min), max: fmt(max) })
   }
-  if (!out.total && !out.hot && d.hot >= d.total) out.hot = label('hotError')
+  if (!out.total && !out.hot && d.hot > d.total) out.hot = label('hotError')
   if (!out.loss && !out.replicas && d.loss >= d.replicas) out.loss = label('lossError')
-  if (!out.ordinary_user && ((!out.hot && d.ordinary_user >= d.hot) || (!out.instance && Number(d.ordinary_user) * 2 > Number(d.instance)))) {
-    out.ordinary_user = label('ordinaryError')
+  if (!out.ordinary_user && !out.instance && Number(d.ordinary_user) * 2 > Number(d.instance)) out.ordinary_user = label('ordinaryError')
+  if (d.hot && !out.hot && !out.ordinary_user && d.hot <= Number(d.ordinary_user) && d.hot_quota === 0) out.hot_quota = label('quotaRequired')
+  if (manual.value) {
+    if (!out.burst && !out.instance && !out.ordinary_user && (!d.burst || Number(d.instance) - d.burst < 2 * Number(d.ordinary_user))) out.burst = label('splitError')
+    if (!out.burst_user && !out.burst && !out.ordinary_user && (d.burst_user <= d.ordinary_user || d.burst_user > d.burst)) out.burst_user = label('burstUserError')
   }
   return out
 })
+const validInput = computed(() => Object.keys(errors.value).length ? null : form.value as CapacityPlanInput)
+function focusError() {
+  checked.value = true
+  const first = groups.value.flatMap(g => g.fields).find(k => errors.value[k])
+  if (first) inputs.value?.querySelector<HTMLInputElement>(`#plan-${first}`)?.focus()
+}
 
 function invalidatePlan() {
   if (result.value || pending.value) changed.value = true
@@ -121,7 +141,7 @@ function invalidatePlan() {
   result.value = undefined
   calcError.value = false
 }
-watch(form, invalidatePlan, { deep: true, flush: 'sync' })
+watch(form, () => { edited.value = true; invalidatePlan() }, { deep: true, flush: 'sync' })
 
 const inputs = ref<HTMLFormElement>()
 const assessment = ref<HTMLElement>()
@@ -136,12 +156,8 @@ watch([result, calcError], ([report, failed]) => {
 
 async function calculate() {
   if (pending.value || loading.value) return
+  if (!validInput.value) return focusError()
   checked.value = true
-  const first = Object.keys(errors.value)[0]
-  if (first) {
-    inputs.value?.querySelector<HTMLInputElement>(`#plan-${first}`)?.focus()
-    return
-  }
   const request = new AbortController()
   planRequest = request
   pending.value = true
@@ -149,7 +165,7 @@ async function calculate() {
   changed.value = false
   result.value = undefined
   try {
-    const data = await capacityPlanAPI.calculate({ ...form.value } as CapacityPlanInput, request.signal)
+    const data = await capacityPlanAPI.calculate({ ...validInput.value }, request.signal)
     if (!request.signal.aborted) result.value = data
   } catch {
     if (!request.signal.aborted) calcError.value = true
@@ -168,6 +184,25 @@ const budgets = computed(() => {
     { key: 'writer', required: p.writer_client_ceiling_including_surge, available: Number(form.value.writer_budget) }
   ]
 })
+// Do not confuse current per-replica limits with the proposed split. Use the
+// same planned survivor count and headroom in both columns, even on failure.
+const currentLanes = computed(() => {
+  const c = current.value
+  const p = result.value?.plan
+  if (!c?.elastic || !p || p.required_ordinary_per_replica == null) return []
+  return [
+    { key: 'ordinary', actual: c.instance - c.burst, required: p.required_ordinary_per_replica },
+    { key: 'hotLimit', actual: Math.min(c.burst, c.burst_user), required: p.required_hot_per_replica }
+  ]
+})
+const overWriterLimit = computed(() => !!current.value?.postgresql && Number(form.value.writer_budget) > current.value.postgresql.limit)
+const quotaUnknown = computed(() => !!form.value.hot && !form.value.hot_quota)
+const currentQuotaMismatch = computed(() => !!(form.value.hot && form.value.hot_quota && current.value &&
+  form.value.hot_quota <= current.value.ordinary_user))
+const queueRisk = computed(() => {
+  const p = result.value?.plan
+  return !!p && p.dispatch_wait_ms >= p.queue_budget_ms
+})
 const comparison = computed(() => {
   const c = current.value
   const p = plan.value
@@ -177,19 +212,23 @@ const comparison = computed(() => {
     { key: 'instance', actual: c?.instance || null, proposed: Number(form.value.instance) },
     { key: 'ordinary_user', actual: c?.ordinary_user || null, proposed: Number(form.value.ordinary_user) },
     { key: 'writer_per_replica', actual: c?.writer_per_replica, proposed: Number(form.value.writer_per_replica) },
+    { key: 'body_mib', actual: c?.body_mib, proposed: Number(form.value.body_mib) },
+    { key: 'dispatch_max', actual: c?.dispatch_max, proposed: Number(form.value.dispatch_max) },
     { key: 'ordinary', actual: c?.instance ? c.instance - c.burst : null, proposed: p.ordinary_slots_per_replica },
     { key: 'burst', actual: c?.burst, proposed: p.burst_slots_per_replica },
-    { key: 'burstUser', actual: c?.burst_user, proposed: p.burst_slots_per_replica },
+    { key: 'burstUser', actual: c?.burst_user, proposed: p.burst_user_slots_per_replica },
+    { key: 'dispatch_wait_ms', actual: c?.dispatch_wait_ms, proposed: p.dispatch_wait_ms },
+    { key: 'queue_budget_ms', actual: c?.queue_budget_ms, proposed: p.queue_budget_ms },
     { key: 'journal', actual: c?.journal, proposed: p.minimum_journal_max_in_flight_per_replica },
     { key: 'userJournal', actual: c?.user_journal, proposed: p.minimum_journal_max_in_flight_per_user }
   ]
 })
-const command = computed(() => 'go run ./cmd/admission-plan ' + Object.entries(form.value)
-  .map(([key, value]) => `-${key.replace(/_/g, '-')} ${value}`).join(' '))
+const command = computed(() => 'go run ./cmd/admission-plan ' + fields
+  .map(key => `-${key.replace(/_/g, '-')} ${form.value[key]}`).join(' '))
 const draft = computed(() => {
   const p = plan.value
   const c = current.value
-  if (!p || result.value?.issues.length !== 0 || !c?.elastic) return ''
+  if (!p || result.value?.issues.length !== 0 || !c?.elastic || overWriterLimit.value || queueRisk.value) return ''
   const d = form.value
   const perUser = Math.max(c.user_journal, p.minimum_journal_max_in_flight_per_user)
   return [
@@ -197,8 +236,10 @@ const draft = computed(() => {
     `GATEWAY_ADMISSION_INSTANCE_REGULAR_LIMIT=${d.instance}`,
     `GATEWAY_ADMISSION_REGULAR_USER_INSTANCE_LIMIT=${d.ordinary_user}`,
     `GATEWAY_ADMISSION_INSTANCE_BURST_LIMIT=${p.burst_slots_per_replica}`,
-    `GATEWAY_ADMISSION_BURST_USER_INSTANCE_LIMIT=${p.burst_slots_per_replica}`,
+    `GATEWAY_ADMISSION_BURST_USER_INSTANCE_LIMIT=${p.burst_user_slots_per_replica}`,
     `GATEWAY_ADMISSION_DISPATCH_MAX_OUTSTANDING=${d.dispatch_max}`,
+    `GATEWAY_ADMISSION_DISPATCH_QUEUE_WAIT_MS=${d.dispatch_wait_ms}`,
+    `BILLING_INFLIGHT_RESERVATION_ADMISSION_QUEUE_BUDGET_MS=${d.queue_budget_ms}`,
     `GATEWAY_REQUEST_BODY_MEMORY_BUDGET_BYTES=${Number(d.body_mib) * 1048576}`,
     `BILLING_DURABLE_USAGE_SETTLEMENT_MAX_IN_FLIGHT=${Math.max(perUser + 1, c.journal, p.minimum_journal_max_in_flight_per_replica)}`,
     `BILLING_DURABLE_USAGE_SETTLEMENT_MAX_IN_FLIGHT_PER_USER=${perUser}`
@@ -212,7 +253,13 @@ const overview = computed(() => {
     { key: 'peak', value: !errors.value.replicas && !errors.value.surge ? Number(d.replicas) + Number(d.surge) : null }
   ]
 })
-const outcome = computed(() => !result.value ? 'pending' : result.value.issues.length ? 'short' : 'ready')
+const outcome = computed(() => {
+  if (!result.value) return 'pending'
+  if (result.value.issues.length) return 'short'
+  if (quotaUnknown.value || currentQuotaMismatch.value || overWriterLimit.value || queueRisk.value || !current.value?.elastic ||
+    currentLanes.value.some(row => row.required > row.actual) || result.value.plan.single_hot_user_handoff_ceiling_after_loss < Number(form.value.hot)) return 'review'
+  return form.value.tested_per_replica ? 'ready' : 'staticOnly'
+})
 
 onMounted(() => loadContext(true))
 onBeforeUnmount(() => {
@@ -242,6 +289,12 @@ onBeforeUnmount(() => {
           <dd>{{ stat.value === '—' ? label('unknown') : stat.value }}</dd>
         </div>
       </dl>
+      <dl v-if="current?.elastic" class="dispatch-readings">
+        <div><dt>{{ label('window') }}</dt><dd>{{ fmt(current.dispatch_window) }} / {{ fmt(current.dispatch_ceiling) }}</dd></div>
+        <div><dt>{{ label('admissionPool') }}</dt><dd>{{ current.admission_pool === 0 ? label('shared') : fmt(current.admission_pool) }}</dd></div>
+        <div><dt>{{ label('waits') }}</dt><dd>{{ fmt(current.dispatch_wait_ms) }} / {{ fmt(current.queue_budget_ms) }} ms</dd></div>
+        <div><dt>{{ label('timeouts') }}</dt><dd>{{ fmt(current.dispatch_timeouts) }}</dd></div>
+      </dl>
       <div class="snapshot-foot" role="status">
         <span v-if="loading">{{ label('loading') }}</span>
         <span v-else-if="loadError" class="error">{{ label('loadError') }}</span>
@@ -258,15 +311,27 @@ onBeforeUnmount(() => {
           <h3 class="ops-monitor-title">{{ label('inputs') }}</h3>
           <button type="button" class="text-action" :disabled="loading || !current" @click="loadScenario('current')">{{ label('loadCurrent') }}</button>
         </div>
-        <div class="samples">
-          <button v-for="key in (['single', 'long-term'] as const)" :key="key" type="button" class="btn btn-secondary btn-sm" :disabled="loading && !current" :data-testid="key" :aria-pressed="scenario === key" @click="loadScenario(key)">{{ label(key === 'single' ? 'single' : 'longTerm') }}</button>
+        <div class="scenario-row">
+          <div class="samples" role="group" :aria-label="label('templates')">
+            <button type="button" class="btn btn-secondary btn-sm" data-testid="custom" :disabled="loading"
+              :aria-pressed="scenario === 'custom' && !activeName" @click="loadScenario('custom')">{{ label('custom') }}</button>
+            <button v-for="key in (['single', 'long-term'] as const)" :key="key" type="button" class="btn btn-secondary btn-sm"
+              :disabled="loading" :data-testid="key" :aria-pressed="scenario === key && !edited" @click="loadScenario(key)">{{ label(key === 'single' ? 'single' : 'longTerm') }}</button>
+          </div>
+          <CapacityScenarioPicker :active="activeName" :input="validInput" :disabled="loading || pending" @invalid="focusError" @load="loadSaved" @saved="saved" />
         </div>
-        <p v-if="scenario !== 'current'" class="note">{{ label('example') }}</p>
-        <p v-else-if="current" class="note">{{ label(current.replicas && current.burst_user ? 'currentHint' : 'settings') }}</p>
+        <p v-if="edited" class="note scenario-note">{{ label('edited') }}</p>
+        <p v-else-if="activeName" class="note scenario-note">{{ t('admin.ops.planner.savedHint', { name: activeName }) }}</p>
+        <p v-else-if="scenario !== 'current'" class="note scenario-note">{{ label(scenario === 'custom' ? 'customHint' : 'example') }}</p>
+        <p v-else-if="current" class="note scenario-note">{{ label(current.replicas && current.burst_user ? 'currentHint' : 'settings') }}</p>
         <fieldset v-for="group in groups" :key="group.title" :disabled="loading && !current">
           <legend>{{ label(group.title) }}</legend>
+          <div v-if="group.title === 'lanesLabel'" class="samples partition" role="group" :aria-label="label('lanesLabel')">
+            <button type="button" class="btn btn-secondary btn-sm" data-testid="fixed-split" :aria-pressed="manual" @click="setPartition(true)">{{ label('manual') }}</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-testid="auto-split" :aria-pressed="!manual" @click="setPartition(false)">{{ label('automatic') }}</button>
+          </div>
           <div class="field-grid">
-            <label v-for="key in group.fields" :key="key" :for="`plan-${key}`">
+            <label v-for="key in group.fields" :key="key" :for="`plan-${key}`" :class="{ wide: key === 'tested_per_replica' }">
               <span>{{ label(key) }}</span>
               <input :id="`plan-${key}`" v-model.number="form[key]" class="input" type="number" inputmode="numeric" required step="1"
                 :min="limits[key][0]" :max="limits[key][1]" :placeholder="label('required')" :aria-invalid="checked && !!errors[key]"
@@ -274,8 +339,8 @@ onBeforeUnmount(() => {
               <small v-if="checked && errors[key]" :id="`error-${key}`" class="error">{{ errors[key] }}</small>
             </label>
           </div>
+          <p v-if="group.hint" class="note">{{ label(group.hint) }}</p>
         </fieldset>
-        <p class="note">{{ label('writerHint') }}</p>
         <button class="btn btn-primary submit" type="submit" :disabled="pending || loading" :aria-busy="pending">
           <Icon name="calculator" size="sm" aria-hidden="true" />{{ label(pending ? 'calculating' : 'calculate') }}
         </button>
@@ -289,9 +354,42 @@ onBeforeUnmount(() => {
           <div v-for="item in overview" :key="item.key"><dt>{{ label(item.key) }}</dt><dd>{{ fmt(item.value) }}</dd></div>
         </dl>
         <div v-if="calcError" class="message error" role="alert">{{ label('calcError') }}</div>
-        <p v-else-if="!result" class="message note" role="status">{{ label(pending ? 'calculating' : changed ? 'noChange' : 'empty') }}</p>
+        <template v-else-if="!result">
+          <p class="message note" role="status">{{ label(pending ? 'calculating' : changed ? 'noChange' : 'empty') }}</p>
+          <section v-if="current?.elastic" class="block-section">
+            <h4>{{ label('runningSplit') }}</h4>
+            <div class="split" aria-hidden="true"><span :style="{ flexGrow: current.instance - current.burst }" /><span :style="{ flexGrow: current.burst }" /></div>
+            <dl class="result-list">
+              <div><dt>{{ label('ordinary') }}</dt><dd>{{ fmt(current.instance - current.burst) }}</dd></div>
+              <div><dt>{{ label('burst') }}</dt><dd>{{ fmt(current.burst) }}</dd></div>
+              <div><dt>{{ label('burstUser') }}</dt><dd>{{ fmt(current.burst_user) }}</dd></div>
+            </dl>
+          </section>
+        </template>
         <template v-else>
           <p v-if="failure" class="message attention" role="alert">{{ label(failure) }}</p>
+          <p v-if="result.issues.includes('quota')" class="message attention" role="alert">{{ t('admin.ops.planner.quota', { min: fmt(Math.max(Number(form.hot), Number(form.ordinary_user) + 1)) }) }}</p>
+          <p v-else-if="quotaUnknown" class="note attention">{{ label('unknownQuota') }}</p>
+          <section v-if="result.plan.minimum_replicas != null" class="block-section sizing" data-testid="replica-range">
+            <h4>{{ label('sizing') }}</h4>
+            <dl class="result-list">
+              <div><dt>{{ label('testedNeed') }}</dt><dd :class="{ error: result.issues.includes('tested') }">{{ fmt(result.plan.required_total_per_replica) }} / {{ form.tested_per_replica ? fmt(Number(form.tested_per_replica)) : label('untested') }}</dd></div>
+              <div><dt>{{ label('minimum') }}</dt><dd>{{ result.plan.minimum_replicas ? fmt(result.plan.minimum_replicas) : label('unreachable') }}</dd></div>
+              <div><dt>{{ label('maximum') }}</dt><dd>{{ fmt(result.plan.maximum_replicas) }}</dd></div>
+            </dl>
+            <p v-if="result.issues.includes('tested')" class="note attention">{{ label('testedShort') }}</p>
+            <p v-if="result.plan.minimum_replicas > result.plan.maximum_replicas" class="note attention">{{ label('noOverlap') }}</p>
+            <p v-else class="note">{{ label('rangeHint') }}</p>
+          </section>
+          <section v-if="currentLanes.length" class="block-section" data-testid="current-lanes">
+            <h4>{{ label('currentLanes') }}</h4>
+            <p class="note">{{ label('currentLanesHint') }}</p>
+            <div v-for="row in currentLanes" :key="row.key" class="ops-monitor-row budget-row">
+              <span>{{ label(row.key) }} · {{ fmt(row.actual) }} / {{ fmt(row.required) }}</span>
+              <strong :class="row.actual < row.required ? 'error' : 'good'">{{ label(row.actual < row.required ? 'lack' : 'margin') }} {{ fmt(Math.abs(row.actual - row.required)) }}</strong>
+            </div>
+            <p v-if="currentQuotaMismatch" class="note attention">{{ label('currentQuotaHint') }}</p>
+          </section>
           <section v-if="budgets.length" class="block-section">
             <h4>{{ label('budget') }}</h4>
             <div v-for="row in budgets" :key="row.key" class="budget-row">
@@ -303,15 +401,17 @@ onBeforeUnmount(() => {
               <div class="ops-monitor-row note"><span>{{ label('need') }} {{ fmt(row.required) }}</span><span>{{ label('provided') }} {{ fmt(row.available) }}</span></div>
             </div>
           </section>
-          <p v-if="current?.postgresql && Number(form.writer_budget) > current.postgresql.limit" class="note attention">{{ label('writerLimitHint') }}</p>
+          <p v-if="overWriterLimit" class="note attention">{{ label('writerLimitHint') }}</p>
+          <p v-if="queueRisk" class="note attention">{{ label('queueRisk') }}</p>
           <template v-if="plan">
             <section class="block-section">
-              <h4>{{ label('allocation') }}</h4>
+              <h4>{{ label(manual ? 'fixedAllocation' : 'allocation') }}</h4>
               <div class="split" aria-hidden="true"><span :style="{ flexGrow: plan.ordinary_slots_per_replica }" /><span :style="{ flexGrow: plan.burst_slots_per_replica }" /></div>
               <div class="ops-monitor-row"><span>{{ label('ordinary') }} <b>{{ fmt(plan.ordinary_slots_per_replica) }}</b></span><span>{{ label('burst') }} <b>{{ fmt(plan.burst_slots_per_replica) }}</b></span></div>
             </section>
             <section class="block-section">
               <h4>{{ label('failure') }}</h4>
+              <p class="note">{{ t('admin.ops.planner.afterMargin', { percent: form.headroom_pct }) }}</p>
               <dl class="result-list">
                 <div><dt>{{ label('ordinary') }}</dt><dd>{{ fmt(plan.ordinary_slots_after_loss) }}</dd></div>
                 <div><dt>{{ label('hotLimit') }}</dt><dd>{{ fmt(plan.single_hot_user_slots_after_loss) }}</dd></div>
@@ -319,19 +419,22 @@ onBeforeUnmount(() => {
               </dl>
               <p v-if="plan.single_hot_user_handoff_ceiling_after_loss < Number(form.hot)" class="note attention">{{ label('handoffHint') }}</p>
             </section>
-            <section class="block-section">
-              <h4>{{ label('compare') }}</h4>
+            <details class="block-section" open>
+              <summary>{{ label('compare') }}</summary>
               <table>
                 <thead><tr><th scope="col">{{ label('item') }}</th><th scope="col">{{ label('actual') }}</th><th scope="col">{{ label('proposed') }}</th></tr></thead>
                 <tbody><tr v-for="row in comparison" :key="row.key"><th scope="row">{{ label(row.key) }}</th><td>{{ fmt(row.actual) }}</td><td>{{ fmt(row.proposed) }}</td></tr></tbody>
               </table>
-            </section>
+            </details>
           </template>
-          <p v-if="result.issues.length" class="note message">{{ label('blocked') }}</p>
+          <p v-if="result.issues.length || overWriterLimit || queueRisk" class="note message">{{ label('blocked') }}</p>
           <p v-else-if="!draft" class="note message">{{ label('simulation') }}</p>
           <details v-else class="block-section">
             <summary>{{ label('output') }}</summary>
             <p class="note">{{ label('envHint') }}</p>
+            <p v-if="quotaUnknown" class="note attention">{{ label('unknownQuota') }}</p>
+            <p v-if="current && (Number(form.body_mib) < current.body_mib || plan && plan.dispatch_wait_ms < current.dispatch_wait_ms)" class="note attention">{{ label('reduceHint') }}</p>
+            <p v-if="current?.burst && !plan?.burst_slots_per_replica" class="note attention">{{ label('disableBurst') }}</p>
             <p v-if="current?.ordinary_user !== form.ordinary_user" class="note attention">{{ label('thresholdHint') }}</p>
             <pre>{{ draft }}</pre>
             <button class="btn btn-secondary btn-sm" type="button" data-testid="copy-plan" @click="copyToClipboard(draft)"><Icon name="copy" size="sm" aria-hidden="true" />{{ label('copy') }}</button>
@@ -374,7 +477,8 @@ onBeforeUnmount(() => {
 .workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr); align-items: start; }
 .text-action { color: var(--color-primary); font-weight: 600; min-height: 36px; }
 .text-action:disabled { color: var(--color-text-muted); cursor: not-allowed; }
-.samples { margin: 10px 0; flex-wrap: wrap; }
+.scenario-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.samples { flex-wrap: wrap; }
 .samples [aria-pressed='true'] { background: var(--color-primary-soft); border-color: var(--color-primary-border); color: var(--color-primary-hover); }
 fieldset, .block-section { margin-top: 18px; }
 legend, h4, summary { font-weight: 650; }
@@ -382,17 +486,27 @@ legend { margin-bottom: 10px; }
 .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .field-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--color-text-secondary); }
 .field-grid label span { flex: 1; }
+.field-grid .wide { grid-column: 1 / -1; }
 .field-grid input { min-width: 0; height: 38px; padding: 6px 11px; }
 .field-grid [aria-invalid='true'] { border-color: var(--color-danger); }
 .field-grid small { font-size: 12px; }
-form > fieldset + .note { margin-top: 10px; }
+fieldset .note, .scenario-note, h4 + .note, .block-section + .note, .result-list + .note { margin-top: 8px; }
+.partition { margin: 0 0 12px; }
+.dispatch-readings { display: grid; gap: 12px 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 12px 20px; border-top: 1px solid var(--color-border-subtle); }
+.dispatch-readings dt { color: var(--color-text-secondary); font-size: 13px; }
+.dispatch-readings dd { font-weight: 600; margin-top: 3px; }
+.samples .btn:focus-visible, .text-action:focus-visible, summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+fieldset + fieldset { border-top: 1px solid var(--color-border-subtle); }
+fieldset + fieldset legend { padding-right: 10px; }
+.assessment p.attention { margin-top: 10px; }
+.sizing { margin-top: 12px; }
 .submit { width: 100%; margin-top: 18px; }
 .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 15px 0; gap: 8px; }
 .summary dd { font-size: 18px; }
 .message { padding: 14px; margin-top: 4px; border-radius: 10px; background: var(--color-surface-soft); }
 .error { color: var(--color-danger); }
 .good { color: var(--color-success); }
-.attention, [data-state='short'] { color: var(--color-warning); background: var(--color-warning-soft); border-color: var(--color-warning-border); }
+.attention, [data-state='short'], [data-state='review'] { color: var(--color-warning); background: var(--color-warning-soft); border-color: var(--color-warning-border); }
 p.attention { padding: 10px 12px; border-radius: 8px; }
 .block-section { border-top: 1px solid var(--color-border); padding-top: 15px; }
 .summary + .block-section { margin-top: 0; }
@@ -417,10 +531,10 @@ summary { cursor: pointer; padding: 4px 0; }
 pre { margin: 12px 0; white-space: pre-wrap; word-break: break-all; background: var(--color-surface-soft); padding: 12px; font-size: 12px; line-height: 1.7; border-radius: 9px; }
 @container (max-width: 830px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
-  .readings:not(.summary) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dispatch-readings, .readings:not(.summary) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (max-width: 510px) {
-  .surface, .readings:not(.summary) { padding: 16px; }
+  .surface, .dispatch-readings, .readings:not(.summary) { padding: 16px; }
   .snapshot-foot { padding: 10px 16px; }
   .readings dd { font-size: 16px; }
   .readings dt { font-size: 12px; }
@@ -430,6 +544,6 @@ pre { margin: 12px 0; white-space: pre-wrap; word-break: break-all; background: 
   th, td { font-size: 13px; }
 }
 @container (max-width: 300px) {
-  .field-grid, .readings:not(.summary), .summary { grid-template-columns: minmax(0,1fr); }
+  .field-grid, .dispatch-readings, .readings:not(.summary), .summary { grid-template-columns: minmax(0,1fr); }
 }
 </style>

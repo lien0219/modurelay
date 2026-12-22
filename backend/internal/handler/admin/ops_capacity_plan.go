@@ -37,13 +37,20 @@ func (h *OpsHandler) CalculateCapacityPlan(c *gin.Context) {
 	if !h.requireCapacityPlanning(c) {
 		return
 	}
-	var in admissionplan.Input
+	// Zero hot demand is meaningful (ordinary traffic only). Do not silently
+	// treat a missing or null target as a request to remove the burst lane.
+	var payload struct {
+		admissionplan.Input
+		Hot *int `json:"hot"`
+	}
 	dec := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 4096))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF || in.Site < 2 || in.Site > 2000000 || in.WriterBudget < 1 || in.WriterBudget > 2000000000 {
+	if dec.Decode(&payload) != nil || payload.Hot == nil || !errors.Is(dec.Decode(new(any)), io.EOF) {
 		response.BadRequest(c, "Invalid capacity plan inputs")
 		return
 	}
+	in := payload.Input
+	in.Hot = *payload.Hot
 	p, err := in.Plan()
 	issues := []string{}
 	switch {
@@ -52,9 +59,16 @@ func (h *OpsHandler) CalculateCapacityPlan(c *gin.Context) {
 		return
 	case errors.Is(err, admissionplan.ErrScale):
 		issues = append(issues, "scale")
-	case errors.Is(err, admissionplan.ErrLanes):
-		issues = append(issues, "lanes")
 	case err != nil:
+		if errors.Is(err, admissionplan.ErrLanes) {
+			issues = append(issues, "lanes")
+		}
+		if errors.Is(err, admissionplan.ErrQuota) {
+			issues = append(issues, "quota")
+		}
+		if errors.Is(err, admissionplan.ErrTested) {
+			issues = append(issues, "tested")
+		}
 		if in.Site < p.RequiredSite {
 			issues = append(issues, "site")
 		}

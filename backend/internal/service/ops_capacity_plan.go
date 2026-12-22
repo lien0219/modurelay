@@ -21,6 +21,12 @@ type OpsCapacityPlanContext struct {
 	UserJournal      int              `json:"user_journal"`
 	BodyMiB          int64            `json:"body_mib"`
 	DispatchMax      int              `json:"dispatch_max"`
+	DispatchWaitMS   int              `json:"dispatch_wait_ms"`
+	QueueBudgetMS    int              `json:"queue_budget_ms"`
+	AdmissionPool    int              `json:"admission_pool"`
+	DispatchWindow   *int             `json:"dispatch_window"`
+	DispatchCeiling  *int             `json:"dispatch_ceiling"`
+	DispatchTimeouts *uint64          `json:"dispatch_timeouts"`
 	WriterPerReplica *int             `json:"writer_per_replica"`
 	PostgreSQL       *planConnections `json:"postgresql"`
 	Redis            *planConnections `json:"redis"`
@@ -50,6 +56,17 @@ func (s *OpsService) CapacityPlanContext(ctx context.Context) OpsCapacityPlanCon
 		out.Journal, out.UserJournal = cfg.Billing.DurableUsageSettlement.MaxInFlight, cfg.Billing.DurableUsageSettlement.MaxInFlightPerUser
 		out.BodyMiB = cfg.Gateway.RequestBodyMemoryBudgetBytes >> 20
 		out.DispatchMax = a.DispatchMaxOutstanding
+		waits := cfg.AdaptiveAdmissionWaits()
+		out.DispatchWaitMS = int(waits.Dispatch.Milliseconds())
+		out.QueueBudgetMS = int(waits.Total.Milliseconds())
+		out.AdmissionPool = cfg.Billing.InflightReservation.AdmissionPoolMaxOpenConns
+		// The controller is process-local. Never scale a live window or a
+		// cumulative timeout counter by the observed replica count.
+		if ceiling := int(dispatchMetrics.ceiling.Load()); out.Elastic && ceiling > 0 {
+			window := int(dispatchMetrics.window.Load())
+			timeouts := userSlotBatchCounters.dispatchQueueTimeout.Load()
+			out.DispatchWindow, out.DispatchCeiling, out.DispatchTimeouts = &window, &ceiling, &timeouts
+		}
 		// Only local, bounded writer pools. Do not multiply or sum the
 		// cluster's reported pools as if they belonged to this process.
 		out.WriterPerReplica = planWriterLimit(s.InstanceDatabasePools(), cfg.Billing.DurableUsageSettlement.PoolEnabled(), cfg.Billing.InflightReservation.AdmissionPoolMaxOpenConns > 0)

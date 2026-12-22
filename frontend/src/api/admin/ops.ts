@@ -268,6 +268,13 @@ export interface CapacityPlanInput {
   writer_budget: number
   body_mib: number
   dispatch_max: number
+  burst: number
+  burst_user: number
+  headroom_pct: number
+  tested_per_replica: number
+  hot_quota: number
+  dispatch_wait_ms: number
+  queue_budget_ms: number
 }
 
 export interface CapacityPlanContext {
@@ -283,6 +290,12 @@ export interface CapacityPlanContext {
   user_journal: number
   body_mib: number
   dispatch_max: number
+  dispatch_wait_ms: number
+  queue_budget_ms: number
+  admission_pool: number
+  dispatch_window: number | null
+  dispatch_ceiling: number | null
+  dispatch_timeouts: number | null
   writer_per_replica: number | null
   postgresql: { used: number; limit: number } | null
   redis: { used: number; limit: number } | null
@@ -290,8 +303,16 @@ export interface CapacityPlanContext {
 }
 
 export interface CapacityPlanReport {
-  issues: ('site' | 'writer' | 'lanes' | 'scale')[]
+  issues: ('site' | 'writer' | 'lanes' | 'scale' | 'quota' | 'tested')[]
   plan: {
+    required_total_per_replica: number
+    burst_user_slots_per_replica: number
+    required_ordinary_per_replica: number
+    required_hot_per_replica: number
+    minimum_replicas: number
+    maximum_replicas: number
+    dispatch_wait_ms: number
+    queue_budget_ms: number
     site_grant_required_including_surge: number
     writer_client_ceiling_including_surge: number
     ordinary_slots_per_replica: number
