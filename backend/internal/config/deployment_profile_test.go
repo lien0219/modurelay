@@ -1,8 +1,10 @@
 package config
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -146,6 +148,52 @@ func TestClusterDeploymentProfileRejectsDrift(t *testing.T) {
 			require.ErrorContains(t, err, c.want)
 		})
 	}
+}
+
+func TestAdaptiveAdmissionQueueSettings(t *testing.T) {
+	resetViperWithJWTSecret(t)
+	for _, tc := range []struct {
+		key string
+		max int
+	}{
+		{"GATEWAY_ADMISSION_DISPATCH_QUEUE_WAIT_MS", 1000},
+		{"GATEWAY_ADMISSION_USER_SLOT_QUEUE_WAIT_MS", 1000},
+		{"BILLING_INFLIGHT_RESERVATION_ELIGIBILITY_QUEUE_WAIT_MS", 1000},
+		{"BILLING_INFLIGHT_RESERVATION_HOLD_QUEUE_WAIT_MS", 1000},
+		{"BILLING_INFLIGHT_RESERVATION_ADMISSION_QUEUE_BUDGET_MS", 2000},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			for _, invalid := range []int{-1, tc.max + 1} {
+				t.Setenv(tc.key, strconv.Itoa(invalid))
+				_, err := LoadForBootstrap()
+				require.ErrorContains(t, err, "queue")
+			}
+			t.Setenv(tc.key, strconv.Itoa(tc.max))
+			_, err := LoadForBootstrap()
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestAdaptiveAdmissionQueueDefaultsAndRollback(t *testing.T) {
+	resetViperWithJWTSecret(t)
+	cfg, err := LoadForBootstrap()
+	require.NoError(t, err)
+	require.Equal(t, AdaptiveAdmissionWaits{
+		Dispatch: 500 * time.Millisecond, UserSlot: 300 * time.Millisecond,
+		Eligibility: 500 * time.Millisecond, Hold: 500 * time.Millisecond, Total: time.Second,
+	}, cfg.AdaptiveAdmissionWaits())
+	t.Setenv("GATEWAY_ADMISSION_DISPATCH_QUEUE_WAIT_MS", "200")
+	t.Setenv("GATEWAY_ADMISSION_USER_SLOT_QUEUE_WAIT_MS", "100")
+	t.Setenv("BILLING_INFLIGHT_RESERVATION_ELIGIBILITY_QUEUE_WAIT_MS", "100")
+	t.Setenv("BILLING_INFLIGHT_RESERVATION_HOLD_QUEUE_WAIT_MS", "200")
+	t.Setenv("BILLING_INFLIGHT_RESERVATION_ADMISSION_QUEUE_BUDGET_MS", "250")
+	cfg, err = LoadForBootstrap()
+	require.NoError(t, err)
+	require.Equal(t, AdaptiveAdmissionWaits{
+		Dispatch: 200 * time.Millisecond, UserSlot: 100 * time.Millisecond,
+		Eligibility: 100 * time.Millisecond, Hold: 200 * time.Millisecond, Total: 250 * time.Millisecond,
+	}, cfg.AdaptiveAdmissionWaits())
 }
 
 func TestAPIKeyStatsShardingRequiresRedisCluster(t *testing.T) {

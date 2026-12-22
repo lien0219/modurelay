@@ -18,6 +18,12 @@ func dispatchRequestContext(ctx context.Context, gate *adaptiveDispatchGate, use
 	return context.WithValue(ctx, adaptiveAdmissionQueueBudgetKey{}, state), state
 }
 
+func dispatchOutstanding(g *adaptiveDispatchGate) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.outstanding
+}
+
 func requireDispatchDrained(t *testing.T, g *adaptiveDispatchGate) {
 	t.Helper()
 	g.mu.Lock()
@@ -109,8 +115,8 @@ func TestAdaptiveDispatchPaces500UntilReservationWithoutHoldingForSSE(t *testing
 		}
 		synctest.Wait()
 		require.Empty(t, results)
-		require.Equal(t, limit, g.outstanding)
-		require.EqualValues(t, g.walletActive-1, b.acquires.queued, "waiters have not entered Redis")
+		require.Equal(t, limit, dispatchOutstanding(g))
+		require.EqualValues(t, g.walletActive-1, batchPending(b.acquires), "waiters have not entered Redis")
 		extra, _ := dispatchRequestContext(context.Background(), g, hot)
 		_, err := b.acquireWithDispatch(extra, hot, UserSlotBatchRequest{RequestID: "overload", Limit: limit})
 		require.ErrorIs(t, err, errAdaptiveDispatchQueueFull)
@@ -167,7 +173,7 @@ func TestAdaptiveDispatchWaitCancellationDeadlineAndShutdownNeverReachRedis(t *t
 					errCh <- err
 				}()
 				synctest.Wait()
-				require.EqualValues(t, g.walletActive+1, g.outstanding)
+				require.EqualValues(t, g.walletActive+1, dispatchOutstanding(g))
 				var wantErr error
 				switch mode {
 				case "cancel":
@@ -183,7 +189,7 @@ func TestAdaptiveDispatchWaitCancellationDeadlineAndShutdownNeverReachRedis(t *t
 				require.LessOrEqual(t, time.Duration(state.spent.Load()), adaptiveDispatchQueueBudget)
 				require.Zero(t, store.direct.Load())
 				require.Nil(t, state.credit.Load())
-				require.EqualValues(t, g.walletActive, g.outstanding)
+				require.EqualValues(t, g.walletActive, dispatchOutstanding(g))
 			})
 		})
 	}

@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/hex"
 	"fmt"
+	"time"
 )
 
 const (
@@ -47,8 +48,45 @@ func (c *Config) DurableUsageBatchSizes() (publish, settle int) {
 	return 64, 64
 }
 
+// AdaptiveAdmissionWaits applies only to strict balance text traffic with both
+// adaptive lanes enabled. Independent queue and transaction caps still apply.
+type AdaptiveAdmissionWaits struct {
+	Dispatch, UserSlot, Eligibility, Hold, Total time.Duration
+}
+
+func (c *Config) AdaptiveAdmissionWaits() AdaptiveAdmissionWaits {
+	a, b := c.Gateway.Admission, c.Billing.InflightReservation
+	wait := func(ms, fallback int) time.Duration {
+		if ms == 0 {
+			ms = fallback
+		}
+		return time.Duration(ms) * time.Millisecond
+	}
+	return AdaptiveAdmissionWaits{
+		Dispatch:    wait(a.DispatchQueueWaitMS, 500),
+		UserSlot:    wait(a.UserSlotQueueWaitMS, 300),
+		Eligibility: wait(b.EligibilityQueueWaitMS, 500),
+		Hold:        wait(b.HoldQueueWaitMS, 500),
+		Total:       wait(b.AdmissionQueueBudgetMS, 1000),
+	}
+}
+
 func (c *Config) validateDeploymentProfile() error {
 	a, balance := c.Gateway.Admission, c.Billing.InflightReservation
+	for _, limit := range []struct {
+		key        string
+		value, max int
+	}{
+		{"gateway.admission.dispatch_queue_wait_ms", a.DispatchQueueWaitMS, 1000},
+		{"gateway.admission.user_slot_queue_wait_ms", a.UserSlotQueueWaitMS, 1000},
+		{"billing.inflight_reservation.eligibility_queue_wait_ms", balance.EligibilityQueueWaitMS, 1000},
+		{"billing.inflight_reservation.hold_queue_wait_ms", balance.HoldQueueWaitMS, 1000},
+		{"billing.inflight_reservation.admission_queue_budget_ms", balance.AdmissionQueueBudgetMS, 2000},
+	} {
+		if limit.value < 0 || limit.value > limit.max {
+			return fmt.Errorf("%s must be between 0 and %d (0 = automatic)", limit.key, limit.max)
+		}
+	}
 	if (a.AdaptiveUserSlotBatchEnabled || a.InstanceBurstLimit > 0 || balance.AdaptiveBatchEnabled) && !c.Deployment.IsCluster() {
 		return fmt.Errorf("adaptive batching and shared burst require cluster profile")
 	}

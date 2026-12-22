@@ -271,6 +271,9 @@ gateway:
     reserved_user_slot_batch_enabled: false
     # Cluster only, without a reserved tenant. Coalesce already queued work.
     adaptive_user_slot_batch_enabled: false
+    # Both adaptive lanes on strict balance text requests only. Zero = automatic.
+    dispatch_queue_wait_ms: 0  # default 500 ms; max 1000
+    user_slot_queue_wait_ms: 0  # default 300 ms; max 1000
     # From instance_regular_limit, not additional grant capacity. Existing
     # user concurrency > regular_user_instance_limit selects the burst lane.
     instance_burst_limit: 0
@@ -1400,6 +1403,10 @@ billing:
     reserved_user_batch_enabled: false
     # Cluster only, without a reserved tenant. One bounded turn per user.
     adaptive_batch_enabled: false
+    # Both adaptive lanes on strict balance text requests only. Zero = automatic.
+    eligibility_queue_wait_ms: 0  # default 500 ms; max 1000
+    hold_queue_wait_ms: 0  # default 500 ms; max 1000
+    admission_queue_budget_ms: 0  # default 1000 ms; max 2000
 
 # =============================================================================
 # Turnstile Configuration

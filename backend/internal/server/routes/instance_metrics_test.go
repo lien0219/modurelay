@@ -24,6 +24,7 @@ type monitoringMetricsSourceStub struct {
 func (s *monitoringMetricsSourceStub) InstancePoolCounters() map[string]float64 {
 	return map[string]float64{
 		"modurelay_db_pool_wait_total":                                        7,
+		"modurelay_gateway_user_slot_batch_queue_withdrawn_total":             7,
 		"modurelay_gateway_user_slot_batch_acquire_items_total":               83,
 		"modurelay_billing_usage_journal_oldest_pending_seconds":              3.5,
 		"modurelay_billing_usage_journal_settled_total":                       29,
@@ -113,6 +114,9 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	require.Contains(t, instance, "# TYPE modurelay_billing_inflight_batch_reserve_items_total counter\n")
 	require.Contains(t, instance, "modurelay_billing_inflight_batch_reserve_items_total 64\n")
 	require.Contains(t, instance, "modurelay_billing_inflight_batch_queue_busy_total 5\n")
+	require.Contains(t, instance, "modurelay_gateway_user_slot_batch_queue_withdrawn_total 7\n")
+	require.Contains(t, instance, `modurelay_billing_inflight_batch_queue_withdrawn_total{stage="eligibility"}`)
+	require.Contains(t, instance, `modurelay_billing_inflight_batch_queue_withdrawn_total{stage="reserve"}`)
 	require.Contains(t, instance, "# TYPE modurelay_billing_inflight_batch_queue_rejections_total counter\n")
 	require.Contains(t, instance, `modurelay_billing_inflight_batch_queue_rejections_total{stage="eligibility",cause="timeout"}`)
 	require.Contains(t, instance, `modurelay_billing_inflight_batch_queue_rejections_total{stage="reserve",cause="full"}`)

@@ -122,7 +122,7 @@ func TestAdaptiveAdmissionWaitSharesOnlyQueueTimeAndCannotStartExpiredWork(t *te
 		defer stop()
 		ctx, enabled := svc.WithAdaptiveAdmissionQueueBudget(parent, nil)
 		require.True(t, enabled)
-		require.Equal(t, adaptiveAdmissionQueueBudget(ctx), adaptiveAdmissionQueueBudget(mustRetainAdaptiveAdmissionBudget(t, svc, ctx)))
+		require.Same(t, adaptiveAdmissionFrom(ctx), adaptiveAdmissionFrom(mustRetainAdaptiveAdmissionBudget(t, svc, ctx)))
 
 		redisWait := startAdaptiveAdmissionWait(ctx, adaptiveUserSlotQueueWait)
 		time.Sleep(80 * time.Millisecond)

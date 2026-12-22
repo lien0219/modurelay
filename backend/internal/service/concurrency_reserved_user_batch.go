@@ -365,6 +365,7 @@ func rejectUserSlotQueueWait() error {
 }
 
 var userSlotBatchCounters struct {
+	queueWithdrawn                                                                           atomic.Uint64
 	acquireBatches, acquireItems, acquireErrors, quotaDenied, queueFull, queueTimeout        atomic.Uint64
 	releaseBatches, releaseItems, releaseUnconfirmed, releaseWaitTimeouts, abandonedReleased atomic.Uint64
 	dispatchQueueFull, dispatchQueueTimeout                                                  atomic.Uint64
@@ -383,6 +384,7 @@ func reservedUserSlotBatchMetrics() map[string]float64 {
 		"modurelay_gateway_user_slot_batch_acquire_items_total":         float64(p.acquireItems.Load()),
 		"modurelay_gateway_user_slot_batch_acquire_errors_total":        float64(p.acquireErrors.Load()),
 		"modurelay_gateway_user_slot_batch_busy_total":                  float64(queueFull + queueTimeout),
+		"modurelay_gateway_user_slot_batch_queue_withdrawn_total":       float64(p.queueWithdrawn.Load()),
 		"modurelay_gateway_user_slot_batch_queue_full_total":            float64(queueFull),
 		"modurelay_gateway_user_slot_batch_queue_timeout_total":         float64(queueTimeout),
 		"modurelay_gateway_user_slot_batch_quota_denied_items_total":    float64(p.quotaDenied.Load()),
