@@ -9,7 +9,9 @@ permissions:
 
 jobs:
   shell:
-    runs-on: macos-15
+    # The lifecycle test uses a fake container CLI and BSD stat. Keep native
+    # macOS semantics without depending on the capacity of the Arm64 queue.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v6
       - name: Check deployment scripts
@@ -87,9 +89,13 @@ jobs:
         env:
           MODURELAY_ADAPTIVE_TEST_REDIS_ADDR: 127.0.0.1:${{ job.services.admissionredis.ports[6379] }}
           MODURELAY_MONITORING_TEST_DSN: postgres://postgres:modurelay-ci-fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/modurelay_fixture?sslmode=disable&connect_timeout=5
-        run: >-
-          go test ./internal/repository -count=1 -v
-          -run 'Test(ElasticAdmissionPostgresRedis|AdaptiveJitter500PostgresRedis|AdaptiveAdmissionWithSharedPostgresRedis|ProtectedBalance|DurableUsageSettlement|DurableUsageIsolation|GatewayAdmissionPostgres|MonitoringProductionMigrationsPostgres)'
+        shell: bash
+        run: |
+          # Keep the complete log and expose failing test names in check annotations.
+          set -o pipefail
+          go test ./internal/repository -count=1 -v \
+            -run 'Test(ElasticAdmissionPostgresRedis|AdaptiveJitter500PostgresRedis|AdaptiveAdmissionWithSharedPostgresRedis|ProtectedBalance|DurableUsageSettlement|DurableUsageIsolation|GatewayAdmissionPostgres|MonitoringProductionMigrationsPostgres)' |
+            awk '{ print } /^--- FAIL: Test[[:alnum:]_]+ / { print "::error title=Billing and admission::" $3 " failed" }'
       - name: Capacity evidence tooling tests
         working-directory: deploy/loadtest
         run: go test ./...
