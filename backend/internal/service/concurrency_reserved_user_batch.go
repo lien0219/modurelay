@@ -226,6 +226,7 @@ func (b *userSlotBatchExecutor) acquireBatch(userID int64, jobs []*userSlotBatch
 	ctx, cancel := context.WithTimeout(b.ctx, userSlotBatchOperationTimeout)
 	userSlotBatchCounters.acquireBatches.Add(1)
 	userSlotBatchCounters.acquireItems.Add(uint64(len(requests)))
+	started := time.Now()
 	var decisions []bool
 	var err error
 	if len(requests) == 1 && single != nil {
@@ -239,6 +240,9 @@ func (b *userSlotBatchExecutor) acquireBatch(userID int64, jobs []*userSlotBatch
 	cancel()
 	if err == nil && len(decisions) != len(requests) {
 		err = errors.New("incomplete user slot acquire batch")
+	}
+	if state := adaptiveAdmissionFrom(active[0].ctx); state != nil {
+		state.gate.observe(dispatchRedis, started, err)
 	}
 	if err != nil {
 		// No individual fallbacks. A lost reply might have committed all
@@ -376,6 +380,11 @@ func reservedUserSlotBatchMetrics() map[string]float64 {
 	p := &userSlotBatchCounters
 	queueFull, queueTimeout := p.queueFull.Load(), p.queueTimeout.Load()
 	return map[string]float64{
+		"modurelay_gateway_billing_handoff_window":                      float64(dispatchMetrics.window.Load()),
+		"modurelay_gateway_billing_handoff_ceiling":                     float64(dispatchMetrics.ceiling.Load()),
+		"modurelay_gateway_billing_handoff_capacity":                    float64(dispatchMetrics.capacity.Load()),
+		"modurelay_gateway_billing_handoff_decreases_total":             float64(dispatchMetrics.cuts.Load()),
+		"modurelay_gateway_billing_handoff_increases_total":             float64(dispatchMetrics.increases.Load()),
 		"modurelay_gateway_billing_handoff_active":                      float64(p.dispatchActive.Load()),
 		"modurelay_gateway_billing_handoff_waiting":                     float64(p.dispatchWaiting.Load()),
 		"modurelay_gateway_billing_handoff_queue_full_total":            float64(p.dispatchQueueFull.Load()),

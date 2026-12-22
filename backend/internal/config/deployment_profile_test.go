@@ -96,6 +96,25 @@ func TestClusterDeploymentProfileRejectsDrift(t *testing.T) {
 		ordinary, burst := cfg.DurableUsagePublisherLimits()
 		require.Equal(t, 320, ordinary)
 		require.Equal(t, 320, burst)
+		t.Run("bounded elastic admission", func(t *testing.T) {
+			for k, v := range map[string]string{
+				"DATABASE_MAX_OPEN_CONNS": "64", "DATABASE_MAX_IDLE_CONNS": "48",
+				"GATEWAY_ADMISSION_DISPATCH_POLICY": "auto", "GATEWAY_ADMISSION_DISPATCH_MAX_OUTSTANDING": "480",
+				"GATEWAY_ADMISSION_DISPATCH_TARGET_MS": "125", "BILLING_INFLIGHT_RESERVATION_ADMISSION_POOL_MAX_OPEN_CONNS": "8",
+			} {
+				t.Setenv(k, v)
+			}
+			parsed, err := LoadForBootstrap()
+			require.NoError(t, err)
+			require.Equal(t, 48, parsed.PrimaryBusinessMaxOpenConns())
+			for k, v := range map[string]string{
+				"GATEWAY_ADMISSION_DISPATCH_POLICY": "unbounded", "GATEWAY_ADMISSION_DISPATCH_MAX_OUTSTANDING": "-1",
+				"GATEWAY_ADMISSION_DISPATCH_TARGET_MS": "9999", "BILLING_INFLIGHT_RESERVATION_ADMISSION_POOL_MAX_OPEN_CONNS": "32",
+				"BILLING_INFLIGHT_RESERVATION_ADAPTIVE_BATCH_ENABLED": "false",
+			} {
+				t.Run(k, func(t *testing.T) { t.Setenv(k, v); _, err := LoadForBootstrap(); require.Error(t, err) })
+			}
+		})
 		t.Run("undersized per-user settlement cap", func(t *testing.T) {
 			t.Setenv("BILLING_DURABLE_USAGE_SETTLEMENT_MAX_IN_FLIGHT_PER_USER", "191")
 			_, err := LoadForBootstrap()

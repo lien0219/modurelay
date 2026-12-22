@@ -89,7 +89,7 @@ jobs:
           MODURELAY_MONITORING_TEST_DSN: postgres://postgres:modurelay-ci-fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/modurelay_fixture?sslmode=disable&connect_timeout=5
         run: >-
           go test ./internal/repository -count=1 -v
-          -run 'Test(AdaptiveJitter500PostgresRedis|AdaptiveAdmissionWithSharedPostgresRedis|ProtectedBalance|DurableUsageSettlement|DurableUsageIsolation|GatewayAdmissionPostgres|MonitoringProductionMigrationsPostgres)'
+          -run 'Test(ElasticAdmissionPostgresRedis|AdaptiveJitter500PostgresRedis|AdaptiveAdmissionWithSharedPostgresRedis|ProtectedBalance|DurableUsageSettlement|DurableUsageIsolation|GatewayAdmissionPostgres|MonitoringProductionMigrationsPostgres)'
       - name: Capacity evidence tooling tests
         working-directory: deploy/loadtest
         run: go test ./...

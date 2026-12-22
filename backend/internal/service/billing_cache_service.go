@@ -112,6 +112,7 @@ type BillingCacheService struct {
 	groupWhitelist          *GroupWhitelistService
 	cache                   BillingCache
 	userRepo                UserRepository
+	admissionRepo           UserRepository // pinned writer, nil if requested isolation is unavailable
 	subRepo                 UserSubscriptionRepository
 	apiKeyRateLimitLoader   apiKeyRateLimitLoader
 	userRPMCache            UserRPMCache
@@ -165,15 +166,26 @@ func NewBillingCacheService(
 		userPlatformQuotaRepo: userPlatformQuotaRepo,
 	}
 	svc.circuitBreaker = newBillingCircuitBreaker(cfg.Billing.CircuitBreaker)
-	svc.durableBalanceAdmission = newDurableBalanceAdmissionGate(cfg.PrimaryBusinessMaxOpenConns())
+	svc.admissionRepo = userRepo
+	if size := cfg.Billing.InflightReservation.AdmissionPoolMaxOpenConns; size > 0 {
+		// An explicitly isolated deployment must never borrow the primary
+		// business or journal pool if the isolated writer is missing.
+		svc.admissionRepo = nil
+		if provider, ok := userRepo.(interface{ BalanceAdmissionRepository() UserRepository }); ok {
+			svc.admissionRepo = provider.BalanceAdmissionRepository()
+		}
+		svc.durableBalanceAdmission = &durableBalanceAdmissionGate{slots: make(chan struct{}, min(size, durableBalanceAdmissionMax))}
+	} else {
+		svc.durableBalanceAdmission = newDurableBalanceAdmissionGate(cfg.PrimaryBusinessMaxOpenConns())
+	}
 	if cfg.Billing.InflightReservation.ReservedUserBatchEnabled {
-		if store, ok := userRepo.(DurableBalanceBatchStore); ok {
+		if store, ok := svc.admissionRepo.(DurableBalanceBatchStore); ok {
 			a := cfg.Gateway.Admission
 			svc.reservedBalanceBatch = newReservedBalanceBatchLane(svc, store, a.ReservedUserID, a.InstanceReservedLimit)
 			svc.reservedBalanceBatch.start()
 		}
 	} else if cfg.Billing.InflightReservation.AdaptiveBatchEnabled {
-		if store, ok := userRepo.(DurableBalanceBatchStore); ok {
+		if store, ok := svc.admissionRepo.(DurableBalanceBatchStore); ok {
 			svc.adaptiveBalanceBatch = newAdaptiveBalanceBatch(svc, store)
 		}
 	}
@@ -438,7 +450,17 @@ func (s *BillingCacheService) getUserBalanceForAdmission(ctx context.Context, us
 func (s *BillingCacheService) readPrimaryBalance(ctx context.Context, userID int64) (float64, error) {
 	loadCtx, cancel := context.WithTimeout(ctx, balanceLoadTimeout)
 	defer cancel()
-	balance, err := s.getUserBalanceFromDB(loadCtx, userID)
+	var balance float64
+	var err error
+	if s.cfg != nil && s.cfg.Billing.InflightReservation.AdmissionPoolMaxOpenConns > 0 {
+		reader, ok := s.admissionRepo.(userBalanceReader)
+		if !ok {
+			return 0, ErrBillingServiceUnavailable
+		}
+		balance, err = reader.GetBalance(loadCtx, userID)
+	} else {
+		balance, err = s.getUserBalanceFromDB(loadCtx, userID)
+	}
 	if err != nil {
 		return 0, err
 	}

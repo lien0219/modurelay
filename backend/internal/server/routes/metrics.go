@@ -120,7 +120,7 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 				name := "modurelay_database_pool_" + metric.suffix
 				fmt.Fprintf(&out, "# HELP %s Local SQL pool %s; pool role is bounded.\n# TYPE %s %s\n", name, metric.suffix, name, metric.kind)
 				for _, pool := range stats {
-					if pool.Role != "primary" && pool.Role != "advisory_lock" && pool.Role != "read_replica" && pool.Role != "billing_background" && pool.Role != "billing_settlement" {
+					if pool.Role != "primary" && pool.Role != "advisory_lock" && pool.Role != "read_replica" && pool.Role != "billing_background" && pool.Role != "billing_settlement" && pool.Role != "billing_admission" {
 						continue
 					}
 					fmt.Fprintf(&out, "%s{pool=%q} %.12g\n", name, pool.Role, metric.value(pool))
@@ -132,6 +132,11 @@ func RegisterMetricsRoutes(r *gin.Engine, cfg *config.Config, source clusterMetr
 			for _, metric := range []struct{ name, kind, help string }{
 				{"modurelay_db_pool_wait_total", "counter", "Cumulative waits for this instance primary SQL pool."},
 				{"modurelay_db_pool_wait_duration_seconds_total", "counter", "Cumulative seconds waiting for this instance primary SQL pool."},
+				{"modurelay_gateway_billing_handoff_window", "gauge", "Current local execution window, excluding queued and streaming requests."},
+				{"modurelay_gateway_billing_handoff_ceiling", "gauge", "Maximum local handoffs executing at once."},
+				{"modurelay_gateway_billing_handoff_capacity", "gauge", "Maximum executing plus waiting handoffs across all wallets."},
+				{"modurelay_gateway_billing_handoff_decreases_total", "counter", "Execution window decreases after sustained pressure."},
+				{"modurelay_gateway_billing_handoff_increases_total", "counter", "Execution window increases after healthy windows."},
 				{"modurelay_gateway_billing_handoff_active", "gauge", "Local pacing credits held by text requests from before Redis user slot acquisition through the first balance hold attempt."},
 				{"modurelay_gateway_billing_handoff_waiting", "gauge", "Text requests waiting for balance handoff credit before Redis."},
 				{"modurelay_gateway_billing_handoff_queue_full_total", "counter", "Text requests refused by local balance handoff population bounds before Redis."},

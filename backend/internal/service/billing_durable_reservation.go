@@ -50,7 +50,7 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 	if err := ctx.Err(); err != nil {
 		return nil, ErrBillingServiceUnavailable.WithCause(err)
 	}
-	store, ok := s.userRepo.(DurableBalanceReservationStore)
+	store, ok := s.admissionRepo.(DurableBalanceReservationStore)
 	if !ok || s.durableBalanceAdmission == nil {
 		return nil, ErrBillingServiceUnavailable
 	}

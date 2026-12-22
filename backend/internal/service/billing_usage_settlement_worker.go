@@ -397,10 +397,12 @@ func (r *durableUsageRuntime) publish(ctx context.Context, lane *durableUsagePub
 		}
 		lane.stats.batches.Add(1)
 		lane.stats.items.Add(uint64(len(events)))
+		started := time.Now()
 		outcomes, err := r.appendUsageWithHandoff(ctx, lane, events)
 		if err == nil && len(outcomes) != len(batch) {
 			err = ErrBillingServiceUnavailable
 		}
+		r.cache.observeDispatchSQL(dispatchPublish, started, err)
 		if err != nil {
 			lane.stats.batchErrors.Add(1)
 			lane.retryAfter.Store(time.Now().Add(usageSettlementHealthInterval).UnixNano())
@@ -460,8 +462,14 @@ func (r *durableUsageRuntime) appendUsageWithHandoff(ctx context.Context, lane *
 func (r *durableUsageRuntime) consume(ctx context.Context) {
 	for ctx.Err() == nil {
 		batchCtx, cancel := context.WithTimeout(ctx, usageSettlementSQLTimeout)
+		started := time.Now()
 		batch, err := r.store.SettleDurableUsageBatch(batchCtx, r.settleBatchSize)
 		cancel()
+		// Do not use idle polls to declare a busy writer healthy. Admission
+		// may slow, but already accepted financial work must always drain.
+		if err != nil || batch.Processed > 0 {
+			r.cache.observeDispatchSQL(dispatchSettle, started, err)
+		}
 		if err == nil {
 			durableUsageMetrics.settled.Add(uint64(batch.Processed - batch.Quarantined))
 			if batch.Quarantined > 0 {

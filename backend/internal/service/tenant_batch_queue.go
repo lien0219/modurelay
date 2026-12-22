@@ -35,6 +35,10 @@ type tenantBatchLimits struct {
 // deployment never inflates its queue just to match a larger instance's burst.
 func adaptiveAdmissionPendingPerUser(depth int) int { return min(256, depth/2) }
 
+// The front gate still paces work. Permit more than 256 pending only with
+// headroom at both downstreams; Redis commands and SQL turns do not grow.
+func elasticPendingPerUser(depth int) int { return min(512, depth/2) }
+
 type tenantBatchLane uint8
 
 const (

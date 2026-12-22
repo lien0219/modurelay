@@ -32,104 +32,127 @@ func jitterAdmissionConfig() *config.Config {
 func TestAdaptiveJitterBurst500(t *testing.T) {
 	for _, delay := range []time.Duration{100 * time.Millisecond, 200 * time.Millisecond, 300 * time.Millisecond} {
 		t.Run(delay.String(), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				const hot, total = 42, 500
-				firstRead := make(chan struct{})
-				var slowRead, slowRedis, slowWrite atomic.Bool
-				store := &reservedBalanceBatchStoreProbe{}
-				store.getBalance = func(_ context.Context, id int64) (float64, error) {
-					if id == hot && slowRead.CompareAndSwap(false, true) {
-						close(firstRead)
-						time.Sleep(delay)
-					}
-					return 1000, nil
-				}
-				// A worker can take the first hold before any peers enqueue, especially
-				// on one CPU. Delay the first write, regardless of its batch size.
-				store.beforeWrite = func() {
-					if slowWrite.CompareAndSwap(false, true) {
-						time.Sleep(75 * time.Millisecond)
-					}
-				}
-				store.write = func(_ context.Context, items []DurableBalanceBatchItem) ([]DurableBalanceBatchDecision, error) {
-					if len(items) > DurableAdaptiveBalanceBatchMaxItems {
-						t.Errorf("oversized wallet transaction: %d", len(items))
-					}
-					return allowReservedBatch(items), nil
-				}
-				svc := NewBillingCacheService(nil, store, nil, nil, nil, nil, jitterAdmissionConfig(), nil)
-				defer svc.Stop()
-				cache := &dispatchDecidingSlotStore{}
-				var acquired, removed atomic.Int64
-				cache.acquire = func(_ context.Context, _ int64, items []UserSlotBatchRequest) ([]bool, error) {
-					if slowRedis.CompareAndSwap(false, true) {
-						time.Sleep(50 * time.Millisecond)
-					}
-					acquired.Add(int64(len(items)))
-					return confirmUserSlotBatch(items), nil
-				}
-				cache.release = func(_ context.Context, _ int64, ids []string) error { removed.Add(int64(len(ids))); return nil }
-				slots := newAdaptiveUserSlotBatch(cache, cache, 64)
-				defer slots.stop()
-				key := &APIKey{User: &User{ID: hot, Concurrency: total}}
-				type result struct {
-					slot *AcquireResult
-					hold *InflightReservation
-					err  error
-				}
-				results := make(chan result, total)
-				run := func(i int) {
-					ctx, _ := svc.WithAdaptiveAdmissionQueueBudget(context.Background(), key)
-					slot, err := slots.acquireWithDispatch(ctx, hot, UserSlotBatchRequest{RequestID: fmt.Sprint(i), Limit: total})
-					if err == nil && (slot == nil || !slot.Acquired) {
-						err = errors.New("slot denied")
-					}
-					if err == nil {
-						err = svc.checkBalanceEligibility(ctx, hot)
-					}
-					var hold *InflightReservation
-					if err == nil {
-						hold, err = svc.ReserveInflight(ctx, key.User, nil, nil, .1)
-					}
-					ReleaseAdaptiveAdmissionCredit(ctx)
-					results <- result{slot, hold, err}
-				}
-				go run(0)
-				<-firstRead
-				for i := 1; i < total; i++ {
-					go run(i)
-				}
-				synctest.Wait()
-				require.NoError(t, svc.checkBalanceEligibility(context.Background(), hot+1), "another wallet must keep moving")
-				completions := make([]result, total)
-				for i := range completions {
-					completions[i] = <-results
-				}
-				requireDispatchDrained(t, svc.adaptiveBalanceBatch.dispatch)
-				require.Zero(t, removed.Load())
-				ids := map[string]bool{}
-				var rejected int
-				for _, r := range completions {
-					if r.slot != nil && r.slot.Acquired {
-						r.slot.ReleaseFunc()
-					}
-					if r.err != nil {
-						rejected++
-						continue
-					}
-					require.NotNil(t, r.hold)
-					ids[r.hold.requestID] = true
-					r.hold.HandlerDone()
-				}
-				require.Zero(t, rejected, "transient jitter must not discard eligible work")
-				require.Len(t, ids, total)
-				require.EqualValues(t, total, acquired.Load())
-				require.Equal(t, acquired.Load(), removed.Load())
-				require.True(t, slowWrite.Load(), "the first wallet write must experience jitter")
-				require.Positive(t, store.batchWrites.Load(), "queued holds must still exercise the batch writer")
-			})
+			exerciseJitterBurst(t, jitterAdmissionConfig(), 500, delay)
 		})
 	}
+}
+
+func TestElasticDispatchBurst(t *testing.T) {
+	for _, total := range []int{1000, 2200} {
+		t.Run(fmt.Sprint(total), func(t *testing.T) {
+			cfg := jitterAdmissionConfig()
+			a := &cfg.Gateway.Admission
+			a.SiteRegularLimit = 168000
+			a.InstanceRegularLimit = 4800
+			a.RegularUserInstanceLimit = 1000
+			a.InstanceBurstLimit = 2400
+			a.BurstUserInstanceLimit = 2200
+			cfg.Gateway.RequestBodyMemoryBudgetBytes = 1 << 30
+			exerciseJitterBurst(t, cfg, total, 180*time.Millisecond)
+		})
+	}
+}
+
+func exerciseJitterBurst(t *testing.T, cfg *config.Config, total int, delay time.Duration) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		const hot = 42
+		firstRead := make(chan struct{})
+		var slowRead, slowRedis, slowWrite atomic.Bool
+		store := &reservedBalanceBatchStoreProbe{}
+		store.getBalance = func(_ context.Context, id int64) (float64, error) {
+			if id == hot && slowRead.CompareAndSwap(false, true) {
+				close(firstRead)
+				time.Sleep(delay)
+			}
+			return 1000, nil
+		}
+		// A worker can take the first hold before any peers enqueue, especially
+		// on one CPU. Delay the first write, regardless of its batch size.
+		store.beforeWrite = func() {
+			if slowWrite.CompareAndSwap(false, true) {
+				time.Sleep(75 * time.Millisecond)
+			}
+		}
+		store.write = func(_ context.Context, items []DurableBalanceBatchItem) ([]DurableBalanceBatchDecision, error) {
+			if len(items) > DurableAdaptiveBalanceBatchMaxItems {
+				t.Errorf("oversized wallet transaction: %d", len(items))
+			}
+			return allowReservedBatch(items), nil
+		}
+		svc := NewBillingCacheService(nil, store, nil, nil, nil, nil, cfg, nil)
+		defer svc.Stop()
+		cache := &dispatchDecidingSlotStore{}
+		var acquired, removed atomic.Int64
+		cache.acquire = func(_ context.Context, _ int64, items []UserSlotBatchRequest) ([]bool, error) {
+			if slowRedis.CompareAndSwap(false, true) {
+				time.Sleep(50 * time.Millisecond)
+			}
+			acquired.Add(int64(len(items)))
+			return confirmUserSlotBatch(items), nil
+		}
+		cache.release = func(_ context.Context, _ int64, ids []string) error { removed.Add(int64(len(ids))); return nil }
+		concurrency, err := ProvideConcurrencyService(cache, nil, cfg)
+		require.NoError(t, err)
+		defer concurrency.Stop()
+		slots := concurrency.adaptiveUserSlots
+		key := &APIKey{User: &User{ID: hot, Concurrency: total}}
+		type result struct {
+			slot *AcquireResult
+			hold *InflightReservation
+			err  error
+		}
+		results := make(chan result, total)
+		run := func(i int) {
+			ctx, _ := svc.WithAdaptiveAdmissionQueueBudget(context.Background(), key)
+			slot, err := slots.acquireWithDispatch(ctx, hot, UserSlotBatchRequest{RequestID: fmt.Sprint(i), Limit: total})
+			if err == nil && (slot == nil || !slot.Acquired) {
+				err = errors.New("slot denied")
+			}
+			if err == nil {
+				err = svc.checkBalanceEligibility(ctx, hot)
+			}
+			var hold *InflightReservation
+			if err == nil {
+				hold, err = svc.ReserveInflight(ctx, key.User, nil, nil, .1)
+			}
+			ReleaseAdaptiveAdmissionCredit(ctx)
+			results <- result{slot, hold, err}
+		}
+		go run(0)
+		<-firstRead
+		for i := 1; i < total; i++ {
+			go run(i)
+		}
+		synctest.Wait()
+		require.NoError(t, svc.checkBalanceEligibility(context.Background(), hot+1), "another wallet must keep moving")
+		completions := make([]result, total)
+		for i := range completions {
+			completions[i] = <-results
+		}
+		requireDispatchDrained(t, svc.adaptiveBalanceBatch.dispatch)
+		require.Zero(t, removed.Load())
+		ids := map[string]bool{}
+		var rejected int
+		for _, r := range completions {
+			if r.slot != nil && r.slot.Acquired {
+				r.slot.ReleaseFunc()
+			}
+			if r.err != nil {
+				rejected++
+				continue
+			}
+			require.NotNil(t, r.hold)
+			ids[r.hold.requestID] = true
+			r.hold.HandlerDone()
+		}
+		require.Zero(t, rejected, "transient jitter must not discard eligible work")
+		require.Len(t, ids, total)
+		require.EqualValues(t, total, acquired.Load())
+		require.Equal(t, acquired.Load(), removed.Load())
+		require.True(t, slowWrite.Load(), "the first wallet write must experience jitter")
+		require.Positive(t, store.batchWrites.Load(), "queued holds must still exercise the batch writer")
+	})
 }
 
 func TestAdaptiveJitterWithdrawBeforeSlowReadFinishes(t *testing.T) {

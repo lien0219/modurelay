@@ -273,6 +273,9 @@ gateway:
     adaptive_user_slot_batch_enabled: false
     # Both adaptive lanes on strict balance text requests only. Zero = automatic.
     dispatch_queue_wait_ms: 0  # default 500 ms; max 1000
+    dispatch_policy: auto  # cluster + both adaptive lanes; fixed keeps previous caps
+    dispatch_max_outstanding: 0  # 0 = derive from instance grant and body budget; max 100000
+    dispatch_target_ms: 0  # 0 = 100; slow operation threshold, not a timeout
     user_slot_queue_wait_ms: 0  # default 300 ms; max 1000
     # From instance_regular_limit, not additional grant capacity. Existing
     # user concurrency > regular_user_instance_limit selects the burst lane.
@@ -1407,6 +1410,7 @@ billing:
     eligibility_queue_wait_ms: 0  # default 500 ms; max 1000
     hold_queue_wait_ms: 0  # default 500 ms; max 1000
     admission_queue_budget_ms: 0  # default 1000 ms; max 2000
+    admission_pool_max_open_conns: 0  # 0 = shared; 4..32 carved from primary, not extra
 
 # =============================================================================
 # Turnstile Configuration

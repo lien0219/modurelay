@@ -51,7 +51,10 @@ func newAdaptiveBalanceBatch(svc *BillingCacheService, store DurableBalanceBatch
 	if svc.cfg.Gateway.Admission.AdaptiveUserSlotBatchEnabled {
 		redisDepth := adaptiveUserSlotWorkers(svc.cfg.Redis.PoolSize) * userSlotBatchQueueMax
 		b.dispatch = newAdaptiveDispatchGate(redisDepth, depth)
-		b.dispatch.waits = svc.cfg.AdaptiveAdmissionWaits()
+		b.dispatch.configure(svc.cfg, redisDepth, depth)
+		if svc.cfg.ElasticDispatchEnabled() {
+			readPending = elasticPendingPerUser(depth)
+		}
 	}
 	// Keep capacity for holds without growing the shared process queue or
 	// making the per-wallet SQL transaction larger. Reads remain FIFO.
@@ -61,9 +64,9 @@ func newAdaptiveBalanceBatch(svc *BillingCacheService, store DurableBalanceBatch
 	// already-ready read lane in one snapshot; never join later arrivals to
 	// an in-flight result. Writes and mixed lanes retain their own hard cap.
 	if b.splitReadLane && b.dispatch != nil {
-		limits.readBatchSize = readPending
+		limits.readBatchSize = adaptiveAdmissionPendingPerUser(depth)
 	}
-	if reader, ok := svc.userRepo.(durableBalanceReadGroupStore); ok {
+	if reader, ok := svc.admissionRepo.(durableBalanceReadGroupStore); ok {
 		b.queue = newGroupedTenantBatchQueue(workers, limits, DurableBalanceReadMaxUsers,
 			readOnlyDurableBalanceTurn, func(turns []tenantBatchTurn[*durableBalanceBatchJob]) {
 				if len(turns) == 1 {
@@ -116,13 +119,17 @@ func (b *adaptiveBalanceBatch) submit(ctx context.Context, userID int64, item Du
 
 // Budget backoff callers independently from queued jobs, so retry never
 // turns freed queue slots into unbounded sleeping requests for a hot wallet.
-// Allow one full turn, plus space for a second miss while the first
-// cohort requeues if the process can spare it. Keep one smaller batch of
-// process credit for other wallets wherever the worker budget allows.
+// Fixed pacing can cover two turns. Elastic pacing can submit three before
+// the first retry wakes; cover the active window but keep peer headroom.
+// Never change the process cap, retry count, deadline or pre-write proof.
 func (b *adaptiveBalanceBatch) takeRetryTicket(userID int64) bool {
 	process := cap(b.service.durableBalanceAdmission.slots) * DurableBalanceBatchMaxItems
 	batch := b.queue.limits.batchSize
-	wallet := min(2*batch, max(batch, process-DurableBalanceBatchMaxItems))
+	target := 2 * batch
+	if b.dispatch != nil && b.dispatch.control.target > 0 {
+		target = max(target, int(b.dispatch.walletActive))
+	}
+	wallet := min(target, max(batch, process-DurableBalanceBatchMaxItems))
 	b.retryMu.Lock()
 	defer b.retryMu.Unlock()
 	if b.retryCount >= process || b.retryUsers[userID] >= wallet {
@@ -273,7 +280,7 @@ func (b *adaptiveBalanceBatch) writeSingle(userID int64, job *durableBalanceBatc
 	}
 	// An isolated request keeps the existing single-item writer (including
 	// resize-independent backlog checks); there is no coalescing timer.
-	store, ok := b.service.userRepo.(DurableBalanceReservationStore)
+	store, ok := b.service.admissionRepo.(DurableBalanceReservationStore)
 	if !ok {
 		b.deliver(job, durableBalanceBatchResult{err: ErrBillingServiceUnavailable})
 		return
@@ -283,7 +290,9 @@ func (b *adaptiveBalanceBatch) writeSingle(userID int64, job *durableBalanceBatc
 	defer stop()
 	defer cancel()
 	item := job.hold
+	started := time.Now()
 	allowed, err := store.ReserveDurableBalance(ctx, userID, item.ReservationID, item.GatewayRequestID, item.Amount, b.minimum, false)
+	b.dispatch.observe(dispatchWrite, started, err)
 	if allowed && err != nil {
 		// An inconsistent writer response is never a pre-write sentinel.
 		err = errors.New("inconsistent adaptive wallet reservation result")

@@ -82,6 +82,9 @@ func (b *adaptiveBalanceBatch) runReadGroup(store durableBalanceReadGroupStore, 
 	ObserveDurableBalanceAdmission(durableBalanceEligibilityRead, time.Since(started))
 	cancel()
 	callerErr := eligibilityReadGroupCallerError(b.ctx, turns)
+	if callerErr == nil {
+		b.dispatch.observe(dispatchRead, started, err)
+	}
 	circuit.finish(err, callerErr) // once per dependency operation, not per tenant
 	if callerErr != nil {
 		return // all callers abandoned the read or the worker is shutting down

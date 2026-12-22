@@ -30,7 +30,7 @@ do
     # these values. An unconfigured Compose deployment must retain the
     # backend defaults instead of silently adopting the examples.
     case "$key" in
-      GATEWAY_ADMISSION_DISPATCH_QUEUE_WAIT_MS|GATEWAY_ADMISSION_USER_SLOT_QUEUE_WAIT_MS|GATEWAY_ADMISSION_ADAPTIVE_USER_SLOT_BATCH_ENABLED|GATEWAY_ADMISSION_INSTANCE_BURST_LIMIT|GATEWAY_ADMISSION_BURST_USER_INSTANCE_LIMIT)
+      GATEWAY_ADMISSION_DISPATCH_POLICY|GATEWAY_ADMISSION_DISPATCH_MAX_OUTSTANDING|GATEWAY_ADMISSION_DISPATCH_TARGET_MS|GATEWAY_ADMISSION_DISPATCH_QUEUE_WAIT_MS|GATEWAY_ADMISSION_USER_SLOT_QUEUE_WAIT_MS|GATEWAY_ADMISSION_ADAPTIVE_USER_SLOT_BATCH_ENABLED|GATEWAY_ADMISSION_INSTANCE_BURST_LIMIT|GATEWAY_ADMISSION_BURST_USER_INSTANCE_LIMIT)
         # These options require the cluster profile. Of the list-based Compose
         # templates here, only standalone forwards them. Keep its fallback
         # empty so it does not override settings from the application config.

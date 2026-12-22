@@ -1037,14 +1037,14 @@ type DurableUsageSettlementConfig struct {
 func (c DurableUsageSettlementConfig) PoolEnabled() bool { return c.Enabled || c.DrainOnly }
 
 // PrimaryBusinessMaxOpenConns returns the pool left for request/legacy work.
-// The dedicated journal comes out of the existing writer connection ceiling.
+// Admission and settlement pools come out of the existing writer ceiling.
 // The audit and advisory-lock pools are independent legacy allocations.
 func (c *Config) PrimaryBusinessMaxOpenConns() int {
-	n := c.Database.MaxOpenConns
+	n := c.Database.MaxOpenConns - max(0, c.Billing.InflightReservation.AdmissionPoolMaxOpenConns)
 	if journal := c.Billing.DurableUsageSettlement; journal.PoolEnabled() && journal.PoolMaxOpenConns > 0 {
-		return max(1, n-journal.PoolMaxOpenConns)
+		n -= journal.PoolMaxOpenConns
 	}
-	return n
+	return max(1, n)
 }
 
 // InflightReservationConfig controls estimated pay-as-you-go reservations.
@@ -1077,9 +1077,10 @@ type InflightReservationConfig struct {
 	ReservedUserBatchEnabled bool `mapstructure:"reserved_user_batch_enabled"`
 	AdaptiveBatchEnabled     bool `mapstructure:"adaptive_batch_enabled"`
 	// Queue time only. Zero selects the built-in adaptive text budget.
-	EligibilityQueueWaitMS int `mapstructure:"eligibility_queue_wait_ms"`
-	HoldQueueWaitMS        int `mapstructure:"hold_queue_wait_ms"`
-	AdmissionQueueBudgetMS int `mapstructure:"admission_queue_budget_ms"`
+	EligibilityQueueWaitMS    int `mapstructure:"eligibility_queue_wait_ms"`
+	HoldQueueWaitMS           int `mapstructure:"hold_queue_wait_ms"`
+	AdmissionQueueBudgetMS    int `mapstructure:"admission_queue_budget_ms"`
+	AdmissionPoolMaxOpenConns int `mapstructure:"admission_pool_max_open_conns"`
 }
 
 type CircuitBreakerConfig struct {
@@ -2481,6 +2482,7 @@ func setDefaults() {
 	viper.SetDefault("billing.inflight_reservation.eligibility_queue_wait_ms", 0)
 	viper.SetDefault("billing.inflight_reservation.hold_queue_wait_ms", 0)
 	viper.SetDefault("billing.inflight_reservation.admission_queue_budget_ms", 0)
+	viper.SetDefault("billing.inflight_reservation.admission_pool_max_open_conns", 0)
 
 	// Turnstile
 	viper.SetDefault("turnstile.required", false)
@@ -2910,6 +2912,9 @@ func setDefaults() {
 	viper.SetDefault("gateway.admission.reserved_user_slot_batch_enabled", false)
 	viper.SetDefault("gateway.admission.adaptive_user_slot_batch_enabled", false)
 	viper.SetDefault("gateway.admission.dispatch_queue_wait_ms", 0)
+	viper.SetDefault("gateway.admission.dispatch_policy", "auto")
+	viper.SetDefault("gateway.admission.dispatch_max_outstanding", 0)
+	viper.SetDefault("gateway.admission.dispatch_target_ms", 0)
 	viper.SetDefault("gateway.admission.user_slot_queue_wait_ms", 0)
 	viper.SetDefault("gateway.admission.instance_burst_limit", 0)
 	viper.SetDefault("gateway.admission.burst_user_instance_limit", 0)

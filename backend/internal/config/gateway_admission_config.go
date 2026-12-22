@@ -20,6 +20,10 @@ type GatewayAdmissionConfig struct {
 	// Queue time only. Zero selects the built-in adaptive text budget.
 	DispatchQueueWaitMS int `mapstructure:"dispatch_queue_wait_ms"`
 	UserSlotQueueWaitMS int `mapstructure:"user_slot_queue_wait_ms"`
+	// Elastic handoff pacing is local; it never grants a Redis slot or a site lease.
+	DispatchPolicy         string `mapstructure:"dispatch_policy"`
+	DispatchMaxOutstanding int    `mapstructure:"dispatch_max_outstanding"`
+	DispatchTargetMS       int    `mapstructure:"dispatch_target_ms"`
 	// Burst capacity is carved out of the existing regular grant. Placement
 	// uses the server-derived user concurrency entitlement, not observed load.
 	InstanceBurstLimit     int `mapstructure:"instance_burst_limit"`

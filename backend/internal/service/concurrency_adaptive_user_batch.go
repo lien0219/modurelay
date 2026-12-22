@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/config"
 )
 
 // Each tenant has at most one acquire and one release turn at a time. Release
@@ -21,19 +23,31 @@ type adaptiveUserSlotBatch struct {
 
 func adaptiveUserSlotWorkers(poolSize int) int { return min(8, max(1, poolSize/8)) }
 
-func newAdaptiveUserSlotBatch(cache ConcurrencyCache, store UserSlotBatchCache, poolSize int) *adaptiveUserSlotBatch {
+func newPacedUserSlotBatch(cache ConcurrencyCache, store UserSlotBatchCache, poolSize int, cfg *config.Config) *adaptiveUserSlotBatch {
 	ctx, cancel := context.WithCancel(context.Background())
 	releaseCtx, cancelReleases := context.WithCancel(context.Background())
 	b := &adaptiveUserSlotBatch{userSlotBatchExecutor: &userSlotBatchExecutor{ctx: ctx, store: store}, cache: cache, cancel: cancel, cancelReleases: cancelReleases}
 	workers := adaptiveUserSlotWorkers(poolSize)
 	depth := workers * userSlotBatchQueueMax
+	pending := adaptiveAdmissionPendingPerUser(depth)
+	releaseDepth, releasePerUser := depth, UserSlotBatchMaxItems
+	if cfg != nil && cfg.ElasticDispatchEnabled() {
+		pending = elasticPendingPerUser(depth)
+		// Each confirmed Redis member needs exactly one release. A mass SSE
+		// disconnect should take ceil(n/64) commands rather than spilling all
+		// but 64 IDs into individual ZREM calls. Never grow the acquire queue
+		// to this size, and never drop a confirmed release on overflow.
+		a := cfg.Gateway.Admission
+		releaseDepth = max(depth, cfg.DispatchCapacity())
+		releasePerUser = max(UserSlotBatchMaxItems, min(releaseDepth, max(a.RegularUserInstanceLimit, a.BurstUserInstanceLimit)))
+	}
 	b.acquires = newTenantBatchQueue(workers, tenantBatchLimits{
-		depth: depth, perUser: adaptiveAdmissionPendingPerUser(depth), batchSize: UserSlotBatchMaxItems,
+		depth: depth, perUser: pending, batchSize: UserSlotBatchMaxItems,
 	}, func(userID int64, jobs []*userSlotBatchAcquire) {
 		b.acquireBatch(userID, jobs, cache)
 	})
 	b.releases = newTenantBatchQueue(workers, tenantBatchLimits{
-		depth: depth, perUser: UserSlotBatchMaxItems, batchSize: UserSlotBatchMaxItems,
+		depth: releaseDepth, perUser: releasePerUser, batchSize: UserSlotBatchMaxItems,
 	}, func(userID int64, jobs []userSlotBatchRelease) {
 		callCtx, done := context.WithTimeout(releaseCtx, userSlotBatchOperationTimeout)
 		defer done()
