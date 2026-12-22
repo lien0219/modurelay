@@ -121,11 +121,17 @@ export async function rollback(version?: string, idempotencyKey?: string): Promi
   return data
 }
 
+export interface RestartResult {
+  message: string
+  operation_id?: string
+  boot_id?: string
+}
+
 /**
  * Restart the service
  */
-export async function restartService(idempotencyKey?: string): Promise<{ message: string }> {
-  const { data } = await apiClient.post<{ message: string }>('/admin/system/restart', undefined, {
+export async function restartService(idempotencyKey?: string): Promise<RestartResult> {
+  const { data } = await apiClient.post<RestartResult>('/admin/system/restart', undefined, {
     headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
   })
   return data

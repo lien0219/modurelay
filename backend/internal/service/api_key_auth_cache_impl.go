@@ -14,7 +14,9 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 29 // v29: group force_openai_fast_billing and force_openai_ultrafast policies
+// Both previous schemas used v29, but only one carried the fast billing policies
+// and only the other carried 8K pricing. Neither is safe to reuse.
+const apiKeyAuthSnapshotVersion = 30
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -395,9 +397,10 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			ImageCountBilling:               apiKey.Group.ImageCountBilling,
 			ImageRateIndependent:            apiKey.Group.ImageRateIndependent,
 			ImageRateMultiplier:             apiKey.Group.ImageRateMultiplier,
-			ImagePrice1K:                    apiKey.Group.ImagePrice1K,
-			ImagePrice2K:                    apiKey.Group.ImagePrice2K,
-			ImagePrice4K:                    apiKey.Group.ImagePrice4K,
+			ImagePrice1K:                    cloneGroupValuePointer(apiKey.Group.ImagePrice1K),
+			ImagePrice2K:                    cloneGroupValuePointer(apiKey.Group.ImagePrice2K),
+			ImagePrice4K:                    cloneGroupValuePointer(apiKey.Group.ImagePrice4K),
+			ImagePrice8K:                    cloneGroupValuePointer(apiKey.Group.ImagePrice8K),
 			VideoRateIndependent:            apiKey.Group.VideoRateIndependent,
 			VideoRateMultiplier:             apiKey.Group.VideoRateMultiplier,
 			VideoPrice480P:                  apiKey.Group.VideoPrice480P,
@@ -502,9 +505,10 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			ImageCountBilling:               snapshot.Group.ImageCountBilling,
 			ImageRateIndependent:            snapshot.Group.ImageRateIndependent,
 			ImageRateMultiplier:             snapshot.Group.ImageRateMultiplier,
-			ImagePrice1K:                    snapshot.Group.ImagePrice1K,
-			ImagePrice2K:                    snapshot.Group.ImagePrice2K,
-			ImagePrice4K:                    snapshot.Group.ImagePrice4K,
+			ImagePrice1K:                    cloneGroupValuePointer(snapshot.Group.ImagePrice1K),
+			ImagePrice2K:                    cloneGroupValuePointer(snapshot.Group.ImagePrice2K),
+			ImagePrice4K:                    cloneGroupValuePointer(snapshot.Group.ImagePrice4K),
+			ImagePrice8K:                    cloneGroupValuePointer(snapshot.Group.ImagePrice8K),
 			VideoRateIndependent:            snapshot.Group.VideoRateIndependent,
 			VideoRateMultiplier:             snapshot.Group.VideoRateMultiplier,
 			VideoPrice480P:                  snapshot.Group.VideoPrice480P,

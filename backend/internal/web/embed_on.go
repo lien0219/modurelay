@@ -135,18 +135,20 @@ func (s *FrontendServer) Middleware() gin.HandlerFunc {
 			s.serveInfiniteCanvasIndexHTML(c)
 			return
 		}
-		if !s.fileExists(cleanPath) {
-			if isEmbeddedStaticNamespacePath(cleanPath) || isInfiniteCanvasStaticPath(cleanPath) {
-				c.Status(http.StatusNotFound)
-				c.Abort()
-				return
-			}
-			s.serveIndexHTML(c)
-			return
-		}
 
 		// Try local override first
 		if s.tryServeOverride(c, cleanPath) {
+			return
+		}
+
+		// Missing embedded files: return 404 + no-store for /assets/* so version
+		// transitions never serve or cache index.html as a JS/CSS bundle.
+		if !s.fileExists(cleanPath) {
+			if isEmbeddedAssetPath(cleanPath) || isEmbeddedStaticNamespacePath(cleanPath) {
+				serveMissingAsset(c)
+				return
+			}
+			s.serveIndexHTML(c)
 			return
 		}
 
@@ -171,8 +173,7 @@ func (s *FrontendServer) serveInfiniteCanvasIndexHTML(c *gin.Context) {
 
 func (s *FrontendServer) serveInfiniteCanvasStatic(c *gin.Context, cleanPath string) {
 	if s.infiniteCanvasFileServer == nil || cleanPath == "" || !s.fileExists("infinite-canvas/"+cleanPath) {
-		c.Status(http.StatusNotFound)
-		c.Abort()
+		serveMissingAsset(c)
 		return
 	}
 	applyStaticAssetCacheHeaders(c.Writer.Header(), "infinite-canvas/"+cleanPath)
@@ -386,21 +387,22 @@ func ServeEmbeddedFrontend() gin.HandlerFunc {
 			return
 		}
 
-		if file, err := distFS.Open(cleanPath); err == nil {
-			_ = file.Close()
-			// Try local override first
+		if cleanPath != "index.html" {
 			if tryServeOverrideFile(c, overrideDir, cleanPath) {
 				return
 			}
+		}
+
+		if file, err := distFS.Open(cleanPath); err == nil {
+			_ = file.Close()
 			applyStaticAssetCacheHeaders(c.Writer.Header(), cleanPath)
 			fileServer.ServeHTTP(c.Writer, c.Request)
 			c.Abort()
 			return
 		}
 
-		if isEmbeddedStaticNamespacePath(cleanPath) || isInfiniteCanvasStaticPath(cleanPath) {
-			c.Status(http.StatusNotFound)
-			c.Abort()
+		if isEmbeddedAssetPath(cleanPath) || isEmbeddedStaticNamespacePath(cleanPath) || isInfiniteCanvasStaticPath(cleanPath) {
+			serveMissingAsset(c)
 			return
 		}
 		if isInfiniteCanvasPath(cleanPath) {
@@ -410,6 +412,12 @@ func ServeEmbeddedFrontend() gin.HandlerFunc {
 
 		serveIndexHTML(c, distFS)
 	}
+}
+
+func serveMissingAsset(c *gin.Context) {
+	c.Header("Cache-Control", missingAssetCacheControl)
+	c.String(http.StatusNotFound, "asset not found")
+	c.Abort()
 }
 
 // tryServeOverrideFile is a standalone version of tryServeOverride for legacy usage.

@@ -790,6 +790,12 @@ type ServerConfig struct {
 	TrustedProxiesConfigured bool      `mapstructure:"-" json:"-" yaml:"-"`   // 是否显式配置了可信代理列表
 	MaxRequestBodySize       int64     `mapstructure:"max_request_body_size"` // 全局最大请求体限制
 	H2C                      H2CConfig `mapstructure:"h2c"`                   // HTTP/2 Cleartext 配置
+
+	// 优雅停机与进程级蓝绿平滑切换配置：
+	// ShutdownDrainSeconds is the upstream alias of DrainDelaySeconds, not a second delay.
+	// - GracefulReloadTimeoutSeconds：进程级蓝绿热升级/热重启期间，旧 worker 等待在途 HTTP/SSE/WebSocket 会话结束的最长时间（默认 600 秒）。
+	ShutdownDrainSeconds         int `mapstructure:"shutdown_drain_seconds"`
+	GracefulReloadTimeoutSeconds int `mapstructure:"graceful_reload_timeout_seconds"`
 }
 
 // H2CConfig HTTP/2 Cleartext 配置
@@ -1705,6 +1711,8 @@ type GatewaySchedulingConfig struct {
 
 	// 过期槽位清理周期（0 表示禁用）
 	SlotCleanupInterval time.Duration `mapstructure:"slot_cleanup_interval"`
+	// 启动时不清理其他进程持有的活跃并发槽位（多副本部署显式开启；进程级热升级时由主进程自动置位）。
+	SkipStartupSlotCleanup bool `mapstructure:"skip_startup_slot_cleanup"`
 
 	// 受控回源配置
 	DbFallbackEnabled bool `mapstructure:"db_fallback_enabled"`
@@ -2165,6 +2173,9 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	if err := viper.Unmarshal(&cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config error: %w", err)
 	}
+	if useShutdownDrainSeconds(viper.GetViper()) {
+		cfg.Server.DrainDelaySeconds = cfg.Server.ShutdownDrainSeconds
+	}
 	if trustedProxiesEnvConfigured {
 		cfg.Server.TrustedProxies = normalizeStringSlice(strings.Split(trustedProxiesEnv, ","))
 	}
@@ -2348,6 +2359,22 @@ func configureConfigSource(setConfigFile, addConfigPath func(string)) {
 	addConfigPath("/etc/sub2api")
 }
 
+func setShutdownDefaults(v *viper.Viper) {
+	v.SetDefault("server.shutdown_timeout_seconds", 900)
+	v.SetDefault("server.drain_delay_seconds", 5)
+	v.SetDefault("server.cleanup_timeout_seconds", 30)
+	v.SetDefault("server.force_close_timeout_seconds", 10)
+	v.SetDefault("server.shutdown_drain_seconds", 0)
+	v.SetDefault("server.graceful_reload_timeout_seconds", 600)
+}
+
+// Environment overrides YAML. At equal priority the upstream spelling wins,
+// including an explicit zero that disables the legacy readiness delay.
+func useShutdownDrainSeconds(v *viper.Viper) bool {
+	return os.Getenv("SERVER_SHUTDOWN_DRAIN_SECONDS") != "" ||
+		(os.Getenv("SERVER_DRAIN_DELAY_SECONDS") == "" && v.InConfig("server.shutdown_drain_seconds"))
+}
+
 func setDefaults() {
 	setCryptoRechargeDefaults()
 	viper.SetDefault("deployment.profile", DeploymentProfileDefault)
@@ -2366,10 +2393,7 @@ func setDefaults() {
 	viper.SetDefault("server.read_header_timeout", 10) // 10秒读取请求头
 	viper.SetDefault("server.max_header_bytes", 64*1024)
 	viper.SetDefault("server.idle_timeout", 120) // 120秒空闲超时
-	viper.SetDefault("server.shutdown_timeout_seconds", 900)
-	viper.SetDefault("server.drain_delay_seconds", 5)
-	viper.SetDefault("server.cleanup_timeout_seconds", 30)
-	viper.SetDefault("server.force_close_timeout_seconds", 10)
+	setShutdownDefaults(viper.GetViper())
 	viper.SetDefault("server.max_request_body_size", int64(256*1024*1024))
 	// H2C 默认配置
 	viper.SetDefault("server.h2c.enabled", false)
@@ -2423,10 +2447,11 @@ func setDefaults() {
 		"open.bigmodel.cn",
 		"api.z.ai",
 		"api.deepseek.com",
-		"api.minimaxi.com",
 		"api.x.ai",
 		"*.api.x.ai",
-		"api.minimax.io", // MiniMax intl; frozen allowlists must add this host to use the intl site
+		"api.minimaxi.com", // MiniMax CN quota + inference
+		"api.minimax.cn",   // MiniMax mainland M Plan
+		"api.minimax.io",   // MiniMax intl; frozen allowlists must add this host to use the intl site
 		"opencode.ai",
 		"ollama.com",
 		"www.ollama.com",
@@ -2968,6 +2993,7 @@ func setDefaults() {
 	viper.SetDefault("gateway.scheduling.snapshot_mget_chunk_size", 128)
 	viper.SetDefault("gateway.scheduling.snapshot_write_chunk_size", 256)
 	viper.SetDefault("gateway.scheduling.slot_cleanup_interval", 30*time.Second)
+	viper.SetDefault("gateway.scheduling.skip_startup_slot_cleanup", false)
 	viper.SetDefault("gateway.scheduling.db_fallback_enabled", true)
 	viper.SetDefault("gateway.scheduling.db_fallback_timeout_seconds", 0)
 	viper.SetDefault("gateway.scheduling.db_fallback_max_qps", 0)
@@ -3155,6 +3181,9 @@ func (c *Config) Validate() error {
 	if c.Server.ShutdownTimeoutSeconds < 1 || c.Server.ShutdownTimeoutSeconds > 86400 {
 		return fmt.Errorf("server.shutdown_timeout_seconds must be between 1 and 86400 seconds")
 	}
+	if c.Server.ShutdownDrainSeconds < 0 || c.Server.ShutdownDrainSeconds > 300 {
+		return fmt.Errorf("server.shutdown_drain_seconds must be between 0 and 300 seconds")
+	}
 	if c.Server.DrainDelaySeconds < 0 || c.Server.DrainDelaySeconds > 300 {
 		return fmt.Errorf("server.drain_delay_seconds must be between 0 and 300 seconds")
 	}
@@ -3175,6 +3204,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Server.MaxRequestBodySize < 0 {
 		return fmt.Errorf("server.max_request_body_size must be non-negative")
+	}
+	if c.Server.GracefulReloadTimeoutSeconds < 1 {
+		return fmt.Errorf("server.graceful_reload_timeout_seconds must be positive")
 	}
 	if c.Server.H2C.Enabled {
 		if c.Server.H2C.MaxConcurrentStreams == 0 {
@@ -4374,6 +4406,30 @@ func GetServerAddress() string {
 	host := v.GetString("server.host")
 	port := v.GetInt("server.port")
 	return fmt.Sprintf("%s:%d", host, port)
+}
+
+// GetServerShutdownHardTimeout computes the resident supervisor's SIGKILL safety
+// timeout across readiness propagation, request drain, forced finalization
+// and financial cleanup, plus a safety margin (floored at 30s).
+// Priority: environment variables > config file > defaults.
+func GetServerShutdownHardTimeout() time.Duration {
+	v := viper.New()
+	v.SetConfigName("config")
+	v.SetConfigType("yaml")
+	configureConfigSource(v.SetConfigFile, v.AddConfigPath)
+
+	v.AutomaticEnv()
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	setShutdownDefaults(v)
+	_ = v.ReadInConfig()
+	drainKey := "server.drain_delay_seconds"
+	if useShutdownDrainSeconds(v) {
+		drainKey = "server.shutdown_drain_seconds"
+	}
+	const marginSeconds = 15
+	total := max(0, v.GetInt(drainKey)) + max(5, v.GetInt("server.shutdown_timeout_seconds")) +
+		max(1, v.GetInt("server.force_close_timeout_seconds")) + max(1, v.GetInt("server.cleanup_timeout_seconds")) + marginSeconds
+	return time.Duration(max(30, total)) * time.Second
 }
 
 // ValidateAbsoluteHTTPURL 验证是否为有效的绝对 HTTP(S) URL

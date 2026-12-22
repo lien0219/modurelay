@@ -62,6 +62,12 @@ server:
   # Applies to all requests, especially important for h2c first request memory protection
   # 适用于所有请求，对 h2c 第一请求的内存保护尤为重要
   max_request_body_size: 268435456
+  # Alternative to drain_delay_seconds, not an additional delay. During this
+  # window /ready and /health return 503 while residual requests are served.
+  # shutdown_drain_seconds: 5   # 0..300; explicit zero disables the delay
+  # On blue-green reload the retiring worker drains HTTP, SSE and WebSocket
+  # sessions without a readiness delay. A full stop can shorten this wait.
+  graceful_reload_timeout_seconds: 600
   # HTTP/2 Cleartext (h2c) configuration
   # HTTP/2 Cleartext (h2c) 配置
   h2c:
@@ -194,6 +200,7 @@ security:
       - "api.minimaxi.com"
       - "api.x.ai"
       - "*.api.x.ai"
+      - "api.minimax.cn"
       - "opencode.ai"
       - "generativelanguage.googleapis.com"
       - "cloudcode-pa.googleapis.com"
@@ -699,6 +706,9 @@ gateway:
     # Slot cleanup interval (duration)
     # 并发槽位清理周期（时间段）
     slot_cleanup_interval: 30s
+    # Skip clearing other processes' Redis concurrency slots on startup (auto-enabled during hot reload; set true for multi-replica deployments)
+    # 启动时不清理其他进程持有的并发槽位（进程级热升级时自动生效；多副本部署建议设为 true）
+    skip_startup_slot_cleanup: false
     # 是否允许受控回源到 DB（默认 true，保持现有行为）
     db_fallback_enabled: true
     # 受控回源超时（秒），0 表示不额外收紧超时

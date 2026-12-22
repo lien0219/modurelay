@@ -10,6 +10,7 @@ User=sub2api
 Group=sub2api
 WorkingDirectory=/opt/sub2api
 ExecStart=/opt/sub2api/sub2api
+ExecReload=/bin/kill -USR2 $MAINPID
 Restart=always
 RestartSec=5
 # Covers 5s readiness delay + 900s requests + 10s cancellation + 30s cleanup.

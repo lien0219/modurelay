@@ -97,11 +97,12 @@ describe('public-route startup scheduling', () => {
     const navigation = new Promise<void>((resolve) => { finishNavigation = resolve })
     const app = { use: vi.fn(), mount: vi.fn() }
     const preload = vi.fn()
+    const initVitePreloadErrorRecovery = vi.fn()
     const dispatch = vi.fn()
     const router = { isReady: () => navigation }
     const bootstrap = main.match(/async function bootstrap\(\) \{[\s\S]*?\n\}/u)![0]
     const ready = runInNewContext(bootstrap + '\nbootstrap()', {
-      initThemeClass: vi.fn(), initIOSViewportZoomFix: vi.fn(),
+      initThemeClass: vi.fn(), initIOSViewportZoomFix: vi.fn(), initVitePreloadErrorRecovery,
       createApp: () => app, App: {}, createPinia: vi.fn(),
       useAppStore: () => ({ initFromInjectedConfig: vi.fn() }),
       brand: {}, updateFavicon: vi.fn(), initI18n: () => locale,
@@ -109,6 +110,7 @@ describe('public-route startup scheduling', () => {
       installHomeRouteGuard: vi.fn(),
       window: { location: { pathname: '/login' }, dispatchEvent: dispatch }, Event
     }) as Promise<void>
+    expect(initVitePreloadErrorRecovery).toHaveBeenCalledOnce()
     expect(preload).toHaveBeenCalledWith('/login')
     expect(app.use).toHaveBeenCalledTimes(1)
     expect(app.mount).not.toHaveBeenCalled()

@@ -151,10 +151,14 @@ describe('AppSidebar Telegram support navigation', () => {
 
 describe('AppSidebar personal navigation order', () => {
   it('groups workbench, verification, guidance, and billing entries in task order', () => {
+    const channels = componentSource.slice(
+      componentSource.indexOf('function channelNavItems'),
+      componentSource.indexOf('function buildSelfNavItems')
+    )
     const navBlock = componentSource.slice(
       componentSource.indexOf('function buildSelfNavItems'),
       componentSource.indexOf('// finalizeNav')
-    )
+    ).replace('...channelNavItems()', channels)
     const expectedPaths = [
       '/canvas',
       '/batch-image',

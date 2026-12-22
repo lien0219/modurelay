@@ -10,10 +10,14 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/lifecycle"
+	"github.com/Wei-Shaw/sub2api/internal/server/drain"
+	"github.com/Wei-Shaw/sub2api/internal/server/graceful"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
 type shutdownOptions struct {
+	signal            graceful.ShutdownSignal
+	reloadTimeout     time.Duration
 	drainDelay        time.Duration
 	requestTimeout    time.Duration
 	forceCloseTimeout time.Duration
@@ -46,6 +50,50 @@ func cleanupWithGatewayAdmission(admission *service.GatewayAdmission, next func(
 	}
 }
 
+// A blue-green handoff has already stopped accepting connections. A full
+// stop instead keeps serving residual traffic while readiness propagates.
+func shutdownWorker(srv *http.Server, cfg config.ServerConfig, sig graceful.ShutdownSignal, onDrainStart func(), cleanup func(context.Context) error) error {
+	drain.Begin()
+	if onDrainStart != nil {
+		go onDrainStart()
+	}
+	opts := shutdownOptionsFromConfig(cfg)
+	opts.signal = sig
+	if sig.Mode == graceful.ModeBlueGreenDrain {
+		opts.drainDelay = 0
+		opts.reloadTimeout = time.Duration(cfg.GracefulReloadTimeoutSeconds) * time.Second
+	}
+	return shutdownServer(srv, cleanup, opts)
+}
+
+func (opts shutdownOptions) drainContext() (context.Context, context.CancelFunc) {
+	if opts.signal.Mode != graceful.ModeBlueGreenDrain {
+		return context.WithTimeout(context.Background(), opts.requestTimeout)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), opts.reloadTimeout)
+	// A service stop may shorten, but must never extend, a retiring worker's deadline.
+	go func() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-opts.signal.ForceAbortCh:
+			cancel()
+			return
+		case <-opts.signal.PreemptCh:
+		}
+		timer := time.NewTimer(opts.requestTimeout)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return
+		case <-opts.signal.ForceAbortCh:
+		case <-timer.C:
+		}
+		cancel()
+	}()
+	return ctx, cancel
+}
+
 // shutdownServer waits for both HTTP handlers and upgraded connections before
 // draining their dependent queues. All waits share a deadline within each phase.
 func shutdownServer(srv *http.Server, cleanup func(context.Context) error, opts shutdownOptions) error {
@@ -58,12 +106,17 @@ func shutdownServer(srv *http.Server, cleanup func(context.Context) error, opts 
 	}
 	// Keep serving residual routed traffic while readiness changes propagate.
 	if opts.drainDelay > 0 {
-		time.Sleep(opts.drainDelay)
+		timer := time.NewTimer(opts.drainDelay)
+		select {
+		case <-timer.C:
+		case <-opts.signal.ForceAbortCh:
+			timer.Stop()
+		}
 	}
 	if manager != nil {
 		manager.StopAdmission()
 	}
-	drainCtx, cancelDrain := context.WithTimeout(context.Background(), opts.requestTimeout)
+	drainCtx, cancelDrain := opts.drainContext()
 	httpDone := make(chan error, 1)
 	go func() { httpDone <- srv.Shutdown(drainCtx) }()
 	var waitErr error
@@ -71,6 +124,11 @@ func shutdownServer(srv *http.Server, cleanup func(context.Context) error, opts 
 		waitErr = manager.Wait(drainCtx)
 	}
 	httpErr := <-httpDone
+	// The outer lifecycle manager tracks hijacked connections and handler
+	// accounting. The Gin counter also covers servers without that wrapper.
+	if open := drain.WaitWebSocketSessions(drainCtx); open > 0 {
+		waitErr = errors.Join(waitErr, fmt.Errorf("%d open WebSocket sessions: %w", open, drainCtx.Err()))
+	}
 	cancelDrain()
 	var shutdownErr error
 	if waitErr != nil || httpErr != nil {

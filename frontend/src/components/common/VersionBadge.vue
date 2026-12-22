@@ -752,6 +752,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore, useAppStore } from '@/stores'
+import { buildGatewayUrl } from '@/api/url'
 import {
   createSystemOperationKey,
   performUpdate,
@@ -979,17 +980,33 @@ async function handleRollback() {
   }
 }
 
+function operationErrorMessage(error: unknown, fallback: string): string {
+  if (isStepUpBlocked(error)) {
+    return stepUpBlockReason(error) === 'STEP_UP_ADMIN_API_KEY_FORBIDDEN'
+      ? t('stepUp.adminApiKeyForbidden')
+      : t('stepUp.notEnabled')
+  }
+  const err = error as {
+    response?: { data?: { message?: string } }
+    message?: string
+  }
+  return err.response?.data?.message || err.message || fallback
+}
+
+let stopRestartPolling: (() => void) | undefined
+
 async function handleRestart() {
   if (restarting.value) return
 
   restarting.value = true
   restartCountdown.value = 8
+  let previousBootId: string | undefined
 
   const idempotencyKey = createSystemOperationKey('restart')
 
   try {
-    await stepUp.run(() => restartService(idempotencyKey))
-    // Service will restart, page will reload automatically or show disconnected
+    const res = await stepUp.run(() => restartService(idempotencyKey))
+    previousBootId = res?.boot_id
   } catch (error: unknown) {
     if (isStepUpCancelled(error)) {
       restarting.value = false
@@ -1004,56 +1021,64 @@ async function handleRestart() {
     console.log('Service restarting...')
   }
 
-  // Start countdown
-  const countdownInterval = setInterval(() => {
-    restartCountdown.value--
-    if (restartCountdown.value <= 0) {
-      clearInterval(countdownInterval)
-      // Try to check if service is back before reload
-      checkServiceAndReload()
-    }
+  // The component may have unmounted while the restart request was in flight.
+  if (!restarting.value) return
+
+  // The retiring worker can still serve /health during a rolling restart.
+  // Older servers have no boot ID, so keep their initial 8 second delay.
+  const initialDelay = previousBootId ? 600 : 8000
+  const interval = previousBootId ? 500 : 1000
+  const healthUrl = buildGatewayUrl('/health')
+  const countdown = setInterval(() => {
+    restartCountdown.value = Math.max(previousBootId ? 1 : 0, restartCountdown.value - 1)
   }, 1000)
-}
+  let nextProbe: ReturnType<typeof setTimeout>
+  let probe: AbortController | undefined
 
-function operationErrorMessage(error: unknown, fallback: string): string {
-  if (isStepUpBlocked(error)) {
-    return stepUpBlockReason(error) === 'STEP_UP_ADMIN_API_KEY_FORBIDDEN'
-      ? t('stepUp.adminApiKeyForbidden')
-      : t('stepUp.notEnabled')
+  function reload() {
+    if (!restarting.value) return
+    stopRestartPolling?.()
+    restartCountdown.value = 0
+    window.location.reload()
   }
-  const err = error as {
-    response?: { data?: { message?: string } }
-    message?: string
+
+  // Preserve the fallback reload even when a reverse proxy stalls a probe.
+  const deadline = setTimeout(reload, initialDelay + (previousBootId ? 30000 : 10000))
+  stopRestartPolling = () => {
+    restarting.value = false
+    clearInterval(countdown)
+    clearTimeout(nextProbe)
+    clearTimeout(deadline)
+    probe?.abort()
+    stopRestartPolling = undefined
   }
-  return err.response?.data?.message || err.message || fallback
-}
 
-async function checkServiceAndReload() {
-  const maxRetries = 5
-  const retryDelay = 1000
-
-  for (let i = 0; i < maxRetries; i++) {
+  async function poll() {
+    const controller = new AbortController()
+    probe = controller
+    const timeout = setTimeout(() => controller.abort(), 2500)
     try {
-      const response = await fetch('/health', {
-        method: 'GET',
-        cache: 'no-cache'
-      })
-      if (response.ok) {
-        // Service is back, reload page
-        window.location.reload()
+      const response = await fetch(healthUrl, { cache: 'no-store', signal: controller.signal })
+      const bootId = response.headers.get('x-sub2api-boot-id')
+      // A rollback may restore a server without the header. Require a real
+      // health response so a proxy's HTML fallback cannot signal readiness.
+      if (
+        response.ok &&
+        (!previousBootId || bootId !== previousBootId) &&
+        (await response.json())?.status === 'ok'
+      ) {
+        reload()
         return
       }
     } catch {
-      // Service not ready yet
+      // Disconnects, probe timeouts and non-JSON proxy responses are transient.
+    } finally {
+      clearTimeout(timeout)
     }
-
-    if (i < maxRetries - 1) {
-      await new Promise((resolve) => setTimeout(resolve, retryDelay))
-    }
+    if (restarting.value) nextProbe = setTimeout(poll, interval)
   }
 
-  // After retries, reload anyway
-  window.location.reload()
+  nextProbe = setTimeout(poll, initialDelay)
 }
 
 function handleClickOutside(event: MouseEvent) {
@@ -1073,6 +1098,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  restarting.value = false
+  stopRestartPolling?.()
   document.removeEventListener('click', handleClickOutside)
 })
 </script>
