@@ -57,7 +57,7 @@ func minimalTestCleanup(t *testing.T, collector *service.OpsMetricsCollector, us
 	schedulerSnapshotSvc := service.NewSchedulerSnapshotService(nil, nil, nil, nil, cfg)
 	opsSystemLogSinkSvc := service.NewOpsSystemLogSink(nil)
 
-	cleanup := provideCleanup(
+	lifecycle := provideAppLifecycle(
 		nil, // entClient
 		nil, // redis
 		collector,
@@ -119,13 +119,14 @@ func minimalTestCleanup(t *testing.T, collector *service.OpsMetricsCollector, us
 		nil, // settingService
 	)
 
-	return cleanup
+	return provideCleanupFromLifecycle(lifecycle)
 }
 
 func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 	cleanup := minimalTestCleanup(t, &service.OpsMetricsCollector{}, &service.UsageRecordWorkerPool{})
 	require.NotPanics(t, func() {
 		require.NoError(t, cleanup(context.Background()))
+		require.NoError(t, cleanup(context.Background())) // idempotent across drain + final cleanup
 	})
 }
 
@@ -187,4 +188,31 @@ func TestProvideCleanupDrainsFinancialUsageBeforeFinalObservationClose(t *testin
 			t.Error("cleanup did not close billing observations after draining usage")
 		}
 	}
+}
+
+func TestAppLifecycleJoinsBackgroundOnceBeforeClosingDependencies(t *testing.T) {
+	var stops, closes atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	lc := newAppLifecycle([]cleanupStep{{"worker", func() error {
+		stops.Add(1)
+		close(started)
+		<-release
+		return nil
+	}}}, func(context.Context) error { closes.Add(1); return nil })
+	go lc.StopBackground()
+	<-started
+	done := make(chan error, 1)
+	go func() { done <- lc.Cleanup(context.Background()) }()
+	select {
+	case <-done:
+		t.Fatal("cleanup returned while a background job was still running")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	require.NoError(t, <-done)
+	lc.StopBackground()
+	require.NoError(t, lc.Cleanup(context.Background()))
+	require.EqualValues(t, 1, stops.Load())
+	require.EqualValues(t, 1, closes.Load())
 }

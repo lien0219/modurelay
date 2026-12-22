@@ -14,7 +14,12 @@ import (
 
 const scheduledTestDefaultMaxWorkers = 10
 
-const scheduledTestLeaderLockKey = "leader:scheduled-account-tests"
+const (
+	// Keep the same lock namespace as workers from before a rolling upgrade.
+	scheduledTestRunnerLeaderLockKey = "leader:scheduled-account-tests"
+	// Bounded above runDuePlans' 5-minute context so a crashed holder expires cleanly.
+	scheduledTestRunnerLeaderLockTTL = 6 * time.Minute
+)
 
 // ScheduledTestRunnerService periodically scans due test plans and executes them.
 type ScheduledTestRunnerService struct {
@@ -27,6 +32,7 @@ type ScheduledTestRunnerService struct {
 	db             *sql.DB
 	instanceID     string
 
+	stopCh    chan struct{}
 	cron      *cron.Cron
 	startOnce sync.Once
 	stopOnce  sync.Once
@@ -47,12 +53,17 @@ func NewScheduledTestRunnerService(
 		rateLimitSvc:   rateLimitSvc,
 		cfg:            cfg,
 		instanceID:     uuid.NewString(),
+		stopCh:         make(chan struct{}),
 	}
 }
 
-// SetLeaderLock coordinates scans across pods before any upstream test is sent.
-func (s *ScheduledTestRunnerService) SetLeaderLock(cache LeaderLockCache, db *sql.DB) {
-	s.lockCache = cache
+// SetLeaderLock injects cross-instance mutual exclusion so blue/green workers
+// or multi-replica deployments never execute the same due test plan twice.
+func (s *ScheduledTestRunnerService) SetLeaderLock(lockCache LeaderLockCache, db *sql.DB) {
+	if s == nil {
+		return
+	}
+	s.lockCache = lockCache
 	s.db = db
 }
 
@@ -88,27 +99,34 @@ func (s *ScheduledTestRunnerService) Stop() {
 	}
 	s.stopOnce.Do(func() {
 		if s.cron != nil {
-			ctx := s.cron.Stop()
-			select {
-			case <-ctx.Done():
-			case <-time.After(3 * time.Second):
-				logger.LegacyPrintf("service.scheduled_test_runner", "[ScheduledTestRunner] cron stop timed out")
-			}
+			close(s.stopCh)
+			// The application cleanup deadline bounds this join. Never close the
+			// database underneath an in-flight plan or its advisory lock.
+			<-s.cron.Stop().Done()
 		}
 	})
 }
 
 func (s *ScheduledTestRunnerService) runScheduled() {
 	// Delay 10s so execution lands at ~:10 of each minute instead of :00.
-	time.Sleep(10 * time.Second)
+	select {
+	case <-s.stopCh:
+		return
+	case <-time.After(10 * time.Second):
+		s.runDuePlans()
+	}
+}
 
+func (s *ScheduledTestRunnerService) runDuePlans() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	s.runDue(ctx)
 }
 
 func (s *ScheduledTestRunnerService) runDue(ctx context.Context) {
-	release, acquired := tryAcquireSingletonLeaderLock(ctx, s.lockCache, s.db, scheduledTestLeaderLockKey, s.instanceID, 6*time.Minute)
+	lockCtx, lockCancel := context.WithTimeout(ctx, 2*time.Second)
+	release, acquired := tryAcquireSingletonLeaderLock(lockCtx, s.lockCache, s.db, scheduledTestRunnerLeaderLockKey, s.instanceID, scheduledTestRunnerLeaderLockTTL)
+	lockCancel()
 	if !acquired {
 		return
 	}

@@ -472,6 +472,10 @@ func ProvideDeferredService(accountRepo AccountRepository, timingWheel *TimingWh
 	return svc
 }
 
+// SkipStartupSlotCleanupEnv is set automatically by the graceful supervisor when
+// spawning a replacement worker while the retiring worker still serves live requests.
+const SkipStartupSlotCleanupEnv = "SUB2API_SKIP_STARTUP_SLOT_CLEANUP"
+
 // ProvideConcurrencyService creates ConcurrencyService and starts slot cleanup worker.
 func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountRepository, cfg *config.Config) (*ConcurrencyService, error) {
 	svc := NewConcurrencyService(cache)
@@ -490,8 +494,12 @@ func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountReposi
 		}
 		svc.adaptiveUserSlots = newPacedUserSlotBatch(cache, store, cfg.Redis.PoolSize, cfg)
 	}
-	if err := svc.CleanupStaleProcessSlots(context.Background()); err != nil {
-		logger.LegacyPrintf("service.concurrency", "Warning: startup cleanup stale process slots failed: %v", err)
+	skipCleanup := (cfg != nil && cfg.Gateway.Scheduling.SkipStartupSlotCleanup) ||
+		os.Getenv(SkipStartupSlotCleanupEnv) == "1"
+	if !skipCleanup {
+		if err := svc.CleanupStaleProcessSlots(context.Background()); err != nil {
+			logger.LegacyPrintf("service.concurrency", "Warning: startup cleanup stale process slots failed: %v", err)
+		}
 	}
 	if cfg != nil {
 		svc.SetAccountLoadBatchCacheTTL(time.Duration(cfg.Gateway.Scheduling.LoadBatchCacheTTLMS) * time.Millisecond)
@@ -1168,8 +1176,10 @@ func ProvideChannelMonitorRunner(
 	svc *ChannelMonitorService,
 	settingService *SettingService,
 	quotaFetcher *ChannelMonitorQuotaFetcher,
+	lockCache LeaderLockCache,
 ) *ChannelMonitorRunner {
 	r := NewChannelMonitorRunner(svc, settingService)
+	r.SetLeaderLock(lockCache)
 	if svc != nil {
 		// Ensure runtime reader is set even if ProvideChannelMonitorService
 		// was constructed without settings (tests / alternate providers).

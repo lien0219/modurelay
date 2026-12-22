@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/Wei-Shaw/sub2api/migrations"
 	"github.com/google/uuid"
@@ -40,18 +41,35 @@ func durableUsageTestDB(t testing.TB) *sql.DB {
 func makeDurableUsageEvent(t *testing.T, db *sql.DB, request string, userID int64, cost float64) service.DurableUsageEvent {
 	t.Helper()
 	s := newProtectedBalanceService(t, db, nil)
-	h, err := s.ReserveInflight(context.Background(), &service.User{ID: userID}, nil, nil, cost+.025)
+	// Duplicate provider requests still have independent gateway attempts.
+	attempt := uuid.NewString()
+	ctx := context.WithValue(t.Context(), ctxkey.RequestID, attempt)
+	h, err := s.ReserveInflight(ctx, &service.User{ID: userID}, nil, nil, cost+.025)
 	require.NoError(t, err)
-	service.MarkInflightBalanceDispatched(service.WithInflightReservation(context.Background(), h))
+	service.MarkInflightBalanceDispatched(service.WithInflightReservation(ctx, h))
 	h.HandlerDone()
 	var id string
-	require.NoError(t, db.QueryRow(`SELECT reservation_id FROM billing_balance_reservations WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1`, userID).Scan(&id))
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT reservation_id FROM billing_balance_reservations
+		WHERE user_id=$1 AND gateway_request_id=$2`, userID, attempt).Scan(&id))
 	cmd := service.UsageBillingCommand{RequestID: request, UserID: userID, APIKeyID: 15, AccountID: 60,
 		Model: "fixture-model", InputTokens: 10, OutputTokens: 4, BalanceCost: cost, BalanceReservationID: id, ExpectedUsageCost: &cost}
 	cmd.Normalize()
 	return service.DurableUsageEvent{Version: service.DurableUsageEventVersion, Command: cmd,
 		Usage: service.UsageLog{UserID: userID, APIKeyID: 15, AccountID: 60, Model: cmd.Model,
 			InputTokens: 10, OutputTokens: 4, RequestID: request, ActualCost: cost, TotalCost: cost, CreatedAt: time.Now()}}
+}
+
+func TestDurableUsageSettlementFixtureBindsEachAttemptToItsOwnHold(t *testing.T) {
+	db := durableUsageTestDB(t)
+	first := makeDurableUsageEvent(t, db, "same-request", 42, .1)
+	// The provider request ID may repeat, and wall time is not a hold identity.
+	_, err := db.Exec(`UPDATE billing_balance_reservations SET created_at=now()+interval '1 hour' WHERE reservation_id=$1`, first.Command.BalanceReservationID)
+	require.NoError(t, err)
+	second := makeDurableUsageEvent(t, db, "same-request", 42, .2)
+	require.NotEqual(t, first.Command.BalanceReservationID, second.Command.BalanceReservationID)
+	var amount float64
+	require.NoError(t, db.QueryRow(`SELECT amount_usd FROM billing_balance_reservations WHERE user_id=42 AND reservation_id=$1`, second.Command.BalanceReservationID).Scan(&amount))
+	require.InDelta(t, .225, amount, 1e-9)
 }
 
 func TestDurableUsageSettlementRecoversAfterProducerExit(t *testing.T) {

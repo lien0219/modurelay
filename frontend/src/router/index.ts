@@ -677,6 +677,12 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/ops/capacity',
+    name: 'AdminOpsCapacity',
+    redirect: to => ({ path: '/admin/ops', query: { ...to.query, view: 'capacity' }, hash: to.hash }),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Cluster capacity planning', titleKey: 'admin.ops.planner.title' }
+  },
+  {
     path: '/admin/ops',
     name: 'AdminOps',
     component: () => import('@/views/admin/ops/OpsDashboard.vue'),

@@ -95,6 +95,9 @@ func (s *APIKeyRepoSuite) TestGetByKeyForAuth_PreservesMessagesDispatchModelConf
 		SetSubscriptionType(service.SubscriptionTypeStandard).
 		SetRateMultiplier(1).
 		SetAllowMessagesDispatch(true).
+		SetImagePrice8k(0.3402).
+		SetForceOpenaiFastBilling(true).
+		SetForceOpenaiUltrafast(true).
 		SetDefaultMappedModel("gpt-5.4").
 		SetMessagesDispatchModelConfig(service.OpenAIMessagesDispatchModelConfig{
 			OpusMappedModel:   "gpt-5.4-nano",
@@ -120,6 +123,10 @@ func (s *APIKeyRepoSuite) TestGetByKeyForAuth_PreservesMessagesDispatchModelConf
 	s.Require().NoError(err)
 	s.Require().NotNil(got.Group)
 	s.Require().True(got.Group.AllowMessagesDispatch)
+	s.Require().True(got.Group.ForceOpenAIFastBilling)
+	s.Require().True(got.Group.ForceOpenAIUltrafast)
+	s.Require().NotNil(got.Group.ImagePrice8K)
+	s.Require().InDelta(0.3402, *got.Group.ImagePrice8K, 1e-8)
 	s.Require().Equal("gpt-5.4", got.Group.DefaultMappedModel)
 	s.Require().Equal("gpt-5.4-nano", got.Group.MessagesDispatchModelConfig.OpusMappedModel)
 	s.Require().Equal("gpt-5.4-nano", got.Group.MessagesDispatchModelConfig.ExactModelMappings["claude-sonnet-4.5"])

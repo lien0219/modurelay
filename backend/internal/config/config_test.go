@@ -1074,6 +1074,7 @@ func TestLoadDefaultSecurityToggles(t *testing.T) {
 		"api.deepseek.com",
 		"api.x.ai",
 		"*.api.x.ai",
+		"api.minimax.cn",
 		"ollama.com",
 		"www.ollama.com",
 	}
@@ -1091,7 +1092,7 @@ func TestLoadDefaultSecurityToggles(t *testing.T) {
 		RequireAllowlist: true,
 		AllowPrivate:     cfg.Security.URLAllowlist.AllowPrivateHosts,
 	}
-	for _, host := range []string{"api.kimi.com", "api.kimi.ai", "ollama.com", "www.ollama.com"} {
+	for _, host := range []string{"api.kimi.com", "api.kimi.ai", "api.minimax.cn", "ollama.com", "www.ollama.com"} {
 		target := "https://" + host + "/coding/v1/usages"
 		normalized, err := urlvalidator.ValidateHTTPSURL(target, opts)
 		require.NoError(t, err)
@@ -2991,5 +2992,96 @@ func TestLoadDurableUsageSettlementRequiresStrictReservations(t *testing.T) {
 		t.Setenv("BILLING_DURABLE_USAGE_SETTLEMENT_BATCH_SIZE", "129")
 		_, err = Load()
 		require.ErrorContains(t, err, "billing.durable_usage_settlement worker, pool, batch")
+	})
+}
+
+func TestLoadGracefulShutdownAndReloadConfig(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Zero(t, cfg.Server.ShutdownDrainSeconds)
+		require.Equal(t, 900, cfg.Server.ShutdownTimeoutSeconds)
+		require.Equal(t, 600, cfg.Server.GracefulReloadTimeoutSeconds)
+		require.False(t, cfg.Gateway.Scheduling.SkipStartupSlotCleanup)
+	})
+
+	t.Run("environment override", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("SERVER_SHUTDOWN_DRAIN_SECONDS", "10")
+		t.Setenv("SERVER_SHUTDOWN_TIMEOUT_SECONDS", "30")
+		t.Setenv("SERVER_GRACEFUL_RELOAD_TIMEOUT_SECONDS", "900")
+		t.Setenv("GATEWAY_SCHEDULING_SKIP_STARTUP_SLOT_CLEANUP", "true")
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Equal(t, 10, cfg.Server.ShutdownDrainSeconds)
+		require.Equal(t, 10, cfg.Server.DrainDelaySeconds)
+		require.Equal(t, 30, cfg.Server.ShutdownTimeoutSeconds)
+		require.Equal(t, 900, cfg.Server.GracefulReloadTimeoutSeconds)
+		require.True(t, cfg.Gateway.Scheduling.SkipStartupSlotCleanup)
+	})
+
+	t.Run("invalid values are rejected", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("SERVER_SHUTDOWN_DRAIN_SECONDS", "-1")
+		_, err := Load()
+		require.ErrorContains(t, err, "server.shutdown_drain_seconds")
+
+		resetViperWithJWTSecret(t)
+		t.Setenv("SERVER_SHUTDOWN_DRAIN_SECONDS", "0")
+		t.Setenv("SERVER_SHUTDOWN_TIMEOUT_SECONDS", "0")
+		_, err = Load()
+		require.ErrorContains(t, err, "server.shutdown_timeout_seconds")
+
+		resetViperWithJWTSecret(t)
+		t.Setenv("SERVER_SHUTDOWN_TIMEOUT_SECONDS", "5")
+		t.Setenv("SERVER_GRACEFUL_RELOAD_TIMEOUT_SECONDS", "0")
+		_, err = Load()
+		require.ErrorContains(t, err, "server.graceful_reload_timeout_seconds")
+	})
+}
+
+func TestGetServerShutdownHardTimeout(t *testing.T) {
+	t.Run("floor is 30s even for short budgets", func(t *testing.T) {
+		t.Setenv("CONFIG_FILE", filepath.Join(t.TempDir(), "missing.yaml"))
+		t.Setenv("SERVER_SHUTDOWN_DRAIN_SECONDS", "0")
+		t.Setenv("SERVER_SHUTDOWN_TIMEOUT_SECONDS", "1")
+		t.Setenv("SERVER_FORCE_CLOSE_TIMEOUT_SECONDS", "1")
+		t.Setenv("SERVER_CLEANUP_TIMEOUT_SECONDS", "1")
+		require.Equal(t, 30*time.Second, GetServerShutdownHardTimeout())
+	})
+	t.Run("explicit zero overrides the legacy readiness delay", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("SERVER_DRAIN_DELAY_SECONDS", "7")
+		t.Setenv("SERVER_SHUTDOWN_DRAIN_SECONDS", "0")
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Zero(t, cfg.Server.DrainDelaySeconds)
+		require.Equal(t, 955*time.Second, GetServerShutdownHardTimeout())
+	})
+	t.Run("defaults cover all four phases and the safety margin", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Setenv("CONFIG_FILE", filepath.Join(tmpDir, "missing.yaml"))
+		t.Setenv("SERVER_SHUTDOWN_DRAIN_SECONDS", "")
+		t.Setenv("SERVER_SHUTDOWN_TIMEOUT_SECONDS", "")
+		require.Equal(t, 960*time.Second, GetServerShutdownHardTimeout())
+	})
+
+	t.Run("expands from env drain and timeout plus cleanup margin", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Setenv("CONFIG_FILE", filepath.Join(tmpDir, "missing.yaml"))
+		t.Setenv("SERVER_SHUTDOWN_DRAIN_SECONDS", "20")
+		t.Setenv("SERVER_SHUTDOWN_TIMEOUT_SECONDS", "45")
+		require.Equal(t, 120*time.Second, GetServerShutdownHardTimeout())
+	})
+
+	t.Run("reads config file settings", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		cfgPath := filepath.Join(tmpDir, "config.yaml")
+		require.NoError(t, os.WriteFile(cfgPath, []byte("server:\n  shutdown_drain_seconds: 15\n  shutdown_timeout_seconds: 30\n"), 0o600))
+		t.Setenv("CONFIG_FILE", cfgPath)
+		t.Setenv("SERVER_SHUTDOWN_DRAIN_SECONDS", "")
+		t.Setenv("SERVER_SHUTDOWN_TIMEOUT_SECONDS", "")
+		require.Equal(t, 100*time.Second, GetServerShutdownHardTimeout())
 	})
 }

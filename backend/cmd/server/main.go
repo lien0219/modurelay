@@ -7,18 +7,20 @@ import (
 	_ "embed"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	_ "github.com/Wei-Shaw/sub2api/ent/runtime"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/sysutil"
+	"github.com/Wei-Shaw/sub2api/internal/server/graceful"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/setup"
 	"github.com/Wei-Shaw/sub2api/internal/web"
@@ -51,17 +53,22 @@ func init() {
 	}
 }
 
-// initLogger configures the default slog handler based on gin.Mode().
-// In non-release mode, Debug level logs are enabled.
 func main() {
-	logger.InitBootstrap()
-	defer logger.Sync()
-
-	// Parse command line flags
+	// Parse command line flags before heavy bootstrap so supervisor capability
+	// probes (-graceful-check) and -version return immediately.
 	setupMode := flag.Bool("setup", false, "Run setup wizard in CLI mode")
 	bootstrapDB := flag.Bool("bootstrap-db", false, "Migrate the database and bootstrap its first admin without serving HTTP")
 	showVersion := flag.Bool("version", false, "Show version information")
+	gracefulCheck := flag.Bool(graceful.CheckFlag, false, "Internal probe for zero-downtime reload support")
 	flag.Parse()
+
+	if *gracefulCheck {
+		fmt.Println(graceful.CheckResponse)
+		return
+	}
+
+	logger.InitBootstrap()
+	defer logger.Sync()
 
 	if *showVersion {
 		log.Printf("Sub2API %s (commit: %s, built: %s)\n", Version, Commit, Date)
@@ -78,13 +85,39 @@ func main() {
 		return
 	}
 
-	// CLI setup mode
+	// CLI setup mode runs directly without spawning a background supervisor.
 	if *setupMode {
 		if err := setup.RunCLI(); err != nil {
 			log.Fatalf("Setup failed: %v", err)
 		}
 		return
 	}
+
+	// Resident process-level blue-green supervisor on Unix platforms (Linux, macOS, FreeBSD).
+	if graceful.ShouldSupervise() {
+		exePath, err := sysutil.ExecutablePath()
+		if err != nil {
+			log.Printf("Warning: could not resolve executable path for supervisor (%v); falling back to single-process mode", err)
+		} else {
+			exitCode := graceful.RunSupervisor(graceful.SupervisorConfig{
+				ExecutablePath:         exePath,
+				Args:                   os.Args[1:],
+				ResolveAddress:         config.GetServerAddress,
+				ResolveHardStopTimeout: config.GetServerShutdownHardTimeout,
+			})
+			if exitCode != 0 {
+				logger.Sync()
+				os.Exit(exitCode)
+			}
+			return
+		}
+	}
+
+	rt, err := graceful.InitRuntime()
+	if err != nil {
+		log.Fatalf("Failed to initialize server runtime: %v", err)
+	}
+	defer rt.Close()
 
 	// Check if setup is needed
 	if setup.NeedsSetup() {
@@ -97,20 +130,20 @@ func main() {
 			// Continue to main server after auto-setup
 		} else {
 			log.Println("First run detected, starting setup wizard...")
-			runSetupServer()
+			runSetupServer(rt)
 			return
 		}
 	}
 
 	// Normal server mode
-	if err := runMainServer(); err != nil {
+	if err := runMainServer(rt); err != nil {
 		log.Printf("Server exited with error: %v", err)
 		logger.Sync()
 		os.Exit(1)
 	}
 }
 
-func runSetupServer() {
+func runSetupServer(rt *graceful.Runtime) {
 	r := gin.New()
 	r.Use(middleware.Recovery())
 	r.Use(middleware.CORS(config.CORSConfig{}))
@@ -124,9 +157,10 @@ func runSetupServer() {
 		r.Use(web.ServeEmbeddedFrontend())
 	}
 
-	// Get server address from config.yaml or environment variables (SERVER_HOST, SERVER_PORT)
-	// This allows users to run setup on a different address if needed
 	addr := config.GetServerAddress()
+	if ln := rt.Listener(); ln != nil {
+		addr = ln.Addr().String()
+	}
 	log.Printf("Setup wizard available at http://%s", addr)
 	log.Println("Complete the setup wizard to configure Sub2API")
 
@@ -142,15 +176,35 @@ func runSetupServer() {
 		Protocols:         protocols,
 	}
 
-	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Fatalf("Failed to start setup server: %v", err)
+	serveErrCh := startHTTPServer(server, rt.Listener())
+	if err := rt.NotifyReady(); err != nil {
+		log.Printf("Warning: failed to notify supervisor of setup server readiness: %v", err)
+	}
+
+	select {
+	case err := <-serveErrCh:
+		if err != nil {
+			log.Fatalf("Failed to start setup server: %v", err)
+		}
+	case sig := <-waitShutdownChan(rt, nil):
+		if sig.Mode == graceful.ModeBlueGreenDrain {
+			rt.PrepareBlueGreenDrain(server, sig)
+		}
+		if err := shutdownWorker(server, config.ServerConfig{
+			ShutdownTimeoutSeconds:       5,
+			GracefulReloadTimeoutSeconds: 30,
+		}, sig, nil, nil); err != nil {
+			log.Printf("Setup server shutdown: %v", err)
+		}
 	}
 }
 
-func runMainServer() error {
-	ctx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stopSignals()
-
+func runMainServer(rt *graceful.Runtime) error {
+	// A supervisor command or OS signal must also interrupt admission bootstrap.
+	// The runtime is the sole signal consumer, including during initialization.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	shutdownCh := waitShutdownChan(rt, cancel)
 	cfg, err := config.LoadForBootstrap()
 	if err != nil {
 		log.Fatalf("Failed to load config: %v", err)
@@ -159,7 +213,7 @@ func runMainServer() error {
 		log.Fatalf("Failed to initialize logger: %v", err)
 	}
 	if cfg.RunMode == config.RunModeSimple {
-		log.Println("⚠️  WARNING: Running in SIMPLE mode - billing and quota checks are DISABLED")
+		log.Println("WARNING: Running in SIMPLE mode - billing and quota checks are DISABLED")
 	}
 
 	buildInfo := handler.BuildInfo{
@@ -200,23 +254,63 @@ func runMainServer() error {
 		return shutdownServer(app.Server, cleanup, opts)
 	}
 
-	serverErrors := make(chan error, 1)
-	go func() { serverErrors <- app.Server.ListenAndServe() }()
-	log.Printf("Server started on %s", app.Server.Addr)
+	listenAddr := app.Server.Addr
+	if ln := rt.Listener(); ln != nil {
+		listenAddr = ln.Addr().String()
+	}
+
+	serveErrCh := startHTTPServer(app.Server, rt.Listener())
+	if err := rt.NotifyReady(); err != nil {
+		log.Printf("Warning: failed to notify supervisor of readiness: %v", err)
+	}
+	log.Printf("Server started on %s (pid=%d, boot_id=%s)", listenAddr, os.Getpid(), sysutil.BootID())
+
+	var sig graceful.ShutdownSignal
 	var serveErr error
 	select {
-	case <-ctx.Done():
-		log.Printf("Shutdown requested: %v", context.Cause(ctx))
-	case err := <-serverErrors:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr = err
-			log.Printf("Server stopped unexpectedly: %v", err)
+	case serveErr = <-serveErrCh:
+		// There is no listener left to propagate a readiness change through.
+		cfg.Server.DrainDelaySeconds = 0
+	case sig = <-shutdownCh:
+		log.Printf("Shutting down server (pid=%d, mode=%d)...", os.Getpid(), sig.Mode)
+		if sig.Mode == graceful.ModeBlueGreenDrain {
+			rt.PrepareBlueGreenDrain(app.Server, sig)
 		}
 	}
-	shutdownErr := shutdownServer(app.Server, cleanup, opts)
+	shutdownErr := shutdownWorker(app.Server, cfg.Server, sig, app.Lifecycle.StopBackground, cleanup)
 	if err := errors.Join(serveErr, shutdownErr); err != nil {
 		return err
 	}
 	log.Println("Server exited cleanly")
 	return nil
+}
+
+func startHTTPServer(server *http.Server, inherited net.Listener) <-chan error {
+	errCh := make(chan error, 1)
+	go func() {
+		var err error
+		if inherited != nil {
+			err = server.Serve(inherited)
+		} else {
+			err = server.ListenAndServe()
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+			return
+		}
+		close(errCh)
+	}()
+	return errCh
+}
+
+func waitShutdownChan(rt *graceful.Runtime, cancel context.CancelFunc) <-chan graceful.ShutdownSignal {
+	ch := make(chan graceful.ShutdownSignal, 1)
+	go func() {
+		sig := rt.WaitShutdown()
+		if cancel != nil {
+			cancel()
+		}
+		ch <- sig
+	}()
+	return ch
 }

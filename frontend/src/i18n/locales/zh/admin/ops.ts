@@ -1,5 +1,8 @@
+import planner from './capacityPlan'
+
 export default {
     ops: {
+      planner,
       monitoring: {
   querySettings: '监控查询',
   trend: '指标趋势',
@@ -26,7 +29,7 @@ export default {
     poolUsage: '活跃 / 空闲 / 上限',
     waits: '累计等待次数 / 秒',
     unlimited: '未限制',
-    roles: { primary: "主库", advisory_lock: "锁专用池", read_replica: "只读副本" },
+    roles: { billing_background: '后台计费池', billing_settlement: '持久结算池', billing_admission: '计费准入池', primary: "主库", advisory_lock: "锁专用池", read_replica: "只读副本" },
   "title": "数据库实例容量与应用池预算",
   "description": "实例连接数通过 PostgreSQL / Redis 标准协议获取。应用连接池及其预算单独列出，不能等同于实例容量。",
   "instance": "数据库实例",

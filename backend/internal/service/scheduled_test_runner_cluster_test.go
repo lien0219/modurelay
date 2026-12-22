@@ -21,7 +21,7 @@ func (r *scheduledPlanScanStub) ListDue(context.Context, time.Time) ([]*Schedule
 func TestScheduledTestsSkipPeerAndResumeAfterRelease(t *testing.T) {
 	cache := &fakeLeaderLockCache{}
 	ctx := context.Background()
-	acquired, err := cache.TryAcquireLeaderLock(ctx, scheduledTestLeaderLockKey, "peer", time.Minute)
+	acquired, err := cache.TryAcquireLeaderLock(ctx, scheduledTestRunnerLeaderLockKey, "peer", time.Minute)
 	require.NoError(t, err)
 	require.True(t, acquired)
 	repo := &scheduledPlanScanStub{}
@@ -29,7 +29,7 @@ func TestScheduledTestsSkipPeerAndResumeAfterRelease(t *testing.T) {
 	svc.SetLeaderLock(cache, nil)
 	svc.runDue(ctx)
 	require.Zero(t, repo.scans, "another pod must not scan or execute upstream probes")
-	require.NoError(t, cache.ReleaseLeaderLock(ctx, scheduledTestLeaderLockKey, "peer"))
+	require.NoError(t, cache.ReleaseLeaderLock(ctx, scheduledTestRunnerLeaderLockKey, "peer"))
 	svc.runDue(ctx)
 	svc.runDue(ctx)
 	require.Equal(t, 2, repo.scans, "each completed scan must release leadership")

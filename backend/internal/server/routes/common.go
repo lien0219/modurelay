@@ -3,6 +3,8 @@ package routes
 import (
 	"net/http"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/sysutil"
+	"github.com/Wei-Shaw/sub2api/internal/server/drain"
 	"github.com/gin-gonic/gin"
 )
 
@@ -10,10 +12,17 @@ import (
 func RegisterCommonRoutes(r *gin.Engine) {
 	registerRegionRestrictedRoutes(r)
 
-	// 健康检查
-	r.GET("/health", func(c *gin.Context) {
+	// 健康检查（同时支持 GET 与 HEAD，兼容负载均衡器与 curl -I 探针）
+	healthHandler := func(c *gin.Context) {
+		c.Header(sysutil.BootIDHeader, sysutil.BootID())
+		if drain.Draining() {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "draining"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
-	})
+	}
+	r.GET("/health", healthHandler)
+	r.HEAD("/health", healthHandler)
 
 	// Claude Code 遥测日志（忽略，直接返回200）
 	r.POST("/api/event_logging/batch", func(c *gin.Context) {

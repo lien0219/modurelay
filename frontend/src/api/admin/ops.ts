@@ -255,9 +255,70 @@ export interface OpsOpenAITokenStatsParams {
   top_n?: number
 }
 
+export interface CapacityPlanInput {
+  total: number
+  hot: number
+  replicas: number
+  loss: number
+  surge: number
+  instance: number
+  ordinary_user: number
+  site: number
+  writer_per_replica: number
+  writer_budget: number
+  body_mib: number
+  dispatch_max: number
+}
+
+export interface CapacityPlanContext {
+  cluster: boolean
+  elastic: boolean
+  replicas: number | null
+  site: number
+  instance: number
+  ordinary_user: number
+  burst: number
+  burst_user: number
+  journal: number
+  user_journal: number
+  body_mib: number
+  dispatch_max: number
+  writer_per_replica: number | null
+  postgresql: { used: number; limit: number } | null
+  redis: { used: number; limit: number } | null
+  sample_at: string | null
+}
+
+export interface CapacityPlanReport {
+  issues: ('site' | 'writer' | 'lanes' | 'scale')[]
+  plan: {
+    site_grant_required_including_surge: number
+    writer_client_ceiling_including_surge: number
+    ordinary_slots_per_replica: number
+    burst_slots_per_replica: number
+    ordinary_slots_after_loss: number
+    single_hot_user_slots_after_loss: number
+    single_hot_user_handoff_ceiling_after_loss: number
+    minimum_journal_max_in_flight_per_replica: number
+    minimum_journal_max_in_flight_per_user: number
+  }
+}
+
+const capacityEndpoint = '/admin/ops/monitoring/capacity-plan'
+export const capacityPlanAPI = {
+  async context(signal: AbortSignal) {
+    const { data } = await apiClient.get<CapacityPlanContext>(capacityEndpoint, { signal })
+    return data
+  },
+  async calculate(input: CapacityPlanInput, signal: AbortSignal) {
+    const { data } = await apiClient.post<CapacityPlanReport>(capacityEndpoint, input, { signal })
+    return data
+  }
+}
+
 export interface OpsDatabasePoolStats {
   instance: string
-  role: 'primary' | 'advisory_lock' | 'read_replica'
+  role: 'primary' | 'advisory_lock' | 'read_replica' | 'billing_background' | 'billing_settlement' | 'billing_admission'
   active: number
   idle: number
   limit: number

@@ -1,5 +1,8 @@
+import planner from './capacityPlan'
+
 export default {
     ops: {
+      planner,
       monitoring: {
   querySettings: 'Monitoring query',
   trend: 'Metric trends',
@@ -26,7 +29,7 @@ export default {
     poolUsage: 'Active / idle / limit',
     waits: 'Cumulative waits / seconds',
     unlimited: 'Unlimited',
-    roles: { primary: "Primary", advisory_lock: "Advisory locks", read_replica: "Read replica" },
+    roles: { billing_background: 'Billing background', billing_settlement: 'Settlement', billing_admission: 'Billing admission', primary: "Primary", advisory_lock: "Advisory locks", read_replica: "Read replica" },
   "title": "Database instance capacity and application pool budgets",
   "description": "Instance connections use standard PostgreSQL / Redis protocols. Application pools and their budgets are shown separately and are not instance capacity.",
   "instance": "Database instance",

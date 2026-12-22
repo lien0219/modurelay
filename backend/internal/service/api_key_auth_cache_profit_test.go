@@ -16,6 +16,7 @@ import (
 
 func profitAuthTestAPIKey() *APIKey {
 	groupID := int64(50)
+	price8K := 0.3402
 	return &APIKey{
 		ID:      82,
 		UserID:  40,
@@ -40,6 +41,7 @@ func profitAuthTestAPIKey() *APIKey {
 			ProfitControlEnabled: true,
 			ProfitMinMargin:      0.2,
 			ProfitSafetyBuffer:   0.05,
+			ImagePrice8K:         &price8K,
 		},
 	}
 }
@@ -70,6 +72,8 @@ func TestAPIKeyAuthSnapshotProfitControlRoundtrip(t *testing.T) {
 	require.InDelta(t, 0.2, materialized.Group.ProfitMinMargin, 1e-12)
 	require.InDelta(t, 0.05, materialized.Group.ProfitSafetyBuffer, 1e-12)
 	require.InDelta(t, 0.06, materialized.Group.RateMultiplier, 1e-12)
+	require.NotNil(t, materialized.Group.ImagePrice8K)
+	require.InDelta(t, 0.3402, *materialized.Group.ImagePrice8K, 1e-12)
 
 	// 中间件语义：materialized.Group 进请求 ctx → 门必须按快照配置装上。
 	ctx := context.WithValue(context.Background(), ctxkey.Group, materialized.Group)
@@ -90,4 +94,23 @@ func TestAPIKeyAuthSnapshotOldVersionEvicted(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, used, "版本不匹配的缓存条目必须淘汰并回源重建")
 	require.Nil(t, materialized)
+}
+
+func TestAPIKeyAuthSnapshotIsolatesImagePricesAndRejectsV29(t *testing.T) {
+	svc := &APIKeyService{}
+	apiKey := profitAuthTestAPIKey()
+	snapshot := svc.snapshotFromAPIKey(context.Background(), apiKey)
+	*apiKey.Group.ImagePrice8K = 0
+	entry := &APIKeyAuthCacheEntry{Snapshot: snapshot}
+	first, used, err := svc.applyAuthCacheEntry(apiKey.Key, entry)
+	require.NoError(t, err)
+	require.True(t, used)
+	require.Equal(t, 0.3402, *first.Group.ImagePrice8K)
+	*first.Group.ImagePrice8K = 0
+	require.Equal(t, 0.3402, *snapshot.Group.ImagePrice8K)
+	snapshot.Version = 29
+	stale, used, err := svc.applyAuthCacheEntry(apiKey.Key, entry)
+	require.NoError(t, err)
+	require.False(t, used)
+	require.Nil(t, stale)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sync"
 )
 
 type cleanupStep struct {
@@ -16,6 +17,29 @@ type cleanupStage struct {
 	name     string
 	parallel bool
 	steps    []cleanupStep
+}
+
+// StopBackground and Cleanup can race when a short HTTP drain finishes before
+// a cron job. Join the same stop once, without letting a slow Stop consume the
+// request budget or closing infrastructure underneath it on cleanup timeout.
+func newAppLifecycle(background []cleanupStep, finish func(context.Context) error) *AppLifecycle {
+	stop := sync.OnceValue(func() error {
+		return runCleanupStages(context.Background(), cleanupStage{"background", true, background})
+	})
+	var cleanupOnce sync.Once
+	var cleanupErr error
+	return &AppLifecycle{
+		StopBackground: func() { _ = stop() },
+		Cleanup: func(ctx context.Context) error {
+			cleanupOnce.Do(func() {
+				cleanupErr = runCleanupStages(ctx, cleanupStage{"join background", false, []cleanupStep{{"StopBackground", stop}}})
+				if cleanupErr == nil {
+					cleanupErr = finish(ctx)
+				}
+			})
+			return cleanupErr
+		},
+	}
 }
 
 // runCleanupStages bounds the wait even for legacy Stop methods without a
