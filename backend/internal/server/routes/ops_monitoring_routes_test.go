@@ -30,6 +30,8 @@ func TestMonitoringRoutesRequireAdminAuthentication(t *testing.T) {
 	RegisterAdminRoutes(router.Group("/api/v1"), handlers, auth, audit, stepUp, nil, nil)
 	for _, endpoint := range []struct{ method, path string }{
 		{http.MethodGet, "/monitoring/capabilities"},
+		{http.MethodGet, "/monitoring/capacity-plan"},
+		{http.MethodPost, "/monitoring/capacity-plan"},
 		{http.MethodGet, "/monitoring/query"},
 		{http.MethodGet, "/monitoring/resources"},
 		{http.MethodGet, "/monitoring/events"},

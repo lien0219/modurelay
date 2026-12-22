@@ -183,3 +183,55 @@ func TestDatabaseCapacityAlertRecoveryWorksWithoutPrometheus(t *testing.T) {
 	require.Equal(t, 1, repo.statusCalls)
 	require.Equal(t, OpsAlertDataStatusOK, repo.states[1].DataStatus)
 }
+
+func TestOpsCapacityPlanContext(t *testing.T) {
+	used, limit := int64(55), int64(100)
+	capacity := &OpsDatabaseCapacity{
+		PostgreSQL: OpsDatabaseInstanceCapacity{State: "Available", Used: &used, Limit: &limit, Node: "internal-writer"},
+		Redis:      OpsDatabaseInstanceCapacity{State: "Unknown", Used: &used, Limit: &limit},
+	}
+	repo := &capacityAlertTestRepo{snapshot: &OpsSystemMetricsSnapshot{CreatedAt: time.Now(), Capacity: capacity}}
+	heartbeat := &OpsSystemMetricsSnapshot{CreatedAt: time.Now(), Scope: "cluster", InstanceCount: 3}
+	svc := &OpsService{opsRepo: repo, alertClusterRuntimeSnapshot: func(context.Context) (*OpsSystemMetricsSnapshot, error) {
+		return heartbeat, nil
+	}}
+	ctx := context.Background()
+	current := svc.CapacityPlanContext(ctx)
+	require.Equal(t, 3, *current.Replicas)
+	require.Equal(t, &planConnections{Used: used, Limit: limit}, current.PostgreSQL)
+	require.Nil(t, current.Redis)
+	require.Equal(t, repo.snapshot.CreatedAt, *current.SampleAt)
+	require.Nil(t, current.WriterPerReplica)
+
+	heartbeat.Scope = "instance"
+	capacity.PostgreSQL.State = "Unknown"
+	current = svc.CapacityPlanContext(ctx)
+	require.Nil(t, current.Replicas)
+	require.Nil(t, current.PostgreSQL)
+	require.Nil(t, current.SampleAt)
+
+	heartbeat.Scope = "cluster"
+	capacity.PostgreSQL.State = "Available"
+	for _, age := range []time.Duration{4 * time.Minute, -time.Minute} {
+		heartbeat.CreatedAt = time.Now().Add(-age)
+		repo.snapshot.CreatedAt = heartbeat.CreatedAt
+		current = svc.CapacityPlanContext(ctx)
+		require.Nil(t, current.Replicas)
+		require.Nil(t, current.PostgreSQL)
+		require.Nil(t, current.SampleAt)
+	}
+}
+
+func TestOpsCapacityPlanWriterLimit(t *testing.T) {
+	pools := []OpsDatabasePoolStats{
+		{Role: "primary", Limit: 48}, {Role: "advisory_lock", Limit: 16},
+		{Role: "billing_background", Limit: 2}, {Role: "read_replica", Limit: 64},
+		{Role: "billing_settlement", Limit: 8}, {Role: "billing_admission", Limit: 8},
+	}
+	require.Equal(t, 82, *planWriterLimit(pools, true, true))
+	require.Equal(t, 66, *planWriterLimit(pools[:4], false, false))
+	require.Nil(t, planWriterLimit(pools[:5], true, true))
+	require.Nil(t, planWriterLimit(pools[1:], true, true))
+	pools[0].Limit = 0
+	require.Nil(t, planWriterLimit(pools, true, true))
+}

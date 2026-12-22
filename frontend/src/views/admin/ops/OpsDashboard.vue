@@ -2,10 +2,17 @@
   <component :is="isFullscreen ? 'div' : AppLayout" :class="isFullscreen ? 'flex min-h-screen flex-col justify-center bg-[var(--color-bg)]' : ''">
     <div :class="[isFullscreen ? 'p-4 md:p-6' : '', 'console-data-page console-admin-page console-admin-ops min-w-0 w-full space-y-6 pb-12']">
       <nav v-if="opsEnabled && !isFullscreen" :aria-label="t('billingCenter.back')" class="console-admin-subnav flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2">
-        <router-link :to="{path:'/admin/ops',query:{...route.query,view:undefined}}" class="rounded-lg px-4 py-2 text-sm font-medium" :class="!isBillingSubview ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-soft)]'" :aria-current="!isBillingSubview ? 'page' : undefined">{{ t('billingCenter.opsOverview') }}</router-link>
-        <router-link :to="{path:'/admin/ops',query:{...route.query,view:'billing'}}" class="rounded-lg px-4 py-2 text-sm font-medium" :class="isBillingSubview ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-soft)]'" :aria-current="isBillingSubview ? 'page' : undefined">{{ t('billingCenter.opsSubpage') }}</router-link>
+        <router-link
+          v-for="tab in subpages"
+          :key="tab.label"
+          :to="{ path: '/admin/ops', query: { ...route.query, view: tab.view } }"
+          class="rounded-lg px-4 py-2 text-sm font-medium"
+          :class="subview === tab.view ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-soft)]'"
+          :aria-current="subview === tab.view ? 'page' : undefined"
+        >{{ t(tab.label) }}</router-link>
       </nav>
-      <BillingCenterView v-if="opsEnabled && isBillingSubview" />
+      <BillingCenterView v-if="opsEnabled && subview === 'billing'" />
+      <CapacityPlanView v-else-if="opsEnabled && subview === 'capacity'" />
       <template v-else>
       <div
         v-if="errorMessage"
@@ -150,7 +157,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useDebounceFn, useIntervalFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -192,7 +199,14 @@ const adminSettingsStore = useAdminSettingsStore()
 const { t } = useI18n()
 
 const opsEnabled = computed(() => adminSettingsStore.opsMonitoringEnabled)
-const isBillingSubview = computed(() => route.query.view === 'billing')
+const CapacityPlanView = defineAsyncComponent(() => import('./CapacityPlanView.vue'))
+const subpages = [
+  { view: undefined, label: 'billingCenter.opsOverview' },
+  { view: 'billing', label: 'billingCenter.opsSubpage' },
+  { view: 'capacity', label: 'admin.ops.planner.title' }
+] as const
+const subview = computed(() => subpages.find(tab => tab.view === route.query.view)?.view)
+const isSubview = computed(() => subview.value !== undefined)
 
 type TimeRange = '5m' | '30m' | '1h' | '6h' | '24h' | 'custom'
 const allowedTimeRanges = new Set<TimeRange>(['5m', '30m', '1h', '6h', '24h', 'custom'])
@@ -235,7 +249,7 @@ const isSyncingRouteQuery = ref(false)
 // Fullscreen mode
 const isFullscreen = computed(() => {
   const val = route.query[QUERY_KEYS.fullscreen]
-  return !isBillingSubview.value && (val === '1' || val === 'true')
+  return !isSubview.value && (val === '1' || val === 'true')
 })
 
 function exitFullscreen() {
@@ -417,7 +431,7 @@ const dashboardRefreshToken = ref(0)
 const { pause: pauseCountdown, resume: resumeCountdown } = useIntervalFn(
   () => {
     if (!autoRefreshEnabled.value) return
-    if (!opsEnabled.value || isBillingSubview.value) return
+    if (!opsEnabled.value || isSubview.value) return
     if (loading.value) return
 
     if (autoRefreshCountdown.value <= 0) {
@@ -740,7 +754,7 @@ function isOpsDisabledError(err: unknown): boolean {
 }
 
 async function fetchData() {
-  if (!opsEnabled.value) return
+  if (!opsEnabled.value || isSubview.value) return
 
   abortDashboardFetch()
   dashboardFetchSeq += 1
@@ -785,7 +799,7 @@ watch(
   () => [timeRange.value, platform.value, groupId.value, queryMode.value] as const,
   () => {
     if (isApplyingRouteQuery.value) return
-    if (opsEnabled.value && !isBillingSubview.value) {
+    if (opsEnabled.value && !isSubview.value) {
       fetchData()
     }
     syncQueryToRoute()
@@ -808,7 +822,7 @@ watch(
     const changed =
       prevTimeRange !== timeRange.value || prevPlatform !== platform.value || prevGroupId !== groupId.value
     if (changed) {
-      if (opsEnabled.value && !isBillingSubview.value) {
+      if (opsEnabled.value && !isSubview.value) {
         fetchData()
       }
     }
@@ -825,9 +839,8 @@ onMounted(async () => {
     return
   }
 
-  // The billing workspace is an Ops subview, not an independent dashboard.
-  // Do not poll dashboard charts while it is being viewed.
-  if (isBillingSubview.value) {
+  // Subpages own their requests; do not poll the overview in the background.
+  if (isSubview.value) {
     loading.value = false
     hasLoadedOnce.value = true
     return
@@ -844,7 +857,7 @@ onMounted(async () => {
   }
 
   // Start auto refresh if enabled
-  if (autoRefreshEnabled.value) {
+  if (!isSubview.value && autoRefreshEnabled.value) {
     resumeCountdown()
   }
 })
@@ -865,21 +878,22 @@ onUnmounted(() => {
   pauseCountdown()
 })
 
-watch(isBillingSubview, async (billing, previous) => {
-  if (billing) {
+watch(isSubview, async (active, previous) => {
+  if (active) {
+    dashboardFetchSeq += 1
     abortDashboardFetch()
     pauseCountdown()
   } else if (previous && opsEnabled.value) {
     loadThresholds()
     await loadDashboardAdvancedSettings()
     void fetchData()
-    if (autoRefreshEnabled.value) resumeCountdown()
+    if (!isSubview.value && autoRefreshEnabled.value) resumeCountdown()
   }
 })
 
 // Watch auto refresh settings changes
 watch(autoRefreshEnabled, (enabled) => {
-  if (enabled && !isBillingSubview.value) {
+  if (enabled && !isSubview.value) {
     autoRefreshCountdown.value = Math.floor(autoRefreshIntervalMs.value / 1000)
     resumeCountdown()
   } else {
