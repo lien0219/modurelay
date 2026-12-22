@@ -488,7 +488,7 @@ func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountReposi
 		if !ok {
 			return nil, errors.New("adaptive user slot batching requires a shared Redis batch cache")
 		}
-		svc.adaptiveUserSlots = newAdaptiveUserSlotBatch(cache, store, cfg.Redis.PoolSize)
+		svc.adaptiveUserSlots = newPacedUserSlotBatch(cache, store, cfg.Redis.PoolSize, cfg)
 	}
 	if err := svc.CleanupStaleProcessSlots(context.Background()); err != nil {
 		logger.LegacyPrintf("service.concurrency", "Warning: startup cleanup stale process slots failed: %v", err)

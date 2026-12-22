@@ -45,6 +45,13 @@ func ProvideUsageBillingBatchRepository(_ *dbent.Client, primary *sql.DB, cfg *c
 		if !ok || pool == nil || pool == primary {
 			return nil, errors.New("invalid durable usage settlement pool registration")
 		}
+		if size := cfg.Billing.InflightReservation.AdmissionPoolMaxOpenConns; size > 0 {
+			v, _ := admissionPools.Load(primary)
+			admission, ok := v.(*sql.DB)
+			if !ok || admission == nil || admission == primary || admission == pool || admission.Stats().MaxOpenConnections != size {
+				return nil, errors.New("missing or invalid balance admission pool registration")
+			}
+		}
 		r.settlementDB = pool
 	}
 	return r, nil

@@ -13,6 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func newAdaptiveUserSlotBatch(cache ConcurrencyCache, store UserSlotBatchCache, poolSize int) *adaptiveUserSlotBatch {
+	return newPacedUserSlotBatch(cache, store, poolSize, nil)
+}
+
 func dispatchRequestContext(ctx context.Context, gate *adaptiveDispatchGate, userID int64) (context.Context, *adaptiveAdmissionState) {
 	state := &adaptiveAdmissionState{gate: gate, userID: userID}
 	return context.WithValue(ctx, adaptiveAdmissionQueueBudgetKey{}, state), state
@@ -29,6 +33,12 @@ func requireDispatchDrained(t *testing.T, g *adaptiveDispatchGate) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	require.Zero(t, g.outstanding)
+	require.Zero(t, g.active)
+	for i := range g.lanes {
+		require.Zero(t, g.lanes[i].active)
+		require.Zero(t, g.lanes[i].population)
+		require.Zero(t, g.lanes[i].ready.Len())
+	}
 	require.Empty(t, g.wallets)
 }
 

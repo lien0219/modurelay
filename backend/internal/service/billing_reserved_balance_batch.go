@@ -264,6 +264,7 @@ func (l *durableBalanceBatchExecutor) checkEligibility(userID int64, jobs []*dur
 	billingInflightCounters.batchEligibilityItems.Add(uint64(len(jobs)))
 	// No per-request breaker permits. One failed dependency operation remains
 	// one failure, and an entirely canceled cohort does not open the breaker.
+	started := time.Now()
 	err := l.service.checkPrimaryBalanceEligibility(l.ctx, userID, func() error {
 		if err := l.ctx.Err(); err != nil {
 			return err
@@ -275,6 +276,7 @@ func (l *durableBalanceBatchExecutor) checkEligibility(userID int64, jobs []*dur
 		}
 		return context.Canceled
 	})
+	l.service.observeDispatchSQL(dispatchRead, started, err)
 	for _, job := range jobs {
 		l.deliver(job, durableBalanceBatchResult{allowed: err == nil, err: err})
 	}
@@ -303,7 +305,9 @@ func (l *durableBalanceBatchExecutor) writeHolds(userID int64, jobs []*durableBa
 	if retried {
 		billingInflightCounters.batchWalletRetryAttempts.Add(1)
 	}
+	started := time.Now()
 	results, batchErr := l.store.ReserveDurableBalanceBatch(writeCtx, userID, l.minimum, items)
+	l.service.observeDispatchSQL(dispatchWrite, started, batchErr)
 	cancel()
 	if batchErr == nil && len(results) != len(jobs) {
 		batchErr = errors.New("durable balance batch returned incomplete decisions")

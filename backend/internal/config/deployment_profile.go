@@ -71,6 +71,41 @@ func (c *Config) AdaptiveAdmissionWaits() AdaptiveAdmissionWaits {
 	}
 }
 
+// ElasticDispatchEnabled requires both authoritative batch paths. With no
+// ingress memory bound we keep the previous bounded handoff, never grow it.
+func (c *Config) ElasticDispatchEnabled() bool {
+	a := c.Gateway.Admission
+	return c.Deployment.IsCluster() && a.Enabled && a.InstanceRegularLimit > 0 && a.DispatchPolicy != "fixed" &&
+		a.AdaptiveUserSlotBatchEnabled && c.Billing.InflightReservation.AdaptiveBatchEnabled && c.Gateway.RequestBodyMemoryBudgetBytes > 0
+}
+
+// DispatchCapacity bounds active and waiting handoffs together. Charge a
+// conservative 64 KiB planning unit independently of the actual byte limiter,
+// which continues to account for buffered bodies throughout the request.
+func (c *Config) DispatchCapacity() int {
+	if !c.ElasticDispatchEnabled() {
+		return 0
+	}
+	a := c.Gateway.Admission
+	n := min(int64(a.InstanceRegularLimit), max(int64(1), c.Gateway.RequestBodyMemoryBudgetBytes/(64<<10)))
+	if a.DispatchMaxOutstanding > 0 {
+		n = min(n, int64(a.DispatchMaxOutstanding))
+	}
+	return int(n)
+}
+
+// DispatchPartitions mirrors the outer grant split without lending capacity
+// across classes. The total cap is always checked as well (including n=1).
+func (a GatewayAdmissionConfig) DispatchPartitions(n int) (ordinary, burst, wallet int) {
+	if n <= 0 {
+		return 0, 0, 0
+	}
+	if a.InstanceBurstLimit > 0 && a.InstanceRegularLimit > 0 {
+		burst = max(1, int(int64(n)*int64(a.InstanceBurstLimit)/int64(a.InstanceRegularLimit)))
+	}
+	return max(1, n-burst), burst, max(1, 3*n/4)
+}
+
 func (c *Config) validateDeploymentProfile() error {
 	a, balance := c.Gateway.Admission, c.Billing.InflightReservation
 	for _, limit := range []struct {
@@ -85,6 +120,21 @@ func (c *Config) validateDeploymentProfile() error {
 	} {
 		if limit.value < 0 || limit.value > limit.max {
 			return fmt.Errorf("%s must be between 0 and %d (0 = automatic)", limit.key, limit.max)
+		}
+	}
+	if a.DispatchPolicy != "" && a.DispatchPolicy != "auto" && a.DispatchPolicy != "fixed" {
+		return fmt.Errorf("gateway.admission.dispatch_policy must be auto or fixed")
+	}
+	if a.DispatchMaxOutstanding < 0 || a.DispatchMaxOutstanding > 100000 {
+		return fmt.Errorf("gateway.admission.dispatch_max_outstanding must be in 0..100000")
+	}
+	if a.DispatchTargetMS != 0 && (a.DispatchTargetMS < 5 || a.DispatchTargetMS > 1000) {
+		return fmt.Errorf("gateway.admission.dispatch_target_ms must be 0 or 5..1000")
+	}
+	if size := balance.AdmissionPoolMaxOpenConns; size != 0 {
+		if !c.Deployment.IsCluster() || !balance.AdaptiveBatchEnabled || !a.AdaptiveUserSlotBatchEnabled ||
+			size < 4 || size > 32 || size > c.PrimaryBusinessMaxOpenConns() {
+			return fmt.Errorf("billing.inflight_reservation.admission_pool_max_open_conns requires both cluster batch lanes and 4..32 connections, at most half the post-settlement writer budget")
 		}
 	}
 	if (a.AdaptiveUserSlotBatchEnabled || a.InstanceBurstLimit > 0 || balance.AdaptiveBatchEnabled) && !c.Deployment.IsCluster() {

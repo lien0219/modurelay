@@ -23,6 +23,11 @@ type monitoringMetricsSourceStub struct {
 
 func (s *monitoringMetricsSourceStub) InstancePoolCounters() map[string]float64 {
 	return map[string]float64{
+		"modurelay_gateway_billing_handoff_window":                            384,
+		"modurelay_gateway_billing_handoff_capacity":                          4800,
+		"modurelay_gateway_billing_handoff_ceiling":                           512,
+		"modurelay_gateway_billing_handoff_decreases_total":                   1,
+		"modurelay_gateway_billing_handoff_increases_total":                   2,
 		"modurelay_db_pool_wait_total":                                        7,
 		"modurelay_gateway_user_slot_batch_queue_withdrawn_total":             7,
 		"modurelay_gateway_user_slot_batch_acquire_items_total":               83,
@@ -58,6 +63,7 @@ func (s *monitoringMetricsSourceStub) InstanceDatabasePools() []service.OpsDatab
 		{Role: "read_replica", Active: 2, Limit: 10, WaitCount: 4},
 		{Role: "billing_background", Active: 1, Limit: 2, WaitCount: 3},
 		{Role: "unexpected_secret_label", Active: 99},
+		{Role: "billing_admission", Active: 2, Idle: 2, Limit: 6, WaitCount: 7},
 		{Role: "billing_settlement", Active: 2, Idle: 1, Limit: 8, WaitCount: 6},
 	}
 }
@@ -154,6 +160,10 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	require.Contains(t, instance, `modurelay_database_pool_wait_total{pool="read_replica"} 4`)
 	require.Contains(t, instance, `modurelay_database_pool_max_open_connections{pool="billing_background"} 2`)
 	require.Contains(t, instance, `modurelay_database_pool_max_open_connections{pool="billing_settlement"} 8`)
+	require.Contains(t, instance, `modurelay_database_pool_max_open_connections{pool="billing_admission"} 6`)
+	for _, name := range []string{"window 384", "capacity 4800", "ceiling 512", "decreases_total 1", "increases_total 2"} {
+		require.Contains(t, instance, "modurelay_gateway_billing_handoff_"+name+"\n")
+	}
 	require.Contains(t, instance, "modurelay_gateway_admission_regular_in_flight 1\n")
 	require.Contains(t, instance, "modurelay_gateway_admission_regular_limit 4\n")
 	shared := scrape("/metrics")
