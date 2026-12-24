@@ -23,13 +23,23 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func run() error {
 	op := flag.String("operation", "", "statement (CSV on stdin), reconcile, late (read-only) or archive")
 	account := flag.Int64("account-id", 0, "exact upstream account ID for statement")
 	cutoff := flag.String("before", "", "exclusive RFC3339 archive cutoff, minimum retention 90 days")
 	apply := flag.Bool("apply", false, "commit changes; default validates only")
 	flag.Parse()
-	if flag.NArg() != 0 || !((*op == "statement" && *account > 0 && *cutoff == "") || (*op == "archive" && *account == 0 && *cutoff != "") || ((*op == "reconcile" || *op == "late") && !*apply && *account == 0 && *cutoff == "")) {
+	var valid bool
+	switch *op {
+	case "statement":
+		valid = *account > 0 && *cutoff == ""
+	case "archive":
+		valid = *account == 0 && *cutoff != ""
+	case "reconcile", "late":
+		valid = !*apply && *account == 0 && *cutoff == ""
+	}
+	if flag.NArg() != 0 || !valid {
 		return errors.New("specify -operation statement -account-id N, -operation reconcile, -operation late, or -operation archive -before RFC3339")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
