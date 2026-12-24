@@ -41,3 +41,82 @@ groups:
           severity: critical
         annotations:
           summary: "ModuRelay 后台监控任务心跳缺失"
+  - name: modurelay-hold-recovery
+    interval: 30s
+    rules:
+      # Replica gauges describe the same primary. Never sum these snapshots.
+      - alert: ModuRelayHoldWalletBlocked
+        expr: max by (cluster) (modurelay_billing_holds_blocked_users) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "存在可用余额耗尽且有未确认预留的钱包"
+          description: "检查超过 10 分钟的请求与对应上游账单，不按时长释放。"
+      - alert: ModuRelayHoldEvidenceMissing
+        expr: max by (cluster) (modurelay_billing_holds_missing_proof) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "超过 2 小时的预留缺少凭证或任务，需核对"
+      - alert: ModuRelayHoldRecoveryBacklog
+        expr: max by (cluster) (modurelay_billing_holds_oldest_pending_seconds) > 600 or max by (cluster) (modurelay_billing_holds_repeated) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "预留恢复积压或反复失败，请检查钱包锁、账本及任务状态"
+      - alert: ModuRelayHoldProofRetriesExhausted
+        expr: sum by (cluster) (increase(modurelay_billing_holds_proof_exhausted_total[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "预留凭证写入补偿已耗尽，检查主库并核实原始凭证"
+      - alert: ModuRelayHoldPatrolStale
+        expr: time() - max by (cluster) (modurelay_billing_holds_sample_timestamp_seconds) > 180 or sum by (cluster) (increase(modurelay_billing_holds_patrol_errors_total[5m])) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "预留巡检过期或持续失败，不应将缺失数据当作零"
+      - alert: ModuRelayHoldEvidenceConflict
+        expr: max by (cluster) (modurelay_billing_holds_conflicts) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "存在计费证据冲突的隔离预留，请核对原始账单"
+      - alert: ModuRelayHoldPressureElevated
+        expr: max by (cluster) (modurelay_billing_holds_elevated_users) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "存在待查预留占账面余额 50% 至不足 80% 的钱包"
+      - alert: ModuRelayHoldPressureCritical
+        expr: max by (cluster) (modurelay_billing_holds_critical_users) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "存在待查预留占账面余额至少 80% 的钱包"
+      - alert: ModuRelayHoldDenialStreak
+        expr: sum by (cluster) (increase(modurelay_billing_holds_depleted_streaks_total[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "连续发生预留拒绝且主库确认可用余额耗尽"
+      - alert: ModuRelayHoldPressureSamplingDropped
+        expr: sum by (cluster) (increase(modurelay_billing_holds_pressure_dropped_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "余额拒绝快速核对采样不完整，请检查主库和巡检积压"
+      - alert: ModuRelayHoldLateProviderCharge
+        expr: max by (cluster) (modurelay_billing_holds_late_charges_24h) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "近 24 小时发现已释放预留匹配供应商计费记录"
+          description: "在异常预留的迟到账单中核对原始凭证。原预留金额不是应扣款，系统未自动补扣。"

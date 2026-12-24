@@ -300,6 +300,14 @@ export interface BalanceHistoryItem {
 // Balance history response extends pagination with total_recharged summary
 export interface BalanceHistoryResponse extends PaginatedResponse<BalanceHistoryItem> {
   total_recharged: number
+  reservation_summary?: {
+    mode: HoldMode
+    balance: string
+    reserved: string
+    available: string
+    count: number
+    older_than_2h: number
+  } | null
 }
 
 /**
@@ -320,7 +328,7 @@ export async function getUserBalanceHistory(
   if (type) params.type = type
   const { data } = await apiClient.get<BalanceHistoryResponse>(
     `/admin/users/${id}/balance-history`,
-    { params }
+    { params: { ...params, include_reservations: true } }
   )
   return data
 }
@@ -431,7 +439,162 @@ export async function resetPlatformQuotaWindow(
   return data
 }
 
+export type HoldMode = 'postgres' | 'redis' | 'disabled'
+export interface HoldAlert {
+  user_id: number
+  count: number
+  amount: string
+  available: string
+  oldest: string
+}
+export interface HoldPatrol {
+  late_charges_24h?: number
+  conflicts?: number
+  conflict_usd?: string
+  elevated_users?: number
+  critical_users?: number
+  attention_users?: number[]
+  sampled_at: number
+  aged: number
+  aged_usd: string
+  oldest_seconds: number
+  missing_proof: number
+  missing_usd: string
+  blocked_users: number
+  pending: number
+  oldest_pending: number
+  repeated: number
+}
+export interface BalanceHold {
+  conflict_reason?: string
+  review_snapshot?: string
+  provider_check?: string
+  reservation_id: string
+  gateway_request_id: string
+  created_at?: string
+  expires_at?: string
+  amount_usd: string
+  path: string
+  status: number
+  disposition: string
+  reviewable: boolean
+  error_id: number
+  attempts: { account_id: string | null; request_id: string | null; status: string | null; provider_status?: string; provider_ref?: string }[] | null
+}
+export interface BalanceHoldApproval {
+  snapshot: string
+  gateway_request_id: string
+  error_id: number
+  amount_usd: string
+  kind: 'confirmed_not_sent' | 'provider_confirmed_unbilled'
+  reference: string
+  confirm_drained: boolean
+}
+
+async function holdAlerts(page: number) {
+  return (await apiClient.get<{ items: HoldAlert[]; more: boolean; batches_enabled?: boolean; patrol?: HoldPatrol }>(
+    '/admin/users/balance-reservation-alerts', { params: { page } }
+  )).data
+}
+
+async function holdDetails(userId: number, page: number, durable = false) {
+  return (await apiClient.get<{ mode: HoldMode; items: BalanceHold[]; more: boolean }>(
+    `/admin/users/${userId}/balance-reservations`, { params: { page, source: durable ? 'postgres' : undefined } }
+  )).data
+}
+
+async function approveHold(userId: number, reservationId: string, approval: BalanceHoldApproval) {
+  return (await apiClient.post<{ released: boolean; reservation_id: string }>(
+    `/admin/users/${userId}/balance-reservations/${encodeURIComponent(reservationId)}/review`, approval
+  )).data
+}
+
+export interface HoldCursor {
+  before: string
+  after_user_id: number
+  after_reservation_id: string
+}
+export interface HoldBatchRow extends BalanceHold {
+  user_id: number
+  snapshot: string
+  api_key_id: number
+  reserved_total: string
+  available: string
+  reference?: string
+}
+export interface HoldScan {
+  id: string
+  items: HoldBatchRow[]
+  next?: HoldCursor
+}
+export interface HoldBatchSummary {
+  id: string
+  digest: string
+  created_at: string
+  expires_at: string
+  expired: boolean
+  prepared_by: number
+  applied_by?: number
+  applied_at?: string
+  count: number
+  users: number
+  amount_usd: string
+  can_apply: boolean
+}
+export interface HoldBatch extends HoldBatchSummary {
+  items: HoldBatchRow[]
+}
+export interface HoldBatchSelection {
+  user_id: number
+  reservation_id: string
+  snapshot: string
+  reference: string
+}
+export interface LateHoldCharge {
+  type: 'late_charge'
+  user_id: number
+  reservation_id: string
+  released_hold_usd: string
+  source: 'automatic' | 'single' | 'batch'
+  released_at: string
+  detected_at: string
+  billed_attempts: {
+    account_id: string
+    upstream_request_id: string
+    evidence_ref: string
+    imported_at: string
+  }[]
+}
+const holdBatchPath = '/admin/users/balance-reservation-batches'
+async function scanHoldBatch(cursor?: HoldCursor) {
+  return (await apiClient.get<HoldScan>(`${holdBatchPath}/scan`, { params: cursor })).data
+}
+async function listLateHoldCharges(page: number) {
+  return (await apiClient.get<{ items: LateHoldCharge[]; more: boolean }>(`${holdBatchPath}/late`, { params: { page } })).data
+}
+async function listHoldBatches(page: number) {
+  return (await apiClient.get<{ items: HoldBatchSummary[]; more: boolean }>(holdBatchPath, { params: { page } })).data
+}
+async function getHoldBatch(id: string) {
+  return (await apiClient.get<HoldBatch>(`${holdBatchPath}/${encodeURIComponent(id)}`)).data
+}
+async function prepareHoldBatch(body: { id: string; items: HoldBatchSelection[]; verified: boolean }) {
+  return (await apiClient.post<HoldBatch>(`${holdBatchPath}/prepare`, body)).data
+}
+async function applyHoldBatch(id: string, body: { digest: string; verified: boolean; confirm_drained: boolean }) {
+  return (await apiClient.post<HoldBatch>(`${holdBatchPath}/${encodeURIComponent(id)}/apply`, body)).data
+}
+
 export const usersAPI = {
+  scanHoldBatch,
+  listHoldBatches,
+  listLateHoldCharges,
+  getHoldBatch,
+  prepareHoldBatch,
+  applyHoldBatch,
+  holdAlerts,
+  holdDetails,
+  approveHold,
   list,
   getById,
   create,

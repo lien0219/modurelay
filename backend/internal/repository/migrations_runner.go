@@ -334,6 +334,13 @@ func prepareNonTransactionalMigration(ctx context.Context, db migrationConnectio
 		return nil
 	case usageLogsUpstreamRequestIDIndexMigration:
 		return dropInvalidIndexIfPresent(ctx, db, usageLogsUpstreamRequestIDIndex)
+	case "320_hold_history_indexes_notx.sql":
+		for _, indexName := range []string{"billing_hold_completed_history_idx", "billing_review_history_idx"} {
+			if err := dropInvalidIndexIfPresent(ctx, db, indexName); err != nil {
+				return err
+			}
+		}
+		return nil
 	case billingReliabilityIndexesMigration:
 		for _, indexName := range billingReliabilityIndexes {
 			if err := dropInvalidIndexIfPresent(ctx, db, indexName); err != nil {

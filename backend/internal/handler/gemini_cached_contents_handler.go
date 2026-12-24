@@ -238,7 +238,6 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 			return
 		}
 
-		service.MarkInflightBalanceDispatched(c.Request.Context())
 		upstream, err := svc.CreateUpstream(c.Request.Context(), account, req, mappedModel, publicID, ttl)
 		accountReleaseFunc()
 		if err != nil {
@@ -479,7 +478,6 @@ func (h *GatewayHandler) GeminiCachedContentsPatch(c *gin.Context) {
 		}
 		return
 	}
-	service.MarkInflightBalanceDispatched(c.Request.Context())
 	upstream, err := svc.PatchUpstream(c.Request.Context(), account, record, ttl)
 	if err != nil {
 		var upErr *service.GeminiCachedContentUpstreamError

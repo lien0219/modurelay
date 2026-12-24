@@ -35,7 +35,7 @@ func TestProtectedBalanceBatchUsesSameMoneyAndDedupAsSingleReservations(t *testi
 	first, oversized, last := holdBatchItem("0.5"), holdBatchItem("0.6"), holdBatchItem("0.3")
 	result, err := r.ReserveDurableBalanceBatch(ctx, 42, decimal.Zero, []service.DurableBalanceBatchItem{first, oversized, last})
 	require.NoError(t, err)
-	require.Equal(t, []service.DurableBalanceBatchDecision{service.DurableBalanceBatchAdmitted, service.DurableBalanceBatchInsufficient, service.DurableBalanceBatchAdmitted}, result)
+	require.Equal(t, []service.DurableBalanceBatchDecision{service.DurableBalanceBatchAdmitted, service.DurableBalanceBatchReserved, service.DurableBalanceBatchAdmitted}, result)
 	assertProtectedBalanceState(t, db, "1", "1", 3, 0)
 	var req string
 	require.NoError(t, db.QueryRow(`SELECT gateway_request_id FROM billing_balance_reservations WHERE user_id=42 AND reservation_id=$1`, first.ReservationID).Scan(&req))
@@ -325,7 +325,7 @@ func TestProtectedBalanceAdaptiveBatchAtBoundNeverOverdraws(t *testing.T) {
 	require.Len(t, decisions, len(items))
 	ids := make([]string, len(items))
 	for i, decision := range decisions {
-		want := service.DurableBalanceBatchInsufficient
+		want := service.DurableBalanceBatchReserved
 		if i < 100 {
 			want = service.DurableBalanceBatchAdmitted
 		}

@@ -28,6 +28,7 @@ type UserWithConcurrency struct {
 
 // UserHandler handles admin user management
 type UserHandler struct {
+	holdReads             holdReadGate
 	adminService          service.AdminService
 	concurrencyService    *service.ConcurrencyService
 	userPlatformQuotaRepo service.UserPlatformQuotaRepository // T13 admin quota view
@@ -514,14 +515,24 @@ func (h *UserHandler) GetBalanceHistory(c *gin.Context) {
 	if pages < 1 {
 		pages = 1
 	}
-	response.Success(c, gin.H{
+	data := gin.H{
 		"items":           out,
 		"total":           total,
 		"page":            page,
 		"page_size":       pageSize,
 		"pages":           pages,
 		"total_recharged": totalRecharged,
-	})
+	}
+	if c.Query("include_reservations") == "true" && adminaccess.RestrictedFromContext(c.Request.Context()) == nil {
+		snapshot, readErr := h.adminService.GetBalanceReservationSummary(c.Request.Context(), userID)
+		if readErr != nil {
+			slog.Warn("admin.balance_reservation_summary_failed", "user_id", userID, "error", readErr)
+			data["reservation_summary"] = nil // unavailable, not zero
+		} else if snapshot != nil {
+			data["reservation_summary"] = snapshot
+		}
+	}
+	response.Success(c, data)
 }
 
 // ReplaceGroupRequest represents the request to replace a user's exclusive group

@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strconv"
 	"sync/atomic"
 )
 
@@ -37,6 +38,8 @@ type billingInflightReservationCounters struct {
 	walletRetryAttempts          atomic.Uint64
 	walletRetryAdmitted          atomic.Uint64
 	releaseErrors                atomic.Uint64
+	rejectionReleases            atomic.Uint64
+	pendingReview                atomic.Uint64
 	storeErrors                  atomic.Uint64
 	durationNanos                atomic.Uint64
 	batchEligibilityGroups       atomic.Uint64
@@ -110,7 +113,7 @@ func billingInflightReservationMetricSnapshot() map[string]float64 {
 	queue, unclassified := c.busyReservedQueue.Load(), c.busyUnclassified.Load()
 	queueFull := c.batchQueues[0].full.Load() + c.batchQueues[1].full.Load()
 	queueTimeout := c.batchQueues[0].timeout.Load() + c.batchQueues[1].timeout.Load()
-	return map[string]float64{
+	out := map[string]float64{
 		"modurelay_billing_inflight_reservation_local_waits_total":                float64(c.localWaits.Load()),
 		"modurelay_billing_inflight_reservation_local_wait_admitted_total":        float64(c.localWaitAdmitted.Load()),
 		"modurelay_billing_inflight_batch_wallet_retry_attempts_total":            float64(c.batchWalletRetryAttempts.Load()),
@@ -137,6 +140,8 @@ func billingInflightReservationMetricSnapshot() map[string]float64 {
 		"modurelay_billing_inflight_reservation_busy_settlement_backlog_total":    float64(backlog),
 		"modurelay_billing_inflight_reservation_busy_reserved_queue_total":        float64(queue),
 		"modurelay_billing_inflight_reservation_busy_unclassified_total":          float64(unclassified),
+		"modurelay_billing_inflight_reservation_pending_review_total":             float64(c.pendingReview.Load()),
+		"modurelay_billing_inflight_reservation_rejection_releases_total":         float64(c.rejectionReleases.Load()),
 		"modurelay_billing_inflight_reservation_release_errors_total":             float64(billingInflightCounters.releaseErrors.Load()),
 		"modurelay_billing_inflight_reservation_attempts_total":                   float64(billingInflightCounters.attempts.Load()),
 		"modurelay_billing_inflight_reservation_admitted_total":                   float64(billingInflightCounters.admitted.Load()),
@@ -144,4 +149,29 @@ func billingInflightReservationMetricSnapshot() map[string]float64 {
 		"modurelay_billing_inflight_reservation_store_errors_total":               float64(billingInflightCounters.storeErrors.Load()),
 		"modurelay_billing_inflight_reservation_duration_seconds_total":           float64(billingInflightCounters.durationNanos.Load()) / 1e9,
 	}
+	// Shared primary gauges: aggregate across replicas with max, not sum.
+	if s := lastHoldPatrol.Load(); s != nil {
+		out["modurelay_billing_holds_late_charges_24h"] = float64(s.LateCharges)
+		out["modurelay_billing_holds_conflicts"] = float64(s.Conflicts)
+		out["modurelay_billing_holds_conflict_usd"], _ = strconv.ParseFloat(s.ConflictUSD, 64)
+		out["modurelay_billing_holds_elevated_users"] = float64(s.ElevatedUsers)
+		out["modurelay_billing_holds_critical_users"] = float64(s.CriticalUsers)
+		out["modurelay_billing_holds_aged"] = float64(s.Aged)
+		out["modurelay_billing_holds_aged_usd"], _ = strconv.ParseFloat(s.AgedUSD, 64)
+		out["modurelay_billing_holds_oldest_seconds"] = float64(s.OldestSeconds)
+		out["modurelay_billing_holds_missing_proof"] = float64(s.MissingProof)
+		out["modurelay_billing_holds_missing_usd"], _ = strconv.ParseFloat(s.MissingUSD, 64)
+		out["modurelay_billing_holds_blocked_users"] = float64(s.BlockedUsers)
+		out["modurelay_billing_holds_pending"] = float64(s.Pending)
+		out["modurelay_billing_holds_oldest_pending_seconds"] = float64(s.OldestPending)
+		out["modurelay_billing_holds_repeated"] = float64(s.Repeated)
+		out["modurelay_billing_holds_sample_timestamp_seconds"] = float64(s.SampledAt)
+	}
+	out["modurelay_billing_holds_denial_streaks_total"] = float64(holdDenialStreaks.Load())
+	out["modurelay_billing_holds_depleted_streaks_total"] = float64(holdDepletedStreaks.Load())
+	out["modurelay_billing_holds_pressure_dropped_total"] = float64(holdPressureDropped.Load())
+	out["modurelay_billing_holds_patrol_errors_total"] = float64(holdPatrolErrors.Load())
+	out["modurelay_billing_holds_proof_retries_total"] = float64(holdProofRetries.Load())
+	out["modurelay_billing_holds_proof_exhausted_total"] = float64(holdProofRetriesLost.Load())
+	return out
 }

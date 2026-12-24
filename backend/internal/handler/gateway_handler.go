@@ -524,7 +524,6 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
 			writerSizeBeforeForward := c.Writer.Size()
 			if account.Platform == service.PlatformAntigravity {
-				service.MarkInflightBalanceDispatched(c.Request.Context())
 				result, err = h.antigravityGatewayService.ForwardGemini(
 					requestCtx,
 					c,
@@ -537,7 +536,6 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					service.WithForwardGeminiSession(derefGroupID(apiKey.GroupID), sessionKey),
 				)
 			} else {
-				service.MarkInflightBalanceDispatched(c.Request.Context())
 				result, err = h.geminiCompatService.Forward(requestCtx, c, account, body)
 			}
 			if result != nil {
@@ -1128,7 +1126,6 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
 			writerSizeBeforeForward := c.Writer.Size()
 			if account.Platform == service.PlatformAntigravity && account.Type != service.AccountTypeAPIKey {
-				service.MarkInflightBalanceDispatched(c.Request.Context())
 				result, err = h.antigravityGatewayService.Forward(requestCtx, c, account, attemptBody, hasBoundSession)
 			} else if canCrossFamilyDispatch && account.Platform == service.PlatformGemini {
 				// Gemini 账号经 Gemini 兼容链转换（与非池 gemini 分支同一实现）；generic
@@ -1136,7 +1133,6 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				if h.geminiCompatService == nil {
 					err = errors.New("gemini compatibility service is not configured")
 				} else {
-					service.MarkInflightBalanceDispatched(c.Request.Context())
 					result, err = h.geminiCompatService.Forward(requestCtx, c, account, attemptBody)
 				}
 			} else if canCrossFamilyDispatch && compositePoolAccountDelegatesToOpenAI(account) {
@@ -1145,7 +1141,6 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				// failover 错误信封都由该链完成，错误信封已是 Anthropic 风格，不再二次包装。
 				// promptCacheKey 传 ""（内部按 cache_control / metadata 会话种子兜底）；
 				// defaultMappedModel 与 OpenAI handler Messages 路径同源。
-				service.MarkInflightBalanceDispatched(c.Request.Context())
 				openAIResult, delegateErr := h.openAIGatewayService.ForwardAsAnthropic(
 					requestCtx, c, account, attemptBody, "",
 					strings.TrimSpace(resolveOpenAIMessagesDispatchMappedModel(c, schedAPIKey, reqModel)))
@@ -1154,7 +1149,6 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				result = adaptOpenAIForwardResultToForwardResult(openAIResult)
 				err = delegateErr
 			} else {
-				service.MarkInflightBalanceDispatched(c.Request.Context())
 				result, err = h.gatewayService.Forward(requestCtx, c, account, attemptParsedReq)
 			}
 			if result != nil {
@@ -2875,6 +2869,12 @@ func extractQuotaResetSeconds(err error) int {
 }
 
 func billingErrorDetails(err error) (status int, code, message string, retryAfter int) {
+	if errors.Is(err, service.ErrBalanceReserved) {
+		return http.StatusForbidden, "balance_reserved", pkgerrors.Message(err), 0
+	}
+	if errors.Is(err, service.ErrBillingPriceUnavailable) {
+		return http.StatusServiceUnavailable, "billing_price_unavailable", pkgerrors.Message(err), 0
+	}
 	if errors.Is(err, service.ErrBillingAdmissionBusy) {
 		return http.StatusTooManyRequests, "rate_limit_exceeded", pkgerrors.Message(err), 1
 	}

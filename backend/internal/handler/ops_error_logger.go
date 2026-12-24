@@ -2189,6 +2189,13 @@ func isKnownOpsErrorType(t string) bool {
 }
 
 func normalizeOpsErrorType(errType string, code string) string {
+	// Responses uses error.code instead of error.type for local billing denials.
+	if errType == "balance_reserved" || ((errType == "" || errType == "api_error") && (code == "billing_error" || code == "balance_reserved")) {
+		return "billing_error"
+	}
+	if errType == "billing_price_unavailable" || ((errType == "" || errType == "api_error") && code == "billing_price_unavailable") {
+		return "service_unavailable"
+	}
 	if errType != "" && isKnownOpsErrorType(errType) {
 		return errType
 	}
@@ -2340,7 +2347,7 @@ func isOpsClientAuthError(code string, msg string) bool {
 
 func isOpsLocalBusinessLimitError(code string, msg string) bool {
 	switch strings.TrimSpace(code) {
-	case opsCodeInsufficientBalance,
+	case opsCodeInsufficientBalance, "balance_reserved",
 		opsCodeUsageLimitExceeded,
 		opsCodeSubscriptionNotFound,
 		opsCodeSubscriptionInvalid,
@@ -2353,6 +2360,7 @@ func isOpsLocalBusinessLimitError(code string, msg string) bool {
 		strings.Contains(msg, "no active subscription found for this group") ||
 		strings.Contains(msg, "subscription is invalid or expired") ||
 		strings.Contains(msg, opsErrInsufficientBalance) ||
+		strings.Contains(msg, "available balance is reserved by pending requests") ||
 		strings.Contains(msg, "insufficient account balance") ||
 		strings.Contains(msg, "api key group platform is not gemini") ||
 		strings.Contains(msg, "api key 额度已用完") ||

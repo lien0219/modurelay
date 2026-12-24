@@ -93,6 +93,12 @@ func shouldReportOpenAIWSProxyAccountFailure(err error) bool {
 }
 
 func openAIWSAdmissionCloseDetails(err error) (coderws.StatusCode, string) {
+	if errors.Is(err, service.ErrBalanceReserved) {
+		return coderws.StatusPolicyViolation, infraerrors.Message(err)
+	}
+	if errors.Is(err, service.ErrBillingPriceUnavailable) {
+		return coderws.StatusTryAgainLater, infraerrors.Message(err)
+	}
 	if errors.Is(err, service.ErrGroupWhitelistUnavailable) || errors.Is(err, service.ErrBillingAdmissionBusy) || errors.Is(err, service.ErrBillingServiceUnavailable) {
 		return coderws.StatusTryAgainLater, infraerrors.Message(err)
 	}
@@ -1087,7 +1093,6 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				defer workingLease.ReleaseAll()
 				forwardCtx = openaivideo.WithWorkingLease(forwardCtx, workingLease)
 			}
-			service.MarkInflightBalanceDispatched(c.Request.Context())
 			return h.gatewayService.Forward(forwardCtx, c, account, attemptBody)
 		}()
 		if videoSlotErr != nil {
@@ -1791,7 +1796,6 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			if isPoolAttemptMsg {
 				forwardCtx = attemptPolicyMsg.AttemptCtx
 			}
-			service.MarkInflightBalanceDispatched(c.Request.Context())
 			return h.gatewayService.ForwardAsAnthropic(forwardCtx, c, account, forwardBody, promptCacheKey, defaultMappedModel)
 		}()
 		var cyberBlockBodyMsg []byte

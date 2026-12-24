@@ -69,6 +69,11 @@ type compatStreamUsageRun struct {
 // closeUpstream 为 false 时保持连接不再发送数据。
 func runCompatStreamUsageHandler(t *testing.T, endpoint, upstreamStream string, closeUpstream bool) compatStreamUsageRun {
 	t.Helper()
+	return runCompatStreamWithHolds(t, endpoint, upstreamStream, closeUpstream, nil)
+}
+
+func runCompatStreamWithHolds(t *testing.T, endpoint, upstreamStream string, closeUpstream bool, strict *protectedWSTestBilling) compatStreamUsageRun {
+	t.Helper()
 	cfg := &config.Config{Gateway: config.GatewayConfig{StreamDataIntervalTimeout: 1}}
 	groupID := int64(9300)
 	group := &service.Group{ID: groupID, Hydrated: true, Platform: service.PlatformAnthropic, Status: service.StatusActive, RateMultiplier: 1}
@@ -84,9 +89,14 @@ func runCompatStreamUsageHandler(t *testing.T, endpoint, upstreamStream string, 
 		usageRepo:   &openAIWSUsageHandlerUsageLogRepoStub{created: make(chan *service.UsageLog, 2)},
 		billingRepo: &compatStreamUsageBillingRepo{},
 	}
+	var wallet service.UserRepository = &handlerInflightUserRepo{balance: 100}
+	if strict != nil {
+		wallet = strict
+		cfg.Database.MaxOpenConns = 16
+		cfg.Billing.InflightReservation = config.InflightReservationConfig{Enabled: true, EnforceBalanceLimitOnFirstReservation: true, DefaultMaxTokens: 8192}
+	}
 	billingCache := service.NewBillingCacheService(
-		newHandlerInflightCache(100),
-		&handlerInflightUserRepo{balance: 100},
+		newHandlerInflightCache(100), wallet,
 		nil, nil, nil, nil, cfg, nil,
 	)
 	t.Cleanup(billingCache.Stop)
@@ -228,6 +238,27 @@ func TestGatewayCompatibilityHandlers_UpstreamErrorEventAfterOutputIsNotBilled(t
 			defer run.billingRepo.mu.Unlock()
 			require.Empty(t, run.billingRepo.commands, "an upstream error event is not billed while the client is online")
 			require.Empty(t, run.usageRepo.created)
+		})
+	}
+}
+
+func TestProtectedStreamInterruptedAfterPartialUsage(t *testing.T) {
+	for _, endpoint := range []string{"responses", "chat/completions"} {
+		t.Run(endpoint, func(t *testing.T) {
+			wallet := &protectedWSTestBilling{}
+			run := runCompatStreamWithHolds(t, endpoint, compatStreamUsagePartialStream, false, wallet)
+			require.Contains(t, run.rec.Body.String(), "stream_timeout")
+			wallet.mu.Lock()
+			defer wallet.mu.Unlock()
+			run.billingRepo.mu.Lock()
+			defer run.billingRepo.mu.Unlock()
+			require.Len(t, wallet.holdIDs, 1)
+			require.Empty(t, wallet.unprovenReleases)
+			require.Len(t, run.billingRepo.commands, 1)
+			cmd := run.billingRepo.commands[0]
+			require.Equal(t, wallet.holdIDs[0], cmd.BalanceReservationID)
+			require.Positive(t, cmd.BalanceCost)
+			require.Equal(t, 1, cmd.OutputTokens)
 		})
 	}
 }

@@ -285,12 +285,18 @@ func TestMonitoringBillingProjectionIgnoresSlowAndLockedObserverPostgres(t *test
 	_, err := db.Exec(`CREATE FUNCTION slow_ledger_observation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.4);RETURN NEW;END $$;
  CREATE TRIGGER slow_ledger_observation BEFORE INSERT ON ops_account_ledger_entries FOR EACH ROW EXECUTE FUNCTION slow_ledger_observation()`)
 	require.NoError(t, err)
+	// Isolate the lock/trigger assertion from establishing a second PG
+	// session (Windows process creation can itself exceed 100ms). Keep the
+	// original Go and server deadlines around BEGIN, writes and COMMIT.
+	writer, err := db.Conn(ctx)
+	require.NoError(t, err)
+	defer func() { _ = writer.Close() }()
 	mutate := func(label string) {
 		t.Helper()
 		requestCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 		defer cancel()
 		started := time.Now()
-		tx, err := db.BeginTx(requestCtx, nil)
+		tx, err := writer.BeginTx(requestCtx, nil)
 		require.NoError(t, err)
 		defer func() { _ = tx.Rollback() }()
 		_, err = tx.ExecContext(requestCtx, `SET LOCAL statement_timeout='100ms'`)
@@ -304,10 +310,15 @@ func TestMonitoringBillingProjectionIgnoresSlowAndLockedObserverPostgres(t *test
 	for _, table := range []string{"ops_account_ledger_entries", "ops_account_ledger_heads", "ops_billing_recording_gaps"} {
 		blocker, err := db.BeginTx(ctx, nil)
 		require.NoError(t, err)
-		_, err = blocker.Exec(`LOCK TABLE ` + table + ` IN ACCESS EXCLUSIVE MODE`)
-		require.NoError(t, err)
-		mutate("locked " + table)
-		require.NoError(t, blocker.Rollback())
+		func() {
+			// A failed deadline assertion must not leave schema cleanup
+			// waiting on our own observer transaction.
+			defer func() { _ = blocker.Rollback() }()
+			_, err = blocker.Exec(`LOCK TABLE ` + table + ` IN ACCESS EXCLUSIVE MODE`)
+			require.NoError(t, err)
+			mutate("locked " + table)
+			require.NoError(t, blocker.Rollback())
+		}()
 	}
 	var balance, expected string
 	require.NoError(t, db.QueryRow(`SELECT balance::text,ops_balance_expected::text FROM users WHERE id=1`).Scan(&balance, &expected))

@@ -30,7 +30,7 @@ func TestProtectedBalanceBatchTakesWalletLockAndSetsDurabilityInOneRoundTrip(t *
 			} else {
 				lock.WillReturnResult(sqlmock.NewResult(0, 1))
 				mock.ExpectQuery(`WITH RECURSIVE input AS MATERIALIZED`).WillReturnRows(
-					sqlmock.NewRows([]string{"position", "granted", "busy", "persisted", "invalid_wallet"}).AddRow(1, true, false, true, false),
+					sqlmock.NewRows([]string{"position", "granted", "busy", "persisted", "invalid_wallet", "covered_alone"}).AddRow(1, true, false, true, false, true),
 				)
 				mock.ExpectCommit()
 			}

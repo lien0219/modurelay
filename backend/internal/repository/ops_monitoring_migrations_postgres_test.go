@@ -58,6 +58,10 @@ func TestMonitoringProductionMigrationsPostgres(t *testing.T) {
 		"ops_account_ledger_heads", "ops_account_ledger_entries", "ops_billing_recording_gaps", "ops_billing_recording_gap_audit",
 		"billing_balance_reservations", "billing_balance_reservation_totals", "billing_usage_settlement_jobs",
 		"gateway_admission_policy", "gateway_admission_grants",
+		"billing_balance_release_proofs", "billing_balance_review_audit", "billing_balance_review_batches",
+		"billing_hold_provider_evidence", "billing_hold_patrol", "billing_hold_proof_archive", "billing_hold_review_archive",
+		"billing_hold_completed_history_idx", "billing_review_history_idx",
+		"billing_hold_release_links", "billing_hold_late_charges",
 	} {
 		var exists bool
 		require.NoError(t, db.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists))
@@ -98,4 +102,21 @@ func TestMonitoringProductionMigrationsPostgres(t *testing.T) {
 	require.Equal(t, 2, revision, "the production account projection advances on debit")
 	require.InDelta(t, .8, projectedBalance, 1e-9)
 	require.False(t, gap)
+	// Verify recovery functions and both read projections against the actual
+	// migrated schema (including legacy usage_log and ops_error_log types).
+	r := &userRepository{sql: db}
+	const hold = "90000000-0000-4000-8000-000000000001"
+	_, err = db.ExecContext(ctx, `UPDATE billing_balance_reservation_totals SET reserved_usd=0.1 WHERE user_id=42;
+        INSERT INTO billing_balance_reservations(user_id,reservation_id,amount_usd,gateway_request_id,created_at)
+        VALUES(42,'90000000-0000-4000-8000-000000000001',0.1,'full-schema-proof',now()-interval '3 hours')`)
+	require.NoError(t, err)
+	page, err := r.BalanceHoldDetails(ctx, 42, 0)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	require.False(t, page.Items[0].Reviewable)
+	health, _, err := r.SampleHoldPatrol(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, health.MissingProof)
+	require.NoError(t, r.ReleaseProvenHolds(ctx, 42, []string{hold}, "never_sent"))
+	assertProtectedBalanceState(t, db, "0.8", "0", 0, 1)
 }

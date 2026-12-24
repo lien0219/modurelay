@@ -22,6 +22,8 @@ import (
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (*OpenAIForwardResult, error) {
 	if openaivideo.File(ctx) != nil {
+		// Multi-turn bridge and WS do not necessarily use doOpenAIUpstream.
+		MarkInflightBalanceDispatched(ctx)
 		return s.forwardOpenAICodexVideoRead(ctx, c, account, body)
 	}
 	beginUpstreamResponseModelObservation(c)
@@ -1004,6 +1006,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	wsRetryLoop:
 		for attempt := 1; attempt <= maxAttempts; attempt++ {
 			wsAttempts = attempt
+			MarkInflightBalanceDispatched(ctx)
 			wsResult, wsErr = s.forwardOpenAIWSV2(
 				ctx,
 				c,

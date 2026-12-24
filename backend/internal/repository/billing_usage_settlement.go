@@ -85,6 +85,10 @@ func (r *usageBillingRepository) EnqueueDurableUsageBatch(ctx context.Context, e
 	if _, err := tx.ExecContext(ctx, `SET LOCAL synchronous_commit = on`); err != nil {
 		return nil, durableUsagePreCommitError(err)
 	}
+	// Bind insertion to a live hold through commit. A plain snapshot read can
+	// otherwise enqueue against a hold concurrently being reviewed/released.
+	// Skip existing bindings before taking the row lock: a settling worker
+	// deletes the job first and the hold last. Check replays below as usual.
 	// RETURNING confirms the normal insert path in one round trip. Rows that
 	// did not insert still need a new READ COMMITTED statement: ON CONFLICT
 	// may have seen a concurrent producer not visible to the insert snapshot.
@@ -94,7 +98,8 @@ SELECT h.user_id,h.reservation_id,input.request_id,input.api_key_id,input.finger
 FROM unnest($1::uuid[],$2::bigint[],$3::text[],$4::bigint[],$5::text[],$6::text[])
  AS input(reservation_id,user_id,request_id,api_key_id,fingerprint,payload)
 JOIN billing_balance_reservations h USING (user_id,reservation_id)
-ORDER BY h.reservation_id
+WHERE NOT EXISTS (SELECT 1 FROM billing_usage_settlement_jobs j WHERE j.reservation_id=h.reservation_id)
+ORDER BY h.reservation_id FOR KEY SHARE OF h
 ON CONFLICT (reservation_id) DO NOTHING
 RETURNING reservation_id,user_id,api_key_id,request_id,fingerprint`,
 		pq.Array(ids), pq.Array(userIDs), pq.Array(requestIDs), pq.Array(keyIDs), pq.Array(fingerprints), pq.Array(bodies))

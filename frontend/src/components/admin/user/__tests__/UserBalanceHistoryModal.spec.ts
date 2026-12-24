@@ -29,6 +29,53 @@ async function openDialog() {
 }
 
 describe('UserBalanceHistoryModal request ordering', () => {
+  it('shows all three numbers even for an empty Redis snapshot', async () => {
+    mocks.getUserBalanceHistory.mockResolvedValueOnce({
+      ...result(10),
+      reservation_summary: { mode: 'redis', balance: '1.00000000', reserved: '0.00000000', available: '1.00000000', count: 0, older_than_2h: 0 }
+    })
+    const wrapper = await openDialog()
+    await flushPromises()
+    expect(wrapper.findAll('dl dd').map((el) => el.text())).toEqual(['$1.00000000', '$0.00000000', '$1.00000000'])
+    expect(wrapper.text()).not.toContain('admin.users.holds.redis')
+    expect(wrapper.text()).toContain('admin.users.holds.details')
+  })
+
+  it('keeps the three labels but never assumes zero for an unavailable snapshot', async () => {
+    mocks.getUserBalanceHistory.mockResolvedValueOnce({ ...result(10), reservation_summary: null })
+    const wrapper = await openDialog()
+    await flushPromises()
+    expect(wrapper.findAll('dl dd').map((el) => el.text())).toEqual(['$1.00', '—', '—'])
+  })
+
+  it('shows the exact wallet snapshot, then clears it when switching users', async () => {
+    mocks.getUserBalanceHistory.mockResolvedValueOnce({
+      ...result(10),
+      reservation_summary: {
+        balance: '5.49749626', reserved: '5.49750833', available: '-0.00001207',
+        count: 150, older_than_2h: 150
+      }
+    }).mockResolvedValueOnce(result(20))
+    const wrapper = await openDialog()
+    await flushPromises()
+    expect(wrapper.text()).toContain('$5.49749626')
+    expect(wrapper.text()).toContain('$5.49750833')
+    expect(wrapper.text()).toContain('-$0.00001207')
+    expect(wrapper.text()).toContain('150')
+    await wrapper.setProps({ user: { id: 2, email: 'two@example.com', balance: 2 } as AdminUser })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('5.49750833')
+    expect(wrapper.text()).toContain('$2.00')
+  })
+
+  it('does not show zero available when the snapshot lookup failed', async () => {
+    mocks.getUserBalanceHistory.mockResolvedValueOnce({ ...result(10), reservation_summary: null })
+    const wrapper = await openDialog()
+    await flushPromises()
+    expect(wrapper.text()).toContain('admin.users.reservationUnavailable')
+    expect(wrapper.text()).toContain('History 10')
+  })
+
   it('keeps the new user history when an old response finishes later', async () => {
     const old = deferred()
     mocks.getUserBalanceHistory.mockReturnValueOnce(old.promise).mockResolvedValueOnce(result(20))

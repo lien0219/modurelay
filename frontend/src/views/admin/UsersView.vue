@@ -277,6 +277,9 @@
               {{ t('admin.users.bulkDelete.action', { count: selectedCount }) }}
             </button>
 
+            <button type="button" class="btn btn-secondary" @click="showHoldAlerts = true">
+              <Icon name="dollar" size="md" class="mr-2" />{{ t('admin.users.holds.alerts') }}
+            </button>
             <!-- Create User Button (full width on mobile, auto width on desktop) -->
             <button @click="showCreateModal = true" class="btn btn-primary flex-1 whitespace-nowrap md:flex-initial">
               <Icon name="plus" size="md" class="mr-2 shrink-0" />
@@ -803,6 +806,7 @@
       @confirm="confirmBulkDelete"
       @cancel="bulkDeleteIds = []"
     />
+    <BalanceHoldsDialog v-if="showHoldAlerts" @close="showHoldAlerts = false" />
     <UserCreateModal :show="showCreateModal" @close="showCreateModal = false" @success="loadUsers" />
     <UserEditModal :show="showEditModal" :user="editingUser" @close="closeEditModal" @success="loadUsers" />
     <BulkEditUserModal
@@ -827,7 +831,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
@@ -1364,6 +1368,8 @@ const pagination = reactive({
   pages: 0
 })
 
+const BalanceHoldsDialog = defineAsyncComponent(() => import('@/components/admin/user/BalanceHoldsDialog.vue'))
+const showHoldAlerts = ref(false)
 const showCreateModal = ref(false)
 const showEditModal = ref(false)
 const showBulkEditModal = ref(false)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/redis/go-redis/v9"
+	"github.com/shopspring/decimal"
 )
 
 // 余额在途预留：
@@ -193,3 +194,51 @@ var (
 	_ service.InflightBalanceReservationRenewer = (*billingCache)(nil)
 	_ service.InflightScopeReservationCache     = (*billingCache)(nil)
 )
+
+// A bounded read-only Redis snapshot. Do not enumerate all users, mutate TTLs,
+// count expired members, or silently report zero on inconsistent pairs.
+var readInflightHoldsScript = redis.NewScript(`
+    local size=redis.call('ZCARD',KEYS[1])
+    if size>4096 or size~=redis.call('HLEN',KEYS[2]) then return redis.error_reply('unavailable hold snapshot') end
+    local rows=redis.call('ZRANGE',KEYS[1],0,-1,'WITHSCORES')
+    local result={}
+    for i=1,#rows,2 do
+        local amount=redis.call('HGET',KEYS[2],rows[i])
+        if not amount then return redis.error_reply('inconsistent hold snapshot') end
+        if tonumber(rows[i+1])>tonumber(ARGV[1]) then
+            table.insert(result,rows[i]);table.insert(result,rows[i+1]);table.insert(result,amount)
+        end
+    end
+    return result`)
+
+func (c *billingCache) ReadInflightHolds(ctx context.Context, uid int64, offset, limit int) (*service.BalanceHoldPage, error) {
+	z, h := billingInflightKeys(uid)
+	data, err := readInflightHoldsScript.Run(ctx, c.rdb, []string{z, h}, time.Now().UnixMilli()).StringSlice()
+	if err != nil {
+		return nil, err
+	}
+	if len(data)%3 != 0 {
+		return nil, fmt.Errorf("malformed hold snapshot")
+	}
+	page := &service.BalanceHoldPage{Mode: "redis", Items: []service.BalanceHoldReview{}, Count: int64(len(data) / 3), More: len(data)/3 > offset+limit}
+	total := decimal.Zero
+	for i := 0; i < len(data); i += 3 {
+		raw, parseErr := strconv.ParseFloat(data[i+2], 64)
+		if parseErr != nil || raw <= 0 || math.IsInf(raw, 0) || math.IsNaN(raw) {
+			return nil, fmt.Errorf("invalid hold amount")
+		}
+		cost := decimal.NewFromFloat(raw)
+		total = total.Add(cost)
+		if i/3 < offset || i/3 >= offset+limit {
+			continue
+		}
+		ms, err := strconv.ParseInt(data[i+1], 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		expires := time.UnixMilli(ms).UTC()
+		page.Items = append(page.Items, service.BalanceHoldReview{ReservationID: data[i], AmountUSD: cost.StringFixed(8), ExpiresAt: &expires, Disposition: "redis"})
+	}
+	page.Reserved = total.StringFixed(8)
+	return page, nil
+}
