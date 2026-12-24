@@ -12,6 +12,9 @@ func (s *OpenAIGatewayService) SetPluginManager(manager *PluginManager) {
 // doOpenAIUpstream 只在 OpenAI OAuth 能力绑定已启用时把真实请求交给插件。
 // 插件返回标准 http.Response，响应解析、错误映射、SSE 和计费仍由现有核心链处理。
 func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL string, account *Account) (*http.Response, error) {
+	// The OAuth plugin can itself send the request. The detached HTTP
+	// context retains the per-request hold, including on the fallback path.
+	MarkInflightBalanceDispatched(request.Context())
 	if s.pluginManager != nil {
 		performance, attempt := beginGatewayHTTPAttempt(request)
 		response, handled, err := s.pluginManager.RoundTripOpenAIOAuth(request.Context(), request, proxyURL, account)

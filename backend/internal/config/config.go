@@ -1078,6 +1078,11 @@ type InflightReservationConfig struct {
 	// EnforceBalanceLimitOnFirstReservation uses a durable primary transaction
 	// for every estimated charge, including the first. Requires a drained cutover.
 	EnforceBalanceLimitOnFirstReservation bool `mapstructure:"enforce_balance_limit_on_first_reservation"`
+	// Only these upstream accounts contractually reject before generation on
+	// a typed Anthropic overload response. Empty means no upstream is trusted.
+	TrustedAnthropicOverloadAccountIDs []int64 `mapstructure:"trusted_anthropic_overload_account_ids"`
+	// One verified HTTPS endpoint covers all accounts sharing that contract.
+	TrustedAnthropicOverloadEndpoints []string `mapstructure:"trusted_anthropic_overload_endpoints"`
 	// ReservedUserBatchEnabled batches primary checks and durable holds for the
 	// authorized gateway reserved tenant. It never lends cached funds to a Pod.
 	ReservedUserBatchEnabled bool `mapstructure:"reserved_user_batch_enabled"`
@@ -1087,6 +1092,11 @@ type InflightReservationConfig struct {
 	HoldQueueWaitMS           int `mapstructure:"hold_queue_wait_ms"`
 	AdmissionQueueBudgetMS    int `mapstructure:"admission_queue_budget_ms"`
 	AdmissionPoolMaxOpenConns int `mapstructure:"admission_pool_max_open_conns"`
+}
+
+// UsesDurableBalance selects the authoritative holder for enabled reservations.
+func (c InflightReservationConfig) UsesDurableBalance() bool {
+	return c.Enabled && (c.EnforceBalanceLimitOnFirstReservation || c.AggregateCounterEnabled)
 }
 
 type CircuitBreakerConfig struct {
@@ -2493,6 +2503,8 @@ func setDefaults() {
 	viper.SetDefault("billing.durable_usage_settlement.max_in_flight_per_user", 512)
 	viper.SetDefault("billing.durable_usage_settlement.max_pending_age_seconds", 60)
 	viper.SetDefault("billing.inflight_reservation.enabled", true)
+	viper.SetDefault("billing.inflight_reservation.trusted_anthropic_overload_account_ids", []int64{})
+	viper.SetDefault("billing.inflight_reservation.trusted_anthropic_overload_endpoints", []string{})
 	viper.SetDefault("billing.inflight_reservation.ttl_seconds", 900)
 	viper.SetDefault("billing.inflight_reservation.default_max_tokens", 8192)
 	viper.SetDefault("billing.inflight_reservation.max_output_tokens", 128000)
@@ -3596,6 +3608,17 @@ func (c *Config) Validate() error {
 		c.Billing.InflightReservation.MaxOutputTokens < 0 || c.Billing.InflightReservation.MaxInputTokens < 0 ||
 		c.Billing.InflightReservation.MaxReservationUSD < 0 {
 		return fmt.Errorf("billing.inflight_reservation values must be non-negative")
+	}
+	for _, endpoint := range c.Billing.InflightReservation.TrustedAnthropicOverloadEndpoints {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(endpoint, "*#%") || !strings.HasSuffix(u.Path, "/messages") || u.String() != endpoint {
+			return fmt.Errorf("billing.inflight_reservation.trusted_anthropic_overload_endpoints requires exact HTTPS messages URLs without credentials, wildcards or query strings")
+		}
+	}
+	for _, id := range c.Billing.InflightReservation.TrustedAnthropicOverloadAccountIDs {
+		if id <= 0 {
+			return fmt.Errorf("billing.inflight_reservation.trusted_anthropic_overload_account_ids requires positive account IDs")
+		}
 	}
 	journal := c.Billing.DurableUsageSettlement
 	if journal.Enabled && journal.DrainOnly {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"math/rand/v2"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
@@ -23,7 +24,7 @@ type DurableBalanceReservationStore interface {
 
 func (s *BillingCacheService) DurableBalanceReservationEnabled() bool {
 	cfg, ok := s.inflightReservationConfig()
-	return ok && (cfg.EnforceBalanceLimitOnFirstReservation || cfg.AggregateCounterEnabled)
+	return ok && cfg.UsesDurableBalance()
 }
 
 func (s *BillingCacheService) usesReservedBalanceBatch(userID int64) bool {
@@ -80,7 +81,9 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 	}
 	gatewayRequestID, _ := ctx.Value(ctxkey.RequestID).(string)
 	amount := decimal.NewFromFloat(estimate).RoundCeil(UsageBillingMonetaryScale)
-	item := DurableBalanceBatchItem{ReservationID: id, GatewayRequestID: gatewayRequestID, Amount: amount, MaxPendingAgeSeconds: DurableUsagePendingAgeLimit(ctx)}
+	keyID, _ := ctx.Value(holdAPIKeyContextKey{}).(int64)
+	clientID, _ := ctx.Value(ctxkey.ClientRequestID).(string)
+	item := DurableBalanceBatchItem{APIKeyID: keyID, ClientID: strings.TrimSpace(clientID), ReservationID: id, GatewayRequestID: gatewayRequestID, Amount: amount, MaxPendingAgeSeconds: DurableUsagePendingAgeLimit(ctx)}
 	var allowed bool
 	var err error
 	if batched {
@@ -90,13 +93,23 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 			if allowed {
 				// Cancellation raced the ownership handoff. The caller, not
 				// the lane, now owns this confirmed non-dispatched hold.
-				executor.releaseAbandoned(userID, []string{id})
+				executor.releaseAbandoned(userID, []DurableBalanceBatchItem{item})
 			}
 			return nil, ErrBillingServiceUnavailable.WithCause(callerErr)
 		}
 	} else {
 		minAmount := decimal.NewFromFloat(minimum).RoundCeil(UsageBillingMonetaryScale)
 		allowed, err = s.writeDurableBalanceSingle(reserveCtx, store, userID, item, minAmount, current != nil)
+	}
+	heldOnly := errors.Is(err, ErrBalanceReserved)
+	// Only completed admission decisions participate. Resize attempts belong
+	// to the original request and must not count as further denials.
+	if current == nil && s.pressure != nil {
+		s.pressure.observe(userID, heldOnly, time.Now())
+	}
+	if heldOnly {
+		billingInflightCounters.rejected.Add(1)
+		return nil, ErrBalanceReserved
 	}
 	if billingInflightCounters.countStoreBusy(err) {
 		return nil, ErrBillingAdmissionBusy
@@ -122,7 +135,7 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 		current.amount = estimate
 		return current, nil
 	}
-	r := &InflightReservation{durable: store, userID: userID, requestID: id, amount: estimate, ttl: defaultInflightReservationTTL}
+	r := &InflightReservation{proofKeys: item.proofKeys(), recovery: s.recovery, durable: store, userID: userID, requestID: id, amount: estimate, ttl: defaultInflightReservationTTL}
 	if cfg, _ := s.inflightReservationConfig(); cfg.TTLSeconds > 0 {
 		r.ttl = time.Duration(cfg.TTLSeconds) * time.Second // legacy key/sub scopes only
 	}
@@ -130,8 +143,18 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 	return r, nil
 }
 
+func reserveOneBalance(ctx context.Context, store DurableBalanceReservationStore, userID int64, item DurableBalanceBatchItem, minimum decimal.Decimal, resize bool) (bool, error) {
+	reserve := store.ReserveDurableBalance
+	if detailed, ok := store.(interface {
+		ReserveDurableBalanceDetailed(context.Context, int64, string, string, decimal.Decimal, decimal.Decimal, bool) (bool, error)
+	}); ok {
+		reserve = detailed.ReserveDurableBalanceDetailed
+	}
+	return reserve(ctx, userID, item.ReservationID, item.GatewayRequestID, item.Amount, minimum, resize)
+}
+
 func (s *BillingCacheService) writeDurableBalanceSingle(ctx context.Context, store DurableBalanceReservationStore, userID int64, item DurableBalanceBatchItem, minimum decimal.Decimal, resize bool) (bool, error) {
-	allowed, err := store.ReserveDurableBalance(ctx, userID, item.ReservationID, item.GatewayRequestID, item.Amount, minimum, resize)
+	allowed, err := reserveOneBalance(ctx, store, userID, item, minimum, resize)
 	// Only an exact pre-write miss is retryable. The local permit stays
 	// charged, but no PG connection is held during the short handoff.
 	if err != ErrDurableBalanceWalletLockBusy || resize || !s.canRetryDurableWalletLock(ctx, userID) {
@@ -141,7 +164,7 @@ func (s *BillingCacheService) writeDurableBalanceSingle(ctx context.Context, sto
 		return false, ErrBillingServiceUnavailable.WithCause(err)
 	}
 	billingInflightCounters.walletRetryAttempts.Add(1)
-	allowed, err = store.ReserveDurableBalance(ctx, userID, item.ReservationID, item.GatewayRequestID, item.Amount, minimum, false)
+	allowed, err = reserveOneBalance(ctx, store, userID, item, minimum, false)
 	if allowed && err == nil {
 		billingInflightCounters.walletRetryAdmitted.Add(1)
 	}
@@ -186,6 +209,8 @@ func BindDeferredVideoReservation(ctx context.Context, apiKeyID int64, taskID st
 	if !r.IsDurableBalance() {
 		return nil
 	}
+	// A real upstream job exists even if its durable binding subsequently fails.
+	r.dispatched.Store(true)
 	store, ok := r.durable.(interface {
 		BindDeferredVideoReservation(context.Context, int64, string, int64, string) error
 	})

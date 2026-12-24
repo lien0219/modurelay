@@ -96,6 +96,28 @@ jobs:
           go test ./internal/repository -count=1 -v \
             -run 'Test(ElasticAdmissionPostgresRedis|AdaptiveJitter500PostgresRedis|AdaptiveAdmissionWithSharedPostgresRedis|ProtectedBalance|DurableUsageSettlement|DurableUsageIsolation|GatewayAdmissionPostgres|MonitoringProductionMigrationsPostgres)' |
             awk '{ print } /^--- FAIL: Test[[:alnum:]_]+ / { print "::error title=Billing and admission::" $3 " failed" }'
+          # Unit/integration jobs have no DSN. Do not accept a green build
+          # when a database-backed hold test silently skipped or disappeared.
+          : "${MODURELAY_MONITORING_TEST_DSN:?missing PostgreSQL fixture}"
+          : "${MODURELAY_ADAPTIVE_TEST_REDIS_ADDR:?missing Redis fixture}"
+          go test -tags=unit ./internal/repository -count=1 -v \
+            -run '^Test(Hold.*Postgres|ReviewedBalanceReleasePostgres|LiveRedisHoldSnapshot|LiveRedisHoldPressure)$' |
+            awk '
+              {print}
+              /--- SKIP:/ {print "::error title=Hold recovery::" $3 " skipped"; bad=1}
+              /^--- PASS: TestHoldConflictEvidencePostgres / {conflict=1}
+              /^--- PASS: TestReviewedBalanceReleasePostgres / {single=1}
+              /^--- PASS: TestHoldBatchPreviewAndReplayPostgres / {batch=1}
+              /^--- PASS: TestLiveRedisHoldSnapshot / {redis=1}
+              /^--- PASS: TestLiveRedisHoldPressure / {pressure=1}
+              /^--- PASS: TestHoldLateStatementAfterReleasePostgres / {late=1}
+              /^--- PASS: TestHoldReleaseGateSharedWalletPostgres / {gate=1}
+              END {if (bad || !conflict || !single || !batch || !redis || !pressure || !late || !gate) exit 1}'
+      - name: Verify hold recovery monitoring rules
+        run: |
+          docker run --rm --network none --entrypoint /bin/promtool \
+            -v "$PWD/deploy:/deploy:ro" -w /deploy/monitoring prom/prometheus:v3.15.1 \
+            test rules hold-recovery.test.yml billing-observation.test.yml
       - name: Capacity evidence tooling tests
         working-directory: deploy/loadtest
         run: go test ./...

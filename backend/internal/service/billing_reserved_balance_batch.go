@@ -24,10 +24,16 @@ const (
 // Each item is still an individual 310 hold, with its own accounting identity.
 // MaxPendingAgeSeconds applies only to requests enrolled in the usage journal.
 type DurableBalanceBatchItem struct {
+	APIKeyID             int64
+	ClientID             string
 	ReservationID        string
 	GatewayRequestID     string
 	Amount               decimal.Decimal
 	MaxPendingAgeSeconds int
+}
+
+func (i DurableBalanceBatchItem) proofKeys() HoldProofKeys {
+	return HoldProofKeys{APIKeyID: i.APIKeyID, ClientID: i.ClientID}
 }
 
 type DurableBalanceBatchDecision uint8
@@ -36,6 +42,7 @@ const (
 	DurableBalanceBatchInsufficient DurableBalanceBatchDecision = iota + 1
 	DurableBalanceBatchAdmitted
 	DurableBalanceBatchBusy
+	DurableBalanceBatchReserved
 )
 
 type DurableBalanceBatchStore interface {
@@ -318,7 +325,7 @@ func (l *durableBalanceBatchExecutor) writeHolds(userID int64, jobs []*durableBa
 	if batchErr != nil && !errors.Is(batchErr, ErrBillingAdmissionBusy) {
 		billingInflightCounters.batchHoldErrors.Add(1)
 	}
-	var abandoned []string
+	var abandoned []DurableBalanceBatchItem
 	var retryAdmitted uint64
 	for i, job := range jobs {
 		result := durableBalanceBatchResult{err: batchErr}
@@ -330,6 +337,8 @@ func (l *durableBalanceBatchExecutor) writeHolds(userID int64, jobs []*durableBa
 					retryAdmitted++
 				}
 			case DurableBalanceBatchInsufficient:
+			case DurableBalanceBatchReserved:
+				result.err = ErrBalanceReserved
 			case DurableBalanceBatchBusy:
 				billingInflightCounters.batchHoldBacklogBusy.Add(1)
 				result.err = ErrDurableBalanceSettlementBacklog
@@ -338,7 +347,7 @@ func (l *durableBalanceBatchExecutor) writeHolds(userID int64, jobs []*durableBa
 			}
 		}
 		if !l.deliver(job, result) && result.allowed {
-			abandoned = append(abandoned, job.hold.ReservationID)
+			abandoned = append(abandoned, job.hold)
 		}
 	}
 	if retryAdmitted != 0 {
@@ -363,12 +372,23 @@ func (l *durableBalanceBatchExecutor) deliver(job *durableBalanceBatchJob, resul
 	}
 }
 
-func (l *durableBalanceBatchExecutor) releaseAbandoned(userID int64, ids []string) {
-	if len(ids) == 0 {
+func (l *durableBalanceBatchExecutor) releaseAbandoned(userID int64, items []DurableBalanceBatchItem) {
+	if len(items) == 0 {
 		return
 	}
+	ids := make([]string, len(items))
+	keys := make([]HoldProofKeys, len(items))
+	for i, item := range items {
+		ids[i] = item.ReservationID
+		keys[i] = item.proofKeys()
+	}
 	releaseCtx, cancel := context.WithTimeout(context.Background(), inflightReservationReleaseTimeout)
-	err := l.store.ReleaseDurableBalanceBatch(releaseCtx, userID, ids)
+	var err error
+	if l.service.recovery != nil {
+		err = l.service.recovery.ReleaseProvenHolds(releaseCtx, userID, ids, "never_sent", keys...)
+	} else {
+		err = l.store.ReleaseDurableBalanceBatch(releaseCtx, userID, ids)
+	}
 	cancel()
 	if err != nil {
 		n := billingInflightCounters.releaseErrors.Add(uint64(len(ids)))

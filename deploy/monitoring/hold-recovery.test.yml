@@ -1,0 +1,134 @@
+rule_files:
+  - ../prometheus.monitoring.rules.yml
+evaluation_interval: 30s
+tests:
+  - name: blocked_and_missing_on_two_replicas
+    interval: 30s
+    input_series:
+      - series: 'modurelay_billing_holds_blocked_users{cluster="test",instance="a"}'
+        values: '1+0x12'
+      - series: 'modurelay_billing_holds_blocked_users{cluster="test",instance="b"}'
+        values: '1+0x12'
+      - series: 'modurelay_billing_holds_missing_proof{cluster="test",instance="a"}'
+        values: '3+0x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ModuRelayHoldWalletBlocked
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: critical}
+            exp_annotations:
+              summary: "存在可用余额耗尽且有未确认预留的钱包"
+              description: "检查超过 10 分钟的请求与对应上游账单，不按时长释放。"
+      - eval_time: 3m
+        alertname: ModuRelayHoldEvidenceMissing
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ModuRelayHoldEvidenceMissing
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "超过 2 小时的预留缺少凭证或任务，需核对"
+  - name: stale_patrol_and_backlog
+    interval: 30s
+    input_series:
+      - series: 'modurelay_billing_holds_sample_timestamp_seconds{cluster="test"}'
+        values: '1+0x12'
+      - series: 'modurelay_billing_holds_oldest_pending_seconds{cluster="test"}'
+        values: '620+0x12'
+      - series: 'modurelay_billing_holds_proof_exhausted_total{cluster="test"}'
+        values: '0 0 1+0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ModuRelayHoldPatrolStale
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "预留巡检过期或持续失败，不应将缺失数据当作零"
+      - eval_time: 3m
+        alertname: ModuRelayHoldRecoveryBacklog
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "预留恢复积压或反复失败，请检查钱包锁、账本及任务状态"
+      - eval_time: 2m
+        alertname: ModuRelayHoldProofRetriesExhausted
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: critical}
+            exp_annotations:
+              summary: "预留凭证写入补偿已耗尽，检查主库并核实原始凭证"
+  - name: hold_pressure_and_quarantine
+    interval: 30s
+    input_series:
+      - series: 'modurelay_billing_holds_conflicts{cluster="test",instance="a"}'
+        values: '1+0x12'
+      - series: 'modurelay_billing_holds_conflicts{cluster="test",instance="b"}'
+        values: '1+0x12'
+      - series: 'modurelay_billing_holds_elevated_users{cluster="test",instance="a"}'
+        values: '1+0x12'
+      - series: 'modurelay_billing_holds_critical_users{cluster="test",instance="a"}'
+        values: '1+0x12'
+      - series: 'modurelay_billing_holds_depleted_streaks_total{cluster="test",instance="a"}'
+        values: '0 0 1+0x10'
+      - series: 'modurelay_billing_holds_pressure_dropped_total{cluster="test",instance="a"}'
+        values: '0 0 1+0x10'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: ModuRelayHoldEvidenceConflict
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: critical}
+            exp_annotations:
+              summary: "存在计费证据冲突的隔离预留，请核对原始账单"
+      - eval_time: 1m
+        alertname: ModuRelayHoldPressureElevated
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ModuRelayHoldPressureElevated
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "存在待查预留占账面余额 50% 至不足 80% 的钱包"
+      - eval_time: 1m
+        alertname: ModuRelayHoldPressureCritical
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: critical}
+            exp_annotations:
+              summary: "存在待查预留占账面余额至少 80% 的钱包"
+      - eval_time: 2m
+        alertname: ModuRelayHoldDenialStreak
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: critical}
+            exp_annotations:
+              summary: "连续发生预留拒绝且主库确认可用余额耗尽"
+      - eval_time: 3m
+        alertname: ModuRelayHoldPressureSamplingDropped
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "余额拒绝快速核对采样不完整，请检查主库和巡检积压"
+  - name: single_scrape_pressure_does_not_page
+    interval: 30s
+    input_series:
+      - series: 'modurelay_billing_holds_critical_users{cluster="test"}'
+        values: '1 0+0x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ModuRelayHoldPressureCritical
+        exp_alerts: []
+  - name: late_statement_shared_across_replicas
+    interval: 30s
+    input_series:
+      - series: 'modurelay_billing_holds_late_charges_24h{cluster="test",instance="a"}'
+        values: '0 1 1 0 0'
+      - series: 'modurelay_billing_holds_late_charges_24h{cluster="test",instance="b"}'
+        values: '0 1 1 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ModuRelayHoldLateProviderCharge
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: critical}
+            exp_annotations:
+              summary: "近 24 小时发现已释放预留匹配供应商计费记录"
+              description: "在异常预留的迟到账单中核对原始凭证。原预留金额不是应扣款，系统未自动补扣。"
+      - eval_time: 2m
+        alertname: ModuRelayHoldLateProviderCharge
+        exp_alerts: []

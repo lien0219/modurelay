@@ -95,8 +95,8 @@ func readDurableBalanceBatchDecisions(ctx context.Context, tx *sql.Tx, query str
 	var accepted bool
 	for rows.Next() {
 		var position int
-		var granted, busy, persisted, invalidWallet bool
-		if err := rows.Scan(&position, &granted, &busy, &persisted, &invalidWallet); err != nil {
+		var granted, busy, persisted, invalidWallet, coveredAlone bool
+		if err := rows.Scan(&position, &granted, &busy, &persisted, &invalidWallet, &coveredAlone); err != nil {
 			return nil, false, err
 		}
 		if invalidWallet {
@@ -111,6 +111,8 @@ func readDurableBalanceBatchDecisions(ctx context.Context, tx *sql.Tx, query str
 			decisions = append(decisions, service.DurableBalanceBatchAdmitted)
 		case busy:
 			decisions = append(decisions, service.DurableBalanceBatchBusy)
+		case coveredAlone:
+			decisions = append(decisions, service.DurableBalanceBatchReserved)
 		default:
 			decisions = append(decisions, service.DurableBalanceBatchInsufficient)
 		}
@@ -173,7 +175,7 @@ func buildReserveDurableBalanceBatchSQL(pressure string) string {
     FROM allocation a JOIN candidates i ON i.position=a.position+1
     CROSS JOIN LATERAL (SELECT (NOT i.busy AND a.available>=i.amount) AS granted) decision
 ), decisions AS MATERIALIZED (
-    SELECT i.*, b.invalid_wallet,
+    SELECT i.*, b.invalid_wallet, b.can_spend AND b.balance>=i.amount AS covered_alone,
            COALESCE(a.granted,(b.batch_fits AND b.can_spend AND NOT i.busy)) AS granted
     FROM candidates i CROSS JOIN budget b LEFT JOIN allocation a USING (position)
 ), planned AS MATERIALIZED (
@@ -188,7 +190,7 @@ func buildReserveDurableBalanceBatchSQL(pressure string) string {
     SELECT h.user_id,p.id,p.request_id,p.amount FROM held h CROSS JOIN planned p
     RETURNING reservation_id
 )
-SELECT d.position,d.granted,d.busy,(p.reservation_id IS NOT NULL),d.invalid_wallet
+SELECT d.position,d.granted,d.busy,(p.reservation_id IS NOT NULL),d.invalid_wallet,d.covered_alone
 FROM decisions d LEFT JOIN persisted p ON p.reservation_id=d.id ORDER BY d.position`
 }
 

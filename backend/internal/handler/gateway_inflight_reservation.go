@@ -164,12 +164,16 @@ func reserveInflightBalanceCtx(
 	}
 	estimate, priced := estimator.EstimateInflightReservation(ctx, apiKey, req)
 	if !priced && billing.InflightReservationFailClosedOnUnpriced() {
-		return ctx, inflightNoop, service.ErrInsufficientBalance
+		return ctx, inflightNoop, service.ErrBillingPriceUnavailable
 	}
 	if estimate <= 0 {
 		return ctx, inflightNoop, nil
 	}
-	res, err := billing.ReserveInflight(ctx, apiKey.User, apiKey.Group, subscription, estimate)
+	reserveCtx := ctx
+	if billing.DurableBalanceReservationEnabled() {
+		reserveCtx = service.WithHoldAPIKey(ctx, apiKey.ID)
+	}
+	res, err := billing.ReserveInflight(reserveCtx, apiKey.User, apiKey.Group, subscription, estimate)
 	if err != nil {
 		return ctx, inflightNoop, err
 	}

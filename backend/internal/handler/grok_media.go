@@ -576,24 +576,19 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 		result, err := func() (*service.OpenAIForwardResult, error) {
 			defer releaseAccount()
 			if endpoint.IsSeedance() {
-				service.MarkInflightBalanceDispatched(c.Request.Context())
 				return h.gatewayService.ForwardSeedance(requestCtx, c, account, endpoint, requestID, body)
 			}
 			if strings.HasPrefix(strings.TrimSpace(requestID), "seedance:") ||
 				(selectedOfficialVideoTier && service.IsSeedanceVideoModel(canonicalVideoModel) &&
 					account.SupportsOpenAIEndpointCapability(service.OpenAIEndpointCapabilitySeedance)) {
-				service.MarkInflightBalanceDispatched(c.Request.Context())
 				return h.gatewayService.ForwardSeedanceCompatibleVideo(requestCtx, c, account, endpoint, requestID, body, contentType, canonicalVideoModel)
 			}
 			if strings.HasPrefix(strings.TrimSpace(requestID), "aistarslab:") || service.IsAIStarsLabOpenAPIAccount(account) {
-				service.MarkInflightBalanceDispatched(c.Request.Context())
 				return h.gatewayService.ForwardAIStarsLabOpenAPIVideo(requestCtx, c, account, endpoint, requestID, body, contentType, selectedRoutingModel)
 			}
 			if selectedCompatibleVideo {
-				service.MarkInflightBalanceDispatched(c.Request.Context())
 				return h.gatewayService.ForwardCompatibleVideo(requestCtx, c, account, endpoint, requestID, body, contentType, selectedRoutingModel)
 			}
-			service.MarkInflightBalanceDispatched(c.Request.Context())
 			return h.gatewayService.ForwardGrokMedia(requestCtx, c, account, endpoint, requestID, body, contentType)
 		}()
 

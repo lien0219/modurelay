@@ -26,6 +26,10 @@ var errBillingCacheUnavailable = fmt.Errorf("billing cache unavailable")
 var errInvalidPrimaryBalance = errors.New("invalid user balance")
 
 var (
+	// Preserve errors.Is(ErrInsufficientBalance) for callers handling the
+	// broader family, but expose a specific hold-only denial on the wire.
+	ErrBalanceReserved           = infraerrors.Forbidden("BALANCE_RESERVED", "Available balance is reserved by pending requests. Check pending holds before retrying.").WithCause(ErrInsufficientBalance)
+	ErrBillingPriceUnavailable   = infraerrors.ServiceUnavailable("BILLING_PRICE_UNAVAILABLE", "Model pricing is unavailable. Contact the administrator.")
 	ErrSubscriptionInvalid       = infraerrors.Forbidden("SUBSCRIPTION_INVALID", "subscription is invalid or expired")
 	ErrBillingServiceUnavailable = infraerrors.ServiceUnavailable("BILLING_SERVICE_ERROR", "Billing service temporarily unavailable. Please retry later.")
 	ErrBillingAdmissionBusy      = infraerrors.TooManyRequests("BILLING_ADMISSION_BUSY", "Billing admission is busy. Please retry after a short delay.")
@@ -125,6 +129,9 @@ type BillingCacheService struct {
 	adaptiveBalanceBatch    *adaptiveBalanceBatch
 	userPlatformQuotaRepo   UserPlatformQuotaRepository
 
+	pressure           *holdPressure
+	recovery           balanceRecoveryStore
+	stopRecovery       context.CancelFunc
 	cacheWriteChan     chan cacheWriteTask
 	cacheWriteWg       sync.WaitGroup
 	cacheWriteStopOnce sync.Once
@@ -197,6 +204,9 @@ func NewBillingCacheService(
 func (s *BillingCacheService) Stop() {
 	s.cacheWriteStopOnce.Do(func() {
 		s.stopped.Store(true)
+		if s.stopRecovery != nil {
+			s.stopRecovery()
+		}
 		if s.reservedBalanceBatch != nil {
 			s.reservedBalanceBatch.stop()
 		}
@@ -950,6 +960,9 @@ func (s *BillingCacheService) ReserveFixedCharge(ctx context.Context, user *User
 		if balance < amount {
 			return nil, ErrInsufficientBalance
 		}
+	}
+	if !subscriptionBill && apiKey != nil && s.DurableBalanceReservationEnabled() {
+		ctx = WithHoldAPIKey(ctx, apiKey.ID)
 	}
 	var res *InflightReservation
 	var err error

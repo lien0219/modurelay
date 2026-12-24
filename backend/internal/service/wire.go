@@ -904,6 +904,7 @@ func ProvideBillingCacheService(
 ) *BillingCacheService {
 	svc := NewBillingCacheService(cache, userRepo, subRepo, apiKeyRepo, rpmCache, rateRepo, cfg, userPlatformQuotaRepo)
 	svc.groupWhitelist = groupWhitelist
+	svc.startBalanceRecovery()
 	return svc
 }
 

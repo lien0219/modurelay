@@ -13,6 +13,26 @@ import (
 
 var _ service.DurableBalanceReservationStore = (*userRepository)(nil)
 
+func (r *userRepository) WalletBalanceText(ctx context.Context, userID int64) (string, error) {
+	var amount string
+	err := scanSingleRow(ctx, r.sql, `SELECT balance::text FROM users WHERE id=$1`, []any{userID}, &amount)
+	return amount, err
+}
+
+// One snapshot on the writer. No additional work on the gateway admission path.
+func (r *userRepository) GetBalanceReservationSummary(ctx context.Context, userID int64) (*service.BalanceReservationSummary, error) {
+	var v service.BalanceReservationSummary
+	err := scanSingleRow(ctx, r.sql, `SELECT u.balance, coalesce(t.reserved_usd,0),u.balance-coalesce(t.reserved_usd,0),
+        count(h.reservation_id),count(*) FILTER (WHERE h.created_at < now()-interval '2 hours')
+        FROM users u LEFT JOIN billing_balance_reservation_totals t ON t.user_id=u.id
+        LEFT JOIN billing_balance_reservations h ON h.user_id=u.id
+        WHERE u.id=$1 GROUP BY u.balance,t.reserved_usd`, []any{userID}, &v.Balance, &v.Reserved, &v.Available, &v.Count, &v.OlderThan2h)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
 // Only a balance mutation/hold release in the same transaction may reduce the
 // pending total. Read committed and a separate statement AFTER getting this
 // lock are necessary: a snapshot taken before the lock could observe the old
@@ -28,6 +48,16 @@ const invalidDurableWalletSQL = `(balance IN ('NaN'::numeric,'Infinity'::numeric
 var errInvalidDurableWallet = errors.New("invalid durable balance or reservation total")
 
 func (r *userRepository) ReserveDurableBalance(ctx context.Context, userID int64, id, requestID string, amount, minimum decimal.Decimal, resize bool) (bool, error) {
+	ok, err := r.ReserveDurableBalanceDetailed(ctx, userID, id, requestID, amount, minimum, resize)
+	if err == service.ErrBalanceReserved {
+		return false, nil
+	}
+	return ok, err
+}
+
+// Compare against the very same locked wallet as admission. A second read
+// could race a release or a debit and mislabel insufficient funds as holds.
+func (r *userRepository) ReserveDurableBalanceDetailed(ctx context.Context, userID int64, id, requestID string, amount, minimum decimal.Decimal, resize bool) (bool, error) {
 	db, ok := r.sql.(*sql.DB)
 	if !ok || db == nil {
 		return false, errors.New("primary database for balance reservations is unavailable")
@@ -57,7 +87,7 @@ func (r *userRepository) ReserveDurableBalance(ctx context.Context, userID int64
 	// Maintain an exact O(1) counter, never sum the user's active requests on
 	// admission. The resize operation replaces a Gemini estimate in place;
 	// a failed resize leaves the old hold intact for the input-only charge.
-	var allowed, blocked, invalidWallet bool
+	var allowed, blocked, invalidWallet, heldOnly bool
 	args := []any{userID, id, requestID, amount, minimum, resize}
 	pressure := `SELECT false AS busy`
 	if seconds := service.DurableUsagePendingAgeLimit(ctx); seconds > 0 {
@@ -102,7 +132,11 @@ WITH pressure AS (`+pressure+`), prior AS (
     RETURNING user_id
 )
 SELECT EXISTS (SELECT 1 FROM updated), (SELECT busy FROM pressure),
-       EXISTS (SELECT 1 FROM wallet WHERE invalid_wallet)`, args...).Scan(&allowed, &blocked, &invalidWallet)
+       EXISTS (SELECT 1 FROM wallet WHERE invalid_wallet),
+       EXISTS (SELECT 1 FROM wallet w LEFT JOIN prior ON true
+               WHERE w.balance >= GREATEST($4::numeric,$5::numeric) AND w.balance>0
+               AND (NOT $6::boolean OR prior.amount_usd IS NOT NULL)
+               AND w.balance-w.reserved+coalesce(prior.amount_usd,0)<$4::numeric)`, args...).Scan(&allowed, &blocked, &invalidWallet, &heldOnly)
 	service.ObserveDurableBalanceAdmission(service.DurableBalanceWrite, time.Since(started))
 	if err != nil {
 		return false, err
@@ -114,6 +148,9 @@ SELECT EXISTS (SELECT 1 FROM updated), (SELECT busy FROM pressure),
 		return false, service.ErrDurableBalanceSettlementBacklog
 	}
 	if !allowed {
+		if heldOnly {
+			return false, service.ErrBalanceReserved
+		}
 		return false, nil
 	}
 	started = time.Now()
@@ -171,8 +208,8 @@ WHERE user_id = $1 AND reservation_id = $2
 	return nil
 }
 
-// Caller must supply either proof of non-dispatch, or a successful/identical
-// usage claim on THIS transaction. This method does not debit a balance.
+// Requires proven non-dispatch, verified non-billable disposition of every
+// attempt, or a successful/identical claim in THIS transaction. Never debits.
 func releaseDurableBalanceInTx(ctx context.Context, tx *sql.Tx, userID int64, ids []string, jobs []usageBillingRequestKey) error {
 	if len(ids) == 0 && len(jobs) == 0 {
 		return nil

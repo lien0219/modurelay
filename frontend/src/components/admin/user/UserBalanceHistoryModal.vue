@@ -1,7 +1,7 @@
 <template>
   <BaseDialog :show="show" :title="t('admin.users.balanceHistoryTitle')" width="wide" :close-on-click-outside="true" :z-index="zIndex" @close="$emit('close')">
     <div v-if="user" class="space-y-4">
-      <!-- User header: two-row layout with full user info -->
+      <!-- Strict wallet figures come from one snapshot. -->
       <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-700">
         <!-- Row 1: avatar + email/username/created_at (left) + current balance (right) -->
         <div class="flex items-center gap-3">
@@ -27,14 +27,31 @@
               {{ t('admin.users.createdAt') }}: {{ formatDateTime(user.created_at) }}
             </p>
           </div>
-          <!-- Current balance: prominent display on the right -->
-          <div class="flex-shrink-0 text-right">
-            <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.users.currentBalance') }}</p>
-            <p class="text-xl font-bold text-gray-900 dark:text-white">
-              ${{ user.balance?.toFixed(2) || '0.00' }}
-            </p>
-          </div>
+          <button v-if="wallet && wallet.mode !== 'disabled'" type="button" class="btn btn-secondary shrink-0 text-xs" @click="showHolds = true">
+            {{ t('admin.users.holds.details') }}
+          </button>
         </div>
+        <dl class="mt-3 grid gap-2 text-sm tabular-nums sm:grid-cols-3">
+          <div class="flex min-w-0 justify-between gap-2 sm:block">
+            <dt class="shrink-0 text-xs text-[var(--color-text-secondary)]">{{ t('admin.users.currentBalance') }}</dt>
+            <dd class="break-all font-semibold">{{ wallet ? exactUSD(wallet.balance) : user.balance != null ? `$${user.balance.toFixed(2)}` : '—' }}</dd>
+          </div>
+          <div class="flex min-w-0 justify-between gap-2 sm:block">
+            <dt class="shrink-0 text-xs text-[var(--color-text-secondary)]">{{ t('admin.users.reservedBalance') }}<span v-if="wallet"> ({{ wallet.count }})</span></dt>
+            <dd class="break-all font-semibold">{{ wallet ? exactUSD(wallet.reserved) : '—' }}</dd>
+          </div>
+          <div class="flex min-w-0 justify-between gap-2 sm:block">
+            <dt class="shrink-0 text-xs text-[var(--color-text-secondary)]">{{ t('admin.users.availableBalance') }}</dt>
+            <dd class="break-all font-semibold" :class="{ 'text-[var(--color-danger)]': wallet && Number(wallet.available) <= 0 }">{{ wallet ? exactUSD(wallet.available) : '—' }}</dd>
+          </div>
+        </dl>
+        <p v-if="wallet?.mode && wallet.mode !== 'redis'" class="mt-2 text-xs text-[var(--color-text-secondary)]">{{ t(`admin.users.holds.${wallet.mode}`) }}</p>
+        <p v-if="wallet?.older_than_2h" class="mt-2 text-xs text-[var(--color-warning)]">
+          {{ t('admin.users.agedReservations', { count: wallet.older_than_2h }) }}
+        </p>
+        <p v-if="!wallet && !loading && !loadError" role="status" class="mt-2 text-xs text-[var(--color-warning)]">
+          {{ t('admin.users.reservationUnavailable') }}
+        </p>
         <!-- Row 2: notes + total recharged -->
         <div class="mt-2.5 flex items-center justify-between border-t border-gray-200/60 pt-2.5 dark:border-dark-600/60">
           <p class="min-w-0 flex-1 truncate text-xs text-gray-500 dark:text-dark-400" :title="user.notes || ''">
@@ -174,14 +191,16 @@
       </div>
     </div>
   </BaseDialog>
+  <BalanceHoldsDialog v-if="show && showHolds && user" :user-id="user.id" :read-only="hideActions" :z-index="zIndex + 10" @close="showHolds = false" @changed="loadHistory(currentPage)" />
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, onUnmounted, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI, type BalanceHistoryItem } from '@/api/admin'
 import { formatDateTime } from '@/utils/format'
 import type { AdminUser } from '@/types'
+import type { BalanceHistoryResponse } from '@/api/admin/users'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -197,6 +216,10 @@ const loadError = ref(false)
 const currentPage = ref(1)
 const total = ref(0)
 const totalRecharged = ref(0)
+const wallet = ref<BalanceHistoryResponse['reservation_summary']>()
+const BalanceHoldsDialog = defineAsyncComponent(() => import('./BalanceHoldsDialog.vue'))
+const showHolds = ref(false)
+const exactUSD = (amount: string) => amount.startsWith('-') ? `-$${amount.slice(1)}` : `$${amount}`
 const pageSize = 15
 const typeFilter = ref('')
 let requestVersion = 0
@@ -220,6 +243,7 @@ const typeOptions = computed(() => [
 const loadHistory = async (page: number) => {
   if (!props.user) return
   const version = ++requestVersion
+  wallet.value = undefined
   loading.value = true
   loadError.value = false
   currentPage.value = page
@@ -231,6 +255,7 @@ const loadHistory = async (page: number) => {
       typeFilter.value || undefined
     )
     if (version !== requestVersion) return
+    wallet.value = res.reservation_summary
     history.value = res.items || []
     total.value = res.total || 0
     totalRecharged.value = res.total_recharged || 0
@@ -245,6 +270,7 @@ const loadHistory = async (page: number) => {
 
 watch([() => props.show, () => props.user?.id], ([show]) => {
   requestVersion++
+  showHolds.value = false
   if (show && props.user) {
     typeFilter.value = ''
     history.value = []

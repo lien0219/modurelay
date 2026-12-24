@@ -128,6 +128,7 @@ func (s *OpenAIGatewayService) ForwardCompatibleVideo(
 			proxyURL = account.Proxy.URL()
 		}
 		upstreamStart := time.Now()
+		MarkInflightBalanceDispatched(ctx)
 		resp, err = s.httpUpstream.Do(req, proxyURL, account.ID, account.Concurrency)
 		releaseUpstreamCtx()
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())

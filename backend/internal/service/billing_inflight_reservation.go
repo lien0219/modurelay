@@ -68,12 +68,19 @@ const (
 type InflightReservation struct {
 	// cache 为 nil 表示未登记余额维度的预留。
 	cache      InflightBalanceReservationCache
+	recovery   balanceRecoveryStore
 	durable    DurableBalanceReservationStore
-	dispatched atomic.Bool
-	userID     int64
-	requestID  string
-	amount     float64
-	ttl        time.Duration
+	dispatched atomic.Bool // irrevocable dispatch or billing handoff
+	// Each HTTP inference attempt starts unknown. Only its own complete,
+	// contractually non-billable rejection can retire that attempt.
+	unknownAttempts     atomic.Int64
+	confirmedRejections atomic.Int64
+	proofMu             sync.Mutex
+	proofKeys           HoldProofKeys
+	userID              int64
+	requestID           string
+	amount              float64
+	ttl                 time.Duration
 	// scopes 是同一金额在订阅 / API Key 维度登记的预留（与余额维度共用 requestID），不续期。
 	scopeCache InflightScopeReservationCache
 	scopes     []string
@@ -135,11 +142,16 @@ func (r *InflightReservation) Release() {
 		relCtx, relCancel := context.WithTimeout(context.Background(), inflightReservationReleaseTimeout)
 		defer relCancel()
 		if r.durable != nil && !r.dispatched.Load() {
-			// We know this handler never dispatched. For dispatched holds,
-			// only the ledger transaction may release them (no TTL fallback).
-			if err := r.durable.ReleaseDurableBalance(relCtx, r.userID, r.requestID); err != nil {
+			if pending := r.unknownAttempts.Load(); pending != 0 {
+				// No billing handoff. An ambiguous earlier attempt wins over
+				// later rejections, including across accounts. Never use TTL.
+				billingInflightCounters.pendingReview.Add(1)
+				logger.LegacyPrintf("service.billing_cache", "Warning: durable hold needs review (user_id=%d reservation_id=%s unknown_attempts=%d)", r.userID, r.requestID, pending)
+			} else if err := r.releaseNonBillable(relCtx); err != nil {
 				billingInflightCounters.releaseErrors.Add(1)
-				logger.LegacyPrintf("service.billing_cache", "non-dispatched durable hold retained (user_id=%d reservation_id=%s): %v", r.userID, r.requestID, err)
+				logger.LegacyPrintf("service.billing_cache", "durable hold release unconfirmed (user_id=%d reservation_id=%s): %v", r.userID, r.requestID, err)
+			} else if r.confirmedRejections.Load() > 0 {
+				billingInflightCounters.rejectionReleases.Add(1)
 			}
 		}
 		if r.cache != nil {
@@ -353,7 +365,7 @@ func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, g
 	reserveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), inflightReservationReserveTimeout)
 	billingInflightCounters.attempts.Add(1)
 	reserveStarted := time.Now()
-	allowed, _, err := rc.ReserveInflightBalance(
+	allowed, pendingAmount, err := rc.ReserveInflightBalance(
 		reserveCtx,
 		user.ID,
 		requestID,
@@ -382,6 +394,9 @@ func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, g
 		rejected := billingInflightCounters.rejected.Add(1)
 		if rejected == 1 || rejected%1000 == 0 {
 			logger.LegacyPrintf("service.billing_cache", "inflight reservation limit reached (user_id=%d rejected_count=%d)", user.ID, rejected)
+		}
+		if pendingAmount > 0 && balance >= estimate {
+			return nil, ErrBalanceReserved
 		}
 		return nil, ErrInsufficientBalance
 	}
@@ -514,7 +529,7 @@ func logInflightUnpriced(model string, groupID *int64) {
 	if groupID != nil {
 		gid = *groupID
 	}
-	logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation cannot price model=%q group=%d; request admitted without reservation (fail-open, throttled log)", model, gid)
+	logger.LegacyPrintf("service.billing_cache", "Warning: inflight reservation cannot price model=%q group=%d; reservation pricing unavailable (throttled log)", model, gid)
 }
 
 // inflightBillingModelCandidates 与计费路径一致地挑选计费模型：

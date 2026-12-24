@@ -78,7 +78,20 @@ func TestReserveInflightBalance_UnpricedFailOpenByDefaultFailClosedOptIn(t *test
 
 	cfg.Billing.InflightReservation.FailClosedOnUnpriced = true
 	_, err = reserveInflightBalance(newInflightTestGinContext(), billing, est, apiKey, nil, tokenInflightEstimate("unknown", nil))
-	require.ErrorIs(t, err, service.ErrInsufficientBalance)
+	require.ErrorIs(t, err, service.ErrBillingPriceUnavailable)
+	require.NotErrorIs(t, err, service.ErrInsufficientBalance)
+	status, code, message, _ := billingErrorDetails(err)
+	require.Equal(t, 503, status)
+	require.Equal(t, "billing_price_unavailable", code)
+	require.Contains(t, message, "pricing")
+	status, code, message, _ = billingErrorDetails(service.ErrBalanceReserved)
+	require.Equal(t, 403, status)
+	require.Equal(t, "balance_reserved", code)
+	require.Contains(t, message, "reserved")
+	require.Equal(t, "billing_error", normalizeOpsErrorType("api_error", code))
+	require.True(t, classifyOpsIsBusinessLimited("billing_error", "request", "", 403, message))
+	require.True(t, classifyOpsIsBusinessLimited("billing_error", "request", code, 403, ""))
+	require.False(t, classifyOpsIsBusinessLimited("service_unavailable", "internal", "billing_price_unavailable", 503, "Model pricing is unavailable"))
 }
 
 // handlerInflightCache 内存版余额缓存 + 在途预留（语义同 Redis Lua）。

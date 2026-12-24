@@ -782,6 +782,7 @@ func TestNormalizeOpsErrorType(t *testing.T) {
 		code    string
 		want    string
 	}{
+		{"Responses billing code without type", "api_error", "billing_error", "billing_error"},
 		// Known types pass through.
 		{"known invalid_request_error", "invalid_request_error", "", "invalid_request_error"},
 		{"known rate_limit_error", "rate_limit_error", "", "rate_limit_error"},

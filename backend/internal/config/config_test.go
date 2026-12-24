@@ -3085,3 +3085,23 @@ func TestGetServerShutdownHardTimeout(t *testing.T) {
 		require.Equal(t, 100*time.Second, GetServerShutdownHardTimeout())
 	})
 }
+
+func TestTrustedAnthropicOverloadAccounts(t *testing.T) {
+	resetViperWithJWTSecret(t)
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Empty(t, cfg.Billing.InflightReservation.TrustedAnthropicOverloadAccountIDs)
+	resetViperWithJWTSecret(t)
+	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("DATA_DIR"), "config.yaml"), []byte("billing:\n  inflight_reservation:\n    trusted_anthropic_overload_account_ids: [8, 12]\n"), 0600))
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.Equal(t, []int64{8, 12}, cfg.Billing.InflightReservation.TrustedAnthropicOverloadAccountIDs)
+	for _, bad := range []string{"http://test.invalid/v1/messages", "https://*.invalid/v1/messages", "https://test.invalid/v1/messages?provider=some", "https://test.invalid/"} {
+		cfg.Billing.InflightReservation.TrustedAnthropicOverloadEndpoints = []string{bad}
+		require.ErrorContains(t, cfg.Validate(), "trusted_anthropic_overload_endpoints")
+	}
+	cfg.Billing.InflightReservation.TrustedAnthropicOverloadEndpoints = []string{"https://test.invalid/v1/messages"}
+	require.NoError(t, cfg.Validate())
+	cfg.Billing.InflightReservation.TrustedAnthropicOverloadAccountIDs = []int64{0}
+	require.ErrorContains(t, cfg.Validate(), "trusted_anthropic_overload_account_ids")
+}

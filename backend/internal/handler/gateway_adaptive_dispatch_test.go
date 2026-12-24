@@ -114,6 +114,9 @@ func TestTextAdmissionReturnsDispatchCreditOnEarlyExit(t *testing.T) {
 					require.NoError(t, reserveErr)
 				case "unknown":
 					require.ErrorIs(t, reserveErr, service.ErrBillingServiceUnavailable)
+				case "unpriced":
+					require.ErrorIs(t, reserveErr, service.ErrBillingPriceUnavailable)
+					require.NotErrorIs(t, reserveErr, service.ErrInsufficientBalance)
 				default:
 					require.ErrorIs(t, reserveErr, service.ErrInsufficientBalance)
 				}

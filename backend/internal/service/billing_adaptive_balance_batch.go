@@ -291,7 +291,7 @@ func (b *adaptiveBalanceBatch) writeSingle(userID int64, job *durableBalanceBatc
 	defer cancel()
 	item := job.hold
 	started := time.Now()
-	allowed, err := store.ReserveDurableBalance(ctx, userID, item.ReservationID, item.GatewayRequestID, item.Amount, b.minimum, false)
+	allowed, err := reserveOneBalance(ctx, store, userID, item, b.minimum, false)
 	b.dispatch.observe(dispatchWrite, started, err)
 	if allowed && err != nil {
 		// An inconsistent writer response is never a pre-write sentinel.
@@ -299,6 +299,6 @@ func (b *adaptiveBalanceBatch) writeSingle(userID int64, job *durableBalanceBatc
 	}
 	confirmed := allowed && err == nil
 	if !b.deliver(job, durableBalanceBatchResult{allowed: confirmed, err: err}) && confirmed {
-		b.releaseAbandoned(userID, []string{item.ReservationID})
+		b.releaseAbandoned(userID, []DurableBalanceBatchItem{item})
 	}
 }

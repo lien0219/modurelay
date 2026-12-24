@@ -29,8 +29,9 @@ import (
 )
 
 type userRepository struct {
-	client *dbent.Client
-	sql    sqlExecutor
+	proofReleases holdReleaseGate
+	client        *dbent.Client
+	sql           sqlExecutor
 }
 
 var _ service.RedeemUserAdjustmentRepository = (*userRepository)(nil)

@@ -1404,6 +1404,12 @@ billing:
     # billing model), reject it instead of admitting it without reservation.
     # 无法为请求定价（计费模型无基础/分组/渠道定价）时拒绝请求；默认 false 为放行不预留（节流告警日志）
     fail_closed_on_unpriced: false
+    # Only after verifying a non-billing guarantee for typed overload rejections
+    # on each upstream account (NOT group/user IDs). Empty = no automatic trust.
+    trusted_anthropic_overload_account_ids: []
+    # Optional per-provider alternative: exact HTTPS Messages URLs, not base URLs.
+    # Only for endpoints guaranteeing typed overloads are never charged.
+    trusted_anthropic_overload_endpoints: []
     # Applies to balance reservations, not subscription or API Key scopes.
     fail_closed_on_balance_reservation_error: false
     # Do not mix these modes for one balance. See loadtest/BILLING_CAPACITY_ROLLOUT.md.
