@@ -353,6 +353,9 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 			input = normalizedInput
 			result.Modified = true
 		}
+		if !hasNonEmptyString(reqBody["previous_response_id"]) {
+			input, _ = normalizeCodexCustomToolOutputs(input)
+		}
 		input = filterCodexInputWithOptions(input, codexInputFilterOptions{
 			PreserveReferences: needsToolContinuation,
 			PreserveCallIDs:    opts.PreserveToolCallIDs,

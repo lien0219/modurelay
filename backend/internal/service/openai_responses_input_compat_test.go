@@ -220,3 +220,132 @@ func TestOpenAIGatewayService_PreservesOversizedToolOutputForUpstream(t *testing
 	require.Len(t, upstream.bodies, 1)
 	require.Equal(t, oversized, gjson.GetBytes(upstream.bodies[0], "input.1.output").String())
 }
+
+func TestOpenAIGatewayService_CodexCustomCallWithGenericOutput(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		passthrough bool
+		output      string
+		wantID      string
+	}{
+		{"oauth", false, `{"type":"function_call_output","call_id":"call_patch","output":"patch failed"}`, "ctc_patch"},
+		{"legacy tool message", false, `{"role":"tool","tool_call_id":"call_patch","content":"patch failed"}`, "ctc_patch"},
+		{"oauth passthrough", true, `{"type":"function_call_output","call_id":"call_patch","output":"patch failed"}`, "call_patch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{"model":"gpt-6-sol","stream":true,"instructions":"test","input":[
+				{"type":"custom_tool_call","id":"ctc_item","call_id":"call_patch","name":"apply_patch","input":"patch"},
+				{"type":"function_call","call_id":"call_other","name":"lookup","arguments":"{}"},
+				{"type":"function_call_output","call_id":"call_other","output":"other result"},
+				` + tc.output + `
+			]}`)
+			account := newOpenAIOAuthNamespaceTestAccount()
+			account.Extra = map[string]any{"openai_passthrough": tc.passthrough}
+			upstream := &httpUpstreamRecorder{resp: openAICompatSSECompletedResponse("resp_pair", "gpt-6-sol")}
+			c := newOpenAIRejectedFieldTestContext(body)
+			c.Request.Header.Set("User-Agent", "Codex Desktop/0.174.0-alpha.17")
+			_, err := newOpenAIRejectedFieldTestService(upstream).Forward(context.Background(), c, account, body)
+			require.NoError(t, err)
+			require.Len(t, upstream.bodies, 1)
+			items := gjson.GetBytes(upstream.lastBody, "input").Array()
+			require.Len(t, items, 4)
+			require.Equal(t, tc.wantID, items[0].Get("call_id").String())
+			require.Equal(t, "function_call_output", items[2].Get("type").String())
+			require.Equal(t, items[1].Get("call_id").String(), items[2].Get("call_id").String())
+			require.Equal(t, "custom_tool_call_output", items[3].Get("type").String())
+			require.Equal(t, tc.wantID, items[3].Get("call_id").String())
+			require.Equal(t, "patch failed", items[3].Get("output").String())
+		})
+	}
+}
+
+func TestWebSocketCompatibilityCustomCallWithGenericOutput(t *testing.T) {
+	body := []byte(`{"type":"response.create","model":"gpt-6-sol","input":[
+		{"type":"custom_tool_call","name":"apply_patch","call_id":"call_patch","input":"patch"},
+		{"type":"function_call_output","id":"item_wrong","call_id":"call_patch","output":[{"type":"input_text","text":"failed"}],"status":"completed"}
+	]}`)
+	account := newOpenAIOAuthNamespaceTestAccount()
+	normalized, changed, err := normalizeOpenAIResponsesWebSocketCompatibilityBody(body, account, false)
+	require.NoError(t, err)
+	require.True(t, changed)
+	result := gjson.GetBytes(normalized, "input.1")
+	require.Equal(t, "custom_tool_call_output", result.Get("type").String())
+	require.Equal(t, "call_patch", result.Get("call_id").String())
+	require.Equal(t, "completed", result.Get("status").String())
+	require.False(t, result.Get("id").Exists())
+	require.JSONEq(t, gjson.GetBytes(body, "input.1.output").Raw, result.Get("output").Raw)
+	for name, test := range map[string]struct {
+		body    []byte
+		account *Account
+	}{
+		"idempotent":        {normalized, account},
+		"API key":           {body, newOpenAIRejectedFieldTestAccount()},
+		"previous response": {[]byte(strings.Replace(string(body), `"input":`, `"previous_response_id":"resp_1","input":`, 1)), account},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, changed, err := normalizeOpenAIResponsesWebSocketCompatibilityBody(test.body, test.account, false)
+			require.NoError(t, err)
+			require.False(t, changed)
+			require.Equal(t, test.body, got)
+		})
+	}
+}
+
+func TestNormalizeCodexCustomToolOutputsRequiresUnambiguousPair(t *testing.T) {
+	call := map[string]any{"type": "custom_tool_call", "call_id": "call_patch", "name": "apply_patch"}
+	generic := map[string]any{"type": "function_call_output", "call_id": "call_patch", "output": "error"}
+	native := map[string]any{"type": "custom_tool_call_output", "call_id": "call_patch", "output": "done"}
+	for name, input := range map[string][]any{
+		"missing result":                {call},
+		"missing output field":          {call, map[string]any{"type": "function_call_output", "call_id": "call_patch"}},
+		"already paired":                {call, native},
+		"unrelated ID":                  {call, map[string]any{"type": "function_call_output", "call_id": "call_other", "output": "other"}},
+		"matching suffix only":          {call, map[string]any{"type": "function_call_output", "call_id": "fc_patch", "output": "other"}},
+		"item ID only":                  {map[string]any{"type": "custom_tool_call", "id": "call_patch"}, generic},
+		"reference only":                {map[string]any{"type": "item_reference", "id": "call_patch"}, generic},
+		"named delegation":              {call, map[string]any{"type": "function_call_output", "id": "call_patch", "name": "create_thread", "output": "task"}},
+		"duplicate calls":               {call, call, generic},
+		"duplicate results":             {call, generic, generic},
+		"native result already present": {call, native, generic},
+		"conflicting function":          {call, map[string]any{"type": "function_call", "call_id": "call_patch"}, generic},
+		"conflicting normalized ID":     {call, map[string]any{"type": "custom_tool_call", "call_id": "ctc_patch"}, generic},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before, err := json.Marshal(input)
+			require.NoError(t, err)
+			got, changed := normalizeCodexCustomToolOutputs(input)
+			require.False(t, changed)
+			after, err := json.Marshal(got)
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+		})
+	}
+}
+
+func TestCodexCustomOutputRepairPreservesInputAndReference(t *testing.T) {
+	id := "call_" + strings.Repeat("x", 90)
+	output := map[string]any{"type": "function_call_output", "id": "fc_valid", "call_id": id, "output": ""}
+	input := []any{
+		map[string]any{"type": "custom_tool_call", "call_id": id, "name": "apply_patch"},
+		output,
+		map[string]any{"type": "item_reference", "id": id},
+	}
+	body := map[string]any{"model": "gpt-6-sol", "input": input}
+	result := applyCodexOAuthTransform(body, true, false)
+	require.NoError(t, result.Error)
+	items, ok := body["input"].([]any)
+	require.True(t, ok)
+	require.Len(t, items, 3)
+	call, ok := items[0].(map[string]any)
+	require.True(t, ok)
+	callID, ok := call["call_id"].(string)
+	require.True(t, ok)
+	require.Len(t, callID, codexCallIDMaxLength)
+	require.True(t, strings.HasPrefix(callID, "ctc_"))
+	require.Equal(t, map[string]any{"type": "custom_tool_call_output", "id": "fc_valid", "call_id": callID, "output": ""}, items[1])
+	reference, ok := items[2].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, callID, reference["id"])
+	require.Equal(t, "function_call_output", output["type"])
+	require.Equal(t, output, input[1])
+}

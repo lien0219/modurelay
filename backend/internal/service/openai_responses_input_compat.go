@@ -1,10 +1,81 @@
 package service
 
 import (
+	"maps"
+	"slices"
 	"strings"
 )
 
 const openAIResponsesInputTextMaxChars = 10000000
+
+// Some clients (and legacy role:tool conversion) use function_call_output
+// for a custom call. Repair the type before call_id normalization splits
+// the pair into ctc_* and fc_* and orphan cleanup drops the real result.
+func normalizeCodexCustomToolOutputs(input []any) ([]any, bool) {
+	type candidate struct {
+		callID      string
+		outputIndex int
+		items       int
+	}
+	// Normalized IDs only disqualify collisions. A repair always requires
+	// the same explicit, original call_id on exactly one call and one result.
+	calls := make(map[string]*candidate)
+	for _, raw := range input {
+		item, _ := raw.(map[string]any)
+		if item["type"] != "custom_tool_call" {
+			continue
+		}
+		id, _ := item["call_id"].(string)
+		if id != "" && id == strings.TrimSpace(id) {
+			calls[normalizeCodexCallIDForItemType("custom_tool_call", id)] = &candidate{callID: id, outputIndex: -1}
+		}
+	}
+	if len(calls) == 0 {
+		return input, false
+	}
+	for i, raw := range input {
+		item, _ := raw.(map[string]any)
+		typ, _ := item["type"].(string)
+		if !isCodexToolCallItemType(typ) {
+			continue
+		}
+		id := firstNonEmptyString(item["call_id"], item["id"])
+		call := calls[normalizeCodexCallIDForItemType("custom_tool_call", id)]
+		if call == nil {
+			continue
+		}
+		call.items++
+		if typ == "function_call_output" && item["call_id"] == call.callID {
+			switch item["output"].(type) {
+			case string, []any:
+				call.outputIndex = i
+			}
+		}
+	}
+	var repaired []any
+	for _, call := range calls {
+		if call.items != 2 || call.outputIndex < 0 {
+			continue
+		}
+		output, ok := input[call.outputIndex].(map[string]any)
+		if !ok || output == nil {
+			continue
+		}
+		if repaired == nil {
+			repaired = slices.Clone(input)
+		}
+		result := maps.Clone(output)
+		result["type"] = "custom_tool_call_output"
+		if id, ok := result["id"].(string); ok && shouldStripOpenAIResponsesInputItemID("custom_tool_call_output", id) {
+			delete(result, "id")
+		}
+		repaired[call.outputIndex] = result
+	}
+	if repaired == nil {
+		return input, false
+	}
+	return repaired, true
+}
 
 // sanitizeOpenAIResponsesOrphanToolOutputs removes tool-output items that have
 // no matching call or item reference anywhere in the current input. Named
