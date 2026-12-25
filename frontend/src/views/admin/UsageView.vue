@@ -671,7 +671,12 @@ const exportUsage = async (format: 'xlsx' | 'csv') => {
       if (XLSX && ws) {
         const wb = XLSX.utils.book_new()
         XLSX.utils.book_append_sheet(wb, ws, 'Usage')
-        saveAs(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename)
+        const workbookBytes = XLSX.write(wb, {
+          bookType: 'xlsx',
+          type: 'buffer',
+          compression: true
+        })
+        saveAs(new Blob([workbookBytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename)
       } else {
         saveAs(new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' }), filename)
       }
