@@ -177,7 +177,7 @@ func reconcileHoldReport(ctx context.Context, db *sql.DB, out io.Writer, lateOnl
 	total := 0
 	enc := json.NewEncoder(out)
 	for !lateOnly {
-		rows, err := queryHoldBatchRows(ctx, tx, 0, scanHoldSQL, uid, cutoff, id)
+		rows, err := queryHoldBatchRows(ctx, tx, scanHoldSQL, uid, cutoff, id)
 		if err != nil {
 			return err
 		}

@@ -80,19 +80,43 @@ func (h *UserHandler) BalanceHoldAlerts(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// Keep the original aged-only scope for older callers. The inventory view
+	// explicitly requests all wallets, including those with only recent holds.
+	query := service.HoldAlertQuery{Offset: offset}
+	switch c.DefaultQuery("scope", "aged") {
+	case "all":
+		query.IncludeRecent = true
+	case "aged":
+	default:
+		response.BadRequest(c, "Invalid hold scope")
+		return
+	}
+	if raw, set := c.GetQuery("user_id"); set {
+		uid, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || uid <= 0 {
+			response.BadRequest(c, "Invalid user")
+			return
+		}
+		query.UserID = uid
+	}
 	if !h.holdReads.acquire(c) {
 		return
 	}
 	defer h.holdReads.release()
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
-	alerts, err := store.BalanceHoldAlerts(ctx, offset)
+	alerts, err := store.BalanceHoldAlerts(ctx, query)
 	if err != nil {
 		response.ErrorFrom(c, service.ErrBillingServiceUnavailable)
 		return
 	}
 	_, enabled := h.holdBatches()
 	data := gin.H{"items": alerts[:min(len(alerts), 20)], "more": len(alerts) > 20, "batches_enabled": enabled}
+	if len(alerts) > 0 {
+		data["total_users"] = alerts[0].TotalUsers
+	} else if offset == 0 {
+		data["total_users"] = 0
+	}
 	if enabled {
 		if sample, ok := service.RecentHoldPatrol(); ok {
 			data["patrol"] = sample
@@ -102,7 +126,7 @@ func (h *UserHandler) BalanceHoldAlerts(c *gin.Context) {
 }
 
 func (h *UserHandler) BalanceHoldDetails(c *gin.Context) {
-	store, actor, ok := h.holdOperator(c)
+	store, _, ok := h.holdOperator(c)
 	if !ok {
 		return
 	}
@@ -126,9 +150,10 @@ func (h *UserHandler) BalanceHoldDetails(c *gin.Context) {
 		response.ErrorFrom(c, service.ErrBillingServiceUnavailable)
 		return
 	}
-	if uid == actor {
-		for i := range page.Items {
-			page.Items[i].Reviewable = false
+	if provider, ok := h.adminService.(service.AdminHoldWaivers); ok && page.Mode == "postgres" {
+		page.WaiverHistory = true
+		if provider.CanWaiveBalanceHolds() {
+			page.WaiverID = uuid.NewString()
 		}
 	}
 	response.Success(c, page)
@@ -142,10 +167,6 @@ func (h *UserHandler) ApproveBalanceHold(c *gin.Context) {
 	uid, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || uid <= 0 {
 		response.BadRequest(c, "Invalid user")
-		return
-	}
-	if uid == actor {
-		response.Forbidden(c, "Cannot release your own holds")
 		return
 	}
 	id, err := uuid.Parse(c.Param("reservation_id"))

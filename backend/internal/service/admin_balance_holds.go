@@ -14,6 +14,9 @@ import (
 // BalanceHoldReview is a diagnostic projection, NOT proof of non-consumption.
 // No prompts, credentials, raw upstream bodies or user identity fields.
 type BalanceHoldReview struct {
+	// Only for a failed hold that cannot be released as proven non-consumption.
+	// This is never a valid snapshot for the evidence review endpoints.
+	WaiverSnapshot   string          `json:"waiver_snapshot,omitempty"`
 	ConflictReason   string          `json:"conflict_reason,omitempty"`
 	ReviewSnapshot   string          `json:"review_snapshot,omitempty"`
 	ProviderCheck    string          `json:"provider_check,omitempty"`
@@ -46,19 +49,30 @@ type BalanceReservationSummary struct {
 }
 
 type BalanceHoldPage struct {
-	Mode     string              `json:"mode"`
-	Items    []BalanceHoldReview `json:"items"`
-	More     bool                `json:"more"`
-	Count    int64               `json:"count"`
-	Reserved string              `json:"reserved"`
+	WaiverID      string              `json:"waiver_id,omitempty"`
+	WaiverHistory bool                `json:"waiver_history,omitempty"`
+	Mode          string              `json:"mode"`
+	Items         []BalanceHoldReview `json:"items"`
+	More          bool                `json:"more"`
+	Count         int64               `json:"count"`
+	Reserved      string              `json:"reserved"`
+}
+
+type HoldAlertQuery struct {
+	Offset        int
+	UserID        int64
+	IncludeRecent bool
 }
 
 type HoldAlert struct {
-	UserID    int64     `json:"user_id"`
-	Count     int64     `json:"count"`
-	Amount    string    `json:"amount"`
-	Oldest    time.Time `json:"oldest"`
-	Available string    `json:"available"`
+	TotalUsers   int64      `json:"-"`
+	AgedCount    int64      `json:"aged_count"`
+	Inconsistent bool       `json:"inconsistent,omitempty"`
+	UserID       int64      `json:"user_id"`
+	Count        int64      `json:"count"`
+	Amount       string     `json:"amount"`
+	Oldest       *time.Time `json:"oldest"`
+	Available    string     `json:"available"`
 }
 
 type BalanceHoldApproval struct {
@@ -77,7 +91,7 @@ type AdminBalanceHolds interface {
 }
 
 type balanceHoldActions interface {
-	BalanceHoldAlerts(context.Context, int) ([]HoldAlert, error)
+	BalanceHoldAlerts(context.Context, HoldAlertQuery) ([]HoldAlert, error)
 	ApproveBalanceHold(context.Context, int64, uuid.UUID, int64, BalanceHoldApproval) error
 }
 
@@ -160,12 +174,12 @@ func (s *adminServiceImpl) GetBalanceReservationSummary(ctx context.Context, use
 	return summary, nil
 }
 
-func (s *adminServiceImpl) BalanceHoldAlerts(ctx context.Context, offset int) ([]HoldAlert, error) {
+func (s *adminServiceImpl) BalanceHoldAlerts(ctx context.Context, query HoldAlertQuery) ([]HoldAlert, error) {
 	store, ok := s.userRepo.(balanceHoldStore)
 	if !ok {
 		return nil, ErrBillingServiceUnavailable
 	}
-	return store.BalanceHoldAlerts(ctx, offset)
+	return store.BalanceHoldAlerts(ctx, query)
 }
 
 func (s *adminServiceImpl) BalanceHoldDetails(ctx context.Context, uid int64, offset int, historical bool) (*BalanceHoldPage, error) {
@@ -183,6 +197,8 @@ func (s *adminServiceImpl) BalanceHoldDetails(ctx context.Context, uid int64, of
 	if err == nil && s.holdMode() != "postgres" {
 		for i := range page.Items {
 			page.Items[i].Reviewable = false
+			page.Items[i].ReviewSnapshot = ""
+			page.Items[i].WaiverSnapshot = ""
 		}
 	}
 	return page, err
@@ -190,7 +206,7 @@ func (s *adminServiceImpl) BalanceHoldDetails(ctx context.Context, uid int64, of
 
 func (s *adminServiceImpl) ApproveBalanceHold(ctx context.Context, uid int64, id uuid.UUID, actor int64, input BalanceHoldApproval) error {
 	store, ok := s.userRepo.(balanceHoldStore)
-	if !ok || s.holdMode() != "postgres" || actor <= 0 || actor == uid || !input.ConfirmDrained || id == uuid.Nil {
+	if !ok || s.holdMode() != "postgres" || actor <= 0 || uid <= 0 || !input.ConfirmDrained || id == uuid.Nil {
 		return infraerrors.Forbidden("HOLD_REVIEW_FORBIDDEN", "Hold cannot be reviewed by this operator")
 	}
 	return store.ApproveBalanceHold(ctx, uid, id, actor, input)

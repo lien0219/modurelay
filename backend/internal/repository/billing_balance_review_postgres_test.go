@@ -39,7 +39,7 @@ func TestReviewedBalanceReleasePostgres(t *testing.T) {
 	require.Len(t, proof.Snapshot, 64)
 	require.Equal(t, "local_review", report[1].Disposition)
 	repo := &userRepository{sql: db}
-	alerts, err := repo.BalanceHoldAlerts(ctx, 0)
+	alerts, err := repo.BalanceHoldAlerts(ctx, service.HoldAlertQuery{})
 	require.NoError(t, err)
 	require.Len(t, alerts, 1)
 	require.Equal(t, "0.50000000", alerts[0].Amount)
@@ -131,11 +131,15 @@ func TestReviewedBalanceReleasePostgres(t *testing.T) {
 	approval := service.BalanceHoldApproval{Snapshot: proof.Snapshot, ErrorID: proof.ErrorID, GatewayRequestID: proof.GatewayRequestID, AmountUSD: proof.AmountUSD, Kind: proof.Kind, Reference: proof.Reference}
 	require.Error(t, repo.ApproveBalanceHold(ctx, 42, proof.ReservationID, 7, approval))
 	approval.ConfirmDrained = true
-	require.Error(t, repo.ApproveBalanceHold(ctx, 42, proof.ReservationID, 42, approval))
-	require.NoError(t, repo.ApproveBalanceHold(ctx, 42, proof.ReservationID, 7, approval))
+	require.Error(t, repo.ApproveBalanceHold(ctx, 42, proof.ReservationID, 0, approval))
+	wrongAmount := approval
+	wrongAmount.AmountUSD = "0.20000001"
+	require.Error(t, repo.ApproveBalanceHold(ctx, 42, proof.ReservationID, 42, wrongAmount))
+	checkWallet("0.20000000", 1)
+	require.NoError(t, repo.ApproveBalanceHold(ctx, 42, proof.ReservationID, 42, approval))
 	var actor string
 	require.NoError(t, db.QueryRow(`SELECT reviewer FROM billing_balance_review_audit WHERE user_id=42 AND reservation_id=$1`, proof.ReservationID).Scan(&actor))
-	require.Equal(t, "admin:7", actor)
+	require.Equal(t, "admin:42", actor)
 	require.Error(t, repo.ApproveBalanceHold(ctx, 42, proof.ReservationID, 7, approval))
 	summary, err = (&userRepository{sql: db}).GetBalanceReservationSummary(ctx, 42)
 	require.NoError(t, err)

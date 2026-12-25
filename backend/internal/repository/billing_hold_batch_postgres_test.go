@@ -79,7 +79,7 @@ func TestHoldBatchPreviewAndReplayPostgres(t *testing.T) {
 	_, err = r.PrepareHoldBatch(ctx, 7, req)
 	require.Error(t, err)
 	confirmation := service.HoldBatchConfirmation{Digest: preview.Digest, Verified: true, ConfirmDrained: true}
-	for _, actor := range []int64{7, 42, 43} {
+	for _, actor := range []int64{0, -1} {
 		_, err = r.ApplyHoldBatch(ctx, actor, preview.ID, confirmation)
 		require.Error(t, err)
 	}
@@ -109,6 +109,52 @@ func TestHoldBatchPreviewAndReplayPostgres(t *testing.T) {
 	var count int
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM billing_balance_review_audit WHERE batch_id=$1 AND reviewer='admin:8'`, preview.ID).Scan(&count))
 	require.Equal(t, 3, count)
+}
+
+func TestHoldBatchSingleAdminPostgres(t *testing.T) {
+	r, db := batchFixture(t)
+	ctx := t.Context()
+	req := batchSelection(t, r)
+	_, err := r.PrepareHoldBatch(ctx, 0, req)
+	require.Error(t, err, "an authenticated operator is required")
+	preview, err := r.PrepareHoldBatch(ctx, 42, req)
+	require.NoError(t, err)
+	require.True(t, preview.CanApply)
+	saved, err := r.GetHoldBatch(ctx, 42, preview.ID)
+	require.NoError(t, err)
+	require.True(t, saved.CanApply)
+	for _, owner := range []int64{42, 43} {
+		view, err := r.GetHoldBatch(ctx, owner, preview.ID)
+		require.NoError(t, err)
+		require.True(t, view.CanApply)
+	}
+	confirm := service.HoldBatchConfirmation{Digest: saved.Digest, Verified: true}
+	_, err = r.ApplyHoldBatch(ctx, 42, saved.ID, confirm)
+	require.Error(t, err, "preview is not drain confirmation")
+	checkBatchState(t, db, false)
+	confirm.ConfirmDrained = true
+	_, err = db.Exec(`UPDATE billing_balance_reservations SET amount_usd = amount_usd + 0.00000001 WHERE gateway_request_id='first';
+        UPDATE billing_balance_reservation_totals SET reserved_usd=reserved_usd+0.00000001 WHERE user_id=42`)
+	require.NoError(t, err)
+	_, err = r.ApplyHoldBatch(ctx, 42, saved.ID, confirm)
+	require.Error(t, err, "even a self-release must reject a changed amount")
+	_, err = db.Exec(`UPDATE billing_balance_reservations SET amount_usd = amount_usd - 0.00000001 WHERE gateway_request_id='first';
+        UPDATE billing_balance_reservation_totals SET reserved_usd=reserved_usd-0.00000001 WHERE user_id=42`)
+	require.NoError(t, err)
+	checkBatchState(t, db, false)
+	receipt, err := r.ApplyHoldBatch(ctx, 42, saved.ID, confirm)
+	require.NoError(t, err)
+	require.EqualValues(t, 42, receipt.PreparedBy)
+	require.Equal(t, receipt.PreparedBy, receipt.AppliedBy)
+	require.NotNil(t, receipt.AppliedAt)
+	require.False(t, receipt.CanApply)
+	replay, err := r.ApplyHoldBatch(ctx, 42, saved.ID, confirm)
+	require.NoError(t, err)
+	require.Equal(t, receipt.AppliedAt, replay.AppliedAt)
+	checkBatchState(t, db, true)
+	var audits int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM billing_balance_review_audit WHERE batch_id=$1 AND reviewer='admin:42'`, saved.ID).Scan(&audits))
+	require.Equal(t, 3, audits)
 }
 
 func TestHoldBatchRevalidationRollbackPostgres(t *testing.T) {
@@ -174,8 +220,9 @@ func TestHoldBatchPaginationAndIsolationPostgres(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, page.Items, 100)
 	require.NotNil(t, page.Next)
-	require.False(t, page.Items[0].Reviewable)
-	require.Equal(t, "self_review", page.Items[0].Disposition)
+	require.True(t, page.Items[0].Reviewable)
+	require.Equal(t, "upstream_review", page.Items[0].Disposition)
+	require.NotEmpty(t, page.Items[0].Snapshot)
 	require.True(t, page.Items[2].Reviewable, "use full wallet, not selected page total")
 	require.Equal(t, "0.40000098", page.Items[2].ReservedTotal)
 	tail, err := r.ScanHoldBatch(ctx, 42, *page.Next)
@@ -197,7 +244,8 @@ func TestHoldBatchHistoryLockAndExpiryPostgres(t *testing.T) {
 	req := batchSelection(t, r)
 	preview, err := r.PrepareHoldBatch(ctx, 7, req)
 	require.NoError(t, err)
-	require.False(t, preview.CanApply)
+	require.True(t, preview.CanApply)
+	checkBatchState(t, db, false)
 	history, err := r.ListHoldBatches(ctx, 0)
 	require.NoError(t, err)
 	require.Len(t, history, 1)

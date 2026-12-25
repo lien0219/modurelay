@@ -21,6 +21,12 @@ func recoveryFixture(t testing.TB) *sql.DB {
 	t.Helper()
 	db := recoveryBeforeLateFixture(t)
 	applyLateMigration(t, db)
+	for _, name := range []string{"323_hold_platform_waivers.sql", "324_hold_single_admin_confirmation.sql", "325_hold_admin_wallet_release.sql"} {
+		ddl, err := migrations.FS.ReadFile(name)
+		require.NoError(t, err)
+		_, err = db.Exec(string(ddl))
+		require.NoError(t, err)
+	}
 	return db
 }
 

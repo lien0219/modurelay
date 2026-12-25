@@ -1,133 +1,141 @@
 <template>
-  <section class="space-y-3 text-sm tabular-nums [overflow-wrap:anywhere]">
-    <nav class="flex flex-wrap items-center gap-2" :aria-label="label('batchTitle')">
-      <button type="button" class="btn btn-secondary" :disabled="saving" @click="emit('back')">{{ label('back') }}</button>
-      <button type="button" class="btn" :class="view === 'scan' ? 'btn-primary' : 'btn-secondary'" :disabled="saving || loading || !!selected.length"
-        @click="scanPage(0)">{{ label('batchScan') }}</button>
-      <button type="button" class="btn" data-testid="hold-history" :class="view === 'history' || view === 'detail' ? 'btn-primary' : 'btn-secondary'"
-        :disabled="saving || loading" @click="historyPage(1)">{{ label('batchHistory') }}</button>
-      <button type="button" class="btn" data-testid="hold-late" :class="view === 'late' ? 'btn-primary' : 'btn-secondary'"
-        :disabled="saving || loading || !!selected.length" @click="latePage(1)">{{ label('lateTitle') }}</button>
+  <section class="space-y-4 text-sm tabular-nums [overflow-wrap:anywhere]">
+    <nav class="flex flex-wrap items-center justify-between gap-2" :aria-label="label('batchTitle')">
+      <button type="button" class="btn btn-ghost" :disabled="saving" @click="emit('back')">
+        <Icon name="arrowLeft" size="md" aria-hidden="true" />{{ label('back') }}
+      </button>
+      <div class="batch-switch">
+        <button type="button" :aria-pressed="view === 'scan'" :disabled="saving || loading || !!selected.length" @click="scanPage(0)">
+          {{ label('batchScan') }}
+        </button>
+        <button type="button" data-testid="hold-history" :aria-pressed="view === 'history' || view === 'detail'"
+          :disabled="saving || loading" @click="historyPage(1)">{{ label('batchHistory') }}</button>
+        <button type="button" data-testid="hold-late" :aria-pressed="view === 'late'"
+          :disabled="saving || loading || !!selected.length" @click="latePage(1)">{{ label('lateTitle') }}</button>
+      </div>
     </nav>
     <p v-if="!canWrite" role="status" class="text-xs text-[var(--color-text-secondary)]">{{ label('batchViewOnly') }}</p>
     <p v-if="failure" role="alert" class="text-[var(--color-danger)]">{{ failure }}</p>
-    <p v-if="loading" role="status">{{ label('loading') }}</p>
-    <template v-else-if="view === 'late'">
-      <p class="text-xs text-[var(--color-text-secondary)]">{{ label('lateNote') }}</p>
-      <p v-if="!late.length && !failure" role="status" class="py-6 text-center text-[var(--color-text-secondary)]">{{ label('lateEmpty') }}</p>
-      <ul class="divide-y divide-[var(--color-border-subtle)]">
-        <li v-for="entry in late" :key="`${entry.user_id}:${entry.reservation_id}`" class="space-y-1 py-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 font-semibold">
-            <span>#{{ entry.user_id }} · {{ label(`late_${entry.source}`) }}</span>
-            <span>{{ label('formerHold') }} · ${{ entry.released_hold_usd }}</span>
-          </div>
-          <p class="text-xs">{{ label('id') }} · <code>{{ entry.reservation_id }}</code></p>
-          <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--color-text-secondary)]">
-            <span>{{ label('releasedAt') }} · {{ formatDateTime(entry.released_at) }}</span>
-            <span>{{ label('detectedAt') }} · {{ formatDateTime(entry.detected_at) }}</span>
-          </div>
-          <p v-for="(attempt, index) in entry.billed_attempts" :key="index" class="text-xs">
-            {{ label('account') }} #{{ attempt.account_id }} · {{ label('upstream') }} <code>{{ attempt.upstream_request_id }}</code>
-            · {{ label('statementRef') }} <code>{{ attempt.evidence_ref }}</code>
-          </p>
-        </li>
-      </ul>
-      <div v-if="more || page > 1" class="flex items-center justify-end gap-3">
-        <button type="button" class="btn btn-secondary" :disabled="page <= 1" @click="latePage(page - 1)">{{ t('pagination.previous') }}</button>
-        <span>{{ page }}</span>
-        <button type="button" class="btn btn-secondary" :disabled="!more" @click="latePage(page + 1)">{{ t('pagination.next') }}</button>
-      </div>
-    </template>
-    <template v-else-if="view === 'history'">
-      <p v-if="!history.length && !failure" role="status" class="py-6 text-center text-[var(--color-text-secondary)]">{{ label('batchEmpty') }}</p>
-      <ul class="divide-y divide-[var(--color-border-subtle)]">
+    <p v-if="loading" role="status" class="py-6 text-center">{{ label('loading') }}</p>
+    <template v-else-if="view === 'late' || view === 'history'">
+      <template v-if="view === 'late' && late.length">
+        <p class="rounded-lg bg-[var(--color-surface-soft)] px-3 py-2 text-xs">{{ label('lateNote') }}</p>
+        <ul class="divide-y divide-[var(--color-border-subtle)]">
+          <li v-for="entry in late" :key="`${entry.user_id}:${entry.reservation_id}`" class="space-y-2 py-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 font-semibold">
+              <span>#{{ entry.user_id }} · {{ label(`late_${entry.source}`) }}</span>
+              <span>{{ label('formerHold') }} · ${{ entry.released_hold_usd }}</span>
+            </div>
+            <div class="flex flex-wrap justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
+              <span>{{ label('releasedAt') }} {{ formatDateTime(entry.released_at) }}</span>
+              <span>{{ label('detectedAt') }} {{ formatDateTime(entry.detected_at) }}</span>
+            </div>
+            <details class="text-xs">
+              <summary class="cursor-pointer py-1 font-medium text-[var(--color-primary)]">{{ label('requestDetails') }} · {{ label('upstream') }} × {{ entry.billed_attempts?.length ?? 0 }}</summary>
+              <div class="mt-2 space-y-2 rounded-lg bg-[var(--color-surface-soft)] p-3">
+                <p>{{ label('id') }} · <code>{{ entry.reservation_id }}</code></p>
+                <p v-for="(attempt, index) in entry.billed_attempts" :key="index" class="border-t border-[var(--color-border)] pt-2">
+                  {{ label('account') }} #{{ attempt.account_id }} · {{ label('upstream') }} <code>{{ attempt.upstream_request_id }}</code>
+                  <span class="mt-1 block">{{ label('statementRef') }} · <code>{{ attempt.evidence_ref }}</code></span>
+                </p>
+              </div>
+            </details>
+          </li>
+        </ul>
+      </template>
+      <ul v-else-if="view === 'history' && history.length" class="divide-y divide-[var(--color-border-subtle)]">
         <li v-for="entry in history" :key="entry.id">
-          <button type="button" data-testid="hold-open" class="w-full space-y-1 rounded-lg py-3 text-left hover:bg-[var(--color-surface-soft)]" @click="openBatch(entry.id)">
-            <span class="flex flex-wrap items-center justify-between gap-2 font-semibold"><span>{{ status(entry) }}</span><span>{{ summary(entry) }}</span></span>
-            <span class="block text-xs text-[var(--color-text-secondary)]">{{ label('batchSubmitter') }} #{{ entry.prepared_by }} · {{ formatDateTime(entry.created_at) }} · {{ entry.id }}</span>
+          <button type="button" data-testid="hold-open" class="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-[var(--color-surface-soft)]" @click="openBatch(entry.id)">
+            <span class="min-w-0 flex-1 space-y-2">
+              <span class="flex flex-wrap items-center justify-between gap-2 font-semibold"><span>{{ status(entry) }}</span><span>{{ summary(entry) }}</span></span>
+              <span class="flex flex-wrap justify-between gap-1 text-xs text-[var(--color-text-secondary)]">
+                <code>{{ entry.id }}</code><span>{{ label('batchSubmitter') }} #{{ entry.prepared_by }} · {{ formatDateTime(entry.created_at) }}</span>
+              </span>
+            </span>
+            <Icon name="chevronRight" size="sm" aria-hidden="true" />
           </button>
         </li>
       </ul>
-      <div class="flex items-center justify-end gap-3">
-        <button type="button" class="btn btn-secondary" :disabled="page <= 1" @click="historyPage(page - 1)">{{ t('pagination.previous') }}</button>
+      <HoldEmpty v-else-if="!failure">{{ label(view === 'late' ? 'lateEmpty' : 'batchEmpty') }}</HoldEmpty>
+      <div v-if="!failure && (more || page > 1)" class="flex items-center justify-end gap-3 border-t border-[var(--color-border-subtle)] pt-3">
+        <button type="button" class="btn btn-secondary" :disabled="page <= 1" @click="changePage(page - 1)">{{ t('pagination.previous') }}</button>
         <span>{{ page }}</span>
-        <button type="button" class="btn btn-secondary" :disabled="!more" @click="historyPage(page + 1)">{{ t('pagination.next') }}</button>
+        <button type="button" class="btn btn-secondary" :disabled="!more" @click="changePage(page + 1)">{{ t('pagination.next') }}</button>
       </div>
     </template>
     <template v-else-if="scan || batch">
-      <div v-if="batch" class="space-y-1 rounded-lg bg-[var(--color-surface-soft)] p-3">
+      <div v-if="batch" class="space-y-2 rounded-xl bg-[var(--color-surface-soft)] p-4">
         <div class="flex flex-wrap justify-between gap-2 font-semibold" role="status">
           <span>{{ status(batch) }}</span><span>{{ summary(batch) }}</span>
         </div>
+        <div class="flex flex-wrap justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
+          <span>{{ label('batchSubmitter') }} #{{ batch.prepared_by }} · {{ formatDateTime(batch.created_at) }}</span>
+          <span v-if="batch.applied_at">{{ label('batchApprover') }} #{{ batch.applied_by }} · {{ formatDateTime(batch.applied_at) }}</span>
+          <span v-else>{{ label('expires') }} · {{ formatDateTime(batch.expires_at) }}</span>
+        </div>
         <p class="text-xs">{{ label('batchID') }} · <code>{{ batch.id }}</code></p>
-        <p>{{ label('batchSubmitter') }} #{{ batch.prepared_by }} · {{ formatDateTime(batch.created_at) }}</p>
-        <p v-if="batch.applied_at">{{ label('batchApprover') }} #{{ batch.applied_by }} · {{ formatDateTime(batch.applied_at) }}</p>
-        <p v-else>{{ label('expires') }} · {{ formatDateTime(batch.expires_at) }}</p>
         <p v-if="canWrite && !batch.can_apply && !batch.applied_at && !batch.expired && !failure">{{ label('batchReadOnly') }}</p>
       </div>
-      <template v-else-if="scan?.items.length">
+      <div v-else-if="scan?.items.length" class="space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p>{{ label('batchPage') }} · {{ scan.items.length }}</p>
-          <label class="flex items-center gap-2"><input v-model="onlyReviewable" type="checkbox" :disabled="saving" />{{ label('batchFilters') }}</label>
+          <p class="font-medium">{{ label('batchPage') }} · {{ scan.items.length }}</p>
+          <label class="ml-auto flex cursor-pointer items-center gap-2 text-xs"><input v-model="onlyReviewable" type="checkbox" :disabled="saving" />{{ label('batchFilters') }}</label>
         </div>
-        <div v-if="canPrepare" class="space-y-1 text-xs text-[var(--color-text-secondary)]">
-          <p>{{ label('batchHint') }}</p>
-          <p>{{ label('format') }}</p>
-        </div>
-      </template>
-      <p v-if="!groups.length" role="status" class="py-6 text-center text-[var(--color-text-secondary)]">{{ label('empty') }}</p>
-      <div v-else class="max-h-[44vh] space-y-4 overflow-y-auto overscroll-contain rounded-lg" tabindex="0" :aria-label="label('details')">
-        <section v-for="group in groups" :key="group.uid" class="space-y-2">
-          <h4 class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--color-surface-soft)] px-3 py-2 font-semibold">
-            <span>#{{ group.uid }} · {{ label('batchCount') }} {{ group.total }} · {{ group.amount }}</span>
-            <span v-if="scan" class="text-xs font-normal">{{ label('batchCandidates') }} {{ group.candidates.length }} · {{ amount(group.candidates) }} / {{ label('batchBlocked') }} {{ group.blocked.length }} · {{ amount(group.blocked) }}</span>
-            <span v-else class="text-xs font-normal">{{ label('batchAvailable') }} {{ group.available }}</span>
+        <p v-if="canPrepare" class="text-xs leading-5 text-[var(--color-text-secondary)]">{{ label('batchHint') }}</p>
+      </div>
+      <HoldEmpty v-if="!groups.length">{{ label('empty') }}</HoldEmpty>
+      <div v-else class="max-h-[46vh] space-y-3 overflow-y-auto overscroll-contain rounded-lg" tabindex="0" :aria-label="label('details')">
+        <section v-for="group in groups" :key="group.uid">
+          <h4 class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--color-surface-soft)] px-3 py-2.5 text-xs">
+            <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <strong class="text-sm">#{{ group.uid }}</strong>
+              <span>{{ label('batchCount') }} {{ group.total }}</span><strong>{{ group.amount }}</strong>
+            </span>
+            <span v-if="scan" class="ml-auto flex flex-wrap justify-end gap-x-4 gap-y-1 text-right text-[var(--color-text-secondary)]">
+              <span v-if="group.candidates.length" class="font-medium text-[var(--color-primary)]">{{ label('batchCandidates') }} {{ group.candidates.length }} · {{ amount(group.candidates) }}</span>
+              <button v-if="canWrite && group.waiverOnly.length" type="button" class="font-semibold text-[var(--color-warning)] underline underline-offset-2 disabled:opacity-60"
+                :disabled="saving || !!selected.length" data-testid="hold-waiver-wallet" @click="emit('inspect', group.uid)">
+                {{ label('waiverOnly') }} {{ group.waiverOnly.length }} · {{ amount(group.waiverOnly) }}
+              </button>
+              <span v-if="group.blocked.length">{{ label('batchBlocked') }} {{ group.blocked.length }} · {{ amount(group.blocked) }}</span>
+            </span>
+            <span v-else class="ml-auto text-right">{{ label('batchAvailable') }} {{ group.available }}</span>
           </h4>
-          <ul class="divide-y divide-[var(--color-border-subtle)] px-1">
-            <li v-for="row in group.rows" :key="row.reservation_id" class="space-y-1 py-2">
-              <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <strong>#{{ row.user_id }} · ${{ row.amount_usd }}</strong>
-                <span>{{ label(row.disposition) }}</span>
-                <span v-if="row.created_at" class="text-xs">{{ formatDateTime(row.created_at) }}</span>
-              </div>
-              <div class="space-y-0.5 text-xs text-[var(--color-text-secondary)]">
-                <p>{{ label('id') }} · <code>{{ row.reservation_id }}</code></p>
-                <p>{{ label('request') }} · <code>{{ row.gateway_request_id || '—' }}</code></p>
-                <p v-if="row.error_id">#{{ row.error_id }} · {{ row.path }} · HTTP {{ row.status }} · API Key #{{ row.api_key_id }}</p>
-                <p v-if="row.conflict_reason" class="font-medium text-[var(--color-danger)]">{{ label('conflictCause') }} · {{ label(row.conflict_reason) }}</p>
-                <p v-if="row.provider_check && row.provider_check !== row.disposition && row.provider_check !== row.conflict_reason">{{ label(row.provider_check) }}</p>
-                <p v-for="(attempt, i) in row.attempts" :key="i">{{ label('account') }} #{{ attempt.account_id || '—' }} · {{ attempt.status || '—' }} · {{ label('upstream') }} <code>{{ attempt.request_id || '—' }}</code>
-                  <span v-if="attempt.provider_status"> · {{ label(`statement_${attempt.provider_status}`) }} · <code>{{ attempt.provider_ref }}</code></span>
-                </p>
-              </div>
-              <p v-if="batch" class="font-medium">{{ label('evidence') }} · <code>{{ row.reference }}</code></p>
-              <label v-else-if="canPrepare && row.reviewable && row.snapshot" class="flex flex-wrap items-center gap-2 pt-1">
-                <span>{{ label('evidence') }}<span class="sr-only"> · {{ row.reservation_id }}</span></span>
-                <input v-model.trim="refs[row.reservation_id]" class="input min-w-0 flex-1 basis-48" maxlength="128" autocomplete="off"
-                  data-testid="hold-reference" :disabled="saving" @input="verified = false" />
-              </label>
-            </li>
+          <ul class="divide-y divide-[var(--color-border-subtle)] px-3">
+            <HoldRecord v-for="row in group.rows" :key="row.reservation_id" :row="row" :api-key-id="row.api_key_id">
+              <template #actions>
+                <p v-if="batch" class="ml-auto text-right text-xs">{{ label('evidence') }} · <code>{{ row.reference }}</code></p>
+                <label v-else-if="canPrepare && row.reviewable && row.snapshot" class="ml-auto flex min-w-0 max-w-full items-center justify-end gap-2 text-xs">
+                  <span>{{ label('evidence') }}<span class="sr-only"> · {{ row.reservation_id }}</span></span>
+                  <input v-model.trim="refs[row.reservation_id]" class="input min-w-0 flex-1 sm:max-w-48" maxlength="128" autocomplete="off"
+                    data-testid="hold-reference" :disabled="saving" :title="label('format')" @input="verified = false" />
+                </label>
+              </template>
+            </HoldRecord>
           </ul>
         </section>
       </div>
-      <template v-if="scan && (scan.items.length || page > 1)">
-        <div class="flex flex-wrap items-center gap-2" :class="canPrepare ? 'justify-between' : 'justify-end'">
-          <strong v-if="canPrepare" role="status">{{ label('batchSelected') }} · {{ label('batchUsers') }} {{ userCount }} · {{ label('batchCount') }} {{ selected.length }} · {{ amount(selected) }}</strong>
-          <button v-if="selected.length" type="button" class="btn btn-secondary" :disabled="saving" @click="resetSelection">{{ label('batchClear') }}</button>
-          <div v-else class="flex items-center gap-3">
+      <div v-if="(scan && (selected.length || page > 1 || scan.next || canPrepare)) || canApply"
+        class="space-y-3 border-t border-[var(--color-border-subtle)] pt-3">
+        <div v-if="selected.length" class="flex flex-wrap items-center justify-end gap-2">
+          <strong class="mr-auto" role="status">{{ label('batchSelected') }} · {{ label('batchUsers') }} {{ userCount }} · {{ label('batchCount') }} {{ selected.length }} · {{ amount(selected) }}</strong>
+          <button type="button" class="btn btn-secondary" :disabled="saving" @click="resetSelection">{{ label('batchClear') }}</button>
+        </div>
+        <p v-if="selected.length && !valid" role="alert" class="text-xs text-[var(--color-danger)]">{{ label('batchInvalid') }} {{ label('format') }}</p>
+        <div class="flex flex-wrap items-center justify-end gap-3">
+          <div v-if="scan && !selected.length && (page > 1 || scan.next)" class="flex items-center gap-3">
             <button type="button" class="btn btn-secondary" :disabled="page <= 1" @click="scanPage(page - 2)">{{ t('pagination.previous') }}</button>
             <span>{{ page }}</span>
             <button type="button" data-testid="hold-next" class="btn btn-secondary" :disabled="!scan.next" @click="scanPage(page)">{{ t('pagination.next') }}</button>
           </div>
-        </div>
-        <p v-if="selected.length && !valid" role="alert" class="text-[var(--color-danger)]">{{ label('batchInvalid') }}</p>
-      </template>
-      <div v-if="(canPrepare || canApply) && !uncertain" class="space-y-2">
-        <label class="flex items-start gap-2"><input v-model="verified" data-testid="hold-verified" type="checkbox" class="mt-1" :disabled="saving" />{{ label('batchCheck') }}</label>
-        <label v-if="batch" class="flex items-start gap-2"><input v-model="drained" data-testid="hold-drained" type="checkbox" class="mt-1" :disabled="saving" />{{ label('batchDrain') }}</label>
-        <div class="flex justify-end">
-          <button v-if="scan" type="button" data-testid="hold-prepare" class="btn btn-primary" :disabled="saving || !verified || !valid" @click="prepare">{{ label('batchPreview') }}</button>
-          <button v-else type="button" data-testid="hold-apply" class="btn btn-danger" :disabled="saving || !verified || !drained" @click="apply">{{ label('batchRelease') }} · ${{ batch?.amount_usd }}</button>
+          <template v-if="(canPrepare || canApply) && !uncertain">
+            <div v-if="selected.length || batch" class="mr-auto min-w-0 flex-1 basis-96 space-y-2 text-xs leading-5">
+              <label class="flex items-start gap-2"><input v-model="verified" data-testid="hold-verified" type="checkbox" class="mt-1" :disabled="saving" />{{ label('batchCheck') }}</label>
+              <label v-if="batch" class="flex items-start gap-2"><input v-model="drained" data-testid="hold-drained" type="checkbox" class="mt-1" :disabled="saving" />{{ label('batchDrain') }}</label>
+            </div>
+            <button v-if="scan" type="button" data-testid="hold-prepare" class="btn btn-primary" :disabled="saving || !verified || !valid" @click="prepare">{{ label('batchPreview') }}</button>
+            <button v-else type="button" data-testid="hold-apply" class="btn btn-danger" :disabled="saving || !verified || !drained" @click="apply">{{ label('batchRelease') }} · ${{ batch?.amount_usd }}</button>
+          </template>
         </div>
       </div>
     </template>
@@ -140,10 +148,14 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { HoldBatch, HoldBatchRow, HoldBatchSummary, HoldCursor, HoldScan, LateHoldCharge } from '@/api/admin/users'
 import { isStepUpBlocked, isStepUpCancelled, type StepUpController } from '@/composables/useStepUp'
+import Icon from '@/components/icons/Icon.vue'
+import HoldEmpty from './HoldEmpty.vue'
+import HoldRecord from './HoldRecord.vue'
+import { amount } from './holdAmount'
 import { formatDateTime } from '@/utils/format'
 
 const props = defineProps<{ stepUp: StepUpController; canWrite: boolean; openLate?: boolean }>()
-const emit = defineEmits<{ back: []; submitting: [boolean]; changed: [] }>()
+const emit = defineEmits<{ back: []; inspect: [number]; submitting: [boolean]; changed: [] }>()
 const { t } = useI18n()
 const label = (key: string) => t(`admin.users.holds.${key}`)
 const status = (b: HoldBatchSummary) => label(b.applied_at ? 'batchApplied' : b.expired ? 'batchExpired' : 'batchPending')
@@ -166,22 +178,6 @@ const verified = ref(false)
 const drained = ref(false)
 let version = 0
 
-// Display arithmetic only. The server independently calculates every preview and receipt.
-function money(units: bigint) {
-  const digits = (units < 0 ? -units : units).toString().padStart(9, '0')
-  return `${units < 0 ? '-' : ''}$${digits.slice(0, -8)}.${digits.slice(-8)}`
-}
-function amount(rows: HoldBatchRow[], opening?: string) {
-  let units = BigInt(0)
-  for (const row of rows) {
-    if (!/^\d+\.\d{8}$/.test(row.amount_usd)) return '—'
-    units += BigInt(row.amount_usd.replace('.', ''))
-  }
-  if (opening == null) return money(units)
-  if (!/^-?\d+\.\d{8}$/.test(opening)) return '—'
-  const before = BigInt(opening.replace('.', ''))
-  return `${money(before)} → ${money(before + units)}`
-}
 const groups = computed(() => {
   const wallets = new Map<number, HoldBatchRow[]>()
   for (const row of batch.value?.items ?? scan.value?.items ?? []) {
@@ -193,7 +189,8 @@ const groups = computed(() => {
     const candidates = rows.filter(r => r.reviewable)
     return {
       uid, total: rows.length, amount: amount(rows), candidates,
-      blocked: rows.filter(r => !r.reviewable), available: amount(rows, rows[0].available),
+      waiverOnly: rows.filter(r => !r.reviewable && r.waiver_snapshot),
+      blocked: rows.filter(r => !r.reviewable && !r.waiver_snapshot), available: amount(rows, rows[0].available),
       rows: scan.value && onlyReviewable.value ? candidates : rows
     }
   }).filter(group => group.rows.length)
@@ -253,6 +250,10 @@ function latePage(index: number) {
       more.value = result.more
     }
   })
+}
+function changePage(index: number) {
+  if (view.value === 'late') latePage(index)
+  else historyPage(index)
 }
 function historyPage(index: number) {
   void load('history', async () => {
@@ -314,3 +315,38 @@ onBeforeUnmount(() => {
   props.stepUp.onCancel()
 })
 </script>
+
+<style scoped>
+.batch-switch {
+  display: flex;
+  align-items: stretch;
+  margin-left: auto;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 12px;
+  background: var(--color-surface-soft);
+}
+.batch-switch button {
+  min-height: calc(var(--hold-control-height, 42px) - 8px);
+  padding: 6px 14px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+.batch-switch button[aria-pressed="true"] {
+  color: var(--color-on-action);
+  background: var(--color-action);
+  font-weight: 600;
+}
+.batch-switch button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.batch-switch button:disabled { opacity: .6; cursor: not-allowed; }
+.batch-switch button[aria-pressed="false"]:enabled:hover { background: var(--color-surface); }
+@media (max-width: 639px) {
+  .batch-switch { width: 100%; }
+  .batch-switch button { min-height: 40px; flex: 1; padding-inline: 4px; }
+}
+@media (forced-colors: active) {
+  .batch-switch button[aria-pressed="true"] { border: 2px solid ButtonText; }
+}
+</style>

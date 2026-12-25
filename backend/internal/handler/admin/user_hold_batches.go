@@ -81,6 +81,14 @@ func (h *UserHandler) ScanHoldBatch(c *gin.Context) {
 		}
 		cursor = service.HoldCursor{Before: before, AfterUserID: uid, AfterReservationID: id}
 	}
+	if raw, set := c.GetQuery("user_id"); set {
+		uid, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || uid <= 0 || (cursor.AfterUserID != 0 && cursor.AfterUserID != uid) {
+			response.BadRequest(c, "Invalid wallet filter")
+			return
+		}
+		cursor.WalletID = uid
+	}
 	if !h.holdReads.acquire(c) {
 		return
 	}
@@ -97,6 +105,7 @@ func (h *UserHandler) ScanHoldBatch(c *gin.Context) {
 	if !view.writable {
 		for i := range scan.Items {
 			scan.Items[i].Snapshot = ""
+			scan.Items[i].WaiverSnapshot = ""
 		}
 	}
 	response.Success(c, scan)
@@ -192,10 +201,6 @@ func (h *UserHandler) PrepareHoldBatch(c *gin.Context) {
 		return
 	}
 	for _, v := range req.Items {
-		if v.UserID == actor {
-			response.Forbidden(c, "Cannot review your own holds")
-			return
-		}
 		if v.UserID <= 0 || len(v.Snapshot) != 64 || v.Reference == "" || v.ReservationID == "" {
 			response.BadRequest(c, "Invalid selection")
 			return

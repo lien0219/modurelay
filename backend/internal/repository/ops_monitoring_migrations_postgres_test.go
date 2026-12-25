@@ -61,7 +61,7 @@ func TestMonitoringProductionMigrationsPostgres(t *testing.T) {
 		"billing_balance_release_proofs", "billing_balance_review_audit", "billing_balance_review_batches",
 		"billing_hold_provider_evidence", "billing_hold_patrol", "billing_hold_proof_archive", "billing_hold_review_archive",
 		"billing_hold_completed_history_idx", "billing_review_history_idx",
-		"billing_hold_release_links", "billing_hold_late_charges",
+		"billing_hold_release_links", "billing_hold_late_charges", "billing_hold_waivers",
 	} {
 		var exists bool
 		require.NoError(t, db.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists))

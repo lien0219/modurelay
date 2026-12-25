@@ -19,9 +19,11 @@ type BalanceHoldReview = service.BalanceHoldReview
 // The full wallet is aggregated before filtering for age or a specific ID.
 // Client-selected gateway IDs are not unique, nor are they the billing keys.
 // Even a zero-cost or archived match stops this non-charge-only repair.
-const holdReviewBarrier = `(w.latest >= $2 OR EXISTS(SELECT 1 FROM billing_usage_settlement_jobs j WHERE j.user_id=w.user_id)
-    OR EXISTS(SELECT 1 FROM billing_balance_release_proofs p WHERE p.user_id=w.user_id AND p.reservation_id=picked_hold.reservation_id)
-    OR EXISTS(SELECT 1 FROM billing_balance_review_audit a WHERE a.user_id=w.user_id AND a.reservation_id=picked_hold.reservation_id))`
+// Wallet activity blocks proof-based review. A waiver may target an older,
+// failed request independently, but never take ownership from recovery.
+const holdReviewBarrier = `(w.latest >= $2 OR EXISTS(SELECT 1 FROM billing_usage_settlement_jobs j WHERE j.user_id=w.user_id)) AS blocked,
+    (EXISTS(SELECT 1 FROM billing_balance_release_proofs p WHERE p.user_id=w.user_id AND p.reservation_id=picked_hold.reservation_id)
+    OR EXISTS(SELECT 1 FROM billing_balance_review_audit a WHERE a.user_id=w.user_id AND a.reservation_id=picked_hold.reservation_id)) AS managed`
 
 // Count duplicates for requested keys only. All other holds in each wallet
 // are aggregated into one extra bucket, so the window sorts page-sized
@@ -39,7 +41,7 @@ const holdReviewWalletsSQL = `), picked AS MATERIALIZED (
         max(newest) OVER (PARTITION BY user_id) AS latest FROM buckets
 ), selected AS MATERIALIZED (
  SELECT w.*,picked_hold.reservation_id,picked_hold.amount_usd,picked_hold.created_at,picked_hold.deferred_api_key_id,picked_hold.deferred_request_id,
-        ` + holdReviewBarrier + ` AS blocked
+        ` + holdReviewBarrier + `
  FROM picked picked_hold JOIN stats w USING(user_id,gateway_request_id)
 )`
 
@@ -66,7 +68,6 @@ SELECT h.reservation_id,h.gateway_request_id,h.amount_usd,h.created_at,
   WHEN h.created_at>=$2 THEN 'recent'
   WHEN h.same_id<>1 OR h.gateway_request_id='' OR coalesce(e.matches,0)<>1 OR coalesce(e.api_key_id,0)<=0
     OR e.created_at IS NULL OR e.created_at<h.created_at OR e.created_at>=$2 THEN 'ambiguous_request'
-  WHEN coalesce(e.request_path,'') NOT IN ('/v1/messages','/v1/responses','/v1/chat/completions') THEN 'unsupported'
   WHEN EXISTS (SELECT 1 FROM usage_logs l WHERE l.api_key_id=e.api_key_id AND l.request_id=ANY(keys.ids))
     OR EXISTS (SELECT 1 FROM usage_logs l WHERE l.api_key_id=e.api_key_id AND l.upstream_request_id=ANY(a.ids))
     OR EXISTS (SELECT 1 FROM usage_billing_dedup d WHERE d.api_key_id=e.api_key_id AND d.request_id=ANY(keys.ids))
@@ -74,13 +75,20 @@ SELECT h.reservation_id,h.gateway_request_id,h.amount_usd,h.created_at,
     OR EXISTS (SELECT 1 FROM ops_billing_intents i WHERE i.api_key_id=e.api_key_id AND i.request_id=ANY(keys.ids))
     THEN 'billing_evidence'
   WHEN a.provider_check IN ('provider_billed','provider_partial','provider_conflict') THEN a.provider_check
+  WHEN EXISTS (SELECT 1 FROM billing_usage_settlement_jobs other_job
+    WHERE other_job.user_id=h.user_id AND other_job.api_key_id=e.api_key_id AND other_job.request_id=ANY(keys.ids)) THEN 'settlement_job'
+  WHEN coalesce(e.request_path,'') NOT IN ('/v1/messages','/v1/responses','/v1/chat/completions') THEN 'unsupported'
   WHEN e.upstream_errors IS NOT NULL AND jsonb_typeof(e.upstream_errors)<>'array' THEN 'incomplete_history'
   WHEN e.error_phase='request' AND e.status_code=400 AND e.upstream_status_code IS NULL AND a.attempts IS NULL
     THEN 'local_review'
   WHEN e.error_phase='upstream' AND e.status_code IN (499,502,503) AND e.upstream_status_code IN (502,503,524,529)
     AND a.complete AND e.upstream_errors->-1->>'upstream_status_code'=e.upstream_status_code::text THEN 'upstream_review'
   ELSE 'incomplete_history'
- END, h.user_id, coalesce(e.client_request_id,''),e.created_at,h.blocked,coalesce(a.provider_check,''),coalesce(conflict.conflict_reason,'')
+ END, h.user_id, coalesce(e.client_request_id,''),e.created_at,h.blocked,h.managed,coalesce(a.provider_check,''),coalesce(conflict.conflict_reason,''),
+ coalesce(e.status_code BETWEEN 400 AND 599 AND coalesce(e.request_path,'')<>''
+   AND (coalesce(e.upstream_status_code,0)=0 OR e.upstream_status_code BETWEEN 400 AND 599)
+   AND (e.upstream_errors IS NULL OR jsonb_typeof(e.upstream_errors)='array')
+   AND NOT coalesce(a.non_failure,false),false),coalesce(e.upstream_status_code,0),coalesce(e.error_phase,'')
 FROM selected h
 JOIN users u ON u.id=h.user_id AND u.deleted_at IS NULL
 JOIN billing_balance_reservation_totals t ON t.user_id=h.user_id
@@ -103,6 +111,7 @@ LEFT JOIN LATERAL (
              WHEN count(DISTINCT f.evidence_ref)<>count(*) OR bool_or(f.verdict<>'unbilled') THEN 'provider_conflict'
              ELSE 'provider_unbilled' END AS provider_check,
         array_agg(v->>'upstream_request_id') AS ids,
+        bool_or(jsonb_typeof(v)<>'object' OR coalesce(v->>'upstream_status_code','0') !~ '^(0|[45][0-9]{2})$') AS non_failure,
         bool_and(coalesce(v->>'dropped_earlier_attempts','0')='0'
           AND coalesce(v->>'account_id','') ~ '^[1-9][0-9]*$'
           AND coalesce(trim(v->>'upstream_request_id'),'')<>''
@@ -123,15 +132,17 @@ type holdReviewRecord struct {
 	service.HoldBatchRow
 	clientID string
 	loggedAt *time.Time
-	blocked  bool
 }
 
 func readHoldReview(rows *sql.Rows) (holdReviewRecord, error) {
 	var r holdReviewRecord
 	var attempts []byte
+	var blocked, managed, failed bool
+	var upstreamStatus int
+	var phase string
 	err := rows.Scan(&r.ReservationID, &r.GatewayRequestID, &r.AmountUSD, &r.CreatedAt,
 		&r.ReservedTotal, &r.Balance, &r.Available, &r.ErrorID, &r.APIKeyID, &r.Path,
-		&r.Status, &attempts, &r.Disposition, &r.UserID, &r.clientID, &r.loggedAt, &r.blocked, &r.ProviderCheck, &r.ConflictReason)
+		&r.Status, &attempts, &r.Disposition, &r.UserID, &r.clientID, &r.loggedAt, &blocked, &managed, &r.ProviderCheck, &r.ConflictReason, &failed, &upstreamStatus, &phase)
 	r.Attempts = json.RawMessage(attempts)
 	if err != nil {
 		return r, err
@@ -142,12 +153,25 @@ func readHoldReview(rows *sql.Rows) (holdReviewRecord, error) {
 	if r.loggedAt != nil {
 		*r.loggedAt = r.loggedAt.UTC()
 	}
-	if r.Disposition == "upstream_review" || r.Disposition == "local_review" {
-		if r.blocked {
+	switch r.Disposition {
+	case "upstream_review", "local_review", "incomplete_history", "unsupported":
+		// Only a unique, aged request that passed every ledger, billing and
+		// settlement veto above can reach this point. Never promote a waiver
+		// into proof of non-consumption or issue a proof-review snapshot for it.
+		if managed {
+			r.Disposition = "recovery_managed"
+			break
+		}
+		if r.Disposition == "upstream_review" || r.Disposition == "local_review" {
+			if !blocked {
+				r.Reviewable = true
+				r.Snapshot, err = reviewDigest([]any{r.HoldBatchRow, r.clientID, r.loggedAt})
+				break
+			}
 			r.Disposition = "wallet_busy"
-		} else {
-			r.Reviewable = true
-			r.Snapshot, err = reviewDigest([]any{r.HoldBatchRow, r.clientID, r.loggedAt})
+		}
+		if failed {
+			r.WaiverSnapshot, err = reviewDigest([]any{"platform_waiver", r.HoldBatchRow, r.clientID, r.loggedAt, upstreamStatus, phase})
 		}
 	}
 	return r, err
@@ -202,12 +226,12 @@ func InspectBalanceHolds(ctx context.Context, db *sql.DB, userID int64, before t
 		return nil, err
 	}
 	if !current {
-		query := strings.Replace(inspectBalanceHoldsSQL, holdReviewBarrier, "true", 1)
+		query := strings.Replace(inspectBalanceHoldsSQL, holdReviewBarrier, "true AS blocked, true AS managed", 1)
 		query = strings.Replace(query, reviewConflictJoin, "LEFT JOIN (SELECT NULL::text conflict_reason) conflict ON true", 1)
 		query = strings.Replace(query, "billing_hold_provider_evidence f", "(SELECT NULL::text account_id,NULL::text upstream_request_id,NULL::text evidence_ref,NULL::text verdict WHERE false) f", 1)
 		rows, err := queryBalancePage(ctx, tx, query, userID, before, nil, false, 0, 1001)
 		for i := range rows {
-			if rows[i].Disposition == "wallet_busy" {
+			if rows[i].Disposition == "recovery_managed" {
 				rows[i].Disposition = "upgrade_required"
 			}
 		}
@@ -279,13 +303,29 @@ func ReleaseReviewedBalanceHold(ctx context.Context, db *sql.DB, p BalanceHoldPr
 	return tx.Commit()
 }
 
-func (r *userRepository) BalanceHoldAlerts(ctx context.Context, offset int) ([]service.HoldAlert, error) {
-	rows, err := r.sql.QueryContext(ctx, `SELECT h.user_id,h.n,h.amount,h.oldest,u.balance-t.reserved_usd
-        FROM (SELECT user_id,count(*) n,sum(amount_usd) amount,min(created_at) oldest
-            FROM billing_balance_reservations WHERE created_at < now()-interval '2 hours' GROUP BY user_id) h
-        JOIN users u ON u.id=h.user_id AND u.deleted_at IS NULL
-        JOIN billing_balance_reservation_totals t ON t.user_id=h.user_id
-        ORDER BY h.amount DESC,h.user_id LIMIT 21 OFFSET $1`, offset)
+// The list is live, unlike the sampled top-five patrol shortcuts. Count and
+// paginate wallets, not individual holds. Amounts in the aged view exclude
+// recent holds, but available balance always accounts for the whole wallet.
+func (r *userRepository) BalanceHoldAlerts(ctx context.Context, q service.HoldAlertQuery) ([]service.HoldAlert, error) {
+	if q.Offset < 0 || q.UserID < 0 {
+		return nil, errHoldBatch
+	}
+	const inventory = `WITH holds AS (
+    SELECT user_id, count(*) AS n, sum(amount_usd) AS amount, min(created_at) AS oldest,
+           count(*) FILTER (WHERE created_at < now()-interval '2 hours') AS aged
+    FROM billing_balance_reservations
+    WHERE ($2::bigint=0 OR user_id=$2) AND ($3::boolean OR created_at < now()-interval '2 hours')
+    GROUP BY user_id
+ )
+ SELECT t.user_id,coalesce(h.n,0),CASE WHEN $3 THEN t.reserved_usd ELSE h.amount END AS amount,
+        h.oldest,u.balance-t.reserved_usd,coalesce(h.aged,0),
+        $3 AND t.reserved_usd<>coalesce(h.amount,0),count(*) OVER ()
+ FROM billing_balance_reservation_totals t
+ JOIN users u ON u.id=t.user_id AND u.deleted_at IS NULL
+ LEFT JOIN holds h ON h.user_id=t.user_id
+ WHERE ($2=0 OR t.user_id=$2) AND (h.n>0 OR ($3 AND t.reserved_usd>0))
+ ORDER BY (coalesce(h.aged,0)>0) DESC,amount DESC,t.user_id LIMIT 21 OFFSET $1`
+	rows, err := r.sql.QueryContext(ctx, inventory, q.Offset, q.UserID, q.IncludeRecent)
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +333,7 @@ func (r *userRepository) BalanceHoldAlerts(ctx context.Context, offset int) ([]s
 	out := []service.HoldAlert{}
 	for rows.Next() {
 		var a service.HoldAlert
-		if err = rows.Scan(&a.UserID, &a.Count, &a.Amount, &a.Oldest, &a.Available); err != nil {
+		if err = rows.Scan(&a.UserID, &a.Count, &a.Amount, &a.Oldest, &a.Available, &a.AgedCount, &a.Inconsistent, &a.TotalUsers); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -315,7 +355,7 @@ func (r *userRepository) BalanceHoldDetails(ctx context.Context, uid int64, offs
 
 func (r *userRepository) ApproveBalanceHold(ctx context.Context, uid int64, id uuid.UUID, actor int64, input service.BalanceHoldApproval) error {
 	db, ok := r.sql.(*sql.DB)
-	if !ok || !input.ConfirmDrained || actor <= 0 || actor == uid {
+	if !ok || !input.ConfirmDrained || actor <= 0 || uid <= 0 {
 		return errors.New("approval unavailable")
 	}
 	return ReleaseReviewedBalanceHold(ctx, db, BalanceHoldProof{

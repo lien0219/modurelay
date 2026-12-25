@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import BalanceHoldsDialog from '../BalanceHoldsDialog.vue'
 
 const users = vi.hoisted(() => ({ holdAlerts: vi.fn(), holdDetails: vi.fn(), approveHold: vi.fn(),
+  waiveBalanceHolds: vi.fn(), listHoldWaivers: vi.fn(),
   scanHoldBatch: vi.fn(), prepareHoldBatch: vi.fn(), listHoldBatches: vi.fn(), listLateHoldCharges: vi.fn(), getHoldBatch: vi.fn(), applyHoldBatch: vi.fn() }))
 vi.mock('@/api/admin', () => ({ adminAPI: { users } }))
 vi.mock('@/utils/format', () => ({ formatDateTime: (s: string) => s }))
@@ -28,6 +29,20 @@ async function open(props: { userId?: number; readOnly?: boolean } = {}) {
   })
   await flushPromises()
   return wrapper
+}
+
+// The console Select renders its listbox outside the dialog via Teleport.
+async function choose(w: Awaited<ReturnType<typeof open>>, field: string, text: string) {
+  const trigger = w.get(`[data-testid="${field}"] .select-trigger`)
+  await trigger.trigger('click')
+  await flushPromises()
+  const list = document.activeElement?.closest('[role="listbox"]')
+  expect(list?.id).toBe(trigger.attributes('aria-controls'))
+  const options = Array.from(list?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])
+  const option = options.find(el => el.textContent?.trim() === text)
+  if (!option) throw new Error(`Missing ${field} option: ${text}`)
+  option.click()
+  await flushPromises()
 }
 
 describe('balance hold review', () => {
@@ -56,6 +71,28 @@ describe('balance hold review', () => {
     expect(wrapper.emitted('changed')).toHaveLength(1)
     expect(wrapper.text()).toContain('admin.users.holds.released')
     expect(wrapper.text()).not.toContain('sample-hold')
+  })
+
+  it('keeps exact values visible and groups a long retry chain under a native disclosure', async () => {
+    const attempts = Array.from({ length: 11 }, (_, i) => ({
+      account_id: i < 6 ? '795' : '822', status: '503', request_id: `attempt-${i}`
+    }))
+    users.holdDetails.mockResolvedValueOnce({ ...details, items: [{ ...sample, attempts }] })
+    const wrapper = await open()
+    expect(wrapper.get('.wallet-row').text()).toContain('-$0.00001207')
+    await wrapper.get('.wallet-row').trigger('click')
+    await flushPromises()
+    const info = wrapper.get('li details')
+    expect(info.attributes('open')).toBeUndefined()
+    const summary = info.get('summary').text()
+    expect(summary).toContain('HTTP 502')
+    expect(summary).toContain('× 11')
+    expect(summary).toContain('#795 / #822')
+    expect(summary).not.toContain('attempt-10')
+    expect(info.text()).toContain('attempt-10')
+    expect(info.text()).toContain(sample.reservation_id)
+    expect(info.find('button').exists()).toBe(false)
+    expect(wrapper.get('li button').text()).toContain('admin.users.holds.review')
   })
 
   it('shows only real patrol data and never permits an approval without a snapshot', async () => {
@@ -161,6 +198,22 @@ describe('historical batch review', () => {
     expect(wrapper.find('[data-testid="hold-apply"]').exists()).toBe(false)
   })
 
+  it('omits empty pagers and the charge warning until there are records', async () => {
+    const w = await openBatch()
+    users.listHoldBatches.mockResolvedValueOnce({ items: [], more: false })
+    users.listLateHoldCharges.mockResolvedValueOnce({ items: [], more: false })
+    await w.get('[data-testid="hold-history"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="hold-history"]').attributes('aria-pressed')).toBe('true')
+    expect(w.text()).toContain('admin.users.holds.batchEmpty')
+    expect(w.text()).not.toContain('pagination.next')
+    await w.get('[data-testid="hold-late"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="hold-late"]').attributes('aria-pressed')).toBe('true')
+    expect(w.text()).not.toContain('admin.users.holds.lateNote')
+    expect(w.text()).not.toContain('pagination.next')
+  })
+
   it('keeps the global entry out of individual wallets and restricted views', async () => {
     expect((await open({ userId: 138 })).find('[data-testid="open-hold-batches"]').exists()).toBe(false)
     users.holdAlerts.mockResolvedValue({ items: [], more: false, batches_enabled: true })
@@ -213,7 +266,7 @@ describe('historical batch review', () => {
     expect(users.applyHoldBatch).not.toHaveBeenCalled()
   })
 
-  it('shows blockers, keeps exact amounts and requires unique references to prepare, never apply', async () => {
+  it('lets the preparing admin confirm a verified preview without switching accounts', async () => {
     const wrapper = await openBatch()
     expect(wrapper.text()).toContain('admin.users.holds.billing_evidence')
     expect(wrapper.text()).toContain('first')
@@ -229,7 +282,7 @@ describe('historical batch review', () => {
     expect(prepare.attributes('disabled')).toBeDefined()
     await wrapper.get('[data-testid="hold-verified"]').setValue(true)
     expect(wrapper.text()).toContain('$0.49764409')
-    users.prepareHoldBatch.mockResolvedValueOnce(preview)
+    users.prepareHoldBatch.mockResolvedValueOnce({ ...preview, can_apply: true })
     await prepare.trigger('click')
     await flushPromises()
     expect(users.prepareHoldBatch).toHaveBeenCalledWith({ id: 'batch-1', verified: true, items: [
@@ -238,8 +291,31 @@ describe('historical batch review', () => {
     ] })
     expect(wrapper.text()).toContain('case-1')
     expect(wrapper.text()).toContain('-$0.00001207 → $0.49763202')
-    expect(wrapper.find('[data-testid="hold-apply"]').exists()).toBe(false)
     expect(users.applyHoldBatch).not.toHaveBeenCalled()
+    const apply = wrapper.get('[data-testid="hold-apply"]')
+    expect(apply.attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="hold-drained"]').setValue(true)
+    expect(apply.attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="hold-verified"]').setValue(true)
+    users.applyHoldBatch.mockResolvedValueOnce({ ...preview, applied_by: preview.prepared_by, applied_at: '2026-12-25T11:45:00Z' })
+    await apply.trigger('click')
+    await flushPromises()
+    expect(users.applyHoldBatch).toHaveBeenCalledWith(preview.id, { digest: preview.digest, verified: true, confirm_drained: true })
+    expect(users.getHoldBatch).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('admin.users.holds.batchApplied')
+    expect(wrapper.emitted('changed')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="hold-apply"]').exists()).toBe(false)
+  })
+
+  it('keeps a non-executable preview read-only', async () => {
+    const wrapper = await openBatch()
+    users.getHoldBatch.mockResolvedValueOnce(preview)
+    await wrapper.get('[data-testid="hold-history"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="hold-open"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('admin.users.holds.batchReadOnly')
+    expect(wrapper.find('[data-testid="hold-apply"]').exists()).toBe(false)
   })
 
   it('paginates by cursor, submits only the saved digest and shows an applied receipt', async () => {
@@ -282,5 +358,183 @@ describe('historical batch review', () => {
     expect(wrapper.find('[data-testid="hold-apply"]').exists()).toBe(false)
     expect(wrapper.emitted('changed')).toBeUndefined()
     expect(users.applyHoldBatch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('platform waivers', () => {
+  const wallet = { ...details, waiver_id: 'receipt-1', waiver_history: true, items: [row] }
+  const receipt = { id: 'receipt-1', amount_usd: row.amount_usd, reason: 'no_statement', user_id: 138, actor_id: 7,
+    reservation_ids: [row.reservation_id], created_at: '2026-12-25T10:00:00Z' }
+  it('requires separate acceptance of cost and drain, never asserts provider non-billing', async () => {
+    users.holdDetails.mockResolvedValue(wallet)
+    users.waiveBalanceHolds.mockResolvedValueOnce(receipt)
+    const w = await open({ userId: 138 })
+    await w.get('[data-testid="waiver-single"]').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('$0.49763201')
+    const button = w.get('[data-testid="waiver-confirm"]')
+    expect(button.attributes('disabled')).toBeDefined()
+    await choose(w, 'waiver-reason', 'admin.users.holds.no_statement')
+    const checkboxes = w.findAll('form input')
+    await checkboxes[0].setValue(true)
+    expect(button.attributes('disabled')).toBeDefined()
+    await checkboxes[1].setValue(true)
+    expect(button.attributes('disabled')).toBeUndefined()
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(users.waiveBalanceHolds).toHaveBeenCalledWith(138, {
+      id: 'receipt-1', expected_usd: '0.49764408', reason: 'no_statement', accept_cost: true, confirm_drained: true,
+      items: [{ error_id: 12, reservation_id: 'sample-hold', snapshot: sample.review_snapshot }]
+    })
+    expect(users.approveHold).not.toHaveBeenCalled()
+    expect(w.text()).toContain('admin.users.holds.waiverDone')
+    expect(w.emitted('changed')).toHaveLength(1)
+    users.listHoldWaivers.mockResolvedValueOnce({ items: [receipt], more: false })
+    await w.get('[data-testid="waiver-history"]').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('receipt-1')
+    expect(w.text()).toContain('admin.users.holds.no_statement')
+    expect(w.find('form').exists()).toBe(false)
+  })
+
+  it('uses the shared status dropdown to filter and reset without selecting any holds', async () => {
+    users.holdDetails.mockResolvedValue(wallet)
+    users.scanHoldBatch.mockResolvedValue({ id: 'scan-2', items: [row, { ...second, attempts: [] }] })
+    const w = await open({ userId: 138 })
+    await w.get('[data-testid="waiver-bulk"]').trigger('click')
+    await flushPromises()
+    await choose(w, 'waiver-status', 'HTTP 503')
+    expect(w.findAll('[data-testid="waiver-pick"]')).toHaveLength(1)
+    await choose(w, 'waiver-status', 'admin.users.holds.waiverAny')
+    expect(w.findAll('[data-testid="waiver-pick"]')).toHaveLength(2)
+    expect(w.find('form').exists()).toBe(false)
+  })
+
+  it('scans one wallet, clears stale confirmations and rejects a mismatched receipt', async () => {
+    users.holdDetails.mockResolvedValue(wallet)
+    users.scanHoldBatch.mockResolvedValue({ id: 'scan-2', items: [row, { ...second, attempts: [] },
+      { ...row, reservation_id: 'another-user', user_id: 12 }, { ...row, reservation_id: 'blocked', reviewable: false },
+      { ...row, reservation_id: 'conflict', conflict_reason: 'provider_billed' }] })
+    const w = await open({ userId: 138 })
+    await w.get('[data-testid="waiver-bulk"]').trigger('click')
+    await flushPromises()
+    expect(users.scanHoldBatch).toHaveBeenCalledWith({ user_id: 138 })
+    expect(w.findAll('[data-testid="waiver-pick"]')).toHaveLength(2)
+    await w.get('[data-testid="waiver-all"]').setValue(true)
+    expect(w.text()).toContain('$0.49764409')
+    expect(w.text()).toContain('$0.49763202')
+    await choose(w, 'waiver-reason', 'admin.users.holds.legacy_holds')
+    for (const cb of w.findAll('form input')) await cb.setValue(true)
+    await choose(w, 'waiver-account', '#37')
+    expect(w.find('form').exists()).toBe(false)
+    await w.get('[data-testid="waiver-all"]').setValue(true)
+    expect(w.get('[data-testid="waiver-confirm"]').attributes('disabled')).toBeDefined()
+    for (const cb of w.findAll('form input')) await cb.setValue(true)
+    users.waiveBalanceHolds.mockResolvedValueOnce(receipt)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(users.waiveBalanceHolds).toHaveBeenCalledWith(138, expect.objectContaining({ id: 'scan-2',
+      items: [{ error_id: 12, reservation_id: 'sample-hold', snapshot: row.snapshot }] }))
+    expect(w.text()).toContain('admin.users.holds.waiverUnknown')
+    expect(w.emitted('changed')).toBeUndefined()
+    expect(w.find('form').exists()).toBe(false)
+  })
+
+  it('confirms large amounts without a daily cap and identifies a self-release on the receipt', async () => {
+    const large = '12500.00000001'
+    const own = { ...receipt, actor_id: 138, amount_usd: large, reason: 'goodwill' }
+    users.holdDetails.mockResolvedValue({ ...wallet, items: [{ ...row, amount_usd: large }] })
+    users.waiveBalanceHolds.mockResolvedValueOnce(own)
+    const w = await open({ userId: 138 })
+    await w.get('[data-testid="waiver-single"]').trigger('click')
+    await choose(w, 'waiver-reason', 'admin.users.holds.goodwill')
+    expect(w.text()).toContain('-$0.00001207 → $12499.99998794')
+    expect(w.get('[data-testid="waiver-confirm"]').attributes('disabled')).toBeDefined()
+    for (const cb of w.findAll('form input')) await cb.setValue(true)
+    expect(w.get('[data-testid="waiver-confirm"]').attributes('disabled')).toBeUndefined()
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(users.waiveBalanceHolds).toHaveBeenCalledWith(138, expect.objectContaining({ expected_usd: large }))
+    users.listHoldWaivers.mockResolvedValueOnce({ items: [own], more: false })
+    await w.get('[data-testid="waiver-history"]').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('admin.users.holds.ownWallet')
+    expect(w.text()).toContain(`$${large}`)
+  })
+
+  it('keeps receipts accessible but writes disabled without a write capability', async () => {
+    users.holdDetails.mockResolvedValue({ ...details, waiver_history: true })
+    const w = await open({ userId: 138 })
+    expect(w.find('[data-testid="waiver-history"]').exists()).toBe(true)
+    expect(w.find('[data-testid="waiver-bulk"]').exists()).toBe(false)
+    expect(w.find('[data-testid="waiver-single"]').exists()).toBe(false)
+  })
+})
+
+
+describe('hold inventory and waiver-only failures', () => {
+  const failed = { ...row, disposition: 'incomplete_history', reviewable: false, review_snapshot: undefined,
+    snapshot: '', waiver_snapshot: 'waiver-only', attempts: [{ account_id: '875', request_id: null, status: '503' }] }
+  const wallet = { ...details, waiver_id: 'waiver-1', items: [failed] }
+  it('defaults to all durable wallets, filters by user ID and keeps the scope when drilling back', async () => {
+    users.holdAlerts.mockResolvedValue({ total_users: 26, items: [{ user_id: 408, count: 1, aged_count: 0,
+      oldest: '2026-12-25T15:00:00Z', available: '0.50000000', amount: '0.20000000' }], more: true })
+    const w = await open()
+    expect(users.holdAlerts).toHaveBeenCalledWith(1, 'all', undefined)
+    expect(w.text()).toContain('admin.users.holds.recent')
+    expect(w.text()).toContain('26')
+    await w.get('[data-testid="hold-user-id"]').setValue('408')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(users.holdAlerts).toHaveBeenLastCalledWith(1, 'all', 408)
+    await w.get('.wallet-row').trigger('click')
+    await flushPromises()
+    await w.get('button.btn-ghost').trigger('click')
+    await flushPromises()
+    expect(users.holdAlerts).toHaveBeenLastCalledWith(1, 'all', 408)
+    await choose(w, 'hold-scope', 'admin.users.holds.aged')
+    await flushPromises()
+    expect(users.holdAlerts).toHaveBeenLastCalledWith(1, 'aged', 408)
+  })
+
+  it.each(['incomplete_history', 'unsupported', 'wallet_busy'])('only offers a platform waiver for approved %s failures', async disposition => {
+    users.holdDetails.mockResolvedValue({ ...wallet, items: [{ ...failed, disposition }] })
+    const w = await open({ userId: 138 })
+    expect(w.text()).not.toContain('admin.users.holds.review')
+    expect(w.findAll('li button')).toHaveLength(1)
+    await w.get('[data-testid="waiver-single"]').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('admin.users.holds.waiverOnlyWarning')
+    await choose(w, 'waiver-reason', 'admin.users.holds.no_statement')
+    for (const cb of w.findAll('form input')) await cb.setValue(true)
+    users.waiveBalanceHolds.mockResolvedValueOnce({ id: 'waiver-1', reason: 'no_statement', amount_usd: row.amount_usd,
+      user_id: 138, actor_id: 7, reservation_ids: [row.reservation_id] })
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(users.waiveBalanceHolds).toHaveBeenCalledWith(138, expect.objectContaining({
+      items: [{ error_id: 12, reservation_id: 'sample-hold', snapshot: 'waiver-only' }]
+    }))
+    expect(users.approveHold).not.toHaveBeenCalled()
+    expect(w.emitted('changed')).toHaveLength(1)
+  })
+
+  it('links to a waiver-only wallet from the evidence scan without including protected records', async () => {
+    users.holdAlerts.mockResolvedValue({ items: [], more: false, batches_enabled: true })
+    users.holdDetails.mockResolvedValue(wallet)
+    users.scanHoldBatch.mockResolvedValue({ id: 'mixed', items: [failed,
+      { ...failed, disposition: 'billing_evidence', reservation_id: 'billed', waiver_snapshot: undefined },
+      { ...failed, disposition: 'recent', reservation_id: 'fresh', waiver_snapshot: undefined }] })
+    const w = await open()
+    await w.get('[data-testid="open-hold-batches"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="hold-reference"]').exists()).toBe(false)
+    await w.get('[data-testid="hold-waiver-wallet"]').trigger('click')
+    await flushPromises()
+    expect(users.holdDetails).toHaveBeenCalledWith(138, 1, true)
+    await w.get('[data-testid="waiver-bulk"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-testid="waiver-pick"]')).toHaveLength(1)
+    expect(w.text()).not.toContain('billed')
+    expect(w.text()).not.toContain('fresh')
   })
 })

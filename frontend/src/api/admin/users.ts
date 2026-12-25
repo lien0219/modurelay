@@ -445,7 +445,9 @@ export interface HoldAlert {
   count: number
   amount: string
   available: string
-  oldest: string
+  oldest: string | null
+  aged_count: number
+  inconsistent?: boolean
 }
 export interface HoldPatrol {
   late_charges_24h?: number
@@ -466,8 +468,10 @@ export interface HoldPatrol {
   repeated: number
 }
 export interface BalanceHold {
+  available?: string
   conflict_reason?: string
   review_snapshot?: string
+  waiver_snapshot?: string
   provider_check?: string
   reservation_id: string
   gateway_request_id: string
@@ -491,14 +495,14 @@ export interface BalanceHoldApproval {
   confirm_drained: boolean
 }
 
-async function holdAlerts(page: number) {
-  return (await apiClient.get<{ items: HoldAlert[]; more: boolean; batches_enabled?: boolean; patrol?: HoldPatrol }>(
-    '/admin/users/balance-reservation-alerts', { params: { page } }
+async function holdAlerts(page: number, scope: 'all' | 'aged' = 'aged', userId?: number) {
+  return (await apiClient.get<{ items: HoldAlert[]; more: boolean; total_users?: number; batches_enabled?: boolean; patrol?: HoldPatrol }>(
+    '/admin/users/balance-reservation-alerts', { params: { page, scope, user_id: userId } }
   )).data
 }
 
 async function holdDetails(userId: number, page: number, durable = false) {
-  return (await apiClient.get<{ mode: HoldMode; items: BalanceHold[]; more: boolean }>(
+  return (await apiClient.get<{ mode: HoldMode; items: BalanceHold[]; more: boolean; waiver_history?: boolean; waiver_id?: string }>(
     `/admin/users/${userId}/balance-reservations`, { params: { page, source: durable ? 'postgres' : undefined } }
   )).data
 }
@@ -510,6 +514,7 @@ async function approveHold(userId: number, reservationId: string, approval: Bala
 }
 
 export interface HoldCursor {
+  user_id?: number
   before: string
   after_user_id: number
   after_reservation_id: string
@@ -555,7 +560,7 @@ export interface LateHoldCharge {
   user_id: number
   reservation_id: string
   released_hold_usd: string
-  source: 'automatic' | 'single' | 'batch'
+  source: 'automatic' | 'single' | 'batch' | 'platform_waiver'
   released_at: string
   detected_at: string
   billed_attempts: {
@@ -566,7 +571,7 @@ export interface LateHoldCharge {
   }[]
 }
 const holdBatchPath = '/admin/users/balance-reservation-batches'
-async function scanHoldBatch(cursor?: HoldCursor) {
+async function scanHoldBatch(cursor?: HoldCursor | { user_id: number }) {
   return (await apiClient.get<HoldScan>(`${holdBatchPath}/scan`, { params: cursor })).data
 }
 async function listLateHoldCharges(page: number) {
@@ -585,7 +590,34 @@ async function applyHoldBatch(id: string, body: { digest: string; verified: bool
   return (await apiClient.post<HoldBatch>(`${holdBatchPath}/${encodeURIComponent(id)}/apply`, body)).data
 }
 
+export type WaiverReason = 'upstream_failure' | 'no_statement' | 'legacy_holds' | 'goodwill'
+export interface HoldWaiverRequest {
+  id: string
+  reason: WaiverReason
+  expected_usd: string
+  confirm_drained: boolean
+  accept_cost: boolean
+  items: { reservation_id: string; error_id: number; snapshot: string }[]
+}
+export interface HoldWaiverReceipt {
+  id: string
+  user_id: number
+  actor_id: number
+  reason: WaiverReason
+  amount_usd: string
+  reservation_ids: string[]
+  created_at: string
+}
+async function waiveBalanceHolds(userId: number, body: HoldWaiverRequest) {
+  return (await apiClient.post<HoldWaiverReceipt>(`/admin/users/${userId}/balance-waivers`, body)).data
+}
+async function listHoldWaivers(userId: number, page: number) {
+  return (await apiClient.get<{ items: HoldWaiverReceipt[]; more: boolean }>(`/admin/users/${userId}/balance-waivers`, { params: { page } })).data
+}
+
 export const usersAPI = {
+  waiveBalanceHolds,
+  listHoldWaivers,
   scanHoldBatch,
   listHoldBatches,
   listLateHoldCharges,

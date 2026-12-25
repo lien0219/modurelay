@@ -208,8 +208,8 @@ WHERE user_id = $1 AND reservation_id = $2
 	return nil
 }
 
-// Requires proven non-dispatch, verified non-billable disposition of every
-// attempt, or a successful/identical claim in THIS transaction. Never debits.
+// Requires proven non-dispatch, verified non-billing, an authorized platform
+// waiver, or a successful/identical claim in THIS transaction. Never debits.
 func releaseDurableBalanceInTx(ctx context.Context, tx *sql.Tx, userID int64, ids []string, jobs []usageBillingRequestKey) error {
 	if len(ids) == 0 && len(jobs) == 0 {
 		return nil
@@ -222,7 +222,7 @@ func releaseDurableBalanceInTx(ctx context.Context, tx *sql.Tx, userID int64, id
 			jobIDs[i], keyIDs[i] = key.requestID, key.apiKeyID
 		}
 	}
-	// Migration 314 takes the same lock and then uses separate statements
+	// Migrations 314/323 take the same lock and then use separate statements
 	// on the server. Don't wait for another gateway round trip while locked.
 	started := time.Now()
 	_, err := tx.ExecContext(ctx, `SELECT modurelay_release_balance_holds($1,$2::uuid[],$3::text[],$4::bigint[])`,
