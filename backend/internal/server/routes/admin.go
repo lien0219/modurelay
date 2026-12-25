@@ -476,6 +476,8 @@ func registerUserManagementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		batches.POST("/prepare", h.Admin.User.PrepareHoldBatch)
 		batches.POST("/:batch_id/apply", h.Admin.User.ApplyHoldBatch)
 		users.GET("/:id/balance-reservations", h.Admin.User.BalanceHoldDetails)
+		users.GET("/:id/balance-waivers", h.Admin.User.ListHoldWaivers)
+		users.POST("/:id/balance-waivers", h.Admin.User.WaiveBalanceHolds)
 		users.POST("/:id/balance-reservations/:reservation_id/review", h.Admin.User.ApproveBalanceHold)
 		users.POST("/:id/replace-group", h.Admin.User.ReplaceGroup)
 		users.GET("/:id/rpm-status", h.Admin.User.GetUserRPMStatus)

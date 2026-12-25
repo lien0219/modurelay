@@ -9,6 +9,7 @@ import (
 )
 
 type HoldCursor struct {
+	WalletID           int64     `json:"user_id,omitempty"`
 	Before             time.Time `json:"before"`
 	AfterUserID        int64     `json:"after_user_id"`
 	AfterReservationID uuid.UUID `json:"after_reservation_id"`

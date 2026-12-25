@@ -105,6 +105,10 @@ jobs:
             awk '
               {print}
               /--- SKIP:/ {print "::error title=Hold recovery::" $3 " skipped"; bad=1}
+              /^--- PASS: TestHoldPlatformWaiverPostgres / {waiver=1}
+              /^--- PASS: TestHoldInventoryPostgres / {inventory=1}
+              /^--- PASS: TestHoldFailedAttemptWaiverPostgres / {failedAttempt=1}
+              /^--- PASS: TestHoldWaiverOnlyVetoPostgres / {veto=1}
               /^--- PASS: TestHoldConflictEvidencePostgres / {conflict=1}
               /^--- PASS: TestReviewedBalanceReleasePostgres / {single=1}
               /^--- PASS: TestHoldBatchPreviewAndReplayPostgres / {batch=1}
@@ -112,7 +116,7 @@ jobs:
               /^--- PASS: TestLiveRedisHoldPressure / {pressure=1}
               /^--- PASS: TestHoldLateStatementAfterReleasePostgres / {late=1}
               /^--- PASS: TestHoldReleaseGateSharedWalletPostgres / {gate=1}
-              END {if (bad || !conflict || !single || !batch || !redis || !pressure || !late || !gate) exit 1}'
+              END {if (bad || !waiver || !inventory || !failedAttempt || !veto || !conflict || !single || !batch || !redis || !pressure || !late || !gate) exit 1}'
       - name: Verify hold recovery monitoring rules
         run: |
           docker run --rm --network none --entrypoint /bin/promtool \

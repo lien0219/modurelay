@@ -27,7 +27,7 @@ type holdBatchAdmin struct {
 func (s *holdBatchAdmin) HoldBatches() (service.AdminHoldBatches, bool) { return s, s.enabled }
 func (s *holdBatchAdmin) ScanHoldBatch(_ context.Context, actor int64, _ service.HoldCursor) (*service.HoldScan, error) {
 	s.actor = actor
-	return &service.HoldScan{ID: uuid.New(), Items: []service.HoldBatchRow{{BalanceHoldReview: service.BalanceHoldReview{Disposition: "local_review", Reviewable: true}, Snapshot: "scan-fingerprint"}}}, nil
+	return &service.HoldScan{ID: uuid.New(), Items: []service.HoldBatchRow{{BalanceHoldReview: service.BalanceHoldReview{Disposition: "local_review", Reviewable: true}, Snapshot: "scan-fingerprint"}, {BalanceHoldReview: service.BalanceHoldReview{Disposition: "incomplete_history", WaiverSnapshot: "waiver-only-fingerprint"}}}}, nil
 }
 
 func (s *holdBatchAdmin) HoldBatchReader() service.AdminHoldBatchReader { return s }
@@ -68,6 +68,19 @@ func (s *holdBatchAdmin) ApplyHoldBatch(_ context.Context, actor int64, id uuid.
 	return &service.HoldBatch{ID: id, AppliedBy: actor}, nil
 }
 
+func (s *holdBatchAdmin) CanWaiveBalanceHolds() bool { return s.enabled }
+func (s *holdBatchAdmin) BalanceHoldDetails(context.Context, int64, int, bool) (*service.BalanceHoldPage, error) {
+	return &service.BalanceHoldPage{Mode: "postgres", Items: []service.BalanceHoldReview{{Reviewable: s.enabled}}}, nil
+}
+func (s *holdBatchAdmin) ListHoldWaivers(context.Context, int64, int) ([]service.HoldWaiverReceipt, error) {
+	return nil, nil
+}
+func (s *holdBatchAdmin) WaiveBalanceHolds(_ context.Context, actor, uid int64, w service.HoldWaiverRequest) (*service.HoldWaiverReceipt, error) {
+	s.calls++
+	s.actor = actor
+	return &service.HoldWaiverReceipt{ID: w.ID, UserID: uid, ActorID: actor}, nil
+}
+
 func TestHoldBatchAdminGuards(t *testing.T) {
 	svc := &holdBatchAdmin{enabled: true}
 	h := NewUserHandler(svc, nil, nil, nil, nil, nil, nil)
@@ -75,6 +88,8 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 	digest := strings.Repeat("1", 64)
 	prepare := `{"id":"` + id + `","verified":true,"items":[{"user_id":42,"reservation_id":"` + id + `","snapshot":"` + digest + `","reference":"proof-42"}]}`
 	apply := `{"digest":"` + digest + `","verified":true,"confirm_drained":true}`
+	uid := "42"
+	waiver := `{"id":"` + id + `","reason":"legacy_holds","confirm_drained":true,"accept_cost":true,"expected_usd":"0.10000000","items":[{"reservation_id":"` + id + `","snapshot":"` + digest + `","error_id":77}]}`
 	request := func(handler gin.HandlerFunc, body, role, method string, restricted bool, want int) string {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
@@ -83,7 +98,7 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 			verb = "GET"
 		}
 		c.Request = httptest.NewRequest(verb, "/users/balance-reservation-batches", strings.NewReader(body))
-		c.Params = gin.Params{{Key: "batch_id", Value: id}}
+		c.Params = gin.Params{{Key: "batch_id", Value: id}, {Key: "id", Value: uid}, {Key: "reservation_id", Value: id}}
 		c.Set("auth_method", method)
 		c.Set(middleware.ContextKeySessionID, "reviewer-session")
 		c.Set(string(middleware.ContextKeyUserRole), role)
@@ -98,7 +113,7 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	for _, handler := range []gin.HandlerFunc{h.ScanHoldBatch, h.ListLateHoldCharges, h.ListHoldBatches, h.GetHoldBatch, h.PrepareHoldBatch, h.ApplyHoldBatch} {
+	for _, handler := range []gin.HandlerFunc{h.ListHoldWaivers, h.WaiveBalanceHolds, h.ScanHoldBatch, h.ListLateHoldCharges, h.ListHoldBatches, h.GetHoldBatch, h.PrepareHoldBatch, h.ApplyHoldBatch} {
 		request(handler, "", service.RoleUser, "jwt", false, 403)
 		request(handler, "", service.RoleAdmin, "admin_api_key", false, 403)
 		request(handler, "", service.RoleAdmin, "jwt", true, 403)
@@ -122,8 +137,10 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 	request(h.PrepareHoldBatch, prepare, service.RoleAdmin, "jwt", false, 403)
 	request(h.ApplyHoldBatch, apply, service.RoleAdmin, "jwt", false, 403)
 	require.Zero(t, svc.calls)
+	request(h.WaiveBalanceHolds, waiver, service.RoleAdmin, "jwt", false, 403)
 	grants.allowed = true
 	svc.enabled = false
+	request(h.WaiveBalanceHolds, waiver, service.RoleAdmin, "jwt", false, 403)
 	read := func(handler gin.HandlerFunc) string {
 		return request(handler, "", service.RoleAdmin, "jwt", false, 200)
 	}
@@ -132,6 +149,7 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 	scan := read(h.ScanHoldBatch)
 	require.Contains(t, scan, `"local_review"`)
 	require.NotContains(t, scan, "scan-fingerprint")
+	require.NotContains(t, scan, "waiver-only-fingerprint")
 	require.Contains(t, read(h.ListHoldBatches), `"can_apply":false`)
 	detail := read(h.GetHoldBatch)
 	require.Contains(t, detail, "verified-case")
@@ -141,7 +159,9 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 	require.Zero(t, svc.calls)
 	svc.enabled = true
 	require.Contains(t, read(h.BalanceHoldAlerts), `"batches_enabled":true`)
-	require.Contains(t, read(h.ScanHoldBatch), "scan-fingerprint")
+	writable := read(h.ScanHoldBatch)
+	require.Contains(t, writable, "scan-fingerprint")
+	require.Contains(t, writable, "waiver-only-fingerprint")
 	require.Contains(t, read(h.GetHoldBatch), `"can_apply":true`)
 	request(h.PrepareHoldBatch, prepare, service.RoleAdmin, "jwt", false, 200)
 	require.EqualValues(t, 7, svc.actor)
@@ -149,6 +169,31 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 	request(h.ApplyHoldBatch, apply, service.RoleAdmin, "jwt", false, 200)
 	require.EqualValues(t, 7, svc.actor)
 	require.Equal(t, 2, svc.calls)
+	uid = "7"
+	h.holdReads = holdReadGate{}
+	self := read(h.BalanceHoldDetails)
+	require.Contains(t, self, `"reviewable":true`)
+	require.Contains(t, self, `"waiver_id":`)
+	require.Contains(t, self, `"waiver_history":true`)
+	approval := `{"kind":"confirmed_not_sent","reference":"fixture-7","amount_usd":"0.10000000","gateway_request_id":"local-7","confirm_drained":true,"error_id":77,"snapshot":"` + digest + `"}`
+	selfBatch := strings.Replace(prepare, `"user_id":42`, `"user_id":7`, 1)
+	grants.allowed = false
+	request(h.ApproveBalanceHold, approval, service.RoleAdmin, "jwt", false, 403)
+	request(h.WaiveBalanceHolds, waiver, service.RoleAdmin, "jwt", false, 403)
+	request(h.PrepareHoldBatch, selfBatch, service.RoleAdmin, "jwt", false, 403)
+	require.Equal(t, 2, svc.calls)
+	grants.allowed = true
+	request(h.ApproveBalanceHold, approval, service.RoleAdmin, "jwt", false, 200)
+	request(h.PrepareHoldBatch, selfBatch, service.RoleAdmin, "jwt", false, 200)
+	result := request(h.WaiveBalanceHolds, waiver, service.RoleAdmin, "jwt", false, 200)
+	require.Contains(t, result, `"actor_id":7`)
+	require.Contains(t, result, `"user_id":7`)
+	uid = "42"
+	request(h.WaiveBalanceHolds, strings.Replace(waiver, `"accept_cost":true`, `"accept_cost":false`, 1), service.RoleAdmin, "jwt", false, 400)
+	request(h.WaiveBalanceHolds, strings.Replace(waiver, `"accept_cost":true`, `"actor_id":8`, 1), service.RoleAdmin, "jwt", false, 400)
+	request(h.WaiveBalanceHolds, waiver, service.RoleAdmin, "jwt", false, 200)
+	require.Equal(t, 6, svc.calls)
+	require.EqualValues(t, 7, svc.actor)
 }
 
 func TestHoldReadGate(t *testing.T) {
@@ -175,4 +220,40 @@ func TestHoldReadGate(t *testing.T) {
 	g.window = time.Time{}
 	acquire(true)
 	g.release()
+}
+
+type holdInventoryAdmin struct {
+	reservationSummaryAdmin
+	query service.HoldAlertQuery
+}
+
+func (s *holdInventoryAdmin) BalanceHoldAlerts(_ context.Context, q service.HoldAlertQuery) ([]service.HoldAlert, error) {
+	s.query = q
+	return []service.HoldAlert{{UserID: 42, Count: 1, AgedCount: 0, TotalUsers: 1}}, nil
+}
+
+func TestHoldInventoryAdminFilter(t *testing.T) {
+	svc := &holdInventoryAdmin{}
+	h := NewUserHandler(svc, nil, nil, nil, nil, nil, nil)
+	request := func(query string, want int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest("GET", "/users/balance-reservation-alerts"+query, nil)
+		c.Set("auth_method", service.AuditAuthMethodJWT)
+		c.Set(string(middleware.ContextKeyUserRole), service.RoleAdmin)
+		c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 7})
+		h.BalanceHoldAlerts(c)
+		require.Equal(t, want, w.Code)
+		return w.Body.String()
+	}
+	request("?page=2", 200)
+	require.Equal(t, service.HoldAlertQuery{Offset: 20}, svc.query)
+	result := request("?scope=all&user_id=42", 200)
+	require.Equal(t, service.HoldAlertQuery{IncludeRecent: true, UserID: 42}, svc.query)
+	require.Contains(t, result, `"total_users":1`)
+	require.Contains(t, result, `"aged_count":0`)
+	for _, bad := range []string{"?scope=wrong", "?user_id=0", "?user_id=abc", "?scope=all&user_id=-1"} {
+		request(bad, 400)
+	}
 }

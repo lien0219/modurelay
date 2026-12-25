@@ -54,7 +54,7 @@ func TestAdminBalanceHistoryReservationSummary(t *testing.T) {
 	require.Contains(t, get(true, false), `"reservation_summary":null`)
 }
 
-func (s *reservationSummaryAdmin) BalanceHoldAlerts(context.Context, int) ([]service.HoldAlert, error) {
+func (s *reservationSummaryAdmin) BalanceHoldAlerts(context.Context, service.HoldAlertQuery) ([]service.HoldAlert, error) {
 	return []service.HoldAlert{{UserID: 42}}, nil
 }
 func (s *reservationSummaryAdmin) BalanceHoldDetails(context.Context, int64, int, bool) (*service.BalanceHoldPage, error) {

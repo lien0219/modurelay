@@ -23,11 +23,13 @@ var errHoldBatch = errors.New("invalid, unsafe or changed hold batch")
 // duplicate gateway IDs and drain barriers against each WHOLE wallet.
 const batchProjectionSQL = holdReviewWalletsSQL + holdReviewProjectionSQL + ` ORDER BY h.user_id,h.reservation_id`
 
-const scanHoldSQL = `WITH requested AS MATERIALIZED (
+const scanHoldStart = `WITH requested AS MATERIALIZED (
  SELECT h.user_id,h.reservation_id FROM billing_balance_reservations h
  JOIN users u ON h.user_id=u.id AND u.deleted_at IS NULL
- WHERE (h.user_id,h.reservation_id)>($1::bigint,$3::uuid) AND h.created_at<$2
- ORDER BY h.user_id,h.reservation_id LIMIT 101` + batchProjectionSQL
+ WHERE (h.user_id,h.reservation_id)>($1::bigint,$3::uuid) AND h.created_at<$2`
+const scanHoldEnd = ` ORDER BY h.user_id,h.reservation_id LIMIT 101` + batchProjectionSQL
+const scanHoldSQL = scanHoldStart + scanHoldEnd
+const scanWalletSQL = scanHoldStart + ` AND h.user_id=$4` + scanHoldEnd
 
 const recheckHoldSQL = `WITH requested AS MATERIALIZED (
  SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(user_id bigint,reservation_id uuid)` + batchProjectionSQL
@@ -40,7 +42,7 @@ func reviewDigest(value any) (string, error) {
 	return fmt.Sprintf("%x", sha256.Sum256(b)), nil
 }
 
-func queryHoldBatchRows(ctx context.Context, q sqlQueryer, actor int64, query string, args ...any) ([]service.HoldBatchRow, error) {
+func queryHoldBatchRows(ctx context.Context, q sqlQueryer, query string, args ...any) ([]service.HoldBatchRow, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -51,11 +53,6 @@ func queryHoldBatchRows(ctx context.Context, q sqlQueryer, actor int64, query st
 		r, err := readHoldReview(rows)
 		if err != nil {
 			return nil, err
-		}
-		if r.Reviewable && actor == r.UserID {
-			r.Disposition = "self_review"
-			r.Snapshot = ""
-			r.Reviewable = false
 		}
 		out = append(out, r.HoldBatchRow)
 	}
@@ -70,7 +67,16 @@ func (r *userRepository) ScanHoldBatch(ctx context.Context, actor int64, c servi
 	if c.Before.IsZero() {
 		c.Before = cutoff.Truncate(time.Microsecond)
 	}
-	rows, err := queryHoldBatchRows(ctx, r.sql, actor, scanHoldSQL, c.AfterUserID, c.Before, c.AfterReservationID)
+	query := scanHoldSQL
+	args := []any{c.AfterUserID, c.Before, c.AfterReservationID}
+	if c.WalletID != 0 {
+		if c.WalletID < 0 || (c.AfterUserID != 0 && c.AfterUserID != c.WalletID) {
+			return nil, errHoldBatch
+		}
+		query = scanWalletSQL
+		args = append(args, c.WalletID)
+	}
+	rows, err := queryHoldBatchRows(ctx, r.sql, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +88,7 @@ func (r *userRepository) ScanHoldBatch(ctx context.Context, actor int64, c servi
 		if err != nil {
 			return nil, err
 		}
-		page.Next = &service.HoldCursor{Before: c.Before, AfterUserID: last.UserID, AfterReservationID: id}
+		page.Next = &service.HoldCursor{WalletID: c.WalletID, Before: c.Before, AfterUserID: last.UserID, AfterReservationID: id}
 	}
 	return page, nil
 }
@@ -101,7 +107,7 @@ func checkSelection(actor int64, req service.HoldBatchRequest) ([]int64, error) 
 	refs, ids := map[string]bool{}, map[string]bool{}
 	for _, v := range req.Items {
 		id, err := uuid.Parse(v.ReservationID)
-		if err != nil || id == uuid.Nil || id.String() != v.ReservationID || ids[v.ReservationID] || v.UserID <= 0 || v.UserID == actor || len(v.Snapshot) != 64 || !reviewIdentifier.MatchString(v.Reference) || refs[v.Reference] {
+		if err != nil || id == uuid.Nil || id.String() != v.ReservationID || ids[v.ReservationID] || v.UserID <= 0 || len(v.Snapshot) != 64 || !reviewIdentifier.MatchString(v.Reference) || refs[v.Reference] {
 			return nil, errHoldBatch
 		}
 		users[v.UserID], ids[v.ReservationID], refs[v.Reference] = true, true, true
@@ -122,7 +128,7 @@ func rebuildBatch(ctx context.Context, tx *sql.Tx, actor int64, req service.Hold
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryHoldBatchRows(ctx, tx, actor, recheckHoldSQL, string(raw), time.Now().UTC().Add(-2*time.Hour))
+	rows, err := queryHoldBatchRows(ctx, tx, recheckHoldSQL, string(raw), time.Now().UTC().Add(-2*time.Hour))
 	if err != nil {
 		return nil, err
 	}
@@ -184,12 +190,7 @@ func readBatch(ctx context.Context, q sqlQueryer, actor int64, id uuid.UUID, loc
 	if err != nil || digest != b.Digest {
 		return nil, errHoldBatch
 	}
-	b.CanApply = actor > 0 && actor != b.PreparedBy && b.AppliedAt == nil && !b.Expired
-	for _, item := range b.Items {
-		if item.UserID == actor {
-			b.CanApply = false
-		}
-	}
+	b.CanApply = actor > 0 && b.AppliedAt == nil && !b.Expired
 	return &b, nil
 }
 

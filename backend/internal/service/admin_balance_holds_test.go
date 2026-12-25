@@ -71,6 +71,7 @@ func TestAdminHoldBatchesWritableOnlyForDurableWallets(t *testing.T) {
 		if tc.simple {
 			cfg.RunMode = config.RunModeSimple
 		}
+		require.Equal(t, tc.allowed, svc.CanWaiveBalanceHolds())
 		require.NotNil(t, svc.HoldBatchReader())
 		store, ok := svc.HoldBatches()
 		require.Equal(t, tc.allowed, ok)
