@@ -57,10 +57,14 @@ func normalizeCodexCustomToolOutputs(input []any) ([]any, bool) {
 		if call.items != 2 || call.outputIndex < 0 {
 			continue
 		}
+		output, ok := input[call.outputIndex].(map[string]any)
+		if !ok || output == nil {
+			continue
+		}
 		if repaired == nil {
 			repaired = slices.Clone(input)
 		}
-		result := maps.Clone(input[call.outputIndex].(map[string]any))
+		result := maps.Clone(output)
 		result["type"] = "custom_tool_call_output"
 		if id, ok := result["id"].(string); ok && shouldStripOpenAIResponsesInputItemID("custom_tool_call_output", id) {
 			delete(result, "id")
