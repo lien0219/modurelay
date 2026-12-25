@@ -2207,12 +2207,13 @@ func normalizeOpenAIResponsesCompatibilityBodyWithOptions(body []byte, account *
 			return body, false, fmt.Errorf("normalize websocket Responses body: %w", err)
 		}
 		mapChanged := false
-		if needsOrphanCleanup {
-			if input, ok := reqBody["input"].([]any); ok && sanitizeOpenAIResponsesOrphanToolOutputs(
-				reqBody,
-				input,
-				strings.TrimSpace(firstNonEmptyString(reqBody["previous_response_id"])) != "",
-			) {
+		if needsOrphanCleanup && !hasNonEmptyString(reqBody["previous_response_id"]) {
+			input, _ := reqBody["input"].([]any)
+			input, mapChanged = normalizeCodexCustomToolOutputs(input)
+			if mapChanged {
+				reqBody["input"] = input
+			}
+			if sanitizeOpenAIResponsesOrphanToolOutputs(reqBody, input, false) {
 				mapChanged = true
 			}
 		}
