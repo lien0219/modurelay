@@ -125,7 +125,7 @@ func AdaptResponsesClientTools(req map[string]any) (ResponsesClientToolMapping, 
 	if changed {
 		req["tools"] = lowered
 	}
-	historyChanged, err := rewriteClientToolHistory(req["input"], &adapter)
+	historyChanged, err := rewriteClientToolHistory(req["input"], &adapter, stringValue(req["previous_response_id"]) != "" || req["conversation"] != nil)
 	if err != nil {
 		return ResponsesClientToolMapping{}, false, err
 	}
@@ -188,7 +188,7 @@ func AdaptResponsesClientToolsWithInheritedMapping(
 		return AdaptResponsesClientTools(req)
 	}
 
-	changed, err := rewriteClientToolHistory(req["input"], &inherited)
+	changed, err := rewriteClientToolHistory(req["input"], &inherited, stringValue(req["previous_response_id"]) != "" || req["conversation"] != nil)
 	if err != nil {
 		return ResponsesClientToolMapping{}, false, err
 	}
@@ -216,8 +216,13 @@ func copyClientTool(tool map[string]any) map[string]any {
 	return copy
 }
 
-func rewriteClientToolHistory(value any, adapter *ResponsesClientToolMapping) (bool, error) {
+func rewriteClientToolHistory(value any, adapter *ResponsesClientToolMapping, hasParent bool) (bool, error) {
 	changed := false
+	// The current declarations can omit older tools. Decide each pair together
+	// after visiting the history, even if the result precedes its call.
+	keepCustom := make(map[string]bool)
+	loweredCalls := make(map[string]bool)
+	var pending []map[string]any
 	var visit func(any) error
 	visit = func(value any) error {
 		switch typed := value.(type) {
@@ -230,19 +235,24 @@ func rewriteClientToolHistory(value any, adapter *ResponsesClientToolMapping) (b
 		case map[string]any:
 			typ := strings.TrimSpace(stringValue(typed["type"]))
 			switch typ {
-			case "custom_tool_call":
-				if adapter.CustomTools[strings.TrimSpace(stringValue(typed["name"]))] {
-					typed["type"] = "function_call"
-					typed["arguments"] = customToolCallArguments(stringValue(typed["input"]))
-					delete(typed, "input")
-					normalizeLoweredFunctionItemID(typed)
-					changed = true
+			case "function_call_output", "mcp_tool_call_output", "computer_call_output":
+				// JSON returned by a tool is opaque, even if it resembles another call.
+				return nil
+			case "item_reference":
+				hasParent = true
+			case "custom_tool_call", "custom_tool_call_output":
+				if typ == "custom_tool_call" && !adapter.CustomTools[strings.TrimSpace(stringValue(typed["name"]))] {
+					if id := stringValue(typed["call_id"]); strings.TrimSpace(id) != "" {
+						keepCustom[id] = true
+					}
+				} else {
+					if id := stringValue(typed["call_id"]); typ == "custom_tool_call" && id != "" {
+						loweredCalls[id] = true
+					}
+					pending = append(pending, typed)
 				}
-			case "custom_tool_call_output":
-				typed["type"] = "function_call_output"
-				normalizeLoweredFunctionItemID(typed)
-				normalizeClientToolOutput(typed)
-				changed = true
+				// Tool inputs and results are payloads, not more history items.
+				return nil
 			case "tool_search_call":
 				if adapter.ToolSearch {
 					typed["type"] = "function_call"
@@ -276,6 +286,24 @@ func rewriteClientToolHistory(value any, adapter *ResponsesClientToolMapping) (b
 	}
 	if err := visit(value); err != nil {
 		return false, err
+	}
+	// A stored parent/reference can be native even when this turn has tools.
+	// Proven conversions were applied before this pass. A self-contained
+	// function-only adapter with no anchor retains its legacy output handling.
+	for _, item := range pending {
+		id := stringValue(item["call_id"])
+		if keepCustom[id] || (hasParent && !loweredCalls[id] && strings.TrimSpace(stringValue(item["type"])) == "custom_tool_call_output") {
+			continue
+		}
+		if strings.TrimSpace(stringValue(item["type"])) == "custom_tool_call" {
+			item["type"] = "function_call"
+			item["arguments"] = customToolCallArguments(stringValue(item["input"]))
+			delete(item, "input")
+			normalizeLoweredFunctionItemID(item)
+		} else {
+			LowerResponsesCustomOutput(item)
+		}
+		changed = true
 	}
 	return changed, nil
 }
@@ -348,6 +376,14 @@ func retypeResponsesToolCallItemID(item map[string]any, itemType string) {
 	if retyped := retypedResponsesToolCallItemID(id, itemType); retyped != id {
 		item["id"] = retyped
 	}
+}
+
+// LowerResponsesCustomOutput applies the function wire contract to a result
+// whose call is known to have been lowered, including a stored parent turn.
+func LowerResponsesCustomOutput(item map[string]any) {
+	item["type"] = "function_call_output"
+	normalizeLoweredFunctionItemID(item)
+	normalizeClientToolOutput(item)
 }
 
 func normalizeClientToolOutput(item map[string]any) {

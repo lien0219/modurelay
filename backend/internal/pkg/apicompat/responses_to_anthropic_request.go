@@ -238,7 +238,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 		if len(audioInputs) > 0 {
 			audioParts = audioInputs[0][itemIndex]
 		}
-		if item.Role == "assistant" || item.Type == "function_call" || item.Type == "reasoning" {
+		if item.Role == "assistant" || item.Type == "function_call" || item.Type == "custom_tool_call" || item.Type == "reasoning" {
 			seenModelOutput = true
 		}
 		switch {
@@ -257,10 +257,13 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 				Content: content,
 			})
 
-		case item.Type == "function_call":
+		case item.Type == "function_call" || item.Type == "custom_tool_call":
 			// function_call → assistant message with tool_use block
 			input := json.RawMessage("{}")
-			if item.Arguments != "" {
+			if item.Type == "custom_tool_call" {
+				// Replayed tools need not appear in this turn's declarations.
+				input = json.RawMessage(customToolCallArguments(rawString(item.Input)))
+			} else if item.Arguments != "" {
 				input = json.RawMessage(item.Arguments)
 			}
 			block := AnthropicContentBlock{
@@ -275,7 +278,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 				Content: blockJSON,
 			})
 
-		case item.Type == "function_call_output":
+		case item.Type == "function_call_output" || item.Type == "custom_tool_call_output":
 			// function_call_output → user message with tool_result block
 			contentJSON := responsesFunctionOutputToAnthropicContent(item)
 			block := AnthropicContentBlock{

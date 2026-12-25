@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -285,8 +287,9 @@ func TestWebSocketCompatibilityCustomCallWithGenericOutput(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got, changed, err := normalizeOpenAIResponsesWebSocketCompatibilityBody(test.body, test.account, false)
 			require.NoError(t, err)
-			require.False(t, changed)
-			require.Equal(t, test.body, got)
+			require.Equal(t, name != "idempotent", changed)
+			require.JSONEq(t, gjson.GetBytes(normalized, "input").Raw, gjson.GetBytes(got, "input").Raw)
+			require.Equal(t, gjson.GetBytes(test.body, "previous_response_id").Raw, gjson.GetBytes(got, "previous_response_id").Raw)
 		})
 	}
 }
@@ -348,4 +351,136 @@ func TestCodexCustomOutputRepairPreservesInputAndReference(t *testing.T) {
 	require.Equal(t, callID, reference["id"])
 	require.Equal(t, "function_call_output", output["type"])
 	require.Equal(t, output, input[1])
+}
+
+func TestCodexCustomCallIDConflictsAndItemIDAliases(t *testing.T) {
+	input := []any{
+		map[string]any{"type": "custom_tool_call", "id": "ctc_item", "call_id": "call_x", "name": "exec"},
+		map[string]any{"type": "custom_tool_call", "call_id": "ctc_x", "name": "exec"},
+		map[string]any{"type": "custom_tool_call_output", "call_id": "ctc_item", "output": "first"},
+		map[string]any{"type": "custom_tool_call_output", "call_id": "ctc_x", "output": "second"},
+		map[string]any{"type": "item_reference", "id": "call_x"},
+	}
+	body := map[string]any{"model": "gpt-6-sol", "input": input}
+	require.NoError(t, applyCodexOAuthTransform(body, true, false).Error)
+	items, ok := body["input"].([]any)
+	require.True(t, ok)
+	require.False(t, sanitizeOpenAIResponsesOrphanToolOutputs(body, items, false))
+	encoded, err := json.Marshal(items)
+	require.NoError(t, err)
+	first := gjson.GetBytes(encoded, "0.call_id").String()
+	second := gjson.GetBytes(encoded, "1.call_id").String()
+	require.NotEqual(t, first, second)
+	require.True(t, strings.HasPrefix(first, "ctc_"))
+	require.LessOrEqual(t, len(first), 64)
+	require.Equal(t, first, gjson.GetBytes(encoded, "2.call_id").String())
+	require.Equal(t, second, gjson.GetBytes(encoded, "3.call_id").String())
+	require.Equal(t, first, gjson.GetBytes(encoded, "4.id").String())
+}
+
+func TestWebSocketCompatibilityKeepsDeltaUntilParentResolution(t *testing.T) {
+	for _, typ := range []string{"function_call_output", "custom_tool_call_output", "tool_search_output", "mcp_tool_call_output"} {
+		body := []byte(`{"model":"gpt-6-sol","input":[{"type":"` + typ + `","call_id":"call_1","output":"result"}]}`)
+		got, _, err := normalizeOpenAIResponsesWebSocketCompatibilityBody(body, newOpenAIOAuthNamespaceTestAccount(), false)
+		require.NoError(t, err)
+		require.JSONEq(t, string(body), string(got))
+	}
+}
+
+func TestIncompleteCustomHistoryOnlyRejectsCompletedBatches(t *testing.T) {
+	const call = `{"type":"custom_tool_call","call_id":"a","name":"exec"}`
+	const other = `{"type":"custom_tool_call","call_id":"b","name":"exec"}`
+	const result = `{"type":"custom_tool_call_output","call_id":"a","output":"ok"}`
+	const user = `{"role":"user","content":"continue"}`
+	for _, tc := range []struct {
+		name, items string
+		reject      bool
+	}{
+		{"partial", call + "," + other + "," + result, true}, {"duplicate", call + "," + call + "," + result, true}, {"later user", call + "," + user, true},
+		{"pending", user + "," + call, false}, {"good", call + "," + result, false}, {"external", call + `,{"type":"item_reference","id":"x"},` + user, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.reject, incompleteCustomHistory([]byte(`{"input":[`+tc.items+`]}`)))
+		})
+	}
+}
+
+func TestOpenAIIncompleteParallelCustomBatchNeverSent(t *testing.T) {
+	body := []byte(`{"model":"gpt-6-sol","stream":true,"input":[{"type":"custom_tool_call","name":"exec","call_id":"a","input":"private user prompt"},{"type":"custom_tool_call","name":"exec","call_id":"b","input":"other"},{"type":"custom_tool_call_output","call_id":"a","output":"private result"}]}`)
+	for _, account := range []*Account{newOpenAIRejectedFieldTestAccount(), newOpenAIOAuthNamespaceTestAccount()} {
+		for _, passthrough := range []bool{false, true} {
+			if account.Extra == nil {
+				account.Extra = map[string]any{}
+			}
+			account.Extra["openai_passthrough"] = passthrough
+			upstream := &httpUpstreamRecorder{}
+			c := newOpenAIRejectedFieldTestContext(body)
+			_, err := newOpenAIRejectedFieldTestService(upstream).Forward(context.Background(), c, account, body)
+			require.ErrorContains(t, err, "custom tool history is incomplete")
+			require.NotContains(t, err.Error(), "private")
+			require.Empty(t, upstream.bodies)
+			require.Equal(t, 400, c.Writer.Status())
+		}
+	}
+}
+
+func TestCustomHistoryErrorAfterQueueKeepalive(t *testing.T) {
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
+	c.Header("Content-Type", "text/event-stream; charset=utf-8")
+	_, err := c.Writer.WriteString(": ping\n\n")
+	require.NoError(t, err)
+	c.Writer.Flush()
+	err = checkOpenAICustomHistory(c, []byte(`{"input":[{"type":"custom_tool_call","name":"exec","call_id":"call_x","input":"private"},{"role":"user","content":"continue"}]}`))
+	require.Error(t, err)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Contains(t, rec.Body.String(), "event: response.failed\n")
+	require.NotContains(t, rec.Body.String(), "private")
+	failures := GetOpsStreamErrors(c)
+	require.Len(t, failures, 1)
+	require.True(t, failures[0].RequestScoped)
+	require.Equal(t, 400, failures[0].IntendedStatus)
+}
+
+func TestCodexParallelCustomOutputsWithCollidingPrefixes(t *testing.T) {
+	var req map[string]any
+	require.NoError(t, json.Unmarshal([]byte(`{"model":"gpt-6-sol","input":[
+ {"type":"custom_tool_call","call_id":"call_x","name":"exec","input":"pwd"},
+ {"type":"custom_tool_call","call_id":"ctc_x","name":"exec","input":"dir"},
+ {"type":"custom_tool_call_output","call_id":"ctc_x","output":"second"},
+ {"type":"function_call_output","call_id":"call_x","output":"first"}]}`), &req))
+	require.NoError(t, applyCodexOAuthTransform(req, true, false).Error)
+	items, ok := req["input"].([]any)
+	require.True(t, ok)
+	require.False(t, sanitizeOpenAIResponsesOrphanToolOutputs(req, items, false), "both results have exact, distinct original call IDs")
+	data, err := json.Marshal(items)
+	require.NoError(t, err)
+	require.NotEqual(t, gjson.GetBytes(data, "0.call_id").String(), gjson.GetBytes(data, "1.call_id").String())
+	require.Equal(t, gjson.GetBytes(data, "0.call_id").String(), gjson.GetBytes(data, "3.call_id").String())
+	require.Equal(t, gjson.GetBytes(data, "1.call_id").String(), gjson.GetBytes(data, "2.call_id").String())
+}
+
+func TestCustomResultUsesExplicitAliasBeforeItemIDCleanup(t *testing.T) {
+	const body = `{"model":"gpt-6-sol","stream":true,"instructions":"test","tools":[{"type":"function","name":"other"}],"input":[
+ {"type":"custom_tool_call","name":"exec","id":"item_legacy","call_id":"call_real","input":"pwd"},
+ {"type":"custom_tool_call_output","call_id":"item_legacy","output":"actual result"}]}`
+	for _, account := range []*Account{newOpenAIRejectedFieldTestAccount(), newOpenAIOAuthNamespaceTestAccount()} {
+		for _, pass := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/pass=%t", account.Type, pass), func(t *testing.T) {
+				if account.Extra == nil {
+					account.Extra = map[string]any{}
+				}
+				account.Extra["openai_passthrough"] = pass
+				upstream := &httpUpstreamRecorder{resp: openAICompatSSECompletedResponse("resp_ok", "gpt-6-sol")}
+				_, err := openAIClientToolsTestService(upstream).Forward(context.Background(), newOpenAIRejectedFieldTestContext([]byte(body)), account, []byte(body))
+				require.NoError(t, err)
+				items := gjson.GetBytes(upstream.lastBody, "input").Array()
+				require.Len(t, items, 2)
+				require.False(t, items[0].Get("id").Exists())
+				require.Equal(t, items[0].Get("call_id").String(), items[1].Get("call_id").String())
+				require.Equal(t, "actual result", items[1].Get("output").String())
+			})
+		}
+	}
 }

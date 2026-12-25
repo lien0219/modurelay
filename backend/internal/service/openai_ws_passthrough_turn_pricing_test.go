@@ -281,3 +281,32 @@ func testPassthroughIngressFreezesSubsequentTurnBeforeRequestPolicy(t *testing.T
 		t.Fatal("passthrough ingress did not exit")
 	}
 }
+
+func TestPassthroughIngressUsesOnlyMatchingCustomParent(t *testing.T) {
+	for _, tc := range []struct{ name, id, wantParent string }{{"matching", "call_one", "resp_native"}, {"unrelated", "call_other", ""}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancelCause(context.Background())
+			defer cancel(context.Canceled)
+			upstream := newStagedPassthroughConn()
+			upstream.Send(`{"type":"response.completed","response":{"id":"resp_native","model":"gpt-5.1","output":[{"type":"custom_tool_call","name":"exec","call_id":"call_one","input":"pwd"}],"usage":{"input_tokens":1,"output_tokens":1}}}`)
+			cfg := passthroughLifecycleConfig()
+			cfg.Gateway.OpenAIWS.OAuthEnabled = true
+			account := newOpenAIOAuthNamespaceTestAccount()
+			account.Extra = map[string]any{"openai_oauth_responses_websockets_v2_mode": OpenAIWSIngressModePassthrough}
+			server, _ := startPassthroughHookRecordingServer(t, ctx, newPassthroughLifecycleService(cfg, upstream), account, &OpenAIWSIngressHooks{})
+			defer server.Close()
+			conn := dialPassthroughLifecycleClient(t, server)
+			defer func() { _ = conn.CloseNow() }()
+			_ = requirePassthroughUpstreamWrite(t, upstream, 3*time.Second)
+			_, err := readPassthroughLifecycleFrame(t, conn, 3*time.Second)
+			require.NoError(t, err)
+			require.NoError(t, conn.Write(ctx, coderws.MessageText, []byte(`{"type":"response.create","model":"gpt-5.1","input":[{"type":"custom_tool_call_output","call_id":"`+tc.id+`","output":"result"}]}`)))
+			got := requirePassthroughUpstreamWrite(t, upstream, 3*time.Second)
+			require.Equal(t, tc.wantParent, gjson.GetBytes(got, "previous_response_id").String())
+			require.Equal(t, "result", gjson.GetBytes(got, "input.0.output").String())
+			upstream.Send(`{"type":"response.completed","response":{"id":"resp_next","model":"gpt-5.1"}}`)
+			_, err = readPassthroughLifecycleFrame(t, conn, 3*time.Second)
+			require.NoError(t, err)
+		})
+	}
+}

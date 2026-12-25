@@ -2197,6 +2197,15 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_StoreDisabledPre
 }
 
 func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_StoreDisabledFunctionCallOutputAutoAttachPreviousResponseID(t *testing.T) {
+	checkAutoAttachPreviousResponseID(t, false)
+}
+
+func TestOAuthCustomToolDeltaAutoAttachPreviousResponseID(t *testing.T) {
+	checkAutoAttachPreviousResponseID(t, true)
+}
+
+func checkAutoAttachPreviousResponseID(t *testing.T, custom bool) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	cfg := &config.Config{}
@@ -2249,6 +2258,11 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_StoreDisabledFun
 		},
 	}
 
+	if custom {
+		account.Type = AccountTypeOAuth
+		account.Credentials = map[string]any{"access_token": "test-token"}
+		captureConn.events[0] = []byte(`{"type":"response.completed","response":{"id":"resp_auto_prev_1","model":"gpt-5.1","output":[{"type":"custom_tool_call","call_id":"call_auto_1","name":"exec","input":"pwd"}],"usage":{"input_tokens":1,"output_tokens":1}}}`)
+	}
 	serverErrCh := make(chan error, 1)
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := coderws.Accept(w, r, &coderws.AcceptOptions{
@@ -2326,6 +2340,11 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_StoreDisabledFun
 	require.Equal(t, 1, captureDialer.DialCount())
 	require.Len(t, captureConn.writes, 2)
 	require.Equal(t, "resp_auto_prev_1", gjson.Get(requestToJSONString(captureConn.writes[1]), "previous_response_id").String(), "function_call_output 缺失 previous_response_id 时应回填上一轮响应 ID")
+	if custom {
+		second := requestToJSONString(captureConn.writes[1])
+		require.Equal(t, "custom_tool_call_output", gjson.Get(second, "input.0.type").String())
+		require.Equal(t, "ok", gjson.Get(second, "input.0.output").String())
+	}
 }
 
 func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_StoreDisabledToolSearchOutputAutoAttachesPreviousResponseID(t *testing.T) {

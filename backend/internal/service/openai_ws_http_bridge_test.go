@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -618,13 +619,29 @@ func TestOpenAIWSHTTPBridgeFullCustomToolHistoryWithoutPreviousResponseIDDoesNot
 }
 
 func TestOpenAIWSHTTPBridgeObjectToolOutputWithoutPreviousResponseIDReplaysMatchingCall(t *testing.T) {
+	checkBridgeToolContinuation(t, `"input":{"type":"custom_tool_call_output","call_id":"call_1","output":"/tmp"}`)
+}
+
+func TestOpenAIWSHTTPBridgeCustomToolContinuations(t *testing.T) {
+	for name, delta := range map[string]string{
+		"output array without parent":   `"input":[{"type":"custom_tool_call_output","call_id":"call_1","output":"/tmp"}]`,
+		"generic output with parent":    `"previous_response_id":"resp_1","input":[{"type":"function_call_output","call_id":"call_1","output":"/tmp"}]`,
+		"echo without optional item ID": `"previous_response_id":"resp_1","input":[{"type":"custom_tool_call","call_id":"call_1","name":"exec","input":"pwd"},{"type":"custom_tool_call_output","call_id":"call_1","output":"/tmp"}]`,
+		"repeated call with parent":     `"previous_response_id":"resp_1","input":[{"type":"custom_tool_call","id":"ctc_1","call_id":"call_1","name":"exec","input":"pwd"},{"type":"custom_tool_call_output","call_id":"call_1","output":"/tmp"}]`,
+	} {
+		t.Run(name, func(t *testing.T) { checkBridgeToolContinuation(t, delta) })
+	}
+}
+
+func checkBridgeToolContinuation(t *testing.T, delta string) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	completed := func(responseID string, output string) string {
 		return "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"" + responseID + "\",\"model\":\"gpt-5.1\",\"output\":" + output + ",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n"
 	}
 	upstream := &httpUpstreamRecorder{responses: []*http.Response{
-		{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(completed("resp_1", `[{"type":"custom_tool_call","id":"item_1","call_id":"call_1","name":"exec","input":"pwd"}]`)))},
+		{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(completed("resp_1", `[{"type":"custom_tool_call","id":"ctc_1","call_id":"call_1","name":"exec","input":"pwd"}]`)))},
 		{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(completed("resp_2", `[]`)))},
 	}}
 	cfg := &config.Config{}
@@ -688,7 +705,7 @@ func TestOpenAIWSHTTPBridgeObjectToolOutputWithoutPreviousResponseIDReplaysMatch
 	}
 
 	writeAndRead(`{"type":"response.create","model":"gpt-5.1","input":"run pwd"}`)
-	writeAndRead(`{"type":"response.create","model":"gpt-5.1","input":{"type":"custom_tool_call_output","call_id":"call_1","output":"/tmp"}}`)
+	writeAndRead(`{"type":"response.create","model":"gpt-5.1",` + delta + `}`)
 
 	require.NoError(t, clientConn.Close(coderws.StatusNormalClosure, "done"))
 	select {
@@ -2504,4 +2521,42 @@ func TestProxyOpenAIWSHTTPBridgeTurn_InvalidEncryptedLineage(t *testing.T) {
 		require.Contains(t, sameThread, openAIEncryptedContentDigest("enc-bridge-keep"))
 		require.Empty(t, svc.invalidEncryptedContentDigestsForAccount(groupID, "bridge-sibling", 31, account.ID))
 	})
+}
+
+func TestWSReplayCollectorHandlesOptionalItemIDs(t *testing.T) {
+	var history openAIWSToolCallReplayCollector
+	history.AddEvent("response.output_item.done", []byte(`{"item":{"type":"custom_tool_call","call_id":"a","id":"ctc_id","input":"pwd","name":"exec"}}`))
+	history.AddEvent("response.completed", []byte(`{"response":{"output":[{"type":"custom_tool_call","call_id":"a","input":"pwd","name":"exec"},{"type":"custom_tool_call","call_id":"ctc_id","input":"dir","name":"exec"}]}}`))
+	for _, items := range [][]json.RawMessage{history.Items(), history.AllItems()} {
+		require.Len(t, items, 2)
+		require.Equal(t, "a", gjson.GetBytes(items[0], "call_id").String())
+		require.Equal(t, "ctc_id", gjson.GetBytes(items[1], "call_id").String())
+	}
+}
+
+func TestWSParentDoesNotGuessConflictingCallTypes(t *testing.T) {
+	p := openAIWSCustomParent{responseID: "resp_a"}
+	p.add(gjson.Parse(`{"type":"function_call","call_id":"same"}`))
+	p.add(gjson.Parse(`{"type":"custom_tool_call","call_id":"same"}`))
+	raw := []byte(`{"input":[{"type":"function_call_output","call_id":"same","output":"result"}]}`)
+	got, err := p.repairDelta(raw, true)
+	require.NoError(t, err)
+	require.Equal(t, raw, got)
+}
+
+func TestWSReplayConflictingCallsAreNotSilentlyMerged(t *testing.T) {
+	var history openAIWSToolCallReplayCollector
+	history.AddEvent("response.completed", []byte(`{"response":{"output":[{"type":"custom_tool_call","id":"ctc_a","call_id":"one","name":"exec","input":"first"},{"type":"custom_tool_call","id":"ctc_b","call_id":"one","name":"exec","input":"second"}]}}`))
+	for _, items := range [][]json.RawMessage{history.Items(), history.AllItems()} {
+		require.Len(t, items, 2)
+		require.False(t, openAIWSReplayPairsComplete(append(items, json.RawMessage(`{"type":"custom_tool_call_output","call_id":"one","output":"ok"}`)), PlatformOpenAI))
+	}
+}
+
+func TestWSReplayServerSideSearchPrefixesAreProviderScoped(t *testing.T) {
+	call := json.RawMessage(`{"type":"custom_tool_call","call_id":"xs_1","name":"exec","input":"pwd"}`)
+	output := json.RawMessage(`{"type":"custom_tool_call_output","call_id":"xs_1","output":"ok"}`)
+	require.False(t, openAIWSReplayPairsComplete([]json.RawMessage{call}, PlatformOpenAI))
+	require.True(t, openAIWSReplayPairsComplete([]json.RawMessage{call, output}, PlatformOpenAI))
+	require.True(t, openAIWSReplayPairsComplete([]json.RawMessage{call}, PlatformGrok))
 }

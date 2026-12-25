@@ -432,3 +432,20 @@ func TestOpenAIWSHTTPBridgeDelegatedSessionCompactionDoesNotReplayOldWindowHisto
 	require.Contains(t, string(upstream.bodies[3]), "after-compaction")
 	require.Equal(t, scopedWindow1, gjson.Get(gjson.GetBytes(upstream.bodies[3], "client_metadata.x-codex-turn-metadata").String(), "window_id").String())
 }
+
+func TestBuildOpenAIWSCurrentTurnRetryPayloadNeedsCompletePairs(t *testing.T) {
+	call := json.RawMessage(`{"type":"custom_tool_call","call_id":"a","name":"exec","input":"dir"}`)
+	out := json.RawMessage(`{"type":"custom_tool_call_output","call_id":"a","output":"ok"}`)
+	for name, items := range map[string][]json.RawMessage{
+		"missing": {call}, "duplicate call": {call, call, out}, "duplicate output": {call, out, out},
+		"wrong type": {call, json.RawMessage(`{"type":"function_call_output","call_id":"a","output":"ok"}`)},
+		"partial":    {call, out, json.RawMessage(`{"type":"function_call","call_id":"b","name":"other"}`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			retry, safe, err := buildOpenAIWSCurrentTurnRetryPayload([]byte(`{"previous_response_id":"resp_old"}`), items, true, "")
+			require.NoError(t, err)
+			require.False(t, safe)
+			require.Nil(t, retry)
+		})
+	}
+}

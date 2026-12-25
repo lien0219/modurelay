@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"unsafe"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -695,6 +697,144 @@ func openAIWSRawItemsHasFunctionCallOutput(items []json.RawMessage) bool {
 	return false
 }
 
+// An immutable, connection-local footprint of the immediately preceding
+// response. Do not keep tool arguments or share it across context windows.
+type openAIWSCustomParent struct {
+	responseID string
+	calls      map[string]string // call ID -> type; empty type means conflicting observations
+}
+
+func (p *openAIWSCustomParent) add(item gjson.Result) bool {
+	typ := item.Get("type").String()
+	if typ != "custom_tool_call" && typ != "function_call" {
+		return true
+	}
+	id := item.Get("call_id").String()
+	if id == "" {
+		return true
+	}
+	if old, exists := p.calls[id]; exists {
+		if old != typ {
+			p.calls[id] = ""
+		}
+	} else if len(p.calls) < openAIToolBindingLimit {
+		if p.calls == nil {
+			p.calls = make(map[string]string)
+		}
+		p.calls[strings.Clone(id)] = strings.Clone(typ)
+	}
+	return true
+}
+
+// Only infer an anchor for a delta that exclusively answers known calls.
+func (p *openAIWSCustomParent) repairDelta(body []byte, infer bool) ([]byte, error) {
+	if p == nil || p.responseID == "" || len(p.calls) == 0 || !openAIWSRawPayloadHasToolCallOutput(body) {
+		return body, nil
+	}
+	parent := openAIWSPayloadStringFromRaw(body, "previous_response_id")
+	if parent != "" && parent != p.responseID {
+		return body, nil
+	}
+	var request map[string]any
+	if err := decodeOpenAIJSONUseNumber(body, &request); err != nil {
+		return nil, err
+	}
+	items, ok := request["input"].([]any)
+	if !ok {
+		items = []any{request["input"]}
+	}
+	matched, changed := false, false
+	for _, raw := range items {
+		item, _ := raw.(map[string]any)
+		typ, _ := item["type"].(string)
+		if isCodexToolCallContextItemType(typ) || typ == "item_reference" {
+			return body, nil
+		}
+		if !isCodexToolCallOutputItemType(typ) {
+			continue
+		}
+		id, _ := item["call_id"].(string)
+		callType := p.calls[id]
+		if callType == "" || (typ != "custom_tool_call_output" && typ != "function_call_output") {
+			return body, nil
+		}
+		matched = true
+		if callType == "custom_tool_call" && typ == "function_call_output" {
+			setCustomResultType(item)
+			changed = true
+		} else if callType == "function_call" && typ == "custom_tool_call_output" {
+			apicompat.LowerResponsesCustomOutput(item)
+			changed = true
+		}
+	}
+	if matched && infer && parent == "" {
+		request["previous_response_id"] = p.responseID
+		changed = true
+	}
+	if !changed {
+		return body, nil
+	}
+	return marshalOpenAIUpstreamJSON(request)
+}
+
+// Only a replay which is about to lose its parent must be self-contained.
+// Server-executed searches and standalone delegations are not client calls.
+func openAIWSReplayPairsComplete(items []json.RawMessage, platform string) bool {
+	type pair struct{ call, result string }
+	var pairs map[string]pair
+	for _, raw := range items {
+		item := parseRawJSONView(raw)
+		typ := item.Get("type").String()
+		// An opaque reference is not portable across accounts.
+		if typ == "item_reference" {
+			return false
+		}
+		if !isCodexToolCallItemType(typ) {
+			continue
+		}
+		id := strings.TrimSpace(item.Get("call_id").String())
+		if isStandaloneNamedFunctionCallOutput(typ, id, item.Get("name").String()) ||
+			(platform == PlatformGrok && apicompat.IsServerSideSearchCall(typ, id)) ||
+			(item.Get("execution").String() == "server" && (typ == "tool_search_call" || typ == "tool_search_output")) {
+			continue
+		}
+		if id == "" {
+			return false
+		}
+		if pairs == nil {
+			pairs = make(map[string]pair)
+		}
+		p := pairs[id]
+		if isCodexToolCallOutputItemType(typ) {
+			if p.result != "" {
+				return false
+			}
+			p.result = typ
+		} else {
+			if p.call != "" {
+				return false
+			}
+			switch typ {
+			case "custom_tool_call":
+				p.call = "custom_tool_call_output"
+			case "tool_search_call":
+				p.call = "tool_search_output"
+			case "mcp_tool_call":
+				p.call = "mcp_tool_call_output"
+			default:
+				p.call = "function_call_output"
+			}
+		}
+		pairs[id] = p
+	}
+	for _, p := range pairs {
+		if p.call != p.result {
+			return false
+		}
+	}
+	return true
+}
+
 func openAIWSRawItemsHaveToolCallContextForOutputs(items []json.RawMessage) bool {
 	if len(items) == 0 {
 		return false
@@ -757,7 +897,12 @@ func sanitizeOpenAIWSHistoricalReplayToolCalls(
 		if isCodexToolCallContextItemType(gjson.GetBytes(item, "type").String()) {
 			callID := strings.TrimSpace(gjson.GetBytes(item, "call_id").String())
 			if _, paired := outputCallIDs[callID]; !paired {
-				continue
+				// A legacy custom result can carry the explicit item ID. Keep
+				// its call until the merged input can resolve the alias uniquely.
+				_, byItem := outputCallIDs[gjson.GetBytes(item, "id").String()]
+				if !byItem || gjson.GetBytes(item, "type").String() != "custom_tool_call" {
+					continue
+				}
 			}
 		}
 		sanitized = append(sanitized, item)
@@ -794,6 +939,29 @@ func openAIWSRawPayloadHasToolCallOutput(payload []byte) bool {
 	return false
 }
 
+// Compare only after matching kind and call_id. A client may omit the
+// optional item ID or completed status. Never conflate distinct payloads.
+func sameOpenAIReplayToolItem(a, b []byte) bool {
+	if bytes.Equal(a, b) {
+		return true
+	}
+	var left, right map[string]any
+	if decodeOpenAIJSONUseNumber(a, &left) != nil || decodeOpenAIJSONUseNumber(b, &right) != nil {
+		return false
+	}
+	if left["id"] == nil || right["id"] == nil {
+		delete(left, "id")
+		delete(right, "id")
+	}
+	if left["status"] == "completed" {
+		delete(left, "status")
+	}
+	if right["status"] == "completed" {
+		delete(right, "status")
+	}
+	return reflect.DeepEqual(left, right)
+}
+
 // buildOpenAIWSReplayInputSequenceFromItems 基于已解析的当前 turn input 构建
 // replay 序列。返回序列的正文与 previousFullInput/currentItems 共享所有权
 // （见 combineOpenAIWSReplayItems 上方的所有权不变式），头数组可能直接转移自
@@ -815,9 +983,33 @@ func buildOpenAIWSReplayInputSequenceFromItems(
 	if openAIWSRawItemsHasPrefix(currentItems, previousFullInput) {
 		return currentItems, true
 	}
+	// Clients sometimes echo just the last call, not the entire history prefix.
+	// Only coalesce identical items across the boundary, never by name alone.
+	type key struct{ kind, id string }
+	itemKey := func(item json.RawMessage) key {
+		v := parseRawJSONView(item)
+		kind := v.Get("type").String()
+		if !isCodexToolCallItemType(kind) {
+			return key{}
+		}
+		return key{kind, v.Get("call_id").String()}
+	}
+	prior := make(map[key]json.RawMessage)
+	for _, item := range previousFullInput {
+		if k := itemKey(item); k.id != "" {
+			prior[k] = item
+		}
+	}
 	merged := make([]json.RawMessage, 0, len(previousFullInput)+len(currentItems))
 	merged = append(merged, previousFullInput...)
-	merged = append(merged, currentItems...)
+	for _, item := range currentItems {
+		k := itemKey(item)
+		if old, ok := prior[k]; ok && sameOpenAIReplayToolItem(old, item) {
+			delete(prior, k)
+			continue
+		}
+		merged = append(merged, item)
+	}
 	return merged, true
 }
 
@@ -867,7 +1059,15 @@ func buildOpenAIWSCurrentTurnRetryPayload(
 	fullInputExists bool,
 	originalModel string,
 ) ([]byte, bool, error) {
+	return buildOpenAIWSRetryPayloadForPlatform(payload, fullInput, fullInputExists, originalModel, PlatformOpenAI)
+}
+
+func buildOpenAIWSRetryPayloadForPlatform(payload []byte, fullInput []json.RawMessage, fullInputExists bool, originalModel, platform string) ([]byte, bool, error) {
 	if !fullInputExists {
+		return nil, false, nil
+	}
+	if !openAIWSReplayPairsComplete(fullInput, platform) {
+		logOpenAIWSModeInfo("retry_tool_pairing_rejected reason=incomplete_replay items=%d", len(fullInput))
 		return nil, false, nil
 	}
 	retryPayload, err := setOpenAIWSPayloadInputSequence(payload, fullInput, true)

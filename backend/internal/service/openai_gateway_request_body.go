@@ -2087,6 +2087,10 @@ func normalizeOpenAIResponseFormatSchemasBody(body []byte) ([]byte, bool, error)
 	return normalized, true, nil
 }
 
+func mayHaveOpenAICustomPair(body []byte) bool {
+	return bytes.Contains(body, []byte(`"custom_tool_call"`)) && (bytes.Contains(body, []byte(`_call_output"`)) || bytes.Contains(body, []byte(`"tool"`))) || JSONMayEscapePlainASCII(body)
+}
+
 func normalizeOpenAIResponsesWebSocketCompatibilityBody(body []byte, account *Account, responsesLite bool) ([]byte, bool, error) {
 	return normalizeOpenAIResponsesCompatibilityBodyWithOptions(body, account, openAIResponsesCompatibilityOptions{ResponsesLite: responsesLite, WebSocket: true})
 }
@@ -2199,23 +2203,21 @@ func normalizeOpenAIResponsesCompatibilityBodyWithOptions(body []byte, account *
 			changed = changed || webSearchChanged
 		}
 	}
-	needsOrphanCleanup := account != nil && account.IsOpenAIOAuthLike() &&
-		openAIResponsesInputMayNeedOrphanCleanup(normalized)
+	// A WS frame may be a delta. Keep validation, but don't allocate a full
+	// decoded history for orphan cleanup that cannot run until after replay.
+	if opts.WebSocket && account.IsOpenAIOAuthLike() && !json.Valid(normalized) {
+		return body, false, fmt.Errorf("normalize websocket Responses body: invalid JSON")
+	}
+	needsOrphanCleanup := !opts.WebSocket && account.IsOpenAIOAuthLike() && openAIResponsesInputMayNeedOrphanCleanup(normalized)
 	if needsOrphanCleanup || openAIResponsesInputMayNeedTruncation(normalized) {
 		var reqBody map[string]any
 		if err := decodeOpenAIJSONUseNumber(normalized, &reqBody); err != nil {
 			return body, false, fmt.Errorf("normalize websocket Responses body: %w", err)
 		}
 		mapChanged := false
-		if needsOrphanCleanup && !hasNonEmptyString(reqBody["previous_response_id"]) {
-			input, _ := reqBody["input"].([]any)
-			input, mapChanged = normalizeCodexCustomToolOutputs(input)
-			if mapChanged {
-				reqBody["input"] = input
-			}
-			if sanitizeOpenAIResponsesOrphanToolOutputs(reqBody, input, false) {
-				mapChanged = true
-			}
+		input, _ := reqBody["input"].([]any)
+		if needsOrphanCleanup && sanitizeOpenAIResponsesOrphanToolOutputs(reqBody, input, hasNonEmptyString(reqBody["previous_response_id"])) {
+			mapChanged = true
 		}
 		if truncateOpenAIResponsesInputText(reqBody) {
 			mapChanged = true

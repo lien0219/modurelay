@@ -15,6 +15,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
+	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -251,18 +252,25 @@ func prepareOpenAIWSHTTPBridgeBody(account *Account, payload []byte) ([]byte, er
 	delete(body, "type")
 	delete(body, "generate")
 	delete(body, "previous_response_id")
+	// Only here has the bridge assembled the preceding call and the delta.
+	if account != nil && account.IsOpenAI() {
+		if items, ok := body["input"].([]any); ok {
+			body["input"], _ = normalizeCodexCustomToolOutputs(items)
+		}
+	}
 	deleteOpenAIResponsesNoneReasoningEffortFromObject(account, body)
 	body["stream"] = true
 	return json.Marshal(body)
 }
 
 type openAIWSToolCallReplayCollector struct {
-	items    []json.RawMessage
-	seen     map[string]struct{}
-	all      openAIWSReplayOutput
-	reserve  func(int) bool
-	disabled bool
-	overflow bool
+	remoteParent string // verified stored API-key parent, no local replay available
+	items        []json.RawMessage
+	seen         map[string]int
+	all          openAIWSReplayOutput
+	reserve      func(int) bool
+	disabled     bool
+	overflow     bool
 }
 
 func (c *openAIWSToolCallReplayCollector) AddEvent(eventType string, message []byte) {
@@ -311,9 +319,23 @@ func (c *openAIWSToolCallReplayCollector) AllItems() []json.RawMessage {
 // output_item.done and the terminal response carry the same item.
 type openAIWSReplayOutput struct {
 	items    []json.RawMessage
-	seen     map[string]struct{}
+	seen     map[string]int
 	overflow bool
 	reserve  func(int) bool
+}
+
+// Item IDs are optional in the terminal copy of output_item.done. Use the
+// call ID for tool lifecycles and keep the two ID namespaces disjoint.
+func openAIWSReplayItemKey(item gjson.Result) string {
+	if kind := item.Get("type").String(); isCodexToolCallContextItemType(kind) {
+		if id := strings.TrimSpace(item.Get("call_id").String()); id != "" {
+			return kind + ":" + id
+		}
+	}
+	if id := strings.TrimSpace(item.Get("id").String()); id != "" {
+		return "item:" + id
+	}
+	return strings.TrimSpace(item.Raw)
 }
 
 func (c *openAIWSReplayOutput) addItem(item gjson.Result) {
@@ -324,14 +346,8 @@ func (c *openAIWSReplayOutput) addItem(item gjson.Result) {
 	if raw == "" || !strings.HasPrefix(raw, "{") || strings.TrimSpace(item.Get("type").String()) == "" {
 		return
 	}
-	key := strings.TrimSpace(item.Get("id").String())
-	if key == "" {
-		key = strings.TrimSpace(item.Get("call_id").String())
-	}
-	if key == "" {
-		key = raw
-	}
-	if _, ok := c.seen[key]; ok {
+	key := openAIWSReplayItemKey(item)
+	if i, ok := c.seen[key]; ok && (!isCodexToolCallContextItemType(item.Get("type").String()) || sameOpenAIReplayToolItem(c.items[i], []byte(raw))) {
 		return
 	}
 	if c.reserve != nil && !c.reserve(len(raw)+responsesWSBridgeHistoryItemOverhead+len(key)) {
@@ -341,10 +357,10 @@ func (c *openAIWSReplayOutput) addItem(item gjson.Result) {
 		return
 	}
 	if c.seen == nil {
-		c.seen = make(map[string]struct{})
+		c.seen = make(map[string]int)
 	}
 	// Event buffers can be reused by streaming writers. Own the item and key.
-	c.seen[strings.Clone(key)] = struct{}{}
+	c.seen[strings.Clone(key)] = len(c.items)
 	c.items = append(c.items, json.RawMessage(raw))
 }
 
@@ -359,14 +375,8 @@ func (c *openAIWSToolCallReplayCollector) addItem(item gjson.Result) {
 	if !isCodexToolCallContextItemType(item.Get("type").String()) {
 		return
 	}
-	key := strings.TrimSpace(item.Get("id").String())
-	if key == "" {
-		key = strings.TrimSpace(item.Get("call_id").String())
-	}
-	if key == "" {
-		key = raw
-	}
-	if _, ok := c.seen[key]; ok {
+	key := openAIWSReplayItemKey(item)
+	if i, ok := c.seen[key]; ok && (!isCodexToolCallContextItemType(item.Get("type").String()) || sameOpenAIReplayToolItem(c.items[i], []byte(raw))) {
 		return
 	}
 	if c.reserve != nil && !c.reserve(len(raw)+responsesWSBridgeHistoryItemOverhead+len(key)) {
@@ -374,9 +384,9 @@ func (c *openAIWSToolCallReplayCollector) addItem(item gjson.Result) {
 		return
 	}
 	if c.seen == nil {
-		c.seen = make(map[string]struct{})
+		c.seen = make(map[string]int)
 	}
-	c.seen[strings.Clone(key)] = struct{}{}
+	c.seen[strings.Clone(key)] = len(c.items)
 	c.items = append(c.items, json.RawMessage(raw))
 }
 
@@ -484,6 +494,16 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 	if err != nil {
 		return nil, fmt.Errorf("prepare http bridge body: %w", err)
 	}
+	if replayCollector != nil && replayCollector.remoteParent != "" && account.IsOpenAIApiKey() {
+		body, err = setPreviousResponseIDToRawPayload(body, replayCollector.remoteParent)
+		if err != nil {
+			return nil, fmt.Errorf("retain bound HTTP bridge parent: %w", err)
+		}
+	}
+	if account.IsOpenAI() && incompleteCustomHistory(body) {
+		logOpenAIWSModeInfo("bridge_tool_pairing_rejected reason=incomplete_custom_history")
+		return nil, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, incompleteCustomHistoryMessage, nil)
+	}
 	// Codex fingerprint convergence, same as Forward / forwardOpenAIPassthrough. Builders only read
 	// staged IDs; without staging, the bridge sends no account-level session_id, so clients without
 	// prompt_cache_key get random upstream prompt-cache routing and rarely hit the cache.
@@ -515,6 +535,12 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			body, err = sanitizeGrokResponsesInput(body)
 			if err != nil {
 				return nil, fmt.Errorf("sanitize Grok WS HTTP bridge input: %w", err)
+			}
+		}
+		if account.IsOpenAIApiKey() {
+			body, err = s.restoreStoredToolProtocol(ctx, c, account, body)
+			if err != nil {
+				return nil, err
 			}
 		}
 		inheritedState, _ := openAIWSHTTPBridgeToolStateFromContext(c)
@@ -771,8 +797,10 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 	if s.cfg != nil && s.cfg.Gateway.MaxLineSize > 0 {
 		maxLineSize = s.cfg.Gateway.MaxLineSize
 	}
+	observeNative := s.toolProtocolObserver(ctx, c, account, clientToolMapping)
 	if hasResponsesClientToolMapping(clientToolMapping) {
-		resp.Body = newResponsesClientToolStreamBody(resp.Body, clientToolMapping, maxLineSize, s.cfg)
+		resp.Body = newObservedClientToolStream(resp.Body, clientToolMapping, maxLineSize, s.cfg, observeNative)
+		observeNative = nil
 	}
 	scanner := bufio.NewScanner(resp.Body)
 	scanBuf := getSSEScannerBuf64K()
@@ -852,6 +880,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		}
 		eventType, eventResponseID, _ := parseOpenAIWSEventEnvelope(upstreamMessage)
 		responseModelObserver.ObserveOpenAI(upstreamMessage, eventType)
+		if observeNative != nil && isToolProtocolEvent(eventType) {
+			observeNative(upstreamMessage)
+		}
 		if responseID == "" && eventResponseID != "" {
 			responseID = eventResponseID
 		}

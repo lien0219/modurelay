@@ -141,7 +141,7 @@ func TestOpenAIWSHTTPBridgeRejectsUnresolvedPreviousResponseID(t *testing.T) {
 		}
 		require.NoError(t, svc.getOpenAIWSStateStore().BindResponseAccount(context.Background(), 0, "resp_bound", account.ID, time.Hour))
 
-		runTurn1 := func(frame string) (int, coderws.StatusCode) {
+		runTurn1 := func(frame string, key int64) (int, coderws.StatusCode) {
 			wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				conn, err := coderws.Accept(w, r, nil)
 				if err != nil {
@@ -156,6 +156,7 @@ func TestOpenAIWSHTTPBridgeRejectsUnresolvedPreviousResponseID(t *testing.T) {
 				}
 				c, _ := gin.CreateTestContext(httptest.NewRecorder())
 				c.Request = r.Clone(r.Context())
+				SetOpenAIHTTPResponseOwner(c, 11, key)
 				proxyErr := svc.ProxyResponsesWebSocketFromClient(r.Context(), c, conn, account, "sk-test", firstMessage, nil)
 				var closeErr *OpenAIWSClientCloseError
 				if errors.As(proxyErr, &closeErr) {
@@ -179,12 +180,21 @@ func TestOpenAIWSHTTPBridgeRejectsUnresolvedPreviousResponseID(t *testing.T) {
 			return len(upstream.bodies), coderws.StatusNormalClosure
 		}
 
-		posts, status := runTurn1(`{"type":"response.create","model":"gpt-6.1-sol","store":false,"previous_response_id":"resp_bound","input":[{"role":"user","content":"delta"}]}`)
+		const delta = `{"type":"response.create","model":"gpt-6.1-sol","previous_response_id":"resp_bound","input":[{"type":"custom_tool_call_output","call_id":"call_remote","output":"ok"}]}`
+		posts, status := runTurn1(delta, 22)
+		require.Equal(t, coderws.StatusPolicyViolation, status)
+		require.Zero(t, posts)
+		require.NoError(t, svc.BindOpenAIHTTPResponseOwner(context.Background(), 0, "resp_bound", 11, 22))
+		posts, status = runTurn1(delta, 23)
+		require.Equal(t, coderws.StatusPolicyViolation, status)
+		require.Zero(t, posts)
+		posts, status = runTurn1(`{"type":"response.create","model":"gpt-6.1-sol","store":false,"previous_response_id":"resp_bound","input":[{"role":"user","content":"delta"}]}`, 22)
 		require.Equal(t, coderws.StatusPolicyViolation, status)
 		require.Zero(t, posts)
 
-		posts, status = runTurn1(`{"type":"response.create","model":"gpt-6.1-sol","previous_response_id":"resp_bound","input":[{"role":"user","content":"delta"}]}`)
+		posts, status = runTurn1(delta, 22)
 		require.Equal(t, coderws.StatusNormalClosure, status)
 		require.Equal(t, 1, posts)
+		require.Equal(t, "resp_bound", gjson.GetBytes(upstream.bodies[0], "previous_response_id").String())
 	})
 }

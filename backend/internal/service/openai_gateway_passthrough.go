@@ -229,6 +229,18 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		}
 	}
 
+	if account != nil && account.IsOpenAI() && !isOpenAIResponsesCompactPath(c) {
+		if err := checkOpenAICustomHistory(c, body); err != nil {
+			return nil, err
+		}
+	}
+	if account != nil && account.Platform == PlatformOpenAI && account.IsOpenAIApiKey() && !isOpenAIResponsesCompactPath(c) {
+		resolved, resolveErr := s.restoreStoredToolProtocol(ctx, c, account, body)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		body = resolved
+	}
 	if account != nil && account.Platform == PlatformOpenAI && account.Type == AccountTypeAPIKey &&
 		!isOpenAIResponsesCompactPath(c) && needsOpenAIResponsesClientToolAdaptation(body) {
 		adaptedBody, mapping, adaptErr := adaptOpenAIResponsesClientTools(body)
@@ -443,7 +455,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			if s.cfg != nil && s.cfg.Gateway.MaxLineSize > 0 {
 				maxLineSize = s.cfg.Gateway.MaxLineSize
 			}
-			resp.Body = newGrokResponsesClientToolStreamBody(resp.Body, mapping, maxLineSize, s.cfg)
+			resp.Body = newObservedClientToolStream(resp.Body, mapping, maxLineSize, s.cfg, s.toolProtocolObserver(ctx, c, account, mapping))
 		}
 
 		// x-codex-turn-state 溯源：下游回传由 writeOpenAIPassthroughResponseHeaders
@@ -2396,6 +2408,10 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 	imageCounter := newOpenAIImageOutputCounter()
 	var firstTokenMs *int
 	responseID := ""
+	var observeNative func([]byte)
+	if _, mapped := openAIResponsesClientToolMapping(c); !mapped {
+		observeNative = s.toolProtocolObserver(ctx, c, account, apicompat.ResponsesClientToolMapping{})
+	}
 	ttftMode := s.openAITTFTMode(ctx)
 	clientDisconnected := false
 	sawDone := false
@@ -2570,6 +2586,9 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			trimmedData := strings.TrimSpace(data)
 			rawEventType := effectiveOpenAISSEEventType(dataBytes, pendingSSEEventType)
 			observer.ObserveOpenAI(dataBytes, rawEventType)
+			if observeNative != nil && isToolProtocolEvent(rawEventType) {
+				observeNative(dataBytes)
+			}
 			if needModelReplace {
 				line = s.replaceModelInSSELine(line, mappedModel, originalModel)
 				if replacedData, replaced := extractOpenAISSEDataLine(line); replaced {
@@ -2959,6 +2978,10 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 	}
 	body = restoreCodexToolNamesFromContext(c, body)
 	body = restoreOpenAIResponsesInstructionsEchoInResponse(c, body)
+	mapping, _ := openAIResponsesClientToolMapping(c)
+	if observe := s.toolProtocolObserver(ctx, c, account, mapping); observe != nil {
+		observe(body)
+	}
 	body, err = restoreOpenAIResponsesClientToolPayload(c, body)
 	if err != nil {
 		return nil, fmt.Errorf("restore OpenAI Responses client tools: %w", err)
@@ -3027,6 +3050,11 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSON(resp *http.Response, c
 			body = s.replaceModelInResponseBody(body, mappedModel, originalModel)
 		}
 		// Correct tool calls in final response
+		if _, mapped := openAIResponsesClientToolMapping(c); !mapped {
+			if observe := s.toolProtocolObserver(c.Request.Context(), c, account, apicompat.ResponsesClientToolMapping{}); observe != nil {
+				observe(body)
+			}
+		}
 		body = s.correctToolCallsInResponseBody(body)
 		restoredBody, restoreErr := restoreOpenAIResponsesNamespacePayload(c, body)
 		if restoreErr != nil {

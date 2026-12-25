@@ -395,6 +395,9 @@ type ResponsesInputItem struct {
 	Arguments string `json:"arguments,omitempty"`
 	ID        string `json:"id,omitempty"`
 
+	// Preserve free-form tool input without constraining other hosted item schemas.
+	Input json.RawMessage `json:"input,omitempty"`
+
 	// type=function_call_output
 	Output    string `json:"output,omitempty"`
 	outputRaw json.RawMessage

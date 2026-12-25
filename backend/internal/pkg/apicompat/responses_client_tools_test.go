@@ -463,6 +463,56 @@ func TestAdaptResponsesClientToolsWithInheritedMapping_LowersFollowupHistoryWith
 	require.Equal(t, []any{map[string]any{"type": "input_text", "text": "ok"}}, output["output"])
 }
 
+func TestAdaptResponsesClientTools_PairsMixedHistoryByCallID(t *testing.T) {
+	// A result may precede its call. An item ID is not the pairing key.
+	oldResult := map[string]any{"type": "custom_tool_call_output", "id": "ctco_old", "call_id": "call_old", "output": map[string]any{"ok": false}}
+	declaredCall := map[string]any{"type": "custom_tool_call", "name": "exec", "call_id": "call_exec", "input": "pwd"}
+	oldCall := map[string]any{"type": "custom_tool_call", "name": "apply_patch", "id": "ctc_old", "call_id": "call_old", "input": "patch"}
+	declaredResult := map[string]any{"type": "custom_tool_call_output", "call_id": "call_exec", "output": "result"}
+	continuation := map[string]any{"type": "custom_tool_call_output", "call_id": "call_previous", "output": "previous"}
+	req := map[string]any{"input": []any{oldResult, declaredCall, oldCall, declaredResult, continuation}}
+	inherited := ResponsesClientToolMapping{CustomTools: map[string]bool{"exec": true}}
+
+	_, changed, err := AdaptResponsesClientToolsWithInheritedMapping(req, inherited)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, map[string]any{"type": "custom_tool_call_output", "id": "ctco_old", "call_id": "call_old", "output": map[string]any{"ok": false}}, oldResult)
+	require.Equal(t, "custom_tool_call", oldCall["type"])
+	require.Equal(t, "ctc_old", oldCall["id"])
+	require.Equal(t, "function_call", declaredCall["type"])
+	require.Equal(t, "function_call_output", declaredResult["type"])
+	require.Equal(t, "call_exec", declaredResult["call_id"])
+	require.Equal(t, "function_call_output", continuation["type"])
+}
+
+func TestAdaptResponsesClientTools_PreservesUndeclaredHistory(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		conflictingCall bool
+	}{
+		{"undeclared", false},
+		{"same ID with conflicting declarations", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := []any{
+				map[string]any{"type": "custom_tool_call", "call_id": "call_1", "name": "old", "input": "patch"},
+				map[string]any{"type": "custom_tool_call_output", "call_id": "call_1", "output": "ok"},
+			}
+			if tc.conflictingCall {
+				input = append(input, map[string]any{"type": "custom_tool_call", "call_id": "call_1", "name": "exec", "input": "pwd"})
+			}
+			before, err := json.Marshal(input)
+			require.NoError(t, err)
+			changed, err := rewriteClientToolHistory(input, &ResponsesClientToolMapping{CustomTools: map[string]bool{"exec": true}}, false)
+			require.NoError(t, err)
+			require.False(t, changed)
+			after, err := json.Marshal(input)
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+		})
+	}
+}
+
 func TestAdaptResponsesClientTools_NormalizesCustomToolOutput(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -714,4 +764,47 @@ func TestResponsesClientToolStreamRestorer_RestoresAllTerminalEvents(t *testing.
 			require.False(t, gjson.GetBytes(restored[0], "response.output.0.arguments").Exists())
 		})
 	}
+}
+
+func TestCustomHistoryConvertedToAnthropicWithoutCurrentDeclaration(t *testing.T) {
+	var req ResponsesRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"model":"test","input":[
+		{"type":"custom_tool_call","name":"exec","call_id":"call_1","input":"echo hi"},
+		{"type":"custom_tool_call_output","call_id":"call_1","output":[{"type":"input_text","text":"hi"}]}
+	]}`), &req))
+	got, err := ResponsesToAnthropicRequest(&req)
+	require.NoError(t, err)
+	require.Len(t, got.Messages, 2)
+	wire, err := json.Marshal(got.Messages)
+	require.NoError(t, err)
+	require.Equal(t, "tool_use", gjson.GetBytes(wire, "0.content.0.type").String())
+	require.Equal(t, "echo hi", gjson.GetBytes(wire, "0.content.0.input.input").String())
+	require.Equal(t, "tool_result", gjson.GetBytes(wire, "1.content.0.type").String())
+	require.Equal(t, gjson.GetBytes(wire, "0.content.0.id").String(), gjson.GetBytes(wire, "1.content.0.tool_use_id").String())
+	require.Equal(t, "hi", gjson.GetBytes(wire, "1.content.0.content.0.text").String())
+}
+
+func TestAdaptResponsesClientTools_PreservesStoredConversationAndOpaqueResults(t *testing.T) {
+	for _, conversation := range []any{"conv_a", map[string]any{"id": "conv_a"}} {
+		result := map[string]any{"type": "custom_tool_call_output", "call_id": "prior_call", "output": "original"}
+		req := map[string]any{"conversation": conversation, "tools": []any{map[string]any{"type": "function", "name": "lookup"}}, "input": []any{result}}
+		_, changed, err := AdaptResponsesClientTools(req)
+		require.NoError(t, err)
+		require.False(t, changed)
+		require.Equal(t, "custom_tool_call_output", result["type"])
+	}
+}
+
+func TestAdaptResponsesClientTools_NestedDataIsNotHistory(t *testing.T) {
+	embedded := map[string]any{"type": "custom_tool_call", "name": "not_declared", "call_id": "same"}
+	real := map[string]any{"type": "custom_tool_call", "name": "exec", "call_id": "same", "input": "pwd"}
+	result := map[string]any{"type": "custom_tool_call_output", "call_id": "same", "output": "ok"}
+	req := map[string]any{"tools": []any{map[string]any{"type": "custom", "name": "exec"}}, "input": []any{
+		map[string]any{"type": "function_call_output", "call_id": "other", "output": []any{embedded}}, real, result,
+	}}
+	_, _, err := AdaptResponsesClientTools(req)
+	require.NoError(t, err)
+	require.Equal(t, "function_call", real["type"])
+	require.Equal(t, "function_call_output", result["type"])
+	require.Equal(t, "custom_tool_call", embedded["type"])
 }
