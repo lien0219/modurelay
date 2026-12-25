@@ -752,3 +752,40 @@ func (c *gatewayCache) MarkLiveCallClosed(ctx context.Context, callHash string, 
 	result, err := markLiveCallClosedScript.Run(ctx, c.rdb, []string{liveCallKey(callHash)}, int64(ttl.Seconds())).Int()
 	return result == 1, err
 }
+
+// Tool protocol keys contain scoped digests, never raw tool inputs or outputs.
+// Use pipelined single-key operations so different Redis Cluster slots work.
+func (c *gatewayCache) SaveToolProtocols(ctx context.Context, bindings map[string]string, ttl time.Duration) error {
+	_, err := c.rdb.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		for key, value := range bindings {
+			pipe.Set(ctx, "openai:tool-protocol:"+key, value, ttl)
+		}
+		return nil
+	})
+	return err
+}
+
+func (c *gatewayCache) LoadToolProtocols(ctx context.Context, keys []string) (map[string]string, error) {
+	commands := make(map[string]*redis.StringCmd, len(keys))
+	_, err := c.rdb.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		for _, key := range keys {
+			commands[key] = pipe.Get(ctx, "openai:tool-protocol:"+key)
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return nil, err
+	}
+	out := make(map[string]string, len(keys))
+	for key, cmd := range commands {
+		value, err := cmd.Result()
+		if errors.Is(err, redis.Nil) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[key] = value
+	}
+	return out, nil
+}

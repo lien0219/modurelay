@@ -250,6 +250,46 @@ func TestOpenAIPassthroughAPIKeyRestoresClientToolsNonStreaming(t *testing.T) {
 	require.Equal(t, "*** Begin Patch", gjson.Get(recorder.Body.String(), "output.1.input").String())
 }
 
+func TestOpenAIAPIKeyForwardKeepsHistoricalCustomToolPairs(t *testing.T) {
+	const otherFunction = `,"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]`
+	for _, tc := range []struct {
+		name        string
+		tools       string
+		passthrough bool
+		wantCall    string
+	}{
+		{"other function", otherFunction, true, "custom_tool_call"},
+		{"other custom", `,"tools":[{"type":"custom","name":"exec"}]`, true, "custom_tool_call"},
+		{"same custom", `,"tools":[{"type":"custom","name":"apply_patch"}]`, true, "function_call"},
+		{"empty tools", `,"tools":[]`, true, "custom_tool_call"},
+		{"omitted tools", "", true, "custom_tool_call"},
+		{"non passthrough", otherFunction, false, "custom_tool_call"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{"model":"gpt-6-sol","stream":true,"instructions":"test"` + tc.tools + `,"input":[
+				{"type":"custom_tool_call","id":"ctc_item","call_id":"ctc_pair","name":"apply_patch","input":"patch"},
+				{"type":"custom_tool_call_output","call_id":"ctc_pair","output":"patch failed"},
+				{"role":"user","content":"continue"}
+			]}`)
+			account := newOpenAIRejectedFieldTestAccount()
+			account.Extra["openai_passthrough"] = tc.passthrough
+			upstream := &httpUpstreamRecorder{resp: openAICompatSSECompletedResponse("resp_pair", "gpt-6-sol")}
+			c := newOpenAIRejectedFieldTestContext(body)
+			c.Request.Header.Set("User-Agent", "Codex Desktop/0.174.0-alpha.17")
+			_, err := openAIClientToolsTestService(upstream).Forward(context.Background(), c, account, body)
+			require.NoError(t, err)
+			require.Len(t, upstream.bodies, 1)
+			items := gjson.GetBytes(upstream.lastBody, "input").Array()
+			require.Len(t, items, 3)
+			require.Equal(t, tc.wantCall, items[0].Get("type").String())
+			require.Equal(t, tc.wantCall+"_output", items[1].Get("type").String())
+			require.Equal(t, "ctc_pair", items[0].Get("call_id").String())
+			require.Equal(t, "ctc_pair", items[1].Get("call_id").String())
+			require.Equal(t, "patch failed", items[1].Get("output").String())
+		})
+	}
+}
+
 func TestOpenAIPassthroughAPIKeyPreservesCustomToolOutputContentParts(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	body := []byte(`{"model":"gpt-5.4","stream":false,"tools":[{"type":"custom","name":"exec"}],"input":[{"type":"custom_tool_call_output","call_id":"call_1","output":[{"type":"input_text","text":"result"},{"type":"input_file","file_id":"file_123"}]}]}`)

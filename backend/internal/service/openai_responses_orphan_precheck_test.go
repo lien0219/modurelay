@@ -106,7 +106,8 @@ func TestOpenAIResponsesOrphanPrecheckPreservesSanitizer(t *testing.T) {
 			require.Equal(t, expected, actual)
 
 			account := &Account{Platform: PlatformOpenAI, Type: AccountTypeOAuth}
-			normalized, _, err := normalizeOpenAIResponsesWebSocketCompatibilityBody([]byte(body), account, false)
+			// HTTP still performs orphan cleanup; WS has unresolved turn history.
+			normalized, _, err := normalizeOpenAIResponsesCompatibilityBodyWithOptions([]byte(body), account, openAIResponsesCompatibilityOptions{})
 			require.NoError(t, err)
 			var integrated map[string]any
 			require.NoError(t, decodeOpenAIJSONUseNumber(normalized, &integrated))

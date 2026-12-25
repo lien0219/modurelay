@@ -353,9 +353,7 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 			input = normalizedInput
 			result.Modified = true
 		}
-		if !hasNonEmptyString(reqBody["previous_response_id"]) {
-			input, _ = normalizeCodexCustomToolOutputs(input)
-		}
+		input, _ = normalizeCodexCustomToolOutputs(input)
 		input = filterCodexInputWithOptions(input, codexInputFilterOptions{
 			PreserveReferences: needsToolContinuation,
 			PreserveCallIDs:    opts.PreserveToolCallIDs,
@@ -1789,6 +1787,12 @@ func normalizeCodexAdditionalToolsIDsBody(body []byte) ([]byte, bool, error) {
 func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []any {
 	filtered := make([]any, 0, len(input))
 	referenceIDMappings := codexItemReferenceIDMappings(input, opts.PreserveCallIDs)
+	customIDs := codexCustomIDOverrides(input, opts.PreserveCallIDs)
+	for id, mapped := range customIDs {
+		if _, ok := referenceIDMappings[id]; ok {
+			referenceIDMappings[id] = mapped
+		}
+	}
 	additionalToolsIDMappings := codexAdditionalToolsIDMappings(input)
 	inputItemIDs := codexInputItemIDs(input)
 	inputCallIDs := codexInputCallIDs(input)
@@ -1841,6 +1845,11 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 		// 仅修正真正的 tool/function call 标识，避免误改普通 message/reasoning id；
 		// 若 item_reference 指向 legacy call_* 标识，则仅修正该引用本身。
 		fixCallIDPrefix := func(id string) string {
+			if typ == "custom_tool_call" || typ == "custom_tool_call_output" {
+				if replacement, ok := customIDs[id]; ok {
+					return replacement
+				}
+			}
 			return normalizeCodexFilterCallID(typ, id, opts.PreserveCallIDs)
 		}
 
@@ -1857,7 +1866,7 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 					newItem["id"] = normalizedID
 				}
 			}
-			if id, ok := newItem["id"].(string); ok && strings.HasPrefix(strings.TrimSpace(id), "call_") {
+			if id, ok := newItem["id"].(string); ok && (strings.HasPrefix(strings.TrimSpace(id), "call_") || customIDs[id] != "") {
 				trimmedID := strings.TrimSpace(id)
 				_, referencesExistingItem := inputItemIDs[trimmedID]
 				if !referencesExistingItem {

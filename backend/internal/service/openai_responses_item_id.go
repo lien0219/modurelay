@@ -95,6 +95,11 @@ func sanitizeOpenAIResponsesInputItemIDsWithInput(body []byte, input gjson.Resul
 		stripCallID bool
 	}
 
+	// Resolve an explicit item-ID alias before stripping incompatible replay
+	// IDs. Decode only tool records; large message/image bodies stay borrowed.
+	checkPairs := mayHaveOpenAICustomPair(inputBytes)
+	var toolIndices []int
+	hasCustomCall := false
 	items := make([]inputItem, 0)
 	input.ForEach(func(_, item gjson.Result) bool {
 		parsed := inputItem{raw: item.Raw}
@@ -121,6 +126,10 @@ func sanitizeOpenAIResponsesInputItemIDsWithInput(body []byte, input gjson.Resul
 				return !seenType || !seenID || !seenCallID
 			})
 			trimmedItemType := strings.TrimSpace(itemType.String())
+			if checkPairs && (isCodexToolCallItemType(trimmedItemType) || ((trimmedItemType == "" || trimmedItemType == "message") && item.Get("role").String() == "tool")) {
+				toolIndices = append(toolIndices, len(items))
+				hasCustomCall = hasCustomCall || trimmedItemType == "custom_tool_call"
+			}
 			parsed.stripCallID = seenCallID && shouldStripOpenAIResponsesNonPairCallID(trimmedItemType)
 			if seenID && id.Type == gjson.String {
 				parsed.stripID = shouldStripOpenAIResponsesInputItemID(trimmedItemType, id.String())
@@ -130,6 +139,30 @@ func sanitizeOpenAIResponsesInputItemIDsWithInput(body []byte, input gjson.Resul
 		return true
 	})
 	hasSanitization := false
+	if hasCustomCall && len(toolIndices) > 1 {
+		tools := make([]any, len(toolIndices))
+		for i, idx := range toolIndices {
+			if err := decodeOpenAIJSONUseNumber([]byte(items[idx].raw), &tools[i]); err != nil {
+				return nil, false, fmt.Errorf("read input.%d tool: %w", idx, err)
+			}
+		}
+		if repaired, changed := normalizeCodexCustomToolOutputs(tools); changed {
+			for i, idx := range toolIndices {
+				before, _ := tools[i].(map[string]any)
+				after, _ := repaired[i].(map[string]any)
+				callID, validID := after["call_id"].(string)
+				if !validID || after["type"] != "custom_tool_call_output" || (before["type"] == "custom_tool_call_output" && before["call_id"] == callID) {
+					continue
+				}
+				wire, err := marshalOpenAIUpstreamJSON(after)
+				if err != nil {
+					return nil, false, fmt.Errorf("encode input.%d result: %w", idx, err)
+				}
+				items[idx] = inputItem{raw: string(wire)}
+				hasSanitization = true
+			}
+		}
+	}
 	for _, item := range items {
 		if item.stripID || item.stripCallID {
 			hasSanitization = true

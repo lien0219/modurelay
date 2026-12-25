@@ -108,7 +108,7 @@ func (s *geminiResponsesLocalStateStore) Get(responseID string) ([]byte, bool) {
 	return append([]byte(nil), entry.payload...), true
 }
 
-func geminiResponsesOwnerFromContext(c *gin.Context) openAIHTTPResponseOwner {
+func responsesOwnerFromContext(c *gin.Context) openAIHTTPResponseOwner {
 	if c == nil {
 		return openAIHTTPResponseOwner{}
 	}
@@ -176,7 +176,7 @@ func (s *GeminiMessagesCompatService) loadGeminiResponsesState(
 		return nil, ErrGeminiResponsesStateNotFound
 	}
 
-	caller := geminiResponsesOwnerFromContext(c)
+	caller := responsesOwnerFromContext(c)
 	if !geminiResponsesOwnerAuthorized(stored, caller) {
 		return nil, ErrGeminiResponsesStateNotFound
 	}
@@ -203,7 +203,7 @@ func (s *GeminiMessagesCompatService) saveGeminiResponsesState(
 		return
 	}
 
-	owner := geminiResponsesOwnerFromContext(c)
+	owner := responsesOwnerFromContext(c)
 	payload, err := json.Marshal(geminiResponsesStoredState{
 		UserID:   owner.userID,
 		APIKeyID: owner.apiKeyID,

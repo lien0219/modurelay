@@ -125,9 +125,13 @@ func newResponsesClientToolStreamBody(
 	maxLineSize int,
 	cfg *config.Config,
 ) io.ReadCloser {
+	return newObservedClientToolStream(source, mapping, maxLineSize, cfg, nil)
+}
+
+func newObservedClientToolStream(source io.ReadCloser, mapping apicompat.ResponsesClientToolMapping, maxLineSize int, cfg *config.Config, observe func([]byte)) io.ReadCloser {
 	reader, writer := io.Pipe()
 	body := &responsesClientToolStreamBody{PipeReader: reader, source: source}
-	go transformResponsesClientToolStream(source, writer, mapping, maxLineSize, cfg)
+	go transformResponsesClientToolStream(source, writer, mapping, maxLineSize, cfg, observe)
 	return body
 }
 
@@ -146,6 +150,7 @@ func transformResponsesClientToolStream(
 	mapping apicompat.ResponsesClientToolMapping,
 	maxLineSize int,
 	cfg *config.Config,
+	observe func([]byte),
 ) {
 	defer func() { _ = source.Close() }()
 	if maxLineSize <= 0 {
@@ -223,6 +228,9 @@ func transformResponsesClientToolStream(
 			payloads := [][]byte{payload}
 			if json.Valid(payload) {
 				var err error
+				if observe != nil {
+					observe(payload)
+				}
 				payloads, _, err = restorer.RestoreEvent(payload)
 				if err != nil {
 					_ = buffered.Flush()

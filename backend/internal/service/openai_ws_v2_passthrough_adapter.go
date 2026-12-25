@@ -976,6 +976,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	completedTurns := atomic.Int32{}
 	turnLifecycle := newOpenAIWSPassthroughTurnLifecycle(true)
 	var acceptedTurnStartedAt atomic.Pointer[time.Time]
+	var previousTools atomic.Pointer[openAIWSCustomParent]
+	pendingTools := &openAIWSCustomParent{}
+	toolWindow := openAIWSPayloadCodexWindowID(firstClientMessage)
 	clientFrameConn := &openAIWSClientFrameConn{
 		conn:                 clientConn,
 		controlCtx:           ctx,
@@ -983,6 +986,19 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		interTurnStarted:     make(chan struct{}, 1),
 		restoreResponseModel: func(payload []byte) []byte {
 			eventType := strings.TrimSpace(gjson.GetBytes(payload, "type").String())
+			// Publish a completed turn atomically to the client-read goroutine.
+			if eventType == "response.output_item.done" || eventType == "response.completed" || eventType == "response.done" {
+				forEachOpenAIWSReplayOutputItem(eventType, payload, pendingTools.add)
+			}
+			if isOpenAIWSTerminalEvent(eventType) {
+				if eventType == "response.completed" || eventType == "response.done" {
+					pendingTools.responseID = gjson.GetBytes(payload, "response.id").String()
+					previousTools.Store(pendingTools)
+				} else {
+					previousTools.Store(nil)
+				}
+				pendingTools = &openAIWSCustomParent{}
+			}
 			if !openAIWSEventMayContainModel(eventType) {
 				return payload
 			}
@@ -1034,6 +1050,20 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					return payload, nil, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", normalizeErr)
 				} else if compatibilityChanged {
 					payload = normalized
+				}
+			}
+			if isResponseCreate {
+				window := openAIWSPayloadCodexWindowID(payload)
+				previous := previousTools.Swap(nil)
+				if window == "" || toolWindow == "" || window == toolWindow {
+					repaired, repairErr := previous.repairDelta(payload, s.isOpenAIWSStoreDisabledInRequestRaw(payload, account))
+					if repairErr != nil {
+						return payload, nil, repairErr
+					}
+					payload = repaired
+				}
+				if window != "" {
+					toolWindow = window
 				}
 			}
 			if account.IsOpenAIOAuthLike() && (isResponseCreate || eventType == "session.update") {
