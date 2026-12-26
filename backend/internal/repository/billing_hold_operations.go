@@ -83,8 +83,9 @@ func ImportHoldStatement(ctx context.Context, db *sql.DB, accountID int64, input
 }
 
 type HoldArchiveResult struct {
-	Proofs   int `json:"proofs"`
-	Receipts int `json:"receipts"`
+	ExpiredLookupKeys int `json:"expired_lookup_keys,omitempty"`
+	Proofs            int `json:"proofs"`
+	Receipts          int `json:"receipts"`
 }
 
 // Archive at most 500 of each type per invocation. Keep original manual
@@ -100,6 +101,34 @@ func ArchiveHoldHistory(ctx context.Context, db *sql.DB, before time.Time, apply
 		return counts, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if apply {
+		if _, err = tx.ExecContext(ctx, `SET LOCAL synchronous_commit=on`); err != nil {
+			return counts, err
+		}
+	}
+	// 336 stores only reverse lookup keys for late links, not ledger rows.
+	// Keep every key while there is a hold predating its retirement. Bound pruning
+	// like the other archive operations, including the read-only preview.
+	var hasKeys bool
+	if err = tx.QueryRowContext(ctx, `SELECT to_regclass('billing_hold_retired_usage_keys') IS NOT NULL`).Scan(&hasKeys); err != nil {
+		return counts, err
+	}
+	if hasKeys {
+		const candidates = `SELECT k.user_id,k.upstream,k.request_key FROM billing_hold_retired_usage_keys k
+            WHERE k.retired_at<$1 AND NOT EXISTS (SELECT 1 FROM billing_balance_reservations h WHERE h.user_id=k.user_id AND h.created_at<=k.retired_at)
+            ORDER BY k.retired_at,k.user_id,k.upstream,k.request_key LIMIT 500`
+		query := `SELECT count(*) FROM (` + candidates + `) chosen`
+		if apply {
+			query = `WITH chosen AS MATERIALIZED (` + candidates + ` FOR UPDATE OF k SKIP LOCKED),
+                removed AS (DELETE FROM billing_hold_retired_usage_keys k USING chosen c
+                  WHERE (k.user_id,k.upstream,k.request_key)=(c.user_id,c.upstream,c.request_key)
+                  AND k.retired_at<$1 RETURNING 1)
+                SELECT count(*) FROM removed`
+		}
+		if err = tx.QueryRowContext(ctx, query, before).Scan(&counts.ExpiredLookupKeys); err != nil {
+			return HoldArchiveResult{}, err
+		}
+	}
 	const proofs = `SELECT p.* FROM billing_balance_release_proofs p WHERE p.completed_at IS NOT NULL AND p.completed_at<$1
         AND NOT EXISTS(SELECT 1 FROM billing_balance_reservations h WHERE h.user_id=p.user_id AND h.reservation_id=p.reservation_id)
         AND NOT EXISTS(SELECT 1 FROM billing_usage_settlement_jobs j WHERE j.reservation_id=p.reservation_id)
@@ -109,9 +138,6 @@ func ArchiveHoldHistory(ctx context.Context, db *sql.DB, before time.Time, apply
         ORDER BY a.created_at,a.user_id,a.reservation_id LIMIT 500`
 	if !apply {
 		err = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM (`+proofs+`) p),(SELECT count(*) FROM (`+receipts+`) a)`, before).Scan(&counts.Proofs, &counts.Receipts)
-		return counts, err
-	}
-	if _, err = tx.ExecContext(ctx, `SET LOCAL synchronous_commit=on`); err != nil {
 		return counts, err
 	}
 	var candidates, moved int
@@ -193,7 +219,7 @@ func reconcileHoldReport(ctx context.Context, db *sql.DB, out io.Writer, lateOnl
 			counts[status]++
 			total++
 			if err = enc.Encode(map[string]any{"type": "hold", "user_id": row.UserID, "reservation_id": row.ReservationID,
-				"amount_usd": row.AmountUSD, "statement": status, "disposition": row.Disposition, "conflict_reason": row.ConflictReason, "attempts": row.Attempts}); err != nil {
+				"amount_usd": row.AmountUSD, "statement": status, "disposition": row.Disposition, "diagnosis": row.Diagnosis, "exception_kind": row.ExceptionKind, "conflict_reason": row.ConflictReason, "attempts": row.Attempts}); err != nil {
 				return err
 			}
 		}

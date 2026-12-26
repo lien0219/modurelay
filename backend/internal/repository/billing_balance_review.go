@@ -41,7 +41,7 @@ const holdReviewWalletsSQL = `), picked AS MATERIALIZED (
         max(newest) OVER (PARTITION BY user_id) AS latest FROM buckets
 ), selected AS MATERIALIZED (
  SELECT w.*,picked_hold.reservation_id,picked_hold.amount_usd,picked_hold.created_at,picked_hold.deferred_api_key_id,picked_hold.deferred_request_id,
-        ` + holdReviewBarrier + `
+        ` + holdOriginFields + holdReviewBarrier + `
  FROM picked picked_hold JOIN stats w USING(user_id,gateway_request_id)
 )`
 
@@ -52,6 +52,14 @@ const inspectBalanceHoldsSQL = `WITH requested AS MATERIALIZED (
 ` + holdReviewWalletsSQL + holdReviewProjectionSQL + ` ORDER BY h.amount_usd DESC,h.reservation_id`
 
 const reviewConflictJoin = `LEFT JOIN billing_balance_release_proofs conflict ON conflict.user_id=h.user_id AND conflict.reservation_id=h.reservation_id AND conflict.conflict_at IS NOT NULL`
+
+// Pre-upgrade inspection retains the old conservative, diagnostic-only query.
+const legacyHoldVeto = `EXISTS (SELECT 1 FROM usage_logs l WHERE l.api_key_id=e.api_key_id AND l.request_id=ANY(keys.ids))
+    OR EXISTS (SELECT 1 FROM usage_logs l WHERE l.api_key_id=e.api_key_id AND l.upstream_request_id=ANY(a.ids))
+    OR EXISTS (SELECT 1 FROM usage_billing_dedup d WHERE d.api_key_id=e.api_key_id AND d.request_id=ANY(keys.ids))
+    OR EXISTS (SELECT 1 FROM usage_billing_dedup_archive d WHERE d.api_key_id=e.api_key_id AND d.request_id=ANY(keys.ids))
+    OR EXISTS (SELECT 1 FROM ops_billing_intents i WHERE i.api_key_id=e.api_key_id AND i.request_id=ANY(keys.ids))`
+const holdBillingVeto = `bills.facts IS NOT NULL OR h.review_event IS NOT NULL`
 
 const holdReviewProjectionSQL = `
 SELECT h.reservation_id,h.gateway_request_id,h.amount_usd,h.created_at,
@@ -68,11 +76,7 @@ SELECT h.reservation_id,h.gateway_request_id,h.amount_usd,h.created_at,
   WHEN h.created_at>=$2 THEN 'recent'
   WHEN h.same_id<>1 OR h.gateway_request_id='' OR coalesce(e.matches,0)<>1 OR coalesce(e.api_key_id,0)<=0
     OR e.created_at IS NULL OR e.created_at<h.created_at OR e.created_at>=$2 THEN 'ambiguous_request'
-  WHEN EXISTS (SELECT 1 FROM usage_logs l WHERE l.api_key_id=e.api_key_id AND l.request_id=ANY(keys.ids))
-    OR EXISTS (SELECT 1 FROM usage_logs l WHERE l.api_key_id=e.api_key_id AND l.upstream_request_id=ANY(a.ids))
-    OR EXISTS (SELECT 1 FROM usage_billing_dedup d WHERE d.api_key_id=e.api_key_id AND d.request_id=ANY(keys.ids))
-    OR EXISTS (SELECT 1 FROM usage_billing_dedup_archive d WHERE d.api_key_id=e.api_key_id AND d.request_id=ANY(keys.ids))
-    OR EXISTS (SELECT 1 FROM ops_billing_intents i WHERE i.api_key_id=e.api_key_id AND i.request_id=ANY(keys.ids))
+  WHEN ` + holdBillingVeto + `
     THEN 'billing_evidence'
   WHEN a.provider_check IN ('provider_billed','provider_partial','provider_conflict') THEN a.provider_check
   WHEN EXISTS (SELECT 1 FROM billing_usage_settlement_jobs other_job
@@ -88,7 +92,8 @@ SELECT h.reservation_id,h.gateway_request_id,h.amount_usd,h.created_at,
  coalesce(e.status_code BETWEEN 400 AND 599 AND coalesce(e.request_path,'')<>''
    AND (coalesce(e.upstream_status_code,0)=0 OR e.upstream_status_code BETWEEN 400 AND 599)
    AND (e.upstream_errors IS NULL OR jsonb_typeof(e.upstream_errors)='array')
-   AND NOT coalesce(a.non_failure,false),false),coalesce(e.upstream_status_code,0),coalesce(e.error_phase,'')
+   AND NOT coalesce(a.non_failure,false),false),coalesce(e.upstream_status_code,0),coalesce(e.error_phase,''),
+ ` + holdFactsSQL + `
 FROM selected h
 JOIN users u ON u.id=h.user_id AND u.deleted_at IS NULL
 JOIN billing_balance_reservation_totals t ON t.user_id=h.user_id
@@ -116,7 +121,7 @@ LEFT JOIN LATERAL (
           AND coalesce(v->>'account_id','') ~ '^[1-9][0-9]*$'
           AND coalesce(trim(v->>'upstream_request_id'),'')<>''
           AND coalesce(v->>'upstream_status_code','') IN ('502','503','524','529')) AS complete
- FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.upstream_errors)='array' THEN e.upstream_errors ELSE '[]'::jsonb END)
+ FROM jsonb_array_elements(` + holdAttemptListSQL + `)
       WITH ORDINALITY AS ev(v,ord)
  LEFT JOIN LATERAL (
      SELECT min(f.evidence_ref) AS evidence_ref,
@@ -125,7 +130,18 @@ LEFT JOIN LATERAL (
      WHERE f.account_id=v->>'account_id' AND f.upstream_request_id=v->>'upstream_request_id'
  ) f ON true
 ) a ON true
-CROSS JOIN LATERAL (SELECT ARRAY['client:'||NULLIF(trim(e.client_request_id),''),'local:'||h.gateway_request_id,h.gateway_request_id] || a.ids AS ids) keys`
+` + holdIdentitySQL + holdEvidenceSQL
+
+const opsAttemptListSQL = `CASE WHEN jsonb_typeof(e.upstream_errors)='array' THEN e.upstream_errors ELSE '[]'::jsonb END`
+
+// Preserve the direct upstream identifier of a zero claim for statement vetoes
+// and late-charge tracking even if the asynchronous Ops row was never written.
+const holdAttemptListSQL = `coalesce((SELECT x.attempts FROM billing_hold_retained_evidence x
+ WHERE x.user_id=h.user_id AND x.reservation_id=h.reservation_id AND x.source='ops_error_logs'),'[]'::jsonb) || (CASE WHEN e.id IS NULL THEN coalesce(h.hold_origin#>'{terminal,attempts}','[]'::jsonb) ELSE ` + opsAttemptListSQL + ` END) || CASE WHEN nullif(h.review_event->>'upstream_id','') IS NOT NULL AND NOT EXISTS (
+ SELECT 1 FROM jsonb_array_elements(` + opsAttemptListSQL + `) z WHERE z->>'account_id'=h.review_event->>'account' AND z->>'upstream_request_id'=h.review_event->>'upstream_id')
+ THEN jsonb_build_array(jsonb_build_object('account_id',h.review_event->>'account','upstream_request_id',h.review_event->>'upstream_id')) ELSE '[]'::jsonb END`
+
+const legacyHoldKeys = `CROSS JOIN LATERAL (SELECT ARRAY['client:'||NULLIF(trim(e.client_request_id),''),'local:'||h.gateway_request_id,h.gateway_request_id] || a.ids AS ids) keys`
 
 // Client request IDs participate in the fingerprint but are not exposed in the report.
 type holdReviewRecord struct {
@@ -136,13 +152,13 @@ type holdReviewRecord struct {
 
 func readHoldReview(rows *sql.Rows) (holdReviewRecord, error) {
 	var r holdReviewRecord
-	var attempts []byte
+	var attempts, facts []byte
 	var blocked, managed, failed bool
 	var upstreamStatus int
 	var phase string
 	err := rows.Scan(&r.ReservationID, &r.GatewayRequestID, &r.AmountUSD, &r.CreatedAt,
 		&r.ReservedTotal, &r.Balance, &r.Available, &r.ErrorID, &r.APIKeyID, &r.Path,
-		&r.Status, &attempts, &r.Disposition, &r.UserID, &r.clientID, &r.loggedAt, &blocked, &managed, &r.ProviderCheck, &r.ConflictReason, &failed, &upstreamStatus, &phase)
+		&r.Status, &attempts, &r.Disposition, &r.UserID, &r.clientID, &r.loggedAt, &blocked, &managed, &r.ProviderCheck, &r.ConflictReason, &failed, &upstreamStatus, &phase, &facts)
 	r.Attempts = json.RawMessage(attempts)
 	if err != nil {
 		return r, err
@@ -153,6 +169,9 @@ func readHoldReview(rows *sql.Rows) (holdReviewRecord, error) {
 	if r.loggedAt != nil {
 		*r.loggedAt = r.loggedAt.UTC()
 	}
+	if err = r.diagnose(facts, blocked, managed, failed, upstreamStatus, phase); err != nil {
+		return r, err
+	}
 	switch r.Disposition {
 	case "upstream_review", "local_review", "incomplete_history", "unsupported":
 		// Only a unique, aged request that passed every ledger, billing and
@@ -162,16 +181,19 @@ func readHoldReview(rows *sql.Rows) (holdReviewRecord, error) {
 			r.Disposition = "recovery_managed"
 			break
 		}
+		if r.ExceptionSnapshot != "" {
+			break
+		}
 		if r.Disposition == "upstream_review" || r.Disposition == "local_review" {
 			if !blocked {
 				r.Reviewable = true
-				r.Snapshot, err = reviewDigest([]any{r.HoldBatchRow, r.clientID, r.loggedAt})
+				r.Snapshot, err = reviewDigest([]any{r.HoldBatchRow, r.clientID, r.loggedAt, string(facts)})
 				break
 			}
 			r.Disposition = "wallet_busy"
 		}
 		if failed {
-			r.WaiverSnapshot, err = reviewDigest([]any{"platform_waiver", r.HoldBatchRow, r.clientID, r.loggedAt, upstreamStatus, phase})
+			r.WaiverSnapshot, err = reviewDigest([]any{"platform_waiver", r.HoldBatchRow, r.clientID, r.loggedAt, upstreamStatus, phase, string(facts)})
 		}
 	}
 	return r, err
@@ -222,11 +244,16 @@ func InspectBalanceHolds(ctx context.Context, db *sql.DB, userID int64, before t
 	// Pre-upgrade CLI reports remain diagnostic only. Never issue a writable
 	// snapshot without the recovery, audit and provider evidence tables.
 	var current bool
-	if err = tx.QueryRowContext(ctx, `SELECT to_regclass('billing_hold_provider_evidence') IS NOT NULL AND to_regprocedure('modurelay_hold_objection(bigint,text,text,jsonb)') IS NOT NULL`).Scan(&current); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT to_regclass('billing_hold_provider_evidence') IS NOT NULL AND to_regprocedure('modurelay_hold_client_reused(bigint,text,uuid,text)') IS NOT NULL AND to_regclass('billing_hold_retained_evidence') IS NOT NULL AND to_regprocedure('modurelay_retain_usage_evidence(regclass)') IS NOT NULL AND to_regclass('billing_hold_retired_usage_keys') IS NOT NULL AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('billing_hold_waivers') AND attname='risk_reference' AND NOT attisdropped)`).Scan(&current); err != nil {
 		return nil, err
 	}
 	if !current {
 		query := strings.Replace(inspectBalanceHoldsSQL, holdReviewBarrier, "true AS blocked, true AS managed", 1)
+		query = strings.Replace(query, holdBillingVeto, legacyHoldVeto, 1)
+		query = strings.Replace(query, holdOriginFields, "", 1)
+		query = strings.Replace(query, holdAttemptListSQL, opsAttemptListSQL, 1)
+		query = strings.Replace(query, holdFactsSQL, "'{}'::jsonb", 1)
+		query = strings.Replace(query, holdIdentitySQL+holdEvidenceSQL, legacyHoldKeys, 1)
 		query = strings.Replace(query, reviewConflictJoin, "LEFT JOIN (SELECT NULL::text conflict_reason) conflict ON true", 1)
 		query = strings.Replace(query, "billing_hold_provider_evidence f", "(SELECT NULL::text account_id,NULL::text upstream_request_id,NULL::text evidence_ref,NULL::text verdict WHERE false) f", 1)
 		rows, err := queryBalancePage(ctx, tx, query, userID, before, nil, false, 0, 1001)

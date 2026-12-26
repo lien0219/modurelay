@@ -106,6 +106,7 @@ func (h *UserHandler) ScanHoldBatch(c *gin.Context) {
 		for i := range scan.Items {
 			scan.Items[i].Snapshot = ""
 			scan.Items[i].WaiverSnapshot = ""
+			scan.Items[i].ExceptionSnapshot = ""
 		}
 	}
 	response.Success(c, scan)

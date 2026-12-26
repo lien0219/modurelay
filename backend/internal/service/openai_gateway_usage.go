@@ -52,6 +52,7 @@ type OpenAIRecordUsageInput struct {
 // 用量按上游真实 token 计费，与 WS cyber 及正常请求口径一致（InputTokens/OutputTokens
 // 取自上游 response.failed 报告的 usage，即 mark.UpstreamInTok/OutTok）。
 type CyberPolicyUsageInput struct {
+	WebSocketTurn bool
 	APIKey        *APIKey
 	Account       *Account
 	Subscription  *UserSubscription
@@ -104,6 +105,11 @@ func (s *OpenAIGatewayService) RecordCyberPolicyUsageLog(ctx context.Context, in
 			InputTokens:  in.InputTokens,
 			OutputTokens: in.OutputTokens,
 		},
+	}
+	if id := usageBalanceReservationID(ctx); in.WebSocketTurn && id != "" {
+		// A connection-level client ID is not a per-turn dedup key.
+		result.OpenAIWSMode = true
+		result.RequestID = "ws:policy:" + id
 	}
 	if err := s.RecordUsage(ctx, &OpenAIRecordUsageInput{
 		Result:             result,
@@ -387,7 +393,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 			zap.Int64("api_key_id", apiKey.ID),
 			zap.Int64("account_id", account.ID),
 		).Warn("openai_usage.pricing_missing_record_zero_cost", zap.Error(err))
-		cost = &CostBreakdown{BillingMode: string(BillingModeToken)}
+		cost = &CostBreakdown{BillingMode: string(BillingModeToken), pricingUnavailable: true}
 	}
 	// response_model：按上游成功响应自报的模型计费（渠道显式开启才生效）。
 	// 采纳条件见 responseModelBillingDeclaration + hasIdentifiedOpenAIResponsePricing

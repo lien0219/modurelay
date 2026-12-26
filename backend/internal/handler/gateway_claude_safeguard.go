@@ -262,6 +262,38 @@ func (h *GatewayHandler) recordGatewayCyberPolicyIfMarked(
 	recordAction := mark.EffectiveAction()
 	recordCategory := mark.EffectiveCategory()
 
+	// Snapshot the input on the handler goroutine. A billed failure must use
+	// the same reservation handoff as normal usage, not the telemetry context.
+	var policyUsage *service.GatewayCyberPolicyUsageInput
+	if forwardErrored && gwSvc != nil {
+		input := service.GatewayCyberPolicyUsageInput{
+			APIKey:             apiKey,
+			Account:            account,
+			Subscription:       subscription,
+			QuotaPlatform:      quotaPlatform,
+			RequestID:          requestID,
+			Model:              model,
+			UpstreamModel:      upstreamModel,
+			PricingAt:          pricingAt,
+			Stream:             stream,
+			InputTokens:        mark.UpstreamInTok,
+			OutputTokens:       mark.UpstreamOutTok,
+			InboundEndpoint:    inboundEndpoint,
+			UpstreamEndpoint:   upstreamEndpoint,
+			UserAgent:          userAgent,
+			IPAddress:          clientIPStr,
+			SessionID:          sessionID,
+			RequestPayloadHash: requestPayloadHash,
+			APIKeyService:      apiKeySvc,
+			ChannelUsageFields: channelFields,
+		}
+		parent := requestCtx
+		if service.InflightReservationFromContext(parent).IsDurableBalance() {
+			h.submitMandatoryUsageRecordTask(parent, func(ctx context.Context) { gwSvc.RecordCyberPolicyUsageLog(ctx, input) })
+		} else {
+			policyUsage = &input
+		}
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -288,28 +320,8 @@ func (h *GatewayHandler) recordGatewayCyberPolicyIfMarked(
 				UpstreamOutTok:  mark.UpstreamOutTok,
 			})
 		}
-		if forwardErrored && gwSvc != nil {
-			gwSvc.RecordCyberPolicyUsageLog(ctx, service.GatewayCyberPolicyUsageInput{
-				APIKey:             apiKey,
-				Account:            account,
-				Subscription:       subscription,
-				QuotaPlatform:      quotaPlatform,
-				RequestID:          requestID,
-				Model:              model,
-				UpstreamModel:      upstreamModel,
-				PricingAt:          pricingAt,
-				Stream:             stream,
-				InputTokens:        mark.UpstreamInTok,
-				OutputTokens:       mark.UpstreamOutTok,
-				InboundEndpoint:    inboundEndpoint,
-				UpstreamEndpoint:   upstreamEndpoint,
-				UserAgent:          userAgent,
-				IPAddress:          clientIPStr,
-				SessionID:          sessionID,
-				RequestPayloadHash: requestPayloadHash,
-				APIKeyService:      apiKeySvc,
-				ChannelUsageFields: channelFields,
-			})
+		if policyUsage != nil {
+			gwSvc.RecordCyberPolicyUsageLog(ctx, *policyUsage)
 		}
 		if opsSvc != nil {
 			enqueueOpsErrorLog(opsSvc, buildCyberPolicyOpsErrorEntry(opsMeta, mark))

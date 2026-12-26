@@ -41,6 +41,14 @@ func (s *monitoringMetricsSourceStub) InstancePoolCounters() map[string]float64 
 		"modurelay_billing_inflight_batch_wallet_retry_admitted_items_total":  6,
 		"modurelay_billing_inflight_reservation_local_waits_total":            21,
 		"modurelay_billing_inflight_reservation_local_wait_admitted_total":    20,
+		"modurelay_billing_holds_patrol_only":                                 1,
+		"modurelay_billing_holds_unconfirmed_handoffs_total":                  4,
+		"modurelay_billing_holds_retained_usage":                              17,
+		"modurelay_billing_usage_cleanup_errors_total":                        5,
+		"modurelay_ops_log_cleanup_errors_total":                              3,
+		"modurelay_ops_log_cleanup_pressure_total":                            2,
+		"modurelay_billing_dedup_archive_errors_total":                        3,
+		"modurelay_billing_dedup_archive_pressure_total":                      2,
 		"modurelay_billing_inflight_reservation_attempts_total":               11,
 		"modurelay_billing_inflight_reservation_admitted_total":               8,
 		"modurelay_billing_inflight_reservation_rejected_total":               2,
@@ -113,6 +121,14 @@ func TestMonitoringMetricsKeepSharedCapacityOutOfInstanceCounters(t *testing.T) 
 	require.Contains(t, instance, "# TYPE modurelay_billing_usage_journal_oldest_pending_seconds gauge\n")
 	require.Contains(t, instance, "modurelay_billing_usage_journal_oldest_pending_seconds 3.5\n")
 	require.Contains(t, instance, "modurelay_billing_usage_journal_settled_total 29\n")
+	require.Contains(t, instance, "modurelay_billing_usage_cleanup_errors_total 5\n")
+	require.Contains(t, instance, "modurelay_ops_log_cleanup_errors_total 3\n")
+	require.Contains(t, instance, "modurelay_ops_log_cleanup_pressure_total 2\n")
+	require.Contains(t, instance, "modurelay_billing_holds_unconfirmed_handoffs_total 4\n")
+	require.Contains(t, instance, "modurelay_billing_holds_retained_usage 17\n")
+	require.Contains(t, instance, "modurelay_billing_holds_patrol_only 1\n")
+	require.Contains(t, instance, "modurelay_billing_dedup_archive_errors_total 3\n")
+	require.Contains(t, instance, "modurelay_billing_dedup_archive_pressure_total 2\n")
 	require.Contains(t, instance, "# TYPE modurelay_billing_usage_journal_ordinary_publish_items_total counter\n")
 	require.Contains(t, instance, "modurelay_billing_usage_journal_ordinary_publish_items_total 128\n")
 	require.Contains(t, instance, "# TYPE modurelay_billing_usage_journal_reserved_publish_batch_errors_total counter\n")

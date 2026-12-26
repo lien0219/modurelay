@@ -366,10 +366,13 @@ func (s *OpsCleanupService) runCleanupOnce(ctx context.Context) (opsCleanupDelet
 			continue
 		}
 		n, err := opsCleanupRunOne(ctx, s.db, truncate, cutoff, t.table, t.timeCol, t.castDate, opsCleanupBatchSize)
-		if err != nil {
-			return out, err
-		}
 		*t.counter = n
+		if err != nil {
+			if t.table == "ops_error_logs" || t.table == "ops_system_logs" {
+				observeOpsCleanupError(err)
+			}
+			return out, fmt.Errorf("cleanup %s after %d committed rows: %w", t.table, n, err)
+		}
 	}
 
 	// Channel monitor 每日维护（聚合昨日明细 + 软删过期明细/聚合）。

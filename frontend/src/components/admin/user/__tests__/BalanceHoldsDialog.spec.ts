@@ -95,6 +95,20 @@ describe('balance hold review', () => {
     expect(wrapper.get('li button').text()).toContain('admin.users.holds.review')
   })
 
+  it('distinguishes conflicting gateway outcomes from ambiguous identity without offering a release', async () => {
+    users.holdDetails.mockResolvedValueOnce({ ...details, items: [{ ...sample,
+      reviewable: false, review_snapshot: undefined, disposition: 'ambiguous_request',
+      diagnosis: { reason: 'attempt_conflict', wire_status: 200, upstream_status: 503 }
+    }] })
+    const wrapper = await open({ userId: 138 })
+    expect(wrapper.get('li .record-status.is-danger').text()).toBe('admin.users.holds.attempt_conflict')
+    const info = wrapper.get('li details').text()
+    expect(info).toContain('HTTP 200')
+    expect(info).toContain('HTTP 502')
+    expect(info).toContain('HTTP 503')
+    expect(wrapper.find('li button').exists()).toBe(false)
+  })
+
   it('shows only real patrol data and never permits an approval without a snapshot', async () => {
     users.holdAlerts.mockResolvedValueOnce({ items: [], more: false, patrol: {
       aged: 150, aged_usd: '5.49750833', sampled_at: 1000, missing_proof: 149, missing_usd: '5.00000001', blocked_users: 1, pending: 1, repeated: 1
@@ -536,5 +550,79 @@ describe('hold inventory and waiver-only failures', () => {
     expect(w.findAll('[data-testid="waiver-pick"]')).toHaveLength(1)
     expect(w.text()).not.toContain('billed')
     expect(w.text()).not.toContain('fresh')
+  })
+})
+
+describe('historical exceptions', () => {
+  const orphan = { ...row, snapshot: '', reviewable: false, review_snapshot: undefined, error_id: 0,
+    disposition: 'ambiguous_request', diagnosis: { reason: 'trace_only', source: 'system_log' },
+    exception_kind: 'orphan', exception_snapshot: 'orphan-only', attempts: [] }
+  const zero = { ...orphan, reservation_id: 'zero', disposition: 'billing_evidence', error_id: 123,
+    diagnosis: { reason: 'zero_usage', model: 'model-1', balance_cost: '0.00000000', intent_state: 'committed' },
+    exception_kind: 'zero_usage', exception_snapshot: 'zero-only' }
+  const wallet = { ...details, waiver_id: 'operation', items: [orphan, zero] }
+  it('separates an orphan without an error ID from ordinary release and checks the risk receipt', async () => {
+    users.holdDetails.mockResolvedValue(wallet)
+    const w = await open({ userId: 138 })
+    expect(w.find('[data-testid="waiver-single"]').exists()).toBe(false)
+    expect(w.text()).toContain('admin.users.holds.trace_only')
+    expect(w.text()).toContain('admin.users.holds.zero_usage')
+    expect(w.text()).toContain('model-1')
+    expect(w.text()).toContain('$0.00000000')
+    await w.get('[data-testid="exception-single"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="waiver-reason"]').exists()).toBe(false)
+    const submit = w.get('[data-testid="waiver-confirm"]')
+    for (const cb of w.findAll('form input[type="checkbox"]')) await cb.setValue(true)
+    expect(submit.attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="exception-reference"]').setValue('case-001')
+    expect(submit.attributes('disabled')).toBeDefined()
+    for (const cb of w.findAll('form input[type="checkbox"]')) await cb.setValue(true)
+    expect(submit.attributes('disabled')).toBeUndefined()
+    users.waiveBalanceHolds.mockResolvedValueOnce({ id: 'operation', user_id: 138, amount_usd: row.amount_usd,
+      reservation_ids: [row.reservation_id], reason: 'legacy_holds', risk_reference: 'case-001' })
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(users.waiveBalanceHolds).toHaveBeenCalledWith(138, {
+      id: 'operation', reason: 'legacy_holds', expected_usd: row.amount_usd, confirm_drained: true, accept_cost: true,
+      exception_kind: 'orphan', risk_reference: 'case-001', accept_unverified: true,
+      items: [{ reservation_id: row.reservation_id, snapshot: 'orphan-only', error_id: 0 }]
+    })
+    expect(users.approveHold).not.toHaveBeenCalled()
+    expect(w.emitted('changed')).toHaveLength(1)
+  })
+  it.each([['HOLD_ACTIVITY_BUSY', 'activityBusy'], ['HOLD_ACTIVITY_UNAVAILABLE', 'activityUnavailable']])(
+    'distinguishes a definite drain veto from an unknown commit: %s', async (reason, message) => {
+      users.holdDetails.mockResolvedValue(wallet)
+      users.waiveBalanceHolds.mockRejectedValueOnce({ reason })
+      const w = await open({ userId: 138 })
+      await w.get('[data-testid="exception-single"]').trigger('click')
+      await flushPromises()
+      await w.get('[data-testid="exception-reference"]').setValue('case-001')
+      for (const cb of w.findAll('form input[type="checkbox"]')) await cb.setValue(true)
+      await w.get('form').trigger('submit')
+      await flushPromises()
+      expect(w.get('[role="alert"]').text()).toContain(`admin.users.holds.${message}`)
+      expect(w.text()).not.toContain('admin.users.holds.waiverUnknown')
+      expect(w.emitted('changed')).toBeUndefined()
+    }
+  )
+  it('never mixes exception kinds, wallets, ordinary waivers or blocked rows', async () => {
+    users.holdDetails.mockResolvedValue(wallet)
+    users.scanHoldBatch.mockResolvedValue({ id: 'scan', items: [orphan, zero, second,
+      { ...orphan, user_id: 99 }, { ...zero, provider_check: 'provider_billed' }, { ...orphan, exception_snapshot: undefined }] })
+    const w = await open({ userId: 138 })
+    await w.get('[data-testid="exception-bulk"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-testid="waiver-pick"]')).toHaveLength(1)
+    await w.get('[data-testid="waiver-all"]').setValue(true)
+    expect(w.find('form').exists()).toBe(true)
+    await choose(w, 'exception-kind', 'admin.users.holds.zero_usage (1)')
+    expect(w.find('form').exists()).toBe(false)
+    expect(w.findAll('[data-testid="waiver-pick"]')).toHaveLength(1)
+    expect(w.text()).toContain('model-1')
+    const readOnly = await open({ userId: 138, readOnly: true })
+    expect(readOnly.find('[data-testid="exception-single"]').exists()).toBe(false)
+    expect(readOnly.find('[data-testid="exception-bulk"]').exists()).toBe(false)
   })
 })

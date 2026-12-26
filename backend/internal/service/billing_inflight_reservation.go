@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strconv"
 	"strings"
@@ -71,6 +72,8 @@ type InflightReservation struct {
 	recovery   balanceRecoveryStore
 	durable    DurableBalanceReservationStore
 	dispatched atomic.Bool // irrevocable dispatch or billing handoff
+	handoff    atomic.Pointer[usageHoldHandoff]
+	terminal   *HoldHTTPReturn
 	// Each HTTP inference attempt starts unknown. Only its own complete,
 	// contractually non-billable rejection can retire that attempt.
 	unknownAttempts     atomic.Int64
@@ -141,6 +144,9 @@ func (r *InflightReservation) Release() {
 		r.refs.Store(0)
 		relCtx, relCancel := context.WithTimeout(context.Background(), inflightReservationReleaseTimeout)
 		defer relCancel()
+		if r.durable != nil && (r.dispatched.Load() || r.unknownAttempts.Load() != 0) {
+			r.recordUnsettledHTTP(relCtx)
+		}
 		if r.durable != nil && !r.dispatched.Load() {
 			if pending := r.unknownAttempts.Load(); pending != 0 {
 				// No billing handoff. An ambiguous earlier attempt wins over
@@ -148,8 +154,10 @@ func (r *InflightReservation) Release() {
 				billingInflightCounters.pendingReview.Add(1)
 				logger.LegacyPrintf("service.billing_cache", "Warning: durable hold needs review (user_id=%d reservation_id=%s unknown_attempts=%d)", r.userID, r.requestID, pending)
 			} else if err := r.releaseNonBillable(relCtx); err != nil {
-				billingInflightCounters.releaseErrors.Add(1)
-				logger.LegacyPrintf("service.billing_cache", "durable hold release unconfirmed (user_id=%d reservation_id=%s): %v", r.userID, r.requestID, err)
+				if !errors.Is(err, ErrHoldRecoveryPaused) {
+					billingInflightCounters.releaseErrors.Add(1)
+					logger.LegacyPrintf("service.billing_cache", "durable hold release unconfirmed (user_id=%d reservation_id=%s): %v", r.userID, r.requestID, err)
+				}
 			} else if r.confirmedRejections.Load() > 0 {
 				billingInflightCounters.rejectionReleases.Add(1)
 			}

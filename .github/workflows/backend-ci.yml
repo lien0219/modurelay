@@ -84,6 +84,11 @@ jobs:
         env:
           MODURELAY_REQUIRE_KUBECTL: "1"
         run: make test-unit
+      - name: Build standalone hold operations tool
+        working-directory: backend
+        run: |
+          make build-hold-operations
+          ./bin/hold-operations -help
       - name: Protected billing and admission against PostgreSQL and Redis
         working-directory: backend
         env:
@@ -100,23 +105,54 @@ jobs:
           # when a database-backed hold test silently skipped or disappeared.
           : "${MODURELAY_MONITORING_TEST_DSN:?missing PostgreSQL fixture}"
           : "${MODURELAY_ADAPTIVE_TEST_REDIS_ADDR:?missing Redis fixture}"
-          go test -tags=unit ./internal/repository -count=1 -v \
+          go test -tags=unit ./internal/repository ./internal/service -count=1 -v \
             -run '^Test(Hold.*Postgres|ReviewedBalanceReleasePostgres|LiveRedisHoldSnapshot|LiveRedisHoldPressure)$' |
             awk '
+              BEGIN {
+                required["TestHoldPlatformWaiverPostgres"] = 1
+                required["TestHoldInventoryPostgres"] = 1
+                required["TestHoldFailedAttemptWaiverPostgres"] = 1
+                required["TestHoldWaiverOnlyVetoPostgres"] = 1
+                required["TestHoldConflictEvidencePostgres"] = 1
+                required["TestReviewedBalanceReleasePostgres"] = 1
+                required["TestHoldBatchPreviewAndReplayPostgres"] = 1
+                required["TestLiveRedisHoldSnapshot"] = 1
+                required["TestLiveRedisHoldPressure"] = 1
+                required["TestHoldLateStatementAfterReleasePostgres"] = 1
+                required["TestHoldReleaseGateSharedWalletPostgres"] = 1
+                required["TestHoldRecoverySystemIdentityPostgres"] = 1
+                required["TestHoldCrossGatewayRetentionPostgres"] = 1
+                required["TestHoldTerminalConsistencyPostgres"] = 1
+                required["TestHoldWireSuccessWithoutOpsPostgres"] = 1
+                required["TestHoldArchiveLockBudgetPostgres"] = 1
+                required["TestHoldArchiveConflictPostgres"] = 1
+                required["TestHoldEvidenceUpgradePostgres"] = 1
+                required["TestHoldUsageRetentionPostgres"] = 1
+                required["TestHoldOpsCleanupLocksPostgres"] = 1
+                required["TestHoldUsageRetentionFullSchemaPostgres"] = 1
+                required["TestHoldRetiredUsageReviewPostgres"] = 1
+                required["TestHoldUsagePartitionAndTruncatePostgres"] = 1
+                required["TestHoldRetirementLockPostgres"] = 1
+                required["TestHoldRecoveryControlPostgres"] = 1
+                required["TestHoldRecoveryControlBarrierPostgres"] = 1
+                required["TestHoldScheduledOpsCleanupPostgres"] = 1
+                required["TestHoldPreRetentionSnapshotsPostgres"] = 1
+                required["TestHoldOpsPartialCleanupPostgres"] = 1
+                required["TestHoldUnconfirmedHandoffPostgres"] = 1
+                required["TestHoldLateUsageLinkPostgres"] = 1
+                required["TestHoldOpsRestrictedRolePostgres"] = 1
+                required["TestHoldLateUsageFullSchemaPostgres"] = 1
+                required["TestHoldLateUsageKeyScopePostgres"] = 1
+                required["TestHoldMessagesRouteAndMissingTerminalPostgres"] = 1
+                required["TestHoldMessagesMissingProviderIDPostgres"] = 1
+              }
               {print}
               /--- SKIP:/ {print "::error title=Hold recovery::" $3 " skipped"; bad=1}
-              /^--- PASS: TestHoldPlatformWaiverPostgres / {waiver=1}
-              /^--- PASS: TestHoldInventoryPostgres / {inventory=1}
-              /^--- PASS: TestHoldFailedAttemptWaiverPostgres / {failedAttempt=1}
-              /^--- PASS: TestHoldWaiverOnlyVetoPostgres / {veto=1}
-              /^--- PASS: TestHoldConflictEvidencePostgres / {conflict=1}
-              /^--- PASS: TestReviewedBalanceReleasePostgres / {single=1}
-              /^--- PASS: TestHoldBatchPreviewAndReplayPostgres / {batch=1}
-              /^--- PASS: TestLiveRedisHoldSnapshot / {redis=1}
-              /^--- PASS: TestLiveRedisHoldPressure / {pressure=1}
-              /^--- PASS: TestHoldLateStatementAfterReleasePostgres / {late=1}
-              /^--- PASS: TestHoldReleaseGateSharedWalletPostgres / {gate=1}
-              END {if (bad || !waiver || !inventory || !failedAttempt || !veto || !conflict || !single || !batch || !redis || !pressure || !late || !gate) exit 1}'
+              /^--- PASS: / {delete required[$3]}
+              END {
+                for (name in required) {print "::error title=Hold recovery::" name " missing"; bad=1}
+                if (bad) exit 1
+              }'
       - name: Verify hold recovery monitoring rules
         run: |
           docker run --rm --network none --entrypoint /bin/promtool \

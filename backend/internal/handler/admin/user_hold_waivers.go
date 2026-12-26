@@ -68,10 +68,36 @@ func (h *UserHandler) WaiveBalanceHolds(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
+	// This shared-cluster observation is a veto, never proof of non-use.
+	// Check before opening the wallet transaction, so Redis cannot extend it.
+	if w.ExceptionKind != "" && !h.checkExceptionDrain(ctx, c, uid) {
+		return
+	}
 	receipt, err := store.WaiveBalanceHolds(ctx, actor, uid, w)
 	if err != nil {
 		response.Error(c, http.StatusConflict, "Waiver unconfirmed. Check receipts and refresh before retrying.")
 		return
 	}
 	response.Success(c, receipt)
+}
+
+func (h *UserHandler) checkExceptionDrain(ctx context.Context, c *gin.Context, uid int64) bool {
+	var info *service.UserLoadInfo
+	if h.concurrencyService != nil {
+		bounded, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		observed, err := h.concurrencyService.GetUsersLoadBatch(bounded, []service.UserWithConcurrency{{ID: uid}})
+		if err == nil {
+			info = observed[uid]
+		}
+	}
+	if info == nil || info.UserID != uid || info.CurrentConcurrency < 0 || info.WaitingCount < 0 {
+		response.ErrorWithDetails(c, http.StatusServiceUnavailable, "Cannot confirm wallet activity", "HOLD_ACTIVITY_UNAVAILABLE", nil)
+		return false
+	}
+	if info.CurrentConcurrency != 0 || info.WaitingCount != 0 {
+		response.ErrorWithDetails(c, http.StatusConflict, "Wallet has active or waiting requests", "HOLD_ACTIVITY_BUSY", nil)
+		return false
+	}
+	return true
 }

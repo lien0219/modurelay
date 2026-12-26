@@ -206,7 +206,7 @@ func (s *GatewayService) ForwardAsResponses(
 				AccountID:          account.ID,
 				AccountName:        account.Name,
 				UpstreamStatusCode: resp.StatusCode,
-				UpstreamRequestID:  resp.Header.Get("x-request-id"),
+				UpstreamRequestID:  gatewayAttemptRequestID(account, resp.Header),
 				Kind:               "failover",
 				Message:            upstreamMsg,
 			})
@@ -228,7 +228,7 @@ func (s *GatewayService) ForwardAsResponses(
 			AccountID:          account.ID,
 			AccountName:        account.Name,
 			UpstreamStatusCode: resp.StatusCode,
-			UpstreamRequestID:  resp.Header.Get("x-request-id"),
+			UpstreamRequestID:  gatewayAttemptRequestID(account, resp.Header),
 			Kind:               "http_error",
 			Message:            upstreamMsg,
 		})

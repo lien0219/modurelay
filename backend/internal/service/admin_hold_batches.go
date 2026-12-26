@@ -16,6 +16,8 @@ type HoldCursor struct {
 }
 
 type HoldBatchRow struct {
+	// Internal, recomputed under lock. Never exposed through scans or receipts.
+	SettlementKey string `json:"-"`
 	BalanceHoldReview
 	UserID    int64  `json:"user_id"`
 	Snapshot  string `json:"snapshot"`

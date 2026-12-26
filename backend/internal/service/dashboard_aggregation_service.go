@@ -397,12 +397,14 @@ func (s *DashboardAggregationService) maybeCleanupRetention(ctx context.Context,
 		usageErr = s.repo.CleanupUsageLogs(ctx, usageCutoff)
 	}
 	if usageErr != nil {
+		billingInflightCounters.usageCleanupErrors.Add(1)
 		logger.LegacyPrintf("service.dashboard_aggregation", "[DashboardAggregation] usage_logs 保留清理失败: %v", usageErr)
 	}
 	if usageDays > 0 {
 		dedupErr = s.repo.CleanupUsageBillingDedup(ctx, dedupCutoff)
 	}
 	if dedupErr != nil {
+		observeDedupArchiveError(dedupErr)
 		logger.LegacyPrintf("service.dashboard_aggregation", "[DashboardAggregation] usage_billing_dedup 保留清理失败: %v", dedupErr)
 	}
 	if aggErr == nil && usageErr == nil && dedupErr == nil {

@@ -258,6 +258,29 @@ func (r *userRepository) PrepareHoldBatch(ctx context.Context, actor int64, req 
 // Lock wallets in a global order. Re-read under READ COMMITTED only AFTER all
 // locks are held, so a gateway that just committed cannot be missed.
 func lockBatchWallets(ctx context.Context, tx *sql.Tx, keys []int64, items []service.HoldBatchRow) error {
+	if err := lockWaiverWallets(ctx, tx, keys, items, false); err != nil {
+		return err
+	}
+	return fenceHoldEvidence(ctx, tx, keys)
+}
+
+// Shared writer locks are taken by the primary, including on other replicas.
+// Do not wait on a writer that might already need the wallet lock. The caller
+// must perform a fresh READ COMMITTED review after this statement returns.
+func fenceHoldEvidence(ctx context.Context, tx *sql.Tx, keys []int64) error {
+	var locked bool
+	err := tx.QueryRowContext(ctx, `SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended('hold-evidence:'||uid::text,0)))
+        FROM unnest($1::bigint[]) AS wallets(uid)`, pq.Array(keys)).Scan(&locked)
+	if err != nil {
+		return err
+	}
+	if !locked {
+		return errHoldBatch
+	}
+	return nil
+}
+
+func lockWaiverWallets(ctx context.Context, tx *sql.Tx, keys []int64, items []service.HoldBatchRow, allowMissing bool) error {
 	// Do not let a new statement arrive between the last evidence check
 	// and manual release. Compatible with other readers and other reviews.
 	if _, err := tx.ExecContext(ctx, `LOCK TABLE billing_hold_provider_evidence IN SHARE MODE NOWAIT`); err != nil {
@@ -293,13 +316,22 @@ func lockBatchWallets(ctx context.Context, tx *sql.Tx, keys []int64, items []ser
 		return errHoldBatch
 	}
 	// Freeze existing Ops attempts while the next fresh snapshot is validated.
-	// No request bodies are returned. Missing or concurrently edited logs abort.
+	// Only an explicit exception can have no log; a fresh review must still
+	// reproduce this exact absence and the server-side exception snapshot.
+	required := len(items)
+	if allowMissing {
+		for _, row := range items {
+			if row.ErrorID == 0 {
+				required--
+			}
+		}
+	}
 	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM (
         SELECT e.id FROM ops_error_logs e JOIN jsonb_to_recordset($1::jsonb) AS r(user_id bigint,error_id bigint)
         ON e.user_id=r.user_id AND e.id=r.error_id ORDER BY e.id FOR SHARE OF e NOWAIT) matched`, string(raw)).Scan(&n); err != nil {
 		return err
 	}
-	if n != len(items) {
+	if n != required {
 		return errHoldBatch
 	}
 	return nil

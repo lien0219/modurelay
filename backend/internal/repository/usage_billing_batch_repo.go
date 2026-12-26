@@ -111,6 +111,7 @@ func (r *usageBillingRepository) applyUsageBillingBatchEffectsInTx(ctx context.C
 	outcomes := make([]service.UsageBillingBatchOutcome, len(cmds))
 	applied, err := claimUsageBillingBatch(ctx, tx, cmds, outcomes, r.observationInstance)
 	if err != nil {
+		observeHoldSettlementFailure(err)
 		return nil, err
 	}
 	for i := range cmds {
@@ -137,17 +138,26 @@ func (r *usageBillingRepository) applyUsageBillingBatchEffectsInTx(ctx context.C
 
 func releaseUsageBillingBatchHoldsInTx(ctx context.Context, tx *sql.Tx, userID int64, cmds []*service.UsageBillingCommand, outcomes []service.UsageBillingBatchOutcome) error {
 	// Matching duplicates are definitive too; conflicting fingerprints are not.
+	var reviews []*service.UsageBillingCommand
 	var settledHolds []string
 	var settledJobs []usageBillingRequestKey
 	for i, cmd := range cmds {
 		if outcomes[i].Err != nil || outcomes[i].Result == nil {
 			continue
 		}
+		if cmd.ReviewHold != nil {
+			reviews = append(reviews, cmd)
+		}
 		if cmd.BalanceReservationID != "" {
 			settledHolds = append(settledHolds, cmd.BalanceReservationID)
 		}
 		if cmd.DeferredVideoSettlement {
 			settledJobs = append(settledJobs, usageBillingRequestKey{requestID: cmd.RequestID, apiKeyID: cmd.APIKeyID})
+		}
+	}
+	if len(reviews) > 0 {
+		if err := recordHoldReviews(ctx, tx, userID, reviews); err != nil {
+			return err
 		}
 	}
 	return releaseDurableBalanceInTx(ctx, tx, userID, settledHolds, settledJobs)

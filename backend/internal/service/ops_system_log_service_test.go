@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/lib/pq"
+	"github.com/stretchr/testify/require"
 )
 
 func TestOpsServiceListSystemLogs_DefaultClampAndSuccess(t *testing.T) {
@@ -250,5 +252,33 @@ func TestOpsServiceGetSystemLogSinkHealth(t *testing.T) {
 	health = svc.GetSystemLogSinkHealth()
 	if health.QueueCapacity <= 0 {
 		t.Fatalf("expected non-zero queue capacity: %+v", health)
+	}
+}
+
+func TestOpsServiceCleanupSystemLogs_PartialFailureAuditsCommittedBatches(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var audit *OpsSystemLogCleanupAudit
+	repo := &opsRepoMock{
+		DeleteSystemLogsFn: func(context.Context, *OpsSystemLogCleanupFilter) (int64, error) {
+			cancel()
+			return 512, &pq.Error{Code: "55P03"}
+		},
+		InsertSystemLogCleanupAuditFn: func(ctx context.Context, a *OpsSystemLogCleanupAudit) error {
+			require.NoError(t, ctx.Err())
+			audit = a
+			return nil
+		},
+	}
+	svc := NewOpsService(repo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	before := billingInflightReservationMetricSnapshot()
+	n, err := svc.CleanupSystemLogs(ctx, &OpsSystemLogCleanupFilter{RequestID: "one"}, 99)
+	require.Error(t, err)
+	require.EqualValues(t, 512, n)
+	require.NotNil(t, audit)
+	require.Equal(t, n, audit.DeletedRows)
+	after := billingInflightReservationMetricSnapshot()
+	for _, metric := range []string{"modurelay_ops_log_cleanup_errors_total", "modurelay_ops_log_cleanup_pressure_total"} {
+		require.Equal(t, before[metric]+1, after[metric])
 	}
 }

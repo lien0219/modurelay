@@ -202,7 +202,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 				AccountID:          account.ID,
 				AccountName:        account.Name,
 				UpstreamStatusCode: resp.StatusCode,
-				UpstreamRequestID:  resp.Header.Get("x-request-id"),
+				UpstreamRequestID:  gatewayAttemptRequestID(account, resp.Header),
 				UpstreamURL:        safeUpstreamURL(upstreamReq.URL.String()),
 				Kind:               "failover",
 				Message:            upstreamMsg,
@@ -225,7 +225,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 			AccountID:          account.ID,
 			AccountName:        account.Name,
 			UpstreamStatusCode: resp.StatusCode,
-			UpstreamRequestID:  resp.Header.Get("x-request-id"),
+			UpstreamRequestID:  gatewayAttemptRequestID(account, resp.Header),
 			Kind:               "http_error",
 			Message:            upstreamMsg,
 		})

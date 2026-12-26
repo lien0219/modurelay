@@ -307,6 +307,9 @@ export interface BalanceHistoryResponse extends PaginatedResponse<BalanceHistory
     available: string
     count: number
     older_than_2h: number
+    recent_usd?: string
+    aged_usd?: string
+    inconsistent?: boolean
   } | null
 }
 
@@ -450,6 +453,8 @@ export interface HoldAlert {
   inconsistent?: boolean
 }
 export interface HoldPatrol {
+  marked_review?: number
+  unresolved_day?: number
   late_charges_24h?: number
   conflicts?: number
   conflict_usd?: string
@@ -467,7 +472,24 @@ export interface HoldPatrol {
   oldest_pending: number
   repeated: number
 }
+export type HoldException = 'orphan' | 'zero_usage' | 'upstream_uncertain'
 export interface BalanceHold {
+  api_key_id?: number
+  exception_kind?: HoldException
+  exception_snapshot?: string
+  diagnosis?: {
+    reason?: string
+    model?: string
+    route?: string
+    source?: string
+    usage_cost?: string
+    balance_cost?: string
+    subscription_cost?: string
+    intent_state?: string
+    upstream_status?: number
+    wire_status?: number
+    barrier?: string
+  }
   available?: string
   conflict_reason?: string
   review_snapshot?: string
@@ -592,6 +614,9 @@ async function applyHoldBatch(id: string, body: { digest: string; verified: bool
 
 export type WaiverReason = 'upstream_failure' | 'no_statement' | 'legacy_holds' | 'goodwill'
 export interface HoldWaiverRequest {
+  exception_kind?: HoldException
+  risk_reference?: string
+  accept_unverified?: boolean
   id: string
   reason: WaiverReason
   expected_usd: string
@@ -600,6 +625,7 @@ export interface HoldWaiverRequest {
   items: { reservation_id: string; error_id: number; snapshot: string }[]
 }
 export interface HoldWaiverReceipt {
+  risk_reference?: string
   id: string
   user_id: number
   actor_id: number

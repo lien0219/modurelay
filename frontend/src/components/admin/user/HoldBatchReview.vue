@@ -93,6 +93,10 @@
             </span>
             <span v-if="scan" class="ml-auto flex flex-wrap justify-end gap-x-4 gap-y-1 text-right text-[var(--color-text-secondary)]">
               <span v-if="group.candidates.length" class="font-medium text-[var(--color-primary)]">{{ label('batchCandidates') }} {{ group.candidates.length }} · {{ amount(group.candidates) }}</span>
+              <button v-if="canWrite && group.exceptions.length" type="button" class="font-semibold text-[var(--color-warning)] underline underline-offset-2 disabled:opacity-60"
+                :disabled="saving || !!selected.length" data-testid="hold-exception-wallet" @click="emit('inspect', group.uid)">
+                {{ label('exceptionTitle') }} {{ group.exceptions.length }} · {{ amount(group.exceptions) }}
+              </button>
               <button v-if="canWrite && group.waiverOnly.length" type="button" class="font-semibold text-[var(--color-warning)] underline underline-offset-2 disabled:opacity-60"
                 :disabled="saving || !!selected.length" data-testid="hold-waiver-wallet" @click="emit('inspect', group.uid)">
                 {{ label('waiverOnly') }} {{ group.waiverOnly.length }} · {{ amount(group.waiverOnly) }}
@@ -190,7 +194,8 @@ const groups = computed(() => {
     return {
       uid, total: rows.length, amount: amount(rows), candidates,
       waiverOnly: rows.filter(r => !r.reviewable && r.waiver_snapshot),
-      blocked: rows.filter(r => !r.reviewable && !r.waiver_snapshot), available: amount(rows, rows[0].available),
+      exceptions: rows.filter(r => r.exception_snapshot),
+      blocked: rows.filter(r => !r.reviewable && !r.waiver_snapshot && !r.exception_snapshot), available: amount(rows, rows[0].available),
       rows: scan.value && onlyReviewable.value ? candidates : rows
     }
   }).filter(group => group.rows.length)

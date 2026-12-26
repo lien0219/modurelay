@@ -1,10 +1,15 @@
-.PHONY: build generate test test-unit test-integration test-e2e
+.PHONY: build build-hold-operations generate test test-unit test-integration test-e2e
 
 VERSION ?= $(shell ./scripts/resolve-version.sh)
 LDFLAGS ?= -s -w -X main.Version=$(VERSION)
 
 build:
 	CGO_ENABLED=0 go build -ldflags="$(LDFLAGS)" -trimpath -o bin/server ./cmd/server
+
+# Optional operator binary, deliberately separate from the gateway image.
+HOLD_OPERATIONS_OUT ?= bin/hold-operations
+build-hold-operations:
+	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$(HOLD_OPERATIONS_OUT)" ./cmd/hold-operations
 
 generate:
 	go generate ./ent

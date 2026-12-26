@@ -165,7 +165,7 @@ func TestHoldBatchRevalidationRollbackPostgres(t *testing.T) {
 	require.NoError(t, err)
 	confirm := service.HoldBatchConfirmation{Digest: batch.Digest, Verified: true, ConfirmDrained: true}
 	for _, tc := range []struct{ setup, undo string }{
-		{`INSERT INTO usage_logs(request_id,api_key_id,actual_cost) VALUES('client:c1',777,0)`, `DELETE FROM usage_logs`},
+		// Usage vetoes cannot be undone by DELETE; exercised in TestHoldRetiredUsageReviewPostgres.
 		{`INSERT INTO usage_billing_dedup_archive(request_id,api_key_id,request_fingerprint) VALUES('try-1',777,'abc')`, `DELETE FROM usage_billing_dedup_archive`},
 		{`INSERT INTO ops_billing_intents(user_id,api_key_id,request_id,request_fingerprint,operation,payload) VALUES(43,778,'client:c3','abc','usage','{}')`, `DELETE FROM ops_billing_intents`},
 		{`UPDATE ops_error_logs SET client_request_id='changed' WHERE id=1`, `UPDATE ops_error_logs SET client_request_id='c1' WHERE id=1`},

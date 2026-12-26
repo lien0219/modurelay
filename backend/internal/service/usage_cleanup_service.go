@@ -215,6 +215,7 @@ func (s *UsageCleanupService) executeTask(ctx context.Context, task *UsageCleanu
 		batchNum++
 		deleted, err := s.repo.DeleteUsageLogsBatch(ctx, task.Filters, batchSize)
 		if err != nil {
+			billingInflightCounters.usageCleanupErrors.Add(1)
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				// 任务被中断（例如服务停止/超时），保持 running 状态，后续通过 stale reclaim 续跑。
 				logger.LegacyPrintf("service.usage_cleanup", "[UsageCleanup] task interrupted: task=%d err=%v", task.ID, err)

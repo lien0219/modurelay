@@ -4,7 +4,7 @@
     <HoldBatchReview v-if="batchMode && !readOnly && !userId" class="hold-controls" :step-up="stepUp" :can-write="canWriteBatches" :open-late="openLate" @back="leaveBatch" @inspect="inspectFromBatch"
       @submitting="submitting = $event" @changed="emit('changed')" />
     <HoldWaiver v-else-if="waiverView && target && !readOnly" class="hold-controls" :key="target" :user-id="target"
-      :operation-id="waiverID" :single="waiverRow" :history="waiverView === 'history'" :step-up="stepUp"
+      :exception="waiverView === 'exception'" :operation-id="waiverID" :single="waiverRow" :history="waiverView === 'history'" :step-up="stepUp"
       @submitting="submitting = $event" @back="leaveWaiver" @released="onWaived" />
     <div v-else class="hold-controls space-y-4 text-sm tabular-nums [overflow-wrap:anywhere]">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -39,6 +39,8 @@
           </button>
           <button v-if="target && !readOnly && hasWaiverHistory" type="button" class="btn btn-secondary" data-testid="waiver-history"
             :disabled="busy || submitting" @click="waiverView = 'history'">{{ label('waiverHistory') }}</button>
+          <button v-if="target && !readOnly && waiverID" type="button" class="btn btn-secondary" data-testid="exception-bulk"
+            :disabled="busy || submitting" @click="openWaiver(undefined, true)">{{ label('exceptionTitle') }}</button>
           <button v-if="target && !readOnly && waiverID" type="button" class="btn btn-primary" data-testid="waiver-bulk"
             :disabled="busy || submitting" @click="openWaiver()">{{ label('waiverBulk') }}</button>
           <button v-if="!target && !userId && !readOnly" type="button" data-testid="open-hold-batches" class="btn btn-primary"
@@ -68,6 +70,10 @@
             <dd :class="{ blocked: patrol.blocked_users }">{{ patrol.blocked_users }}</dd>
           </div>
         </dl>
+        <div v-if="patrol.marked_review || patrol.unresolved_day" class="flex flex-wrap gap-x-4 gap-y-1 text-[var(--color-warning)]">
+          <span v-if="patrol.marked_review">{{ label('markedReview') }} · {{ patrol.marked_review }}</span>
+          <span v-if="patrol.unresolved_day">{{ label('unresolvedDay') }} · {{ patrol.unresolved_day }}</span>
+        </div>
         <div v-if="patrol.conflicts || patrol.elevated_users || patrol.critical_users || patrol.attention_users?.length || patrol.late_charges_24h"
           class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-3">
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -123,7 +129,9 @@
       <ul v-else class="divide-y divide-[var(--color-border-subtle)] border-t border-[var(--color-border-subtle)]">
         <HoldRecord v-for="row in rows" :key="row.reservation_id" :row="row">
           <template #actions>
-            <div v-if="(canReview(row) || (waiverID && waiverSnapshot(row))) && selected !== row.reservation_id" class="ml-auto flex flex-wrap justify-end gap-2">
+            <button v-if="!readOnly && waiverID && exceptionSnapshot(row)" type="button" data-testid="exception-single"
+              class="btn btn-secondary" :disabled="submitting" @click="openWaiver(row, true)">{{ label('exceptionSingle') }}</button>
+            <div v-else-if="(canReview(row) || (waiverID && waiverSnapshot(row))) && selected !== row.reservation_id" class="ml-auto flex flex-wrap justify-end gap-2">
               <button v-if="canReview(row)" type="button" class="btn btn-secondary" :disabled="submitting" @click="select(row.reservation_id)">{{ label('review') }}</button>
               <button v-if="waiverID && waiverSnapshot(row)" type="button" class="btn btn-secondary" data-testid="waiver-single" :disabled="submitting" @click="openWaiver(row)">{{ label('waiverSingle') }}</button>
             </div>
@@ -167,7 +175,7 @@ import HoldWaiver from './HoldWaiver.vue'
 import Icon from '@/components/icons/Icon.vue'
 import HoldEmpty from './HoldEmpty.vue'
 import HoldRecord from './HoldRecord.vue'
-import { waiverSnapshot } from './holdWaiver'
+import { waiverSnapshot, exceptionSnapshot } from './holdWaiver'
 import { amount, usd } from './holdAmount'
 import HoldBatchReview from './HoldBatchReview.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
@@ -186,12 +194,12 @@ const canWriteBatches = ref(false)
 const batchMode = ref(false)
 const waiverID = ref('')
 const hasWaiverHistory = ref(false)
-const waiverView = ref<'release' | 'history'>()
+const waiverView = ref<'release' | 'history' | 'exception'>()
 const waiverRow = ref<BalanceHold>()
-function openWaiver(row?: BalanceHold) {
+function openWaiver(row?: BalanceHold, exception = false) {
   select('')
   waiverRow.value = row
-  waiverView.value = 'release'
+  waiverView.value = exception ? 'exception' : 'release'
 }
 function leaveWaiver() {
   waiverView.value = undefined

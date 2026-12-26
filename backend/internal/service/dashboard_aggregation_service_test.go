@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
 
@@ -236,7 +237,20 @@ func TestDashboardAggregationService_CleanupRetentionFailure_DoesNotRecord(t *te
 	require.Equal(t, 1, repo.cleanupDedupCalls)
 }
 
+func TestDashboardAggregationService_UsageCleanupFailure(t *testing.T) {
+	repo := &dashboardAggregationRepoTestStub{cleanupUsageErr: errors.New("retention blocked")}
+	svc := &DashboardAggregationService{repo: repo, cfg: config.DashboardAggregationConfig{Enabled: true, Retention: config.DashboardAggregationRetentionConfig{UsageLogsDays: 1}}}
+	const name = "modurelay_billing_usage_cleanup_errors_total"
+	before := billingInflightReservationMetricSnapshot()[name]
+	svc.maybeCleanupRetention(t.Context(), time.Now().UTC())
+	require.Nil(t, svc.lastRetentionCleanup.Load())
+	require.Equal(t, before+1, billingInflightReservationMetricSnapshot()[name])
+}
+
 func TestDashboardAggregationService_CleanupDedupFailure_DoesNotRecord(t *testing.T) {
+	const failures = "modurelay_billing_dedup_archive_errors_total"
+	const pressure = "modurelay_billing_dedup_archive_pressure_total"
+	before := billingInflightReservationMetricSnapshot()
 	repo := &dashboardAggregationRepoTestStub{cleanupDedupErr: errors.New("dedup cleanup failed")}
 	svc := &DashboardAggregationService{
 		repo: repo,
@@ -254,6 +268,15 @@ func TestDashboardAggregationService_CleanupDedupFailure_DoesNotRecord(t *testin
 
 	require.Nil(t, svc.lastRetentionCleanup.Load())
 	require.Equal(t, 1, repo.cleanupDedupCalls)
+	after := billingInflightReservationMetricSnapshot()
+	require.Equal(t, before[failures]+1, after[failures])
+	require.Equal(t, before[pressure], after[pressure])
+	repo.cleanupDedupErr = errors.Join(errors.New("archive"), &pq.Error{Code: "53200"})
+	svc.maybeCleanupRetention(t.Context(), time.Now().UTC())
+	after = billingInflightReservationMetricSnapshot()
+	require.Equal(t, before[failures]+2, after[failures])
+	require.Equal(t, before[pressure]+1, after[pressure])
+	require.Nil(t, svc.lastRetentionCleanup.Load())
 }
 
 func TestDashboardAggregationService_PartitionFailure_DoesNotAggregate(t *testing.T) {

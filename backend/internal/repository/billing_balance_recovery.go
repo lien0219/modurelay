@@ -102,6 +102,7 @@ func (r *userRepository) RecoverBalanceHolds(ctx context.Context) error {
 func (r *userRepository) recoverHoldChunk(ctx context.Context) (int, error) {
 	rows, err := r.sql.QueryContext(ctx, `WITH due AS (
         SELECT user_id,reservation_id FROM billing_balance_release_proofs WHERE completed_at IS NULL AND conflict_at IS NULL AND next_check_at<=now()
+          AND NOT EXISTS (SELECT 1 FROM billing_hold_recovery_pauses WHERE resumed_at IS NULL)
         ORDER BY next_check_at,user_id LIMIT 64 FOR UPDATE SKIP LOCKED
     ) UPDATE billing_balance_release_proofs p SET claims=p.claims+1, next_check_at=now()+interval '2 minutes'*least(8,1+p.claims/3) FROM due
     WHERE p.user_id=due.user_id AND p.reservation_id=due.reservation_id RETURNING p.user_id,p.reservation_id`)
@@ -148,10 +149,20 @@ var (
 
 func (r *userRepository) applyReleaseProofs(ctx context.Context, userID int64, ids []string, requireReleased bool) error {
 	var outcome string
-	if err := scanSingleRow(ctx, r.sql, `SELECT modurelay_apply_hold_proofs($1,$2::uuid[])`, []any{userID, pq.Array(ids)}, &outcome); err != nil {
-		return err
+	if err := scanSingleRow(ctx, r.sql, `SELECT CASE WHEN EXISTS (SELECT 1 FROM billing_hold_recovery_pauses WHERE resumed_at IS NULL)
+        THEN 'paused' ELSE modurelay_apply_hold_proofs($1,$2::uuid[]) END`, []any{userID, pq.Array(ids)}, &outcome); err != nil {
+		var pg *pq.Error
+		if !errors.As(err, &pg) || pg.Code != "23514" || pg.Constraint != "billing_hold_recovery_paused" {
+			return err
+		}
+		outcome = "paused"
 	}
 	switch outcome {
+	case "paused":
+		if requireReleased {
+			return service.ErrHoldRecoveryPaused
+		}
+		return nil
 	case "released":
 		return nil
 	case "busy":

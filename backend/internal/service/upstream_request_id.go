@@ -89,3 +89,21 @@ func ValidateUpstreamRequestIDHeaderExtra(extra map[string]any) error {
 	extra[AccountExtraUpstreamRequestIDHeader] = name
 	return nil
 }
+
+// An Ops attempt is not a usage-log projection or a release credential. Keep
+// existing X-Request-Id precedence. Anthropic also returns Request-Id alone;
+// never synthesize an ID from a gateway ID, error body or truncated header.
+func gatewayAttemptRequestID(account *Account, h http.Header) string {
+	if id := h.Get("X-Request-Id"); strings.TrimSpace(id) != "" || account == nil || account.Platform != PlatformAnthropic {
+		return id
+	}
+	values := h.Values("Request-Id")
+	if len(values) != 1 {
+		return ""
+	}
+	id := strings.TrimSpace(values[0])
+	if len(id) > maxUsageUpstreamRequestIDLen || strings.ContainsAny(id, ",\x00\r\n") || !utf8.ValidString(id) {
+		return ""
+	}
+	return id
+}

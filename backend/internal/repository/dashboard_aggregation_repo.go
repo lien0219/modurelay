@@ -24,7 +24,11 @@ const usageLogsCleanupBatchSize = 10000
 
 // usageLogsPartitionDropLockTimeout 限定删除分区时等待父表锁的时长。
 const usageLogsPartitionDropLockTimeout = 3 * time.Second
-const usageBillingDedupCleanupBatchSize = 10000
+
+// Each archive INSERT takes transaction-scoped wallet and API key locks.
+// Bound even the all-distinct case to 512 advisory locks per statement;
+// the cleanup loop uses a separate autocommit statement for each batch.
+const usageBillingDedupCleanupBatchSize = 256
 
 // NewDashboardAggregationRepository 创建仪表盘预聚合仓储。
 func NewDashboardAggregationRepository(sqlDB *sql.DB) service.DashboardAggregationRepository {
@@ -278,40 +282,48 @@ func (r *dashboardAggregationRepository) cleanupUsageLogsBatches(ctx context.Con
 }
 
 func (r *dashboardAggregationRepository) CleanupUsageBillingDedup(ctx context.Context, cutoff time.Time) error {
+	// Advance past retained conflicts instead of starving subsequent batches.
+	// A skipped INSERT is not proof that the archived amount/identity matches.
+	var cursor, conflicts int64
 	for {
-		res, err := r.sql.ExecContext(ctx, `
-			WITH victims AS (
-				SELECT ctid, id, request_id, api_key_id, request_fingerprint, created_at, expected_usage_cost, balance_cost, subscription_cost,
-				 observation_instance_id,observation_operation,observation_user_id
-				FROM usage_billing_dedup
-				WHERE created_at < $1
-				  AND NOT EXISTS (
-					SELECT 1 FROM ops_billing_reconciliation_findings finding
-					WHERE finding.settlement_id = usage_billing_dedup.id AND finding.resolved_at IS NULL
-				  )
-				LIMIT $2
-			), archived AS (
-				INSERT INTO usage_billing_dedup_archive (request_id, api_key_id, request_fingerprint, created_at, expected_usage_cost, balance_cost, subscription_cost,
-				 settlement_id,observation_instance_id,observation_operation,observation_user_id)
-				SELECT request_id, api_key_id, request_fingerprint, created_at, expected_usage_cost, balance_cost, subscription_cost,
-				 id,observation_instance_id,observation_operation,observation_user_id
-				FROM victims
-				ON CONFLICT (request_id, api_key_id) DO NOTHING
-			)
-			DELETE FROM usage_billing_dedup
-			WHERE ctid IN (SELECT ctid FROM victims)
-		`, cutoff.UTC(), usageBillingDedupCleanupBatchSize)
+		var selected, deleted int64
+		err := scanSingleRow(ctx, r.sql, `
+            WITH victims AS MATERIALIZED (
+                SELECT id,request_id,api_key_id,request_fingerprint,created_at,expected_usage_cost,balance_cost,subscription_cost,
+                       observation_instance_id,observation_operation,observation_user_id
+                FROM usage_billing_dedup
+                WHERE created_at < $1 AND id > $3
+                  AND NOT EXISTS (
+                    SELECT 1 FROM ops_billing_reconciliation_findings finding
+                    WHERE finding.settlement_id = usage_billing_dedup.id AND finding.resolved_at IS NULL
+                  )
+                ORDER BY id LIMIT $2 FOR UPDATE
+            ), archived AS (
+                INSERT INTO usage_billing_dedup_archive (request_id,api_key_id,request_fingerprint,created_at,expected_usage_cost,balance_cost,subscription_cost,
+                    settlement_id,observation_instance_id,observation_operation,observation_user_id)
+                SELECT request_id,api_key_id,request_fingerprint,created_at,expected_usage_cost,balance_cost,subscription_cost,
+                       id,observation_instance_id,observation_operation,observation_user_id
+                FROM victims
+                ON CONFLICT (request_id,api_key_id) DO NOTHING
+                RETURNING settlement_id
+            ), moved AS (
+                DELETE FROM usage_billing_dedup d USING archived a
+                WHERE d.id=a.settlement_id RETURNING d.id
+            )
+            SELECT coalesce(max(id),$3),count(*),(SELECT count(*) FROM moved) FROM victims
+        `, []any{cutoff.UTC(), usageBillingDedupCleanupBatchSize, cursor}, &cursor, &selected, &deleted)
 		if err != nil {
 			return err
 		}
-		affected, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if affected < usageBillingDedupCleanupBatchSize {
-			return nil
+		conflicts += selected - deleted
+		if selected < usageBillingDedupCleanupBatchSize {
+			break
 		}
 	}
+	if conflicts != 0 {
+		return fmt.Errorf("usage billing archive conflict: retained %d live records for reconciliation", conflicts)
+	}
+	return nil
 }
 
 func (r *dashboardAggregationRepository) EnsureUsageLogsPartitions(ctx context.Context, now time.Time) error {
@@ -599,6 +611,11 @@ func (r *dashboardAggregationRepository) dropUsageLogsPartition(ctx context.Cont
 			FOR KEY SHARE
 		`, nil, &expiredBefore); err != nil {
 			return fmt.Errorf("读取分组用量汇总保留下界: %w", err)
+		}
+		// DROP does not fire a DELETE trigger. Preserve matching evidence in
+		// this same transaction, including on a partition with no rollup rows.
+		if _, err := q.ExecContext(ctx, `SELECT modurelay_retain_usage_evidence($1::regclass)`, pq.QuoteIdentifier(name)); err != nil {
+			return fmt.Errorf("retain usage partition evidence: %w", err)
 		}
 		var earliestRetained sql.NullTime
 		if err := scanSingleRow(ctx, q,

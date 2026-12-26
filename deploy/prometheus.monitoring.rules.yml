@@ -60,6 +60,92 @@ groups:
           severity: warning
         annotations:
           summary: "超过 2 小时的预留缺少凭证或任务，需核对"
+      - alert: ModuRelayHoldMarkedReview
+        expr: max by (cluster) (modurelay_billing_holds_marked_review) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "超过 2 小时的零金额预留仍待复核"
+      - alert: ModuRelayHoldUnresolvedDay
+        expr: max by (cluster) (modurelay_billing_holds_unresolved_day) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "超过 24 小时仍有无凭证预留，请核对原始账务"
+      - alert: ModuRelayHoldHandoffUnconfirmed
+        expr: sum by (cluster) (increase(modurelay_billing_holds_unconfirmed_handoffs_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "成功响应交接后未确认计费持久化，请检查结算队列及账务凭证"
+      - alert: ModuRelayHoldTerminalWriteFailed
+        expr: sum by (cluster) (increase(modurelay_billing_holds_terminal_errors_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "预留终态证据写入失败，请检查主库和网关日志"
+      - alert: ModuRelayHoldWaiverUnconfirmed
+        expr: sum by (cluster) (increase(modurelay_billing_holds_waiver_errors_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "预留处置未确认，请先核对回执再操作"
+      - alert: ModuRelayHoldSettlementBlocked
+        expr: sum by (cluster) (increase(modurelay_billing_holds_blocked_settlements_total[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "已拦截平台承担后的迟到结算，请核对原始账单"
+      - alert: ModuRelayHoldRecoveryPaused
+        expr: max by (cluster) (modurelay_billing_holds_patrol_only) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "自动释放暂停超过 5 分钟，请核对巡检状态及待处理凭证"
+      - alert: ModuRelayHoldUsageRetired
+        expr: max by (cluster) (modurelay_billing_holds_retained_usage) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "仍有预留关联已清理的用量日志，请核对账本与留存证据"
+      - alert: ModuRelayBillingUsageCleanupFailed
+        expr: sum by (cluster) (increase(modurelay_billing_usage_cleanup_errors_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "用量清理失败，请核对证据保留、分区锁及清理任务"
+      - alert: ModuRelayOpsLogCleanupPressure
+        expr: sum by (cluster) (increase(modurelay_ops_log_cleanup_pressure_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ops 日志清理遇到锁或内存压力，请检查主库及并发复核任务"
+      - alert: ModuRelayOpsLogCleanupFailed
+        expr: |
+          sum by (cluster) (increase(modurelay_ops_log_cleanup_errors_total[5m])) > 0
+          unless on (cluster) sum by (cluster) (increase(modurelay_ops_log_cleanup_pressure_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ops 日志清理未完成，请检查权限、已提交批次及任务心跳"
+      - alert: ModuRelayBillingArchivePressure
+        expr: sum by (cluster) (increase(modurelay_billing_dedup_archive_pressure_total[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "账务归档因锁或内存压力失败，请检查主库和归档并发"
+      - alert: ModuRelayBillingArchiveFailed
+        expr: |
+          sum by (cluster) (increase(modurelay_billing_dedup_archive_errors_total[5m])) > 0
+          unless on (cluster) sum by (cluster) (increase(modurelay_billing_dedup_archive_pressure_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "账务归档未完成，请核对冷热表冲突及清理日志"
       - alert: ModuRelayHoldRecoveryBacklog
         expr: max by (cluster) (modurelay_billing_holds_oldest_pending_seconds) > 600 or max by (cluster) (modurelay_billing_holds_repeated) > 0
         for: 2m

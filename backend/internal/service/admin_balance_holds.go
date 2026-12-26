@@ -11,9 +11,28 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+// HoldDiagnosis contains only display-safe evidence, never request bodies,
+// client correlation keys or billing fingerprints. Empty amounts are unknown.
+type HoldDiagnosis struct {
+	WireStatus       int    `json:"wire_status,omitempty"`
+	Reason           string `json:"reason,omitempty"`
+	Model            string `json:"model,omitempty"`
+	Route            string `json:"route,omitempty"`
+	Source           string `json:"source,omitempty"`
+	UsageCost        string `json:"usage_cost,omitempty"`
+	BalanceCost      string `json:"balance_cost,omitempty"`
+	SubscriptionCost string `json:"subscription_cost,omitempty"`
+	IntentState      string `json:"intent_state,omitempty"`
+	UpstreamStatus   int    `json:"upstream_status,omitempty"`
+	Barrier          string `json:"barrier,omitempty"`
+}
+
 // BalanceHoldReview is a diagnostic projection, NOT proof of non-consumption.
 // No prompts, credentials, raw upstream bodies or user identity fields.
 type BalanceHoldReview struct {
+	Diagnosis         *HoldDiagnosis `json:"diagnosis,omitempty"`
+	ExceptionKind     string         `json:"exception_kind,omitempty"`
+	ExceptionSnapshot string         `json:"exception_snapshot,omitempty"`
 	// Only for a failed hold that cannot be released as proven non-consumption.
 	// This is never a valid snapshot for the evidence review endpoints.
 	WaiverSnapshot   string          `json:"waiver_snapshot,omitempty"`
@@ -40,12 +59,15 @@ type BalanceHoldReview struct {
 // PostgreSQL amounts use a single snapshot. Redis hints are an estimate, not
 // a second deduction. The difference can be negative after a separate debit.
 type BalanceReservationSummary struct {
-	Mode        string `json:"mode"`
-	Balance     string `json:"balance"`
-	Reserved    string `json:"reserved"`
-	Available   string `json:"available"`
-	Count       int64  `json:"count"`
-	OlderThan2h int64  `json:"older_than_2h"`
+	RecentUSD    string `json:"recent_usd,omitempty"`
+	AgedUSD      string `json:"aged_usd,omitempty"`
+	Inconsistent bool   `json:"inconsistent,omitempty"`
+	Mode         string `json:"mode"`
+	Balance      string `json:"balance"`
+	Reserved     string `json:"reserved"`
+	Available    string `json:"available"`
+	Count        int64  `json:"count"`
+	OlderThan2h  int64  `json:"older_than_2h"`
 }
 
 type BalanceHoldPage struct {
@@ -199,6 +221,7 @@ func (s *adminServiceImpl) BalanceHoldDetails(ctx context.Context, uid int64, of
 			page.Items[i].Reviewable = false
 			page.Items[i].ReviewSnapshot = ""
 			page.Items[i].WaiverSnapshot = ""
+			page.Items[i].ExceptionSnapshot = ""
 		}
 	}
 	return page, err

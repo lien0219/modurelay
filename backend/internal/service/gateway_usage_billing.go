@@ -444,9 +444,25 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 	if cmd != nil {
 		// A synthetic zero-cost fallback (for example missing settlement
 		// pricing) is not proof that estimated funds can be freed.
-		if !p.IsSubscriptionBill && !p.SimpleModeKeyRateLimitOnly && validCost(p.Cost.ActualCost) {
-			cmd.BalanceReservationID = usageBalanceReservationID(ctx)
-			cmd.DeferredVideoSettlement = p.DeferredVideoSettlement
+		if !p.IsSubscriptionBill && !p.SimpleModeKeyRateLimitOnly {
+			holdID := usageBalanceReservationID(ctx)
+			if validCost(p.Cost.ActualCost) && cmd.BalanceCost > 0 {
+				cmd.BalanceReservationID = holdID
+				cmd.DeferredVideoSettlement = p.DeferredVideoSettlement
+			} else if holdID != "" && !p.DeferredVideoSettlement {
+				// Persist identity even when Ops logging is filtered or the usage
+				// projection is delayed. Never release on a synthetic zero.
+				reason := "usage_without_charge"
+				if p.Cost.pricingUnavailable {
+					reason = "pricing_missing"
+				} else if p.Cost.ActualCost == 0 && p.Cost.TotalCost == 0 && usageLog != nil && usageLog.TotalTokens() == 0 && usageLog.ImageInputTokens == 0 && usageLog.ImageOutputTokens == 0 && usageLog.VideoCount == 0 && usageLog.ImageCount == 0 && usageLog.RateMultiplier > 0 {
+					reason = "zero_usage"
+				}
+				cmd.ReviewHold = &UsageHoldReview{ID: holdID, Cause: reason}
+				if usageLog != nil && usageLog.UpstreamRequestID != nil && len(*usageLog.UpstreamRequestID) <= 255 {
+					cmd.ReviewHold.UpstreamID = strings.TrimSpace(*usageLog.UpstreamRequestID)
+				}
+			}
 		}
 		p.DeductionKey = balanceNotifyDeductionKey(cmd.APIKeyID, cmd.RequestID)
 	}
@@ -474,7 +490,11 @@ func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog
 	if result != nil && cmd.BalanceReservationID != "" && cmd.BalanceCost > 0 && !cmd.DeferredVideoSettlement {
 		// A legacy deduplicated debit with a positive strict hold is also
 		// authoritative. Empty results and zero-price placeholders are not.
+		confirmHoldPersistence(ctx, cmd.BalanceReservationID)
 		confirmDurableUsageCompletion(ctx)
+	} else if result != nil && cmd.ReviewHold != nil {
+		// The review event is durable, but is not a paid/SSE receipt.
+		confirmHoldPersistence(ctx, cmd.ReviewHold.ID)
 	}
 	if result == nil || !result.Applied {
 		deps.deferredService.ScheduleLastUsedUpdate(p.Account.ID)
@@ -1499,7 +1519,7 @@ func (s *GatewayService) calculateImageCost(
 			})
 			if err != nil {
 				logger.LegacyPrintf("service.gateway", "Calculate image channel cost failed: %v", err)
-				return &CostBreakdown{ActualCost: 0}
+				return &CostBreakdown{ActualCost: 0, pricingUnavailable: true}
 			}
 			return cost
 		case !forcePerImage:
@@ -1520,7 +1540,7 @@ func (s *GatewayService) calculateImageCost(
 			})
 			if err != nil {
 				logger.LegacyPrintf("service.gateway", "Calculate image token cost failed: %v", err)
-				return &CostBreakdown{ActualCost: 0}
+				return &CostBreakdown{ActualCost: 0, pricingUnavailable: true}
 			}
 			return cost
 		}
@@ -1581,7 +1601,7 @@ func (s *GatewayService) calculateTokenCost(
 	})
 	if err != nil {
 		logger.LegacyPrintf("service.gateway", "Calculate cost failed: %v", err)
-		return &CostBreakdown{ActualCost: 0}
+		return &CostBreakdown{ActualCost: 0, pricingUnavailable: true}
 	}
 	return cost
 }

@@ -175,3 +175,53 @@ func TestHoldProofCorrelatesAllRejections(t *testing.T) {
 	require.Zero(t, hold.unknownAttempts.Load())
 	require.Equal(t, []HoldProofAttempt{{55, "try-one"}, {56, "try-two"}}, hold.proofKeys.Attempts)
 }
+
+// Upstream 4xx/524 and an unsent local routing miss have different financial
+// meanings. A diagnostic ID improves attribution, never proves non-consumption.
+func TestAnthropicHoldFailedAttemptIdentity(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		upstream, wire int
+		header, id     string
+	}{
+		{400, 400, "Request-Id", "same-400"}, {404, 502, "Request-Id", "same-404"},
+		{524, 502, "X-Request-Id", "same-524"}, {400, 400, "", ""},
+	} {
+		t.Run(http.StatusText(tc.upstream)+tc.header, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			h := &InflightReservation{durable: struct{ DurableBalanceReservationStore }{}}
+			h.refs.Store(1)
+			ctx := WithInflightReservation(t.Context(), h)
+			c.Request = httptest.NewRequest("POST", "/v1/messages", nil).WithContext(ctx)
+			headers := http.Header{"Content-Type": {"application/json"}}
+			if tc.header != "" {
+				headers.Set(tc.header, tc.id)
+			}
+			stub := &httpUpstreamStub{resp: &http.Response{StatusCode: tc.upstream, Header: headers, Body: io.NopCloser(strings.NewReader(`{"type":"error","error":{"type":"invalid_request_error","message":"rejected"}}`))}}
+			s := &GatewayService{cfg: &config.Config{}, httpUpstream: stub}
+			acc := &Account{ID: 885, Platform: PlatformAnthropic, Type: AccountTypeAPIKey}
+			resp, err := s.doAnthropicInference(ctx, c.Request, "", acc, nil)
+			require.NoError(t, err)
+			_, err = s.handleErrorResponse(ctx, resp, c, acc)
+			require.Error(t, err)
+			require.Equal(t, tc.wire, rec.Code)
+			raw, ok := c.Get(OpsUpstreamErrorsKey)
+			require.True(t, ok)
+			attempts := raw.([]*OpsUpstreamErrorEvent)
+			require.Len(t, attempts, 1)
+			require.Equal(t, tc.id, attempts[0].UpstreamRequestID)
+			h.ObserveHTTPReturn(rec.Code, attempts)
+			require.EqualValues(t, 1, h.unknownAttempts.Load())
+			require.Zero(t, h.confirmedRejections.Load())
+			require.Equal(t, tc.id, h.terminal.Attempts[0].UpstreamID)
+			require.Equal(t, tc.upstream, h.terminal.Attempts[0].Status)
+			h.HandlerDone()
+		})
+	}
+	a := &Account{Platform: PlatformAnthropic}
+	require.Equal(t, "existing", gatewayAttemptRequestID(a, http.Header{"X-Request-Id": {"existing"}, "Request-Id": {"other"}}))
+	require.Empty(t, gatewayAttemptRequestID(a, http.Header{"Request-Id": {"one", "two"}}))
+	require.Empty(t, gatewayAttemptRequestID(a, http.Header{"Request-Id": {strings.Repeat("x", 129)}}))
+	require.Empty(t, gatewayAttemptRequestID(&Account{Platform: PlatformOpenAI}, http.Header{"Request-Id": {"other"}}))
+}

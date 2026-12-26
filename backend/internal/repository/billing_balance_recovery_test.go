@@ -21,7 +21,7 @@ func recoveryFixture(t testing.TB) *sql.DB {
 	t.Helper()
 	db := recoveryBeforeLateFixture(t)
 	applyLateMigration(t, db)
-	for _, name := range []string{"323_hold_platform_waivers.sql", "324_hold_single_admin_confirmation.sql", "325_hold_admin_wallet_release.sql"} {
+	for _, name := range []string{"323_hold_platform_waivers.sql", "324_hold_single_admin_confirmation.sql", "325_hold_admin_wallet_release.sql", "327_balance_hold_exceptions.sql", "329_hold_financial_fences.sql", "330_hold_recovery_fences.sql", "331_hold_admission_maintenance.sql", "333_hold_evidence_consistency.sql", "334_hold_usage_retention.sql", "335_hold_recovery_control.sql", "336_hold_late_usage_keys.sql"} {
 		ddl, err := migrations.FS.ReadFile(name)
 		require.NoError(t, err)
 		_, err = db.Exec(string(ddl))
@@ -42,7 +42,15 @@ func recoveryBeforeLateFixture(t testing.TB) *sql.DB {
 	db := durableReservationTestDB(t)
 	_, err := db.Exec(`ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS upstream_request_id varchar(128);
     CREATE TABLE ops_error_logs(id bigserial PRIMARY KEY,user_id bigint,api_key_id bigint,request_id text,client_request_id text,request_path text,status_code int,upstream_status_code int,upstream_errors jsonb,error_phase text,created_at timestamptz default now()-interval '22 hours');
-    CREATE INDEX fixture_error_request ON ops_error_logs(request_id)`)
+    CREATE INDEX fixture_error_request ON ops_error_logs(request_id);
+    CREATE TABLE ops_system_logs(request_id text,user_id bigint,client_request_id text,api_key_id bigint,id bigserial PRIMARY KEY);
+    CREATE INDEX fixture_sys_request ON ops_system_logs(request_id);
+    ALTER TABLE usage_logs ADD COLUMN user_id bigint, ADD COLUMN subscription_id bigint, ADD COLUMN billing_type smallint DEFAULT 0, ADD COLUMN created_at timestamptz DEFAULT now(), ADD COLUMN model text,
+      ADD COLUMN input_tokens int, ADD COLUMN output_tokens int, ADD COLUMN cache_read_tokens int, ADD COLUMN cache_creation_tokens int,
+      ADD COLUMN image_count int, ADD COLUMN video_count int, ADD COLUMN rate_multiplier numeric, ADD COLUMN total_cost numeric,
+      ADD COLUMN image_input_tokens int, ADD COLUMN image_output_tokens int, ADD COLUMN account_id bigint,
+      ADD COLUMN cache_creation_5m_tokens int DEFAULT 0,ADD COLUMN cache_creation_1h_tokens int DEFAULT 0,
+      ADD COLUMN cache_creation_30m_tokens int DEFAULT 0,ADD COLUMN cache_creation_12h_tokens int DEFAULT 0;`)
 	require.NoError(t, err)
 	for _, name := range []string{"311_billing_usage_settlement.sql", "315_billing_balance_review_audit.sql", "316_balance_release_recovery.sql", "317_balance_review_batches.sql", "318_balance_recovery_guard.sql", "319_balance_hold_operations.sql", "321_hold_conflict_quarantine.sql"} {
 		raw, err := migrations.FS.ReadFile(name)

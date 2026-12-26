@@ -26,6 +26,7 @@ func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID 
 	withPressure := false
 	ids, requestIDs, amounts := make([]string, len(items)), make([]string, len(items)), make([]string, len(items))
 	ages := make([]int64, len(items))
+	origins := make([]string, len(items))
 	for i, item := range items {
 		id, err := uuid.Parse(item.ReservationID)
 		if err != nil || id == uuid.Nil || id.String() != item.ReservationID || !item.Amount.IsPositive() ||
@@ -33,6 +34,7 @@ func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID 
 			return nil, errors.New("invalid durable balance batch item")
 		}
 		ids[i], requestIDs[i], amounts[i] = item.ReservationID, item.GatewayRequestID, item.Amount.StringFixed(service.UsageBillingMonetaryScale)
+		origins[i] = encodeHoldOrigin(item)
 		ages[i] = int64(item.MaxPendingAgeSeconds)
 		withPressure = withPressure || item.MaxPendingAgeSeconds > 0
 	}
@@ -68,10 +70,10 @@ func (r *userRepository) ReserveDurableBalanceBatch(ctx context.Context, userID 
 		query = reserveDurableBalanceBatchPressureSQL
 	}
 	started = time.Now()
-	decisions, accepted, err := readDurableBalanceBatchDecisions(ctx, tx, query, len(items), userID, pq.Array(ids), pq.Array(requestIDs), pq.Array(amounts), pq.Array(ages), minimum)
+	decisions, accepted, err := readDurableBalanceBatchDecisions(ctx, tx, query, len(items), userID, pq.Array(ids), pq.Array(requestIDs), pq.Array(amounts), pq.Array(ages), minimum, pq.Array(origins))
 	service.ObserveDurableBalanceAdmission(service.DurableBalanceWrite, time.Since(started))
 	if err != nil {
-		return nil, err
+		return nil, holdAdmissionError(err)
 	}
 	if !accepted {
 		return decisions, nil // no writes; deferred rollback releases the lock
@@ -179,15 +181,15 @@ func buildReserveDurableBalanceBatchSQL(pressure string) string {
            COALESCE(a.granted,(b.batch_fits AND b.can_spend AND NOT i.busy)) AS granted
     FROM candidates i CROSS JOIN budget b LEFT JOIN allocation a USING (position)
 ), planned AS MATERIALIZED (
-    SELECT id,request_id,amount FROM decisions WHERE granted
+    SELECT id,request_id,amount,position FROM decisions WHERE granted
 ), held AS (
     INSERT INTO billing_balance_reservation_totals AS totals (user_id,reserved_usd)
     SELECT $1::bigint,sum(amount) FROM planned HAVING count(*)>0
     ON CONFLICT (user_id) DO UPDATE SET reserved_usd=totals.reserved_usd+EXCLUDED.reserved_usd
     RETURNING user_id
 ), persisted AS (
-    INSERT INTO billing_balance_reservations (user_id,reservation_id,gateway_request_id,amount_usd)
-    SELECT h.user_id,p.id,p.request_id,p.amount FROM held h CROSS JOIN planned p
+    INSERT INTO billing_balance_reservations (user_id,reservation_id,gateway_request_id,amount_usd,hold_origin)
+    SELECT h.user_id,p.id,p.request_id,p.amount,($7::text[])[p.position]::jsonb FROM held h CROSS JOIN planned p
     RETURNING reservation_id
 )
 SELECT d.position,d.granted,d.busy,(p.reservation_id IS NOT NULL),d.invalid_wallet,d.covered_alone

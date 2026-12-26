@@ -2,7 +2,7 @@
   <section class="space-y-3 text-sm tabular-nums [overflow-wrap:anywhere]">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 ref="heading" tabindex="-1" class="font-semibold">
-        {{ label(history ? 'waiverHistory' : single ? 'waiverSingle' : 'waiverBulk') }} · #{{ userId }}
+        {{ label(history ? 'waiverHistory' : exception ? 'exceptionTitle' : single ? 'waiverSingle' : 'waiverBulk') }} · #{{ userId }}
       </h3>
       <button type="button" class="btn btn-secondary" :disabled="saving" @click="emit('back')">{{ label('waiverBack') }}</button>
     </div>
@@ -19,6 +19,7 @@
             </div>
             <div class="flex flex-wrap items-center justify-between gap-1 text-xs">
               <span>{{ label(entry.reason) }} · {{ label('waiverActor') }} #{{ entry.actor_id }} <span v-if="entry.actor_id === entry.user_id">({{ label('ownWallet') }})</span></span>
+              <span v-if="entry.risk_reference">{{ label('riskReference') }} · <code>{{ entry.risk_reference }}</code></span>
               <code class="text-[var(--color-text-secondary)]">{{ entry.id }}</code>
             </div>
           </div>
@@ -30,7 +31,10 @@
       </details>
     </template>
     <template v-else>
+      <p v-if="exception" class="rounded-lg bg-[var(--color-warning-soft)] p-3 text-xs text-[var(--color-warning)]" role="status">{{ label('exceptionWarning') }}</p>
       <template v-if="!single">
+        <Select v-if="exception && riskOptions.length" v-model="riskKind" data-testid="exception-kind" :disabled="saving"
+          :label="label('exceptionCategory')" :options="riskOptions" />
         <p class="text-xs text-[var(--color-text-secondary)]">{{ label('waiverScope') }}</p>
         <fieldset class="grid min-w-0 grid-cols-2 items-end gap-3 sm:grid-cols-3" :disabled="saving">
           <Select v-model="account" class="min-w-0" data-testid="waiver-account"
@@ -59,7 +63,7 @@
           </template>
         </HoldRecord>
       </ul>
-      <HoldEmpty v-else>{{ label('waiverNone') }}</HoldEmpty>
+      <HoldEmpty v-else>{{ label(exception ? 'exceptionNone' : 'waiverNone') }}</HoldEmpty>
       <div v-if="selected.length" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--color-surface-soft)] px-4 py-3" role="status">
         <strong>{{ label('batchSelected') }} · {{ label('batchCount') }} {{ selected.length }} · {{ total }}</strong>
         <p class="ml-auto text-right text-xs">{{ label('batchAvailable') }} · {{ available }}</p>
@@ -68,13 +72,23 @@
         <p v-if="selected.some(row => row.waiver_snapshot)" role="status" class="rounded-lg bg-[var(--color-warning-soft)] p-3 text-xs text-[var(--color-warning)]">
           {{ label('waiverOnlyWarning') }}
         </p>
-        <Select v-model="reason" data-testid="waiver-reason" required :disabled="saving"
+        <template v-if="exception">
+          <label class="block">
+            <span class="input-label">{{ label('riskReference') }}</span>
+            <input v-model.trim="riskRef" class="input w-full" required maxlength="128" autocomplete="off" data-testid="exception-reference"
+              :disabled="saving" :placeholder="label('format')" />
+          </label>
+          <label class="flex items-start gap-2 text-xs leading-5">
+            <input v-model="verified" data-testid="exception-attest" type="checkbox" class="mt-1" required :disabled="saving" />{{ label('exceptionAttest') }}
+          </label>
+        </template>
+        <Select v-else v-model="reason" data-testid="waiver-reason" required :disabled="saving"
           :label="label('waiverReason')" :placeholder="label('waiverChoose')" :options="reasonOptions" />
         <label class="flex items-start gap-2 text-xs leading-5"><input v-model="drained" type="checkbox" class="mt-1" required :disabled="saving" />{{ label('waiverDrained') }}</label>
         <label class="flex items-start gap-2 text-xs leading-5 text-[var(--color-warning)]"><input v-model="accepted" type="checkbox" class="mt-1" required :disabled="saving" />{{ label('waiverRisk') }}</label>
         <div class="flex flex-wrap justify-end gap-2">
           <button type="button" class="btn btn-secondary" :disabled="saving" @click="emit('back')">{{ t('common.cancel') }}</button>
-          <button type="submit" data-testid="waiver-confirm" class="btn btn-danger" :disabled="!ready">{{ label('waiverConfirm') }} · {{ total }}</button>
+          <button type="submit" data-testid="waiver-confirm" class="btn btn-danger" :disabled="!ready">{{ label(exception ? 'exceptionConfirm' : 'waiverConfirm') }} · {{ total }}</button>
         </div>
       </form>
     </template>
@@ -90,18 +104,18 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
-import type { BalanceHold, HoldCursor, HoldWaiverReceipt, HoldWaiverRequest, WaiverReason } from '@/api/admin/users'
+import type { BalanceHold, HoldException, HoldCursor, HoldWaiverReceipt, HoldWaiverRequest, WaiverReason } from '@/api/admin/users'
 import { isStepUpBlocked, isStepUpCancelled, type StepUpController } from '@/composables/useStepUp'
 import { formatDateTime } from '@/utils/format'
 import Icon from '@/components/icons/Icon.vue'
 import Select from '@/components/common/Select.vue'
 import HoldEmpty from './HoldEmpty.vue'
 import HoldRecord from './HoldRecord.vue'
-import { waiverSnapshot } from './holdWaiver'
+import { exceptionSnapshot, waiverSnapshot } from './holdWaiver'
 import { amount } from './holdAmount'
 
 const props = defineProps<{
-  userId: number; operationId: string; single?: BalanceHold; history: boolean; stepUp: StepUpController
+  userId: number; exception?: boolean; operationId: string; single?: BalanceHold; history: boolean; stepUp: StepUpController
 }>()
 const emit = defineEmits<{ back: []; submitting: [boolean]; released: [string] }>()
 const { t } = useI18n()
@@ -125,6 +139,12 @@ const page = ref(1)
 const more = ref(false)
 const cursors: (HoldCursor | undefined)[] = [undefined]
 const operation = ref(props.operationId)
+const riskKind = ref<HoldException>()
+const riskRef = ref('')
+const verified = ref(false)
+const riskOptions = computed(() => [...new Set(rows.value.map(r => r.exception_kind).filter((v): v is HoldException => !!v))]
+  .map(value => ({ value, label: `${label(value)} (${rows.value.filter(r => r.exception_kind === value).length})` })))
+const snapshot = (row: BalanceHold) => props.exception ? exceptionSnapshot(row) : waiverSnapshot(row)
 const attempts = computed(() => rows.value.flatMap(row => row.attempts ?? []))
 function filterOptions(field: 'account_id' | 'status', prefix: string) {
   const values = new Set(attempts.value.map(a => a[field]).filter((value): value is string => !!value))
@@ -136,6 +156,7 @@ function filterOptions(field: 'account_id' | 'status', prefix: string) {
 const accountOptions = computed(() => filterOptions('account_id', '#'))
 const statusOptions = computed(() => filterOptions('status', 'HTTP '))
 const visible = computed(() => rows.value.filter(row =>
+  (!props.exception || row.exception_kind === riskKind.value) &&
   (!before.value || (row.created_at && Date.parse(row.created_at) < Date.parse(before.value))) &&
   ((!account.value && !status.value) || row.attempts?.some(a =>
     (!account.value || a.account_id === account.value) && (!status.value || a.status === status.value)))
@@ -144,16 +165,18 @@ const selected = computed(() => visible.value.filter(row => props.single || pick
 const total = computed(() => amount(selected.value))
 const available = computed(() => amount(selected.value, selected.value[0]?.available ?? ''))
 const ready = computed(() => !saving.value && !failure.value && !props.history && operation.value && reason.value &&
+  (!props.exception || (riskKind.value && verified.value && /^[A-Za-z0-9][A-Za-z0-9_.:-]{2,127}$/.test(riskRef.value))) &&
   selected.value.length > 0 && selected.value.length <= 100 && total.value.startsWith('$') && available.value !== '—' && drained.value && accepted.value)
-watch([account, status, before], () => { picked.value = [] })
-watch([picked, reason], () => { accepted.value = drained.value = false }, { deep: true })
+watch([account, status, before, riskKind], () => { picked.value = [] })
+watch([picked, reason, riskRef], () => { verified.value = accepted.value = drained.value = false }, { deep: true })
 function toggleAll() {
   picked.value = selected.value.length === visible.value.length ? [] : visible.value.map(r => r.reservation_id)
 }
 async function load(index: number) {
   if (loading.value || saving.value) return
   loading.value = true
-  account.value = status.value = before.value = reason.value = ''
+  account.value = status.value = before.value = riskRef.value = ''
+  reason.value = props.exception ? 'legacy_holds' : ''
   picked.value = []
   try {
     if (props.history) {
@@ -161,14 +184,15 @@ async function load(index: number) {
       receipts.value = result.items
       more.value = result.more
     } else if (props.single) {
-      rows.value = waiverSnapshot(props.single) ? [props.single] : []
+      rows.value = snapshot(props.single) ? [props.single] : []
     } else {
       const result = await adminAPI.users.scanHoldBatch({ ...cursors[index - 1], user_id: props.userId })
       operation.value = result.id
-      rows.value = result.items.filter(r => r.user_id === props.userId).map(r => ({ ...r, review_snapshot: r.snapshot })).filter(waiverSnapshot)
+      rows.value = result.items.filter(r => r.user_id === props.userId).map(r => ({ ...r, review_snapshot: r.snapshot })).filter(snapshot)
       more.value = !!result.next
       cursors.splice(index, cursors.length, result.next)
     }
+    riskKind.value = riskOptions.value[0]?.value
     page.value = index
   } catch {
     failure.value = label('failed')
@@ -181,19 +205,23 @@ async function submit() {
   const body: HoldWaiverRequest = {
     id: operation.value, reason: reason.value, expected_usd: total.value.slice(1),
     confirm_drained: drained.value, accept_cost: accepted.value,
-    items: selected.value.map(r => ({ reservation_id: r.reservation_id, error_id: r.error_id, snapshot: waiverSnapshot(r) ?? '' }))
+    ...(props.exception ? { exception_kind: riskKind.value, risk_reference: riskRef.value, accept_unverified: verified.value } : {}),
+    items: selected.value.map(r => ({ reservation_id: r.reservation_id, error_id: r.error_id, snapshot: snapshot(r) ?? '' }))
   }
   saving.value = true
   emit('submitting', true)
   try {
     const receipt = await props.stepUp.run(() => adminAPI.users.waiveBalanceHolds(props.userId, body))
     if (receipt.id !== body.id || receipt.user_id !== props.userId || receipt.amount_usd !== body.expected_usd ||
-        receipt.reason !== body.reason || receipt.reservation_ids.length !== body.items.length ||
+        receipt.reason !== body.reason || receipt.risk_reference !== body.risk_reference || receipt.reservation_ids.length !== body.items.length ||
         !body.items.every(item => receipt.reservation_ids.includes(item.reservation_id))) throw new Error('Unconfirmed waiver')
     emit('released', receipt.id)
   } catch (err) {
     if (isStepUpCancelled(err)) return
+    const code = (err as { reason?: string } | null)?.reason
     if (isStepUpBlocked(err)) failure.value = t('stepUp.notEnabled')
+    else if (code === 'HOLD_ACTIVITY_BUSY') failure.value = label('activityBusy')
+    else if (code === 'HOLD_ACTIVITY_UNAVAILABLE') failure.value = label('activityUnavailable')
     else failure.value = `${label('waiverUnknown')} · ${body.id}`
   } finally {
     saving.value = false

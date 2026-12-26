@@ -49,12 +49,21 @@ type UsageBillingCommand struct {
 	// reconciled against a request Usage Log.
 	ExpectedUsageCost *float64
 	// BalanceReservationID is internal settlement metadata, not part of the dedup fingerprint.
-	BalanceReservationID    string
+	BalanceReservationID string
+	// ReviewHold is deliberately separate from the debit/release ID. It is
+	// never an instruction to release, and is not part of the fingerprint.
+	ReviewHold              *UsageHoldReview `json:",omitempty"`
 	DeferredVideoSettlement bool
 	// AccountQuotaHasDailyLimit / AccountQuotaHasWeeklyLimit 记录构造命令时账号是否设置了日/周上限，
 	// 只用于选择账号配额累加语句，不参与幂等指纹；实际累加哪些维度以数据库中的账号配置为准。
 	AccountQuotaHasDailyLimit  bool
 	AccountQuotaHasWeeklyLimit bool
+}
+
+type UsageHoldReview struct {
+	ID         string `json:"id"`
+	Cause      string `json:"cause"`
+	UpstreamID string `json:"upstream_id,omitempty"`
 }
 
 func (c *UsageBillingCommand) Normalize() {

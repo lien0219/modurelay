@@ -138,11 +138,21 @@ func reserveInflightBalance(
 	}
 	parent := c.Request.Context()
 	defer service.ReleaseAdaptiveAdmissionCredit(parent)
-	ctx, done, err := reserveInflightBalanceCtx(parent, billing, estimator, apiKey, subscription, req)
+	ctx, done, err := reserveInflightBalanceCtx(parent, billing, estimator, apiKey, subscription, req, c.FullPath())
 	if err != nil {
 		return inflightNoop, err
 	}
 	c.Request = c.Request.WithContext(ctx)
+	if hold := service.InflightReservationFromContext(ctx); hold.IsDurableBalance() && hold != service.InflightReservationFromContext(parent) {
+		// Read Gin state only on the handler goroutine. No closure referencing
+		// the request survives in a usage worker or in the database.
+		return func() {
+			defer done()
+			raw, _ := c.Get(service.OpsUpstreamErrorsKey)
+			attempts, _ := raw.([]*service.OpsUpstreamErrorEvent)
+			hold.ObserveHTTPReturn(c.Writer.Status(), attempts)
+		}, nil
+	}
 	return done, nil
 }
 
@@ -155,6 +165,7 @@ func reserveInflightBalanceCtx(
 	apiKey *service.APIKey,
 	subscription *service.UserSubscription,
 	req service.InflightEstimateRequest,
+	httpRoute ...string,
 ) (context.Context, func(), error) {
 	if billing == nil || estimator == nil || apiKey == nil || apiKey.User == nil || !billing.InflightReservationEnabled() {
 		return ctx, inflightNoop, nil
@@ -171,7 +182,11 @@ func reserveInflightBalanceCtx(
 	}
 	reserveCtx := ctx
 	if billing.DurableBalanceReservationEnabled() {
-		reserveCtx = service.WithHoldAPIKey(ctx, apiKey.ID)
+		route := "websocket"
+		if len(httpRoute) > 0 {
+			route = httpRoute[0]
+		}
+		reserveCtx = service.WithHoldOrigin(service.WithHoldAPIKey(ctx, apiKey.ID), req.Model, route)
 	}
 	res, err := billing.ReserveInflight(reserveCtx, apiKey.User, apiKey.Group, subscription, estimate)
 	if err != nil {

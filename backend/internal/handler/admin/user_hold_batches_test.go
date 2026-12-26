@@ -27,7 +27,7 @@ type holdBatchAdmin struct {
 func (s *holdBatchAdmin) HoldBatches() (service.AdminHoldBatches, bool) { return s, s.enabled }
 func (s *holdBatchAdmin) ScanHoldBatch(_ context.Context, actor int64, _ service.HoldCursor) (*service.HoldScan, error) {
 	s.actor = actor
-	return &service.HoldScan{ID: uuid.New(), Items: []service.HoldBatchRow{{BalanceHoldReview: service.BalanceHoldReview{Disposition: "local_review", Reviewable: true}, Snapshot: "scan-fingerprint"}, {BalanceHoldReview: service.BalanceHoldReview{Disposition: "incomplete_history", WaiverSnapshot: "waiver-only-fingerprint"}}}}, nil
+	return &service.HoldScan{ID: uuid.New(), Items: []service.HoldBatchRow{{BalanceHoldReview: service.BalanceHoldReview{Disposition: "local_review", Reviewable: true}, Snapshot: "scan-fingerprint"}, {BalanceHoldReview: service.BalanceHoldReview{Disposition: "incomplete_history", WaiverSnapshot: "waiver-only-fingerprint"}}, {BalanceHoldReview: service.BalanceHoldReview{Disposition: "ambiguous_request", ExceptionSnapshot: "exception-only-fingerprint"}}}}, nil
 }
 
 func (s *holdBatchAdmin) HoldBatchReader() service.AdminHoldBatchReader { return s }
@@ -79,6 +79,16 @@ func (s *holdBatchAdmin) WaiveBalanceHolds(_ context.Context, actor, uid int64, 
 	s.calls++
 	s.actor = actor
 	return &service.HoldWaiverReceipt{ID: w.ID, UserID: uid, ActorID: actor}, nil
+}
+
+type holdLoadStub struct {
+	service.ConcurrencyCache
+	info *service.UserLoadInfo
+	err  error
+}
+
+func (l *holdLoadStub) GetUsersLoadBatch(context.Context, []service.UserWithConcurrency) (map[int64]*service.UserLoadInfo, error) {
+	return map[int64]*service.UserLoadInfo{42: l.info}, l.err
 }
 
 func TestHoldBatchAdminGuards(t *testing.T) {
@@ -138,6 +148,10 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 	request(h.ApplyHoldBatch, apply, service.RoleAdmin, "jwt", false, 403)
 	require.Zero(t, svc.calls)
 	request(h.WaiveBalanceHolds, waiver, service.RoleAdmin, "jwt", false, 403)
+	orphan := strings.Replace(waiver, `"error_id":77`, `"error_id":0`, 1)
+	request(h.WaiveBalanceHolds, orphan, service.RoleAdmin, "jwt", false, 400)
+	orphan = strings.Replace(orphan, `"reason":`, `"exception_kind":"orphan","risk_reference":"case-123","accept_unverified":true,"reason":`, 1)
+	request(h.WaiveBalanceHolds, orphan, service.RoleAdmin, "jwt", false, 403)
 	grants.allowed = true
 	svc.enabled = false
 	request(h.WaiveBalanceHolds, waiver, service.RoleAdmin, "jwt", false, 403)
@@ -150,6 +164,7 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 	require.Contains(t, scan, `"local_review"`)
 	require.NotContains(t, scan, "scan-fingerprint")
 	require.NotContains(t, scan, "waiver-only-fingerprint")
+	require.NotContains(t, scan, "exception-only-fingerprint")
 	require.Contains(t, read(h.ListHoldBatches), `"can_apply":false`)
 	detail := read(h.GetHoldBatch)
 	require.Contains(t, detail, "verified-case")
@@ -162,6 +177,7 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 	writable := read(h.ScanHoldBatch)
 	require.Contains(t, writable, "scan-fingerprint")
 	require.Contains(t, writable, "waiver-only-fingerprint")
+	require.Contains(t, writable, "exception-only-fingerprint")
 	require.Contains(t, read(h.GetHoldBatch), `"can_apply":true`)
 	request(h.PrepareHoldBatch, prepare, service.RoleAdmin, "jwt", false, 200)
 	require.EqualValues(t, 7, svc.actor)
@@ -192,7 +208,19 @@ func TestHoldBatchAdminGuards(t *testing.T) {
 	request(h.WaiveBalanceHolds, strings.Replace(waiver, `"accept_cost":true`, `"accept_cost":false`, 1), service.RoleAdmin, "jwt", false, 400)
 	request(h.WaiveBalanceHolds, strings.Replace(waiver, `"accept_cost":true`, `"actor_id":8`, 1), service.RoleAdmin, "jwt", false, 400)
 	request(h.WaiveBalanceHolds, waiver, service.RoleAdmin, "jwt", false, 200)
+	require.Contains(t, request(h.WaiveBalanceHolds, orphan, service.RoleAdmin, "jwt", false, 503), "HOLD_ACTIVITY_UNAVAILABLE")
+	load := &holdLoadStub{info: &service.UserLoadInfo{UserID: 42, CurrentConcurrency: 1}}
+	h.concurrencyService = service.NewConcurrencyService(load)
+	require.Contains(t, request(h.WaiveBalanceHolds, orphan, service.RoleAdmin, "jwt", false, 409), "HOLD_ACTIVITY_BUSY")
+	load.info = &service.UserLoadInfo{UserID: 42, WaitingCount: 1}
+	request(h.WaiveBalanceHolds, orphan, service.RoleAdmin, "jwt", false, 409)
+	load.err = context.DeadlineExceeded
+	request(h.WaiveBalanceHolds, orphan, service.RoleAdmin, "jwt", false, 503)
 	require.Equal(t, 6, svc.calls)
+	load.err = nil
+	load.info = &service.UserLoadInfo{UserID: 42}
+	request(h.WaiveBalanceHolds, orphan, service.RoleAdmin, "jwt", false, 200)
+	require.Equal(t, 7, svc.calls)
 	require.EqualValues(t, 7, svc.actor)
 }
 

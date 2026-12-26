@@ -22,7 +22,46 @@ const (
 func (e durableBalanceBusyCause) Error() string        { return string(e) }
 func (e durableBalanceBusyCause) Is(target error) bool { return target == ErrBillingAdmissionBusy }
 
+// Count rejected attempts, not unique bills. Never label by user or request.
+func ObserveBlockedHoldSettlement() { billingInflightCounters.blockedSettlements.Add(1) }
+
+// Count cleanup attempts, not records. PostgreSQL 53200 can indicate either
+// shared lock-table exhaustion or other memory pressure, not necessarily both.
+func observeDedupArchiveError(err error) {
+	billingInflightCounters.archiveErrors.Add(1)
+	if isCleanupPressure(err) {
+		billingInflightCounters.archivePressure.Add(1)
+	}
+}
+
+func observeOpsCleanupError(err error) {
+	billingInflightCounters.opsCleanupErrors.Add(1)
+	if isCleanupPressure(err) {
+		billingInflightCounters.opsCleanupPressure.Add(1)
+	}
+}
+
+func isCleanupPressure(err error) bool {
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) {
+		switch state.SQLState() {
+		case "53200", "55P03", "40P01":
+			return true
+		}
+	}
+	return false
+}
+
 type billingInflightReservationCounters struct {
+	unconfirmedHandoffs          atomic.Uint64
+	usageCleanupErrors           atomic.Uint64
+	opsCleanupErrors             atomic.Uint64
+	opsCleanupPressure           atomic.Uint64
+	archiveErrors                atomic.Uint64
+	archivePressure              atomic.Uint64
+	terminalErrors               atomic.Uint64
+	waiverErrors                 atomic.Uint64
+	blockedSettlements           atomic.Uint64
 	attempts                     atomic.Uint64
 	admitted                     atomic.Uint64
 	rejected                     atomic.Uint64
@@ -114,6 +153,15 @@ func billingInflightReservationMetricSnapshot() map[string]float64 {
 	queueFull := c.batchQueues[0].full.Load() + c.batchQueues[1].full.Load()
 	queueTimeout := c.batchQueues[0].timeout.Load() + c.batchQueues[1].timeout.Load()
 	out := map[string]float64{
+		"modurelay_billing_usage_cleanup_errors_total":                            float64(c.usageCleanupErrors.Load()),
+		"modurelay_ops_log_cleanup_errors_total":                                  float64(c.opsCleanupErrors.Load()),
+		"modurelay_ops_log_cleanup_pressure_total":                                float64(c.opsCleanupPressure.Load()),
+		"modurelay_billing_dedup_archive_errors_total":                            float64(c.archiveErrors.Load()),
+		"modurelay_billing_dedup_archive_pressure_total":                          float64(c.archivePressure.Load()),
+		"modurelay_billing_holds_unconfirmed_handoffs_total":                      float64(c.unconfirmedHandoffs.Load()),
+		"modurelay_billing_holds_terminal_errors_total":                           float64(c.terminalErrors.Load()),
+		"modurelay_billing_holds_waiver_errors_total":                             float64(c.waiverErrors.Load()),
+		"modurelay_billing_holds_blocked_settlements_total":                       float64(c.blockedSettlements.Load()),
 		"modurelay_billing_inflight_reservation_local_waits_total":                float64(c.localWaits.Load()),
 		"modurelay_billing_inflight_reservation_local_wait_admitted_total":        float64(c.localWaitAdmitted.Load()),
 		"modurelay_billing_inflight_batch_wallet_retry_attempts_total":            float64(c.batchWalletRetryAttempts.Load()),
@@ -151,6 +199,11 @@ func billingInflightReservationMetricSnapshot() map[string]float64 {
 	}
 	// Shared primary gauges: aggregate across replicas with max, not sum.
 	if s := lastHoldPatrol.Load(); s != nil {
+		out["modurelay_billing_holds_retained_usage"] = float64(s.RetainedUsage)
+		out["modurelay_billing_holds_patrol_only"] = 0
+		if s.PatrolOnly {
+			out["modurelay_billing_holds_patrol_only"] = 1
+		}
 		out["modurelay_billing_holds_late_charges_24h"] = float64(s.LateCharges)
 		out["modurelay_billing_holds_conflicts"] = float64(s.Conflicts)
 		out["modurelay_billing_holds_conflict_usd"], _ = strconv.ParseFloat(s.ConflictUSD, 64)
@@ -159,6 +212,8 @@ func billingInflightReservationMetricSnapshot() map[string]float64 {
 		out["modurelay_billing_holds_aged"] = float64(s.Aged)
 		out["modurelay_billing_holds_aged_usd"], _ = strconv.ParseFloat(s.AgedUSD, 64)
 		out["modurelay_billing_holds_oldest_seconds"] = float64(s.OldestSeconds)
+		out["modurelay_billing_holds_marked_review"] = float64(s.MarkedReview)
+		out["modurelay_billing_holds_unresolved_day"] = float64(s.UnresolvedDay)
 		out["modurelay_billing_holds_missing_proof"] = float64(s.MissingProof)
 		out["modurelay_billing_holds_missing_usd"], _ = strconv.ParseFloat(s.MissingUSD, 64)
 		out["modurelay_billing_holds_blocked_users"] = float64(s.BlockedUsers)

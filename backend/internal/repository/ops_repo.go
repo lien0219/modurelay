@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/opsretention"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/lib/pq"
 )
@@ -853,12 +854,7 @@ func (r *opsRepository) DeleteSystemLogs(ctx context.Context, filter *service.Op
 		return 0, fmt.Errorf("cleanup requires at least one filter condition")
 	}
 
-	query := "DELETE FROM ops_system_logs l " + where
-	res, err := r.db.ExecContext(ctx, query, args...)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
+	return opsretention.Delete(ctx, r.db, "ops_system_logs", where, args, opsretention.BatchSize)
 }
 
 func (r *opsRepository) InsertSystemLogCleanupAudit(ctx context.Context, input *service.OpsSystemLogCleanupAudit) error {

@@ -95,15 +95,21 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 
 	applied, err := r.claimUsageBillingKey(ctx, tx, cmd)
 	if err != nil {
+		observeHoldSettlementFailure(err)
 		return nil, err
 	}
-	if !applied && cmd.BalanceReservationID == "" && !cmd.DeferredVideoSettlement {
+	if !applied && cmd.BalanceReservationID == "" && !cmd.DeferredVideoSettlement && cmd.ReviewHold == nil {
 		return &service.UsageBillingApplyResult{Applied: false}, nil
 	}
 
 	result := &service.UsageBillingApplyResult{Applied: applied}
 	if applied {
 		if err := r.applyUsageBillingEffects(ctx, tx, cmd, result); err != nil {
+			return nil, err
+		}
+	}
+	if cmd.ReviewHold != nil {
+		if err := recordHoldReviews(ctx, tx, cmd.UserID, []*service.UsageBillingCommand{cmd}); err != nil {
 			return nil, err
 		}
 	}

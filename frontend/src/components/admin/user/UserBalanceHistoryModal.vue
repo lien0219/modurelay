@@ -31,12 +31,22 @@
             {{ t('admin.users.holds.details') }}
           </button>
         </div>
-        <dl class="mt-3 grid gap-2 text-sm tabular-nums sm:grid-cols-3">
+        <dl class="mt-3 grid gap-2 text-sm tabular-nums" :class="splitHolds ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'">
           <div class="flex min-w-0 justify-between gap-2 sm:block">
-            <dt class="shrink-0 text-xs text-[var(--color-text-secondary)]">{{ t('admin.users.currentBalance') }}</dt>
+            <dt class="shrink-0 text-xs text-[var(--color-text-secondary)]">{{ t(splitHolds ? 'admin.users.bookBalance' : 'admin.users.currentBalance') }}</dt>
             <dd class="break-all font-semibold">{{ wallet ? exactUSD(wallet.balance) : user.balance != null ? `$${user.balance.toFixed(2)}` : '—' }}</dd>
           </div>
-          <div class="flex min-w-0 justify-between gap-2 sm:block">
+          <template v-if="splitHolds && wallet">
+            <div class="flex min-w-0 justify-between gap-2 sm:block">
+              <dt class="text-xs text-[var(--color-text-secondary)]">{{ t('admin.users.recentBalance') }} ({{ wallet.count - wallet.older_than_2h }})</dt>
+              <dd class="break-all font-semibold">{{ exactUSD(splitHolds.recent) }}</dd>
+            </div>
+            <div class="flex min-w-0 justify-between gap-2 sm:block" :class="{ 'text-[var(--color-warning)]': wallet.older_than_2h }">
+              <dt class="text-xs">{{ t('admin.users.agedBalance') }} ({{ wallet.older_than_2h }})</dt>
+              <dd class="break-all font-semibold">{{ exactUSD(splitHolds.aged) }}</dd>
+            </div>
+          </template>
+          <div v-else class="flex min-w-0 justify-between gap-2 sm:block">
             <dt class="shrink-0 text-xs text-[var(--color-text-secondary)]">{{ t('admin.users.reservedBalance') }}<span v-if="wallet"> ({{ wallet.count }})</span></dt>
             <dd class="break-all font-semibold">{{ wallet ? exactUSD(wallet.reserved) : '—' }}</dd>
           </div>
@@ -46,7 +56,8 @@
           </div>
         </dl>
         <p v-if="wallet?.mode && wallet.mode !== 'redis'" class="mt-2 text-xs text-[var(--color-text-secondary)]">{{ t(`admin.users.holds.${wallet.mode}`) }}</p>
-        <p v-if="wallet?.older_than_2h" class="mt-2 text-xs text-[var(--color-warning)]">
+        <p v-if="wallet?.inconsistent" role="alert" class="mt-2 text-xs text-[var(--color-danger)]">{{ t('admin.users.holds.inconsistent_total') }}</p>
+        <p v-else-if="wallet?.older_than_2h" class="mt-2 text-xs text-[var(--color-warning)]">
           {{ t('admin.users.agedReservations', { count: wallet.older_than_2h }) }}
         </p>
         <p v-if="!wallet && !loading && !loadError" role="status" class="mt-2 text-xs text-[var(--color-warning)]">
@@ -217,6 +228,11 @@ const currentPage = ref(1)
 const total = ref(0)
 const totalRecharged = ref(0)
 const wallet = ref<BalanceHistoryResponse['reservation_summary']>()
+const splitHolds = computed(() => {
+  const w = wallet.value
+  if (w?.mode !== 'postgres' || w.inconsistent || !w.recent_usd || !w.aged_usd) return null
+  return { recent: w.recent_usd, aged: w.aged_usd }
+})
 const BalanceHoldsDialog = defineAsyncComponent(() => import('./BalanceHoldsDialog.vue'))
 const showHolds = ref(false)
 const exactUSD = (amount: string) => amount.startsWith('-') ? `-$${amount.slice(1)}` : `$${amount}`

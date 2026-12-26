@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/opsretention"
 )
 
 const (
@@ -51,7 +53,7 @@ func (c opsCleanupDeletedCounts) String() string {
 
 // opsCleanupPlan 把"保留天数"翻译成具体的清理动作。
 //   - days < 0  → 跳过该项清理（ok=false），保留兼容老数据
-//   - days == 0 → TRUNCATE TABLE（O(1) 全清），truncate=true
+//   - days == 0 → 全清；错误与系统日志按 ID 分批删除，其他表使用 TRUNCATE
 //   - days > 0  → 批量 DELETE 早于 now-N天 的行，cutoff = now - N 天
 func opsCleanupPlan(now time.Time, days int) (cutoff time.Time, truncate, ok bool) {
 	if days < 0 {
@@ -72,6 +74,20 @@ func opsCleanupRunOne(
 	castDate bool,
 	batchSize int,
 ) (int64, error) {
+	// Evidence-bearing tables cannot use an unbounded TRUNCATE, even when
+	// retention is zero. Never hide missing marker tables or trigger errors.
+	if table == "ops_error_logs" || table == "ops_system_logs" {
+		if db == nil {
+			return 0, nil
+		}
+		where := "WHERE true"
+		var args []any
+		if !truncate {
+			where = "WHERE l.created_at < $1"
+			args = []any{cutoff}
+		}
+		return opsretention.Delete(ctx, db, table, where, args, batchSize)
+	}
 	if truncate {
 		return truncateOpsTable(ctx, db, table)
 	}

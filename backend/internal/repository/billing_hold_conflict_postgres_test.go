@@ -97,7 +97,9 @@ func TestHoldConflictImmediateWithoutOpsPostgres(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r, db := batchFixture(t)
 			ctx := t.Context()
-			_, err := db.Exec(`DELETE FROM ops_error_logs;` + tc.setup)
+			// No log was ever persisted for this request. Deleting a real log
+			// would leave a durable retention veto (tested separately).
+			_, err := db.Exec(`UPDATE ops_error_logs SET client_request_id='unrelated' WHERE request_id='first'; UPDATE billing_balance_reservations SET gateway_request_id='without-ops' WHERE gateway_request_id='first';` + tc.setup)
 			require.NoError(t, err)
 			keys := service.HoldProofKeys{APIKeyID: 777, ClientID: "c1", Attempts: []service.HoldProofAttempt{{AccountID: 55, RequestID: "try-1"}, {AccountID: 56, RequestID: "try-2"}}}
 			ids := []string{conflictHoldID}

@@ -3,7 +3,9 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -23,10 +25,13 @@ func (r *userRepository) WalletBalanceText(ctx context.Context, userID int64) (s
 func (r *userRepository) GetBalanceReservationSummary(ctx context.Context, userID int64) (*service.BalanceReservationSummary, error) {
 	var v service.BalanceReservationSummary
 	err := scanSingleRow(ctx, r.sql, `SELECT u.balance, coalesce(t.reserved_usd,0),u.balance-coalesce(t.reserved_usd,0),
-        count(h.reservation_id),count(*) FILTER (WHERE h.created_at < now()-interval '2 hours')
+        count(h.reservation_id),count(*) FILTER (WHERE h.created_at < now()-interval '2 hours'),
+        coalesce(sum(h.amount_usd) FILTER (WHERE h.created_at>=now()-interval '2 hours'),0::numeric(28,8)),
+        coalesce(sum(h.amount_usd) FILTER (WHERE h.created_at<now()-interval '2 hours'),0::numeric(28,8)),
+        coalesce(t.reserved_usd,0)<>coalesce(sum(h.amount_usd),0)
         FROM users u LEFT JOIN billing_balance_reservation_totals t ON t.user_id=u.id
         LEFT JOIN billing_balance_reservations h ON h.user_id=u.id
-        WHERE u.id=$1 GROUP BY u.balance,t.reserved_usd`, []any{userID}, &v.Balance, &v.Reserved, &v.Available, &v.Count, &v.OlderThan2h)
+        WHERE u.id=$1 GROUP BY u.balance,t.reserved_usd`, []any{userID}, &v.Balance, &v.Reserved, &v.Available, &v.Count, &v.OlderThan2h, &v.RecentUSD, &v.AgedUSD, &v.Inconsistent)
 	if err != nil {
 		return nil, err
 	}
@@ -55,9 +60,36 @@ func (r *userRepository) ReserveDurableBalance(ctx context.Context, userID int64
 	return ok, err
 }
 
-// Compare against the very same locked wallet as admission. A second read
-// could race a release or a debit and mislabel insufficient funds as holds.
 func (r *userRepository) ReserveDurableBalanceDetailed(ctx context.Context, userID int64, id, requestID string, amount, minimum decimal.Decimal, resize bool) (bool, error) {
+	return r.ReserveDurableBalanceItem(ctx, userID, service.DurableBalanceBatchItem{ReservationID: id, GatewayRequestID: requestID, Amount: amount}, minimum, resize)
+}
+
+type admissionOrigin struct {
+	// New HTTP holds cannot silently become legacy orphans if the observer
+	// fails to write a terminal or the process exits during handoff.
+	TrackedHTTP bool                    `json:"tracked_http,omitempty"`
+	Terminal    *service.HoldHTTPReturn `json:"terminal,omitempty"`
+	Key         int64                   `json:"key,omitempty"`
+	Client      string                  `json:"client,omitempty"`
+	Route       string                  `json:"route,omitempty"`
+	Model       string                  `json:"model,omitempty"`
+}
+
+func encodeHoldOrigin(i service.DurableBalanceBatchItem) string {
+	bounded := func(v string, limit int) string {
+		if len(v) > limit || strings.ContainsRune(v, 0) {
+			return ""
+		}
+		return strings.TrimSpace(v)
+	}
+	data, _ := json.Marshal(admissionOrigin{TrackedHTTP: strings.HasPrefix(i.Route, "/"), Key: i.APIKeyID, Client: bounded(i.ClientID, 255), Route: bounded(i.Route, 256), Model: bounded(i.Model, 200)})
+	return string(data)
+}
+
+// Compare against the same locked wallet as admission. Keep identity and
+// amount in the same INSERT; resizing must preserve the original identity.
+func (r *userRepository) ReserveDurableBalanceItem(ctx context.Context, userID int64, item service.DurableBalanceBatchItem, minimum decimal.Decimal, resize bool) (bool, error) {
+	id, requestID, amount := item.ReservationID, item.GatewayRequestID, item.Amount
 	db, ok := r.sql.(*sql.DB)
 	if !ok || db == nil {
 		return false, errors.New("primary database for balance reservations is unavailable")
@@ -88,13 +120,13 @@ func (r *userRepository) ReserveDurableBalanceDetailed(ctx context.Context, user
 	// admission. The resize operation replaces a Gemini estimate in place;
 	// a failed resize leaves the old hold intact for the input-only charge.
 	var allowed, blocked, invalidWallet, heldOnly bool
-	args := []any{userID, id, requestID, amount, minimum, resize}
+	args := []any{userID, id, requestID, amount, minimum, resize, encodeHoldOrigin(item)}
 	pressure := `SELECT false AS busy`
 	if seconds := service.DurableUsagePendingAgeLimit(ctx); seconds > 0 {
 		// Keep the new table out of the non-enrolled path. Only this user's
 		// aged ready/retry jobs can block their new reservations.
 		pressure = `SELECT EXISTS (SELECT 1 FROM billing_usage_settlement_jobs
-			WHERE user_id=$1 AND review_reason IS NULL AND created_at < now()-($7::int * interval '1 second')) AS busy`
+			WHERE user_id=$1 AND review_reason IS NULL AND created_at < now()-($8::int * interval '1 second')) AS busy`
 		args = append(args, seconds)
 	}
 	started = time.Now()
@@ -117,8 +149,8 @@ WITH pressure AS (`+pressure+`), prior AS (
       AND CASE WHEN $6::boolean THEN prior.amount_usd IS NOT NULL AND w.reserved >= prior.amount_usd ELSE true END
       AND w.balance >= w.reserved - COALESCE(prior.amount_usd, 0) + $4::numeric
 ), created AS (
-    INSERT INTO billing_balance_reservations (user_id, reservation_id, gateway_request_id, amount_usd)
-    SELECT user_id, $2, left($3, 255), $4 FROM candidate WHERE NOT $6::boolean
+    INSERT INTO billing_balance_reservations (user_id, reservation_id, gateway_request_id, amount_usd,hold_origin)
+    SELECT user_id, $2, left($3, 255), $4, $7::jsonb FROM candidate WHERE NOT $6::boolean
     RETURNING user_id
 ), resized AS (
     UPDATE billing_balance_reservations b SET amount_usd = $4::numeric FROM candidate c
@@ -139,7 +171,7 @@ SELECT EXISTS (SELECT 1 FROM updated), (SELECT busy FROM pressure),
                AND w.balance-w.reserved+coalesce(prior.amount_usd,0)<$4::numeric)`, args...).Scan(&allowed, &blocked, &invalidWallet, &heldOnly)
 	service.ObserveDurableBalanceAdmission(service.DurableBalanceWrite, time.Since(started))
 	if err != nil {
-		return false, err
+		return false, holdAdmissionError(err)
 	}
 	if invalidWallet {
 		return false, errInvalidDurableWallet
@@ -228,5 +260,8 @@ func releaseDurableBalanceInTx(ctx context.Context, tx *sql.Tx, userID int64, id
 	_, err := tx.ExecContext(ctx, `SELECT modurelay_release_balance_holds($1,$2::uuid[],$3::text[],$4::bigint[])`,
 		userID, pq.Array(ids), pq.Array(jobIDs), pq.Array(keyIDs))
 	service.ObserveDurableBalanceAdmission(service.DurableBalanceRelease, time.Since(started))
+	if err != nil {
+		observeHoldSettlementFailure(err)
+	}
 	return err
 }

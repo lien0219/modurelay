@@ -147,3 +147,14 @@ describe('UserBalanceHistoryModal request ordering', () => {
     expect(wrapper.findComponent({ name: 'BaseDialog' }).props('zIndex')).toBe(60)
   })
 })
+
+it('splits recent and aged primary holds without subtracting either twice', async () => {
+  mocks.getUserBalanceHistory.mockResolvedValueOnce({ ...result(1), reservation_summary: {
+    mode: 'postgres', balance: '3.00000000', reserved: '1.02000001', recent_usd: '0.02000001', aged_usd: '1.00000000',
+    count: 3, older_than_2h: 2, available: '1.97999999'
+  } })
+  const w = await openDialog()
+  await flushPromises()
+  expect(w.findAll('dl dd').map(el => el.text())).toEqual(['$3.00000000', '$0.02000001', '$1.00000000', '$1.97999999'])
+  expect(w.text()).toContain('admin.users.agedBalance (2)')
+})

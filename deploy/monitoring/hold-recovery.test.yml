@@ -132,3 +132,165 @@ tests:
       - eval_time: 2m
         alertname: ModuRelayHoldLateProviderCharge
         exp_alerts: []
+  - name: historical_review_and_settlement_safety
+    interval: 30s
+    input_series:
+      - series: 'modurelay_billing_holds_marked_review{cluster="test",instance="a"}'
+        values: '0 0 1+0x14'
+      - series: 'modurelay_billing_holds_marked_review{cluster="test",instance="b"}'
+        values: '0 0 1+0x14'
+      - series: 'modurelay_billing_holds_unresolved_day{cluster="test",instance="a"}'
+        values: '0 0 1+0x14'
+      - series: 'modurelay_billing_holds_unresolved_day{cluster="test",instance="b"}'
+        values: '0 0 1+0x14'
+      - series: 'modurelay_billing_holds_terminal_errors_total{cluster="test",instance="a"}'
+        values: '0 0 1+0x14'
+      - series: 'modurelay_billing_holds_waiver_errors_total{cluster="test",instance="a"}'
+        values: '0 0 1+0x14'
+      - series: 'modurelay_billing_holds_blocked_settlements_total{cluster="test",instance="a"}'
+        values: '0 0 1+0x14'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ModuRelayHoldMarkedReview
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: ModuRelayHoldMarkedReview
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "超过 2 小时的零金额预留仍待复核"
+      - eval_time: 2m
+        alertname: ModuRelayHoldUnresolvedDay
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: ModuRelayHoldUnresolvedDay
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: critical}
+            exp_annotations:
+              summary: "超过 24 小时仍有无凭证预留，请核对原始账务"
+      - eval_time: 2m
+        alertname: ModuRelayHoldTerminalWriteFailed
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "预留终态证据写入失败，请检查主库和网关日志"
+      - eval_time: 2m
+        alertname: ModuRelayHoldWaiverUnconfirmed
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "预留处置未确认，请先核对回执再操作"
+      - eval_time: 2m
+        alertname: ModuRelayHoldSettlementBlocked
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: critical}
+            exp_annotations:
+              summary: "已拦截平台承担后的迟到结算，请核对原始账单"
+  - name: archive_failure_severity_and_recovery
+    interval: 30s
+    input_series:
+      - series: 'modurelay_billing_dedup_archive_errors_total{cluster="busy",instance="a"}'
+        values: '0 0 1+0x14'
+      - series: 'modurelay_billing_dedup_archive_pressure_total{cluster="busy",instance="a"}'
+        values: '0 0 1+0x14'
+      - series: 'modurelay_billing_dedup_archive_errors_total{cluster="conflict",instance="b"}'
+        values: '0 0 1+0x14'
+      - series: 'modurelay_billing_dedup_archive_pressure_total{cluster="conflict",instance="b"}'
+        values: '0+0x16'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ModuRelayBillingArchivePressure
+        exp_alerts:
+          - exp_labels: {cluster: busy, severity: critical}
+            exp_annotations:
+              summary: "账务归档因锁或内存压力失败，请检查主库和归档并发"
+      - eval_time: 2m
+        alertname: ModuRelayBillingArchiveFailed
+        exp_alerts:
+          - exp_labels: {cluster: conflict, severity: warning}
+            exp_annotations:
+              summary: "账务归档未完成，请核对冷热表冲突及清理日志"
+      - eval_time: 7m
+        alertname: ModuRelayBillingArchivePressure
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: ModuRelayBillingArchiveFailed
+        exp_alerts: []
+  - name: hold_evidence_retention_and_controls
+    interval: 30s
+    input_series:
+      - series: 'modurelay_billing_holds_patrol_only{cluster="test",instance="a"}'
+        values: '1+0x12 0+0x6'
+      - series: 'modurelay_billing_holds_retained_usage{cluster="test",instance="a"}'
+        values: '3+0x12 0+0x6'
+      - series: 'modurelay_billing_holds_retained_usage{cluster="test",instance="b"}'
+        values: '3+0x12 0+0x6'
+      - series: 'modurelay_billing_usage_cleanup_errors_total{cluster="test"}'
+        values: '0 0 1+0x16'
+      - series: 'modurelay_ops_log_cleanup_errors_total{cluster="test"}'
+        values: '0 0 1+0x16'
+      - series: 'modurelay_ops_log_cleanup_pressure_total{cluster="test"}'
+        values: '0 0 1+0x16'
+      - series: 'modurelay_ops_log_cleanup_errors_total{cluster="partial"}'
+        values: '0 0 1+0x16'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ModuRelayHoldRecoveryPaused
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "自动释放暂停超过 5 分钟，请核对巡检状态及待处理凭证"
+      - eval_time: 8m
+        alertname: ModuRelayHoldRecoveryPaused
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ModuRelayHoldUsageRetired
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "仍有预留关联已清理的用量日志，请核对账本与留存证据"
+      - eval_time: 8m
+        alertname: ModuRelayHoldUsageRetired
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: ModuRelayOpsLogCleanupPressure
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "Ops 日志清理遇到锁或内存压力，请检查主库及并发复核任务"
+      - eval_time: 8m
+        alertname: ModuRelayOpsLogCleanupPressure
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: ModuRelayOpsLogCleanupFailed
+        exp_alerts:
+          - exp_labels: {cluster: partial, severity: warning}
+            exp_annotations:
+              summary: "Ops 日志清理未完成，请检查权限、已提交批次及任务心跳"
+      - eval_time: 8m
+        alertname: ModuRelayOpsLogCleanupFailed
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: ModuRelayBillingUsageCleanupFailed
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "用量清理失败，请核对证据保留、分区锁及清理任务"
+      - eval_time: 8m
+        alertname: ModuRelayBillingUsageCleanupFailed
+        exp_alerts: []
+  - name: unconfirmed_http_handoff
+    interval: 30s
+    input_series:
+      - series: 'modurelay_billing_holds_unconfirmed_handoffs_total{cluster="test",instance="a"}'
+        values: '0 0 1+0x16'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ModuRelayHoldHandoffUnconfirmed
+        exp_alerts:
+          - exp_labels: {cluster: test, severity: warning}
+            exp_annotations:
+              summary: "成功响应交接后未确认计费持久化，请检查结算队列及账务凭证"
+      - eval_time: 8m
+        alertname: ModuRelayHoldHandoffUnconfirmed
+        exp_alerts: []

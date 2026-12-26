@@ -22,6 +22,8 @@ const patrolHoldSQL = `WITH wallets AS (
     sum(h.amount_usd) FILTER (WHERE h.created_at<now()-interval '2 hours') AS aged_usd,
     min(h.created_at) FILTER (WHERE h.created_at<now()-interval '2 hours') AS oldest,
     count(*) FILTER (WHERE h.created_at<now()-interval '2 hours' AND state.missing) AS missing_proof,
+    count(*) FILTER (WHERE h.created_at<now()-interval '2 hours' AND h.review_event IS NOT NULL) AS marked_review,
+    count(*) FILTER (WHERE h.created_at<now()-interval '24 hours' AND state.missing) AS unresolved_day,
     sum(h.amount_usd) FILTER (WHERE h.created_at<now()-interval '2 hours' AND state.missing) AS missing_usd,
     bool_or(h.created_at<now()-interval '10 minutes' AND state.missing) AS unresolved,
     sum(h.amount_usd) FILTER (WHERE state.missing OR p.conflict_at IS NOT NULL) AS suspect
@@ -36,6 +38,7 @@ const patrolHoldSQL = `WITH wallets AS (
 ), aged AS (
  SELECT coalesce(sum(aged),0)::bigint AS aged, coalesce(sum(aged_usd),0)::text AS aged_usd,
     coalesce(floor(extract(epoch FROM now()-min(oldest))),0)::bigint AS oldest_seconds,
+    coalesce(sum(marked_review),0)::bigint AS marked_review,coalesce(sum(unresolved_day),0)::bigint AS unresolved_day,
     coalesce(sum(missing_proof),0)::bigint AS missing_proof,coalesce(sum(missing_usd),0)::text AS missing_usd,
     count(*) FILTER (WHERE unresolved AND balance<=reserved_usd) AS blocked_users,
     count(*) FILTER (WHERE balance>0 AND suspect>=balance*0.5 AND suspect<balance*0.8) AS elevated_users,
@@ -60,6 +63,9 @@ const patrolHoldSQL = `WITH wallets AS (
 )
 UPDATE billing_hold_patrol SET sampled_at=now(),sample=to_jsonb(a)||to_jsonb(b)||
    jsonb_build_object('sampled_at',floor(extract(epoch FROM now()))::bigint,
+     'patrol_only',EXISTS(SELECT 1 FROM billing_hold_recovery_pauses WHERE resumed_at IS NULL),
+     'retained_usage',(SELECT count(*) FROM billing_balance_reservations h JOIN billing_hold_retained_evidence m
+                       USING(user_id,reservation_id) WHERE m.source='usage_logs'),
      'late_charges_24h',(SELECT count(*) FROM billing_hold_late_charges WHERE detected_at>=now()-interval '24 hours'),
      'attention_users',ARRAY(SELECT user_id FROM attention GROUP BY user_id ORDER BY min(priority),user_id LIMIT 5))
  FROM aged a,backlog b WHERE singleton RETURNING sample`

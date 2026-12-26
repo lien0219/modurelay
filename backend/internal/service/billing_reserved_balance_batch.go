@@ -24,6 +24,8 @@ const (
 // Each item is still an individual 310 hold, with its own accounting identity.
 // MaxPendingAgeSeconds applies only to requests enrolled in the usage journal.
 type DurableBalanceBatchItem struct {
+	Model                string
+	Route                string
 	APIKeyID             int64
 	ClientID             string
 	ReservationID        string
@@ -390,6 +392,9 @@ func (l *durableBalanceBatchExecutor) releaseAbandoned(userID int64, items []Dur
 		err = l.store.ReleaseDurableBalanceBatch(releaseCtx, userID, ids)
 	}
 	cancel()
+	if errors.Is(err, ErrHoldRecoveryPaused) {
+		return // persisted, not released; counted by the shared pending-proof gauge
+	}
 	if err != nil {
 		n := billingInflightCounters.releaseErrors.Add(uint64(len(ids)))
 		if n == uint64(len(ids)) || n%1000 < uint64(len(ids)) {

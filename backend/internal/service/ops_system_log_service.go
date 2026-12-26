@@ -62,17 +62,22 @@ func (s *OpsService) CleanupSystemLogs(ctx context.Context, filter *OpsSystemLog
 	}
 
 	deletedRows, err := s.opsRepo.DeleteSystemLogs(ctx, filter)
-	if err != nil {
+	if err != nil && deletedRows == 0 {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, nil
 		}
 		if strings.Contains(strings.ToLower(err.Error()), "requires at least one filter") {
 			return 0, infraerrors.BadRequest("OPS_SYSTEM_LOG_CLEANUP_FILTER_REQUIRED", "cleanup requires at least one filter condition")
 		}
+		observeOpsCleanupError(err)
 		return 0, infraerrors.InternalServer("OPS_SYSTEM_LOG_CLEANUP_FAILED", "Failed to cleanup system logs").WithCause(err)
 	}
 
-	if auditErr := s.opsRepo.InsertSystemLogCleanupAudit(ctx, &OpsSystemLogCleanupAudit{
+	// A later batch may fail after earlier batches committed. Audit the
+	// confirmed count even if the caller has already disconnected.
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), opsCleanupHeartbeatTimeout)
+	defer cancel()
+	if auditErr := s.opsRepo.InsertSystemLogCleanupAudit(auditCtx, &OpsSystemLogCleanupAudit{
 		CreatedAt:   time.Now().UTC(),
 		OperatorID:  operatorID,
 		Conditions:  marshalSystemLogCleanupConditions(filter),
@@ -80,6 +85,10 @@ func (s *OpsService) CleanupSystemLogs(ctx context.Context, filter *OpsSystemLog
 	}); auditErr != nil {
 		// 审计失败不影响主流程，避免运维清理被阻塞。
 		log.Printf("[OpsSystemLog] cleanup audit failed: %v", auditErr)
+	}
+	if err != nil {
+		observeOpsCleanupError(err)
+		return deletedRows, infraerrors.InternalServer("OPS_SYSTEM_LOG_CLEANUP_FAILED", "System log cleanup incomplete; check the audit before retrying").WithCause(err)
 	}
 	return deletedRows, nil
 }

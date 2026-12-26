@@ -24,7 +24,7 @@ func durableReservationTestDB(t testing.TB) *sql.DB {
 	t.Helper()
 	db := monitoringFinancialTestDB(t)
 	db.SetMaxOpenConns(8)
-	for _, name := range []string{"310_billing_balance_reservations.sql", "314_billing_balance_release_wallet_round_trip.sql"} {
+	for _, name := range []string{"310_billing_balance_reservations.sql", "314_billing_balance_release_wallet_round_trip.sql", "326_balance_hold_identity.sql"} {
 		raw, err := migrations.FS.ReadFile(name)
 		require.NoError(t, err)
 		_, err = db.Exec(string(raw))

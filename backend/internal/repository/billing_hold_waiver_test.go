@@ -360,7 +360,6 @@ func TestHoldWaiverOnlyVetoPostgres(t *testing.T) {
 	for _, change := range [][2]string{
 		{`UPDATE ops_error_logs SET status_code=200 WHERE request_id='first'`, `UPDATE ops_error_logs SET status_code=502 WHERE request_id='first'`},
 		{`UPDATE ops_error_logs SET upstream_status_code=200 WHERE request_id='first'`, `UPDATE ops_error_logs SET upstream_status_code=503 WHERE request_id='first'`},
-		{`INSERT INTO usage_logs(request_id,api_key_id,actual_cost) VALUES('client:c1',777,0)`, `DELETE FROM usage_logs`},
 		{`INSERT INTO billing_usage_settlement_jobs(user_id,reservation_id,request_id,api_key_id,fingerprint,payload) SELECT user_id,reservation_id,'try-1',777,'test','{}' FROM billing_balance_reservations WHERE gateway_request_id='second'`, `DELETE FROM billing_usage_settlement_jobs`},
 		{`INSERT INTO billing_hold_provider_evidence(account_id,upstream_request_id,verdict,evidence_ref) VALUES('55','try-1','billed','confirmed')`, `DELETE FROM billing_hold_provider_evidence`},
 		{`UPDATE ops_error_logs SET created_at=now() WHERE request_id='first'`, `UPDATE ops_error_logs SET created_at=now()-interval '22 hours' WHERE request_id='first'`},
@@ -373,6 +372,15 @@ func TestHoldWaiverOnlyVetoPostgres(t *testing.T) {
 		assertProtectedBalanceState(t, db, "1", "0.50000001", 2, 0)
 		_, err = db.Exec(change[1])
 		require.NoError(t, err)
+	}
+	// A waiver-only snapshot must remain invalid after the usage row expires.
+	for _, stmt := range []string{`INSERT INTO usage_logs(request_id,api_key_id,actual_cost) VALUES('client:c1',777,0)`, `DELETE FROM usage_logs`} {
+		_, err = db.Exec(stmt)
+		require.NoError(t, err)
+		requireHoldBlocked(t, read())
+		_, err = r.WaiveBalanceHolds(ctx, 7, 42, req)
+		require.Error(t, err)
+		assertProtectedBalanceState(t, db, "1", "0.50000001", 2, 0)
 	}
 	require.NoError(t, r.saveReleaseProof(ctx, 42, []string{row.ReservationID}, "never_sent"))
 	require.Empty(t, read().WaiverSnapshot)

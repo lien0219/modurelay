@@ -28,7 +28,7 @@ type DurableUsageEvent struct {
 func (e DurableUsageEvent) Validate() error {
 	c, u := e.Command, e.Usage
 	id, err := uuid.Parse(c.BalanceReservationID)
-	if e.Version != DurableUsageEventVersion || err != nil || id == uuid.Nil || id.String() != c.BalanceReservationID ||
+	if c.ReviewHold != nil || e.Version != DurableUsageEventVersion || err != nil || id == uuid.Nil || id.String() != c.BalanceReservationID ||
 		c.UserID <= 0 || c.APIKeyID <= 0 || c.AccountID <= 0 ||
 		c.RequestID == "" || len(c.RequestID) > 255 || c.RequestID != strings.TrimSpace(c.RequestID) ||
 		len(c.RequestFingerprint) != 64 ||
@@ -109,6 +109,7 @@ func tryCaptureDurableUsage(ctx context.Context, usage *UsageLog, p *postUsageBi
 		return true, err
 	}
 	durableUsageMetrics.queued.Add(1)
+	confirmHoldPersistence(ctx, holdID)
 	confirmDurableUsageCompletion(ctx)
 	return true, nil
 }

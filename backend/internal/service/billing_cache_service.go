@@ -962,7 +962,7 @@ func (s *BillingCacheService) ReserveFixedCharge(ctx context.Context, user *User
 		}
 	}
 	if !subscriptionBill && apiKey != nil && s.DurableBalanceReservationEnabled() {
-		ctx = WithHoldAPIKey(ctx, apiKey.ID)
+		ctx = WithHoldOrigin(WithHoldAPIKey(ctx, apiKey.ID), "", "fixed_charge")
 	}
 	var res *InflightReservation
 	var err error

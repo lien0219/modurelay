@@ -42,6 +42,9 @@ type balanceRecoveryStore interface {
 // inconsistent ledger or unknown supplier response never creates a new proof.
 var ErrHoldProofWriteInterrupted = errors.New("hold proof persistence interrupted")
 
+// The proof was persisted, not applied. Do not retry it as a missing write.
+var ErrHoldRecoveryPaused = errors.New("hold recovery paused; release proof remains pending")
+
 type retryHoldProof struct {
 	uid      int64
 	ids      []string
@@ -90,7 +93,7 @@ func (r *holdRecoveryRuntime) retryPending(ctx context.Context) {
 		err := r.balanceRecoveryStore.ReleaseProvenHolds(ctx, item.uid, item.ids, item.kind, item.keys...)
 		if errors.Is(err, ErrHoldProofWriteInterrupted) {
 			r.enqueue(item)
-		} else if err != nil {
+		} else if err != nil && !errors.Is(err, ErrHoldRecoveryPaused) {
 			slog.Warn("billing.hold_proof_retry_unconfirmed", "user_id", item.uid, "error", err)
 		}
 	}
@@ -99,6 +102,10 @@ func (r *holdRecoveryRuntime) retryPending(ctx context.Context) {
 // HoldPatrol is a shared database sample, never a release decision. USD is
 // represented as a string until conversion for presentation to monitoring.
 type HoldPatrol struct {
+	PatrolOnly     bool    `json:"patrol_only"`
+	RetainedUsage  int64   `json:"retained_usage"`
+	MarkedReview   int64   `json:"marked_review"`
+	UnresolvedDay  int64   `json:"unresolved_day"`
 	LateCharges    int64   `json:"late_charges_24h"`
 	AttentionUsers []int64 `json:"attention_users,omitempty"`
 	Conflicts      int64   `json:"conflicts"`
@@ -140,7 +147,7 @@ func pollHoldPatrol(ctx context.Context, store holdPatrolStore) {
 	}
 	lastHoldPatrol.Store(&sample)
 	if fresh && (sample.LateCharges > 0 || sample.Conflicts > 0 || sample.CriticalUsers > 0 || sample.ElevatedUsers > 0 || sample.MissingProof > 0 || sample.BlockedUsers > 0 || sample.Repeated > 0 || sample.OldestPending >= 600) {
-		slog.Warn("billing.hold_patrol_review_required", "late_charges_24h", sample.LateCharges, "conflicts", sample.Conflicts, "conflict_usd", sample.ConflictUSD, "elevated_users", sample.ElevatedUsers, "critical_users", sample.CriticalUsers, "missing_proof", sample.MissingProof, "missing_usd", sample.MissingUSD, "blocked_users", sample.BlockedUsers, "oldest_seconds", sample.OldestSeconds, "pending", sample.Pending, "repeated", sample.Repeated)
+		slog.Warn("billing.hold_patrol_review_required", "late_charges_24h", sample.LateCharges, "conflicts", sample.Conflicts, "conflict_usd", sample.ConflictUSD, "elevated_users", sample.ElevatedUsers, "critical_users", sample.CriticalUsers, "marked_review", sample.MarkedReview, "unresolved_day", sample.UnresolvedDay, "missing_proof", sample.MissingProof, "missing_usd", sample.MissingUSD, "blocked_users", sample.BlockedUsers, "oldest_seconds", sample.OldestSeconds, "pending", sample.Pending, "repeated", sample.Repeated)
 	}
 }
 

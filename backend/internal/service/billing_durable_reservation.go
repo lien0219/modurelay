@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
@@ -83,7 +84,8 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 	amount := decimal.NewFromFloat(estimate).RoundCeil(UsageBillingMonetaryScale)
 	keyID, _ := ctx.Value(holdAPIKeyContextKey{}).(int64)
 	clientID, _ := ctx.Value(ctxkey.ClientRequestID).(string)
-	item := DurableBalanceBatchItem{APIKeyID: keyID, ClientID: strings.TrimSpace(clientID), ReservationID: id, GatewayRequestID: gatewayRequestID, Amount: amount, MaxPendingAgeSeconds: DurableUsagePendingAgeLimit(ctx)}
+	origin, _ := ctx.Value(holdOriginKey{}).(holdOrigin)
+	item := DurableBalanceBatchItem{Model: origin.model, Route: origin.route, APIKeyID: keyID, ClientID: strings.TrimSpace(clientID), ReservationID: id, GatewayRequestID: gatewayRequestID, Amount: amount, MaxPendingAgeSeconds: DurableUsagePendingAgeLimit(ctx)}
 	var allowed bool
 	var err error
 	if batched {
@@ -143,7 +145,20 @@ func (s *BillingCacheService) reserveDurableBalance(ctx context.Context, userID 
 	return r, nil
 }
 
+type holdOriginKey struct{}
+type holdOrigin struct{ model, route string }
+
+// Only route templates supplied by the handler, never the URL, query or body.
+func WithHoldOrigin(ctx context.Context, model, route string) context.Context {
+	return context.WithValue(ctx, holdOriginKey{}, holdOrigin{model, route})
+}
+
 func reserveOneBalance(ctx context.Context, store DurableBalanceReservationStore, userID int64, item DurableBalanceBatchItem, minimum decimal.Decimal, resize bool) (bool, error) {
+	if primary, ok := store.(interface {
+		ReserveDurableBalanceItem(context.Context, int64, DurableBalanceBatchItem, decimal.Decimal, bool) (bool, error)
+	}); ok {
+		return primary.ReserveDurableBalanceItem(ctx, userID, item, minimum, resize)
+	}
 	reserve := store.ReserveDurableBalance
 	if detailed, ok := store.(interface {
 		ReserveDurableBalanceDetailed(context.Context, int64, string, string, decimal.Decimal, decimal.Decimal, bool) (bool, error)
@@ -224,22 +239,44 @@ func BindDeferredVideoReservation(ctx context.Context, apiKeyID int64, taskID st
 
 type usageBalanceReservationCtxKey struct{}
 
-// CopyUsageBalanceReservation only carries the server-generated hold identity,
-// rather than retaining the entire request/stream context in the task queue.
+// Only this small receipt travels with detached work. Do not retain the
+// reservation, request context or stream. Copying the ID is NOT a receipt.
+type usageHoldHandoff struct {
+	id        string
+	persisted atomic.Bool
+}
+
 func CopyUsageBalanceReservation(parent, dst context.Context) context.Context {
 	if parent == nil {
 		return dst
 	}
 	if r := InflightReservationFromContext(parent); r.IsDurableBalance() {
-		return context.WithValue(dst, usageBalanceReservationCtxKey{}, r.requestID)
+		if r.handoff.Load() == nil {
+			r.handoff.CompareAndSwap(nil, &usageHoldHandoff{id: r.requestID})
+		}
+		return context.WithValue(dst, usageBalanceReservationCtxKey{}, r.handoff.Load())
 	}
-	if id, _ := parent.Value(usageBalanceReservationCtxKey{}).(string); id != "" {
-		return context.WithValue(dst, usageBalanceReservationCtxKey{}, id)
+	if v := parent.Value(usageBalanceReservationCtxKey{}); v != nil {
+		return context.WithValue(dst, usageBalanceReservationCtxKey{}, v)
 	}
 	return dst
 }
 
 func usageBalanceReservationID(ctx context.Context) string {
-	id, _ := ctx.Value(usageBalanceReservationCtxKey{}).(string)
-	return id
+	switch v := ctx.Value(usageBalanceReservationCtxKey{}).(type) {
+	case *usageHoldHandoff:
+		return v.id
+	case string:
+		return v // ID-only callers never acknowledge a handoff.
+	}
+	return ""
+}
+
+// This avoids a redundant terminal write; it cannot authorize a release or
+// acknowledge a stream. The caller must have committed the matching claim,
+// zero-cost review event or durable settlement job first.
+func confirmHoldPersistence(ctx context.Context, id string) {
+	if receipt, _ := ctx.Value(usageBalanceReservationCtxKey{}).(*usageHoldHandoff); receipt != nil && id != "" && receipt.id == id {
+		receipt.persisted.Store(true)
+	}
 }
